@@ -6,9 +6,10 @@ import { Field } from "@/components/form-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { guard } from "@/components/use-run";
 
 export function ChangePasswordForm() {
-  const [state, action, pending] = useActionState<ChangePasswordState, FormData>(changePassword, {});
+  const [state, action, pending] = useActionState<ChangePasswordState, FormData>(guard(changePassword), {});
   const e = state.fieldErrors ?? {};
   return (
     <form action={action} className="space-y-4">

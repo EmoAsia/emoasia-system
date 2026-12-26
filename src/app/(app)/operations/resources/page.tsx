@@ -8,7 +8,7 @@ import { db } from "@/lib/data/repo";
 import { REGION_LABEL, type Region } from "@/lib/domain/catalog";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
-import { RESOURCE_KINDS, RESOURCE_KIND_LABEL, activeAssignments, conflictsFor } from "@/lib/domain/resources";
+import { RESOURCE_KINDS, RESOURCE_KIND_LABEL, activeAssignments, conflictsFor, type Assignment } from "@/lib/domain/resources";
 import { can, canEditOps, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -17,7 +17,20 @@ import { ResourceDialog } from "../resources-client";
 export const metadata = { title: "Guide & tài xế" };
 export const dynamic = "force-dynamic";
 
-/** Danh bạ guide / tài xế + lịch 14 ngày (ô đỏ = trùng 2 đoàn) */
+/** Các ngày liền nhau của cùng một đoàn gộp thành một ô; `clash` = trùng lịch với đoàn khác */
+function runs(mine: Assignment[], all: Assignment[], days: string[]) {
+  const out: { day: string; n: number; bookingId?: string; ids: string[]; clash: boolean }[] = [];
+  for (const day of days) {
+    const here = mine.filter((a) => a.dateFrom <= day && day <= a.dateTo), ids = here.map((a) => a.bookingId);
+    const clash = here.length > 1 || here.some((a) => conflictsFor(a, all).some((x) => x.bookingId !== a.bookingId && x.dateFrom <= day && day <= x.dateTo));
+    const last = out.at(-1);
+    if (last && ids[0] && last.clash === clash && last.ids.join() === ids.join()) last.n++;
+    else out.push({ day, n: 1, bookingId: ids[0], ids, clash });
+  }
+  return out;
+}
+
+/** Danh bạ guide / tài xế + lịch 14 ngày (đỏ = trùng 2 đoàn) */
 export default async function ResourcesPage() {
   const user = await requireUser();
   if (!can(user, "ops.view") || user.role === "SALES") notFound();
@@ -25,7 +38,8 @@ export default async function ResourcesPage() {
   const today = todayISO();
   const days = Array.from({ length: 14 }, (_, i) => addDays(today, i));
   // Booking không xem được (Ops: không phụ trách) chỉ hiện "bận", không lộ code / link
-  const code = new Map(d.bookings.filter((b) => canSeeBooking(user, b)).map((b) => [b.id, b.code]));
+  const seen = new Map(d.bookings.filter((b) => canSeeBooking(user, b)).map((b) => [b.id, b]));
+  const all = activeAssignments(d);
   const edit = canEditOps(user);
   return (
     <>
@@ -36,7 +50,7 @@ export default async function ResourcesPage() {
           return (
             <Card key={k} className="gap-3">
               <CardHeader>
-                <CardTitle>{RESOURCE_KIND_LABEL[k]} ({list.filter((r) => r.active).length})<InfoTip>Lịch 14 ngày tới — ô có code là đang đi đoàn; đỏ = bị xếp trùng 2 đoàn</InfoTip></CardTitle>
+                <CardTitle>{RESOURCE_KIND_LABEL[k]} ({list.filter((r) => r.active).length})<InfoTip>Lịch 14 ngày tới — tên khách của đoàn đang đi; đỏ là bị xếp trùng 2 đoàn</InfoTip></CardTitle>
               </CardHeader>
               <CardContent className="overflow-x-auto px-0">
                 <table className="w-full min-w-[56rem] text-sm">
@@ -49,32 +63,23 @@ export default async function ResourcesPage() {
                   </thead>
                   <tbody>
                     {list.map((r) => {
-                      const as = activeAssignments(d).filter((a) => a.resourceId === r.id);
+                      const as = all.filter((a) => a.resourceId === r.id);
                       return (
-                        <tr key={r.id} className={cn("border-t", !r.active && "opacity-50")}>
+                        <tr key={r.id} id={`r-${r.id}`} className={cn("scroll-mt-32 border-t", !r.active && "opacity-50")}>
                           <td className="px-4 py-1.5">
                             <div className="font-medium">{r.name}{!r.active && <ToneBadge t="gray" className="ml-1">Ngưng</ToneBadge>}</div>
                             <div className="text-xs text-muted-foreground">
                               {[r.phone, r.languages ?? r.vehicle, r.region && REGION_LABEL[r.region as Region], r.dailyRate ? `${money(r.dailyRate)}đ/ngày` : null].filter(Boolean).join(" · ")}
                             </div>
                           </td>
-                          {days.map((day) => {
-                            const here = as.filter((a) => a.dateFrom <= day && day <= a.dateTo);
-                            const clash = here.length > 1 || here.some((a) => conflictsFor(a, activeAssignments(d)).some((x) => x.bookingId !== a.bookingId && x.dateFrom <= day && day <= x.dateTo));
+                          {runs(as, all, days).map((x) => {
+                            const b = x.bookingId ? seen.get(x.bookingId) : undefined;
+                            const cls = cn("block h-7 truncate rounded px-1.5 text-xs leading-7", x.clash ? "bg-rose-600 text-white" : b ? "bg-primary/15 text-primary hover:bg-primary/25" : "bg-muted text-muted-foreground");
                             return (
-                              <td key={day} className="px-0.5 py-1">
-                                {here.length > 0 && !code.has(here[0].bookingId) && (
-                                  <div title="Đang đi đoàn khác" className={cn("block h-7 truncate rounded px-0.5 text-center text-[10px] leading-7", clash ? "bg-rose-500 text-white" : "bg-muted text-muted-foreground")}>bận</div>
-                                )}
-                                {here.length > 0 && code.has(here[0].bookingId) && (
-                                  <Link
-                                    href={`/bookings/${here[0].bookingId}/ops`}
-                                    title={here.map((a) => code.get(a.bookingId) ?? "đoàn khác").join(" + ")}
-                                    className={cn("block h-7 truncate rounded px-0.5 text-center font-mono text-[10px] leading-7", clash ? "bg-rose-500 text-white" : "bg-primary/15 text-primary")}
-                                  >
-                                    {(code.get(here[0].bookingId) ?? "").slice(0, 6)}
-                                  </Link>
-                                )}
+                              <td key={x.day} colSpan={x.n} className="px-0.5 py-1">
+                                {x.bookingId && (b
+                                  ? <Link href={`/bookings/${b.id}/ops`} title={x.ids.map((id) => { const o = seen.get(id); return o ? `${o.customerName} · ${o.code}` : "Đoàn khác"; }).join("\n")} className={cls}>{b.customerName.replace(/^(mr|mrs|ms|miss|dr)\.?\s+/i, "")}</Link>
+                                  : <div title="Đang đi đoàn khác" className={cls}>bận</div>)}
                               </td>
                             );
                           })}

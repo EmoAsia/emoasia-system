@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Search } from "lucide-react";
-import { fold } from "@/components/command-palette";
+import { fold } from "@/lib/search-text";
 import { InfoTip } from "@/components/info-tip";
 import { ListBox, Pill, Seg } from "@/components/lean";
 import { Input } from "@/components/ui/input";
@@ -102,7 +102,7 @@ export function ToursList({ rows, regions, initialRegion, initialLen, summary, p
                         <Link href={`/tours/${x.id}`} className="font-medium after:absolute after:inset-0 hover:underline">{x.name}</Link>
                         {x.code && <span className="font-mono text-xs text-muted-foreground">{x.code}</span>}
                         {x.services > 0 && <span className="text-xs text-muted-foreground">{x.services} dịch vụ</span>}
-                        {!x.active && <Pill tone="gray">Ngưng dùng</Pill>}
+                        {!x.active && <Pill tone="gray">{x.requests + x.quotes > 0 ? "Ngưng dùng" : "Chưa dùng"}</Pill>}
                       </div>
                       {x.cities.length > 0 && (
                         <div className="mt-1.5 flex flex-wrap gap-1">

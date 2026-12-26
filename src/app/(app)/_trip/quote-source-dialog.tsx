@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { createQuoteFrom, findOtherQuotes, loadQuoteSources, previewQuoteSource } from "@/app/actions/quotes";
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { InfoTip } from "@/components/info-tip";
 import { Input } from "@/components/ui/input";
+import { useRun } from "@/components/use-run";
 import { REV_NAME_MAX } from "@/lib/domain/quote";
 import { foldText } from "@/lib/domain/catalog-grid";
 import type { QuoteSource, QuoteSources, SourceItem, SourcePreview } from "@/lib/domain/quote-source";
@@ -16,7 +17,7 @@ import { cn } from "@/lib/utils";
 type Kind = "rev" | "tour" | "other";
 const LABEL: Record<Kind, string> = { rev: "Revision trước", tour: "Tour mẫu", other: "Báo giá khác" };
 const INFO: Record<Kind, string> = {
-  rev: "Chép toàn bộ, gồm ngày đi, số khách và % lãi. Bản cũ giữ nguyên.",
+  rev: "Chép toàn bộ nội dung, dịch vụ và % lãi. Request / booking đã đổi ngày đến hoặc số khách thì tính lại số lượng, loại xe, giá, tỷ giá theo chuyến hiện tại; giá sửa tay giữ nguyên. Bản cũ không đổi.",
   tour: "Lấy chương trình, ảnh, dịch vụ. Số phòng, loại xe và giá tính theo chuyến này.",
   other: "Lấy chương trình, ảnh, dịch vụ, % lãi. Số phòng, loại xe và giá tính lại theo chuyến này. Không lấy tên khách và ghi chú nội bộ.",
 };
@@ -24,7 +25,13 @@ const INFO_REQUEST = "Lấy chương trình, ảnh, dịch vụ, % lãi từ bá
 const FAILED = "Không tải được, thử lại";
 
 /** Popup Tạo báo giá, chọn nguồn: revision trước · tour mẫu · báo giá khác (request khác) · bản trống */
-export function QuoteSourceDialog({ owner, open, onOpenChange }: { owner: { requestId: string } | { bookingId: string }; open: boolean; onOpenChange: (o: boolean) => void }) {
+export function QuoteSourceDialog({ owner, open, onOpenChange, fromId }: {
+  owner: { requestId: string } | { bookingId: string };
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  /** Revision chọn sẵn (mặc định: mới nhất) */
+  fromId?: string;
+}) {
   const [src, setSrc] = useState<QuoteSources | null>(null);
   const [error, setError] = useState<string>();
   const [kind, setKind] = useState<Kind>("tour");
@@ -34,7 +41,9 @@ export function QuoteSourceDialog({ owner, open, onOpenChange }: { owner: { requ
   const [others, setOthers] = useState<{ items: SourceItem[]; more: boolean } | null>(null);
   const [preview, setPreview] = useState<{ key: string; data: SourcePreview | { error: string } } | null>(null);
   const [revName, setRevName] = useState("");
-  const [pending, start] = useTransition();
+  /** Revision trước khác chuyến hiện tại: giữ ngày đến, số khách, giá cũ thay vì tính lại */
+  const [keepTrip, setKeepTrip] = useState(false);
+  const [pending, start] = useRun();
   // owner là object tạo mới mỗi lần render → giữ trong ref để không tải lại
   const own = useRef(owner);
   own.current = owner;
@@ -42,7 +51,7 @@ export function QuoteSourceDialog({ owner, open, onOpenChange }: { owner: { requ
   useEffect(() => {
     if (!open) return;
     let stale = false;
-    setSrc(null); setError(undefined); setQ(""); setPicked(undefined); setOthers(null); setPreview(null); setRevName("");
+    setSrc(null); setError(undefined); setQ(""); setPicked(fromId); setOthers(null); setPreview(null); setRevName(""); setKeepTrip(false);
     loadQuoteSources(own.current).then((r) => {
       if (stale) return;
       if ("error" in r) return setError(r.error);
@@ -51,7 +60,7 @@ export function QuoteSourceDialog({ owner, open, onOpenChange }: { owner: { requ
       setSameDays(!!r.days);
     }, () => { if (!stale) setError(FAILED); });
     return () => { stale = true; };
-  }, [open]);
+  }, [open, fromId]);
 
   const days = sameDays ? src?.days : undefined;
   // Báo giá khách khác có thể rất nhiều → tìm ở server
@@ -102,7 +111,7 @@ export function QuoteSourceDialog({ owner, open, onOpenChange }: { owner: { requ
     if (r?.error) toast.error(r.error);
   });
   const pick = (k: Kind) => { setKind(k); setQ(""); setPicked(undefined); };
-  const tripText = src ? [src.customer, `${src.pax} khách`, src.days ? `${src.days} ngày` : "", src.start ? `đi ${src.start.split("-").reverse().join("/")}` : "chưa có ngày đi"].filter(Boolean).join(" · ") : "";
+  const tripText = src ? [src.customer, `${src.pax} khách`, src.days ? `${src.days} ngày` : "", src.start ? `đến ${src.start.split("-").reverse().join("/")}` : "chưa có ngày đến"].filter(Boolean).join(" · ") : "";
 
   return (
     <Dialog open={open} onOpenChange={(o) => !pending && onOpenChange(o)}>
@@ -169,7 +178,7 @@ export function QuoteSourceDialog({ owner, open, onOpenChange }: { owner: { requ
                   ) : "error" in view ? (
                     <p className="text-destructive">{view.error}</p>
                   ) : (
-                    <Preview kind={srcKind} sameCustomer={sel.fromRequest} p={view} askedDays={src.days} pax={src.pax} hasStart={!!src.start} />
+                    <Preview kind={srcKind} sameCustomer={sel.fromRequest} p={view} askedDays={src.days} pax={src.pax} hasStart={!!src.start} keepTrip={keepTrip} onKeepTrip={setKeepTrip} revision={sel.name.split(" · ")[0]} />
                   )}
                 </section>
               )}
@@ -177,7 +186,7 @@ export function QuoteSourceDialog({ owner, open, onOpenChange }: { owner: { requ
             <div className="flex flex-wrap items-center gap-2 border-t px-5 py-3">
               <Button variant="ghost" disabled={pending} onClick={() => create({ kind: "blank" })}>Bản trống</Button>
               <Input aria-label={`Tên RV${src.nextRevision}`} placeholder={`Tên RV${src.nextRevision} (tuỳ chọn)`} value={revName} maxLength={REV_NAME_MAX} disabled={pending} onChange={(e) => setRevName(e.target.value)} className="w-full sm:ml-auto sm:w-60" />
-              <Button className="max-sm:ml-auto" disabled={pending || !sel} onClick={() => sel && create({ kind: srcKind, id: sel.id })}>
+              <Button className="max-sm:ml-auto" disabled={pending || !sel} onClick={() => sel && create(srcKind === "rev" ? { kind: "rev", id: sel.id, keepTrip } : { kind: srcKind, id: sel.id })}>
                 {pending ? "Đang tạo…" : `Tạo RV${src.nextRevision}`}
               </Button>
             </div>
@@ -188,23 +197,36 @@ export function QuoteSourceDialog({ owner, open, onOpenChange }: { owner: { requ
   );
 }
 
-function Preview({ kind, sameCustomer, p, askedDays, pax, hasStart }: { kind: Kind; sameCustomer?: boolean; p: SourcePreview; askedDays?: number; pax: number; hasStart: boolean }) {
-  const kept = [...new Set(p.kept)];
+function Preview({ kind, sameCustomer, p, askedDays, pax, hasStart, keepTrip, onKeepTrip, revision }: {
+  kind: Kind; sameCustomer?: boolean; p: SourcePreview; askedDays?: number; pax: number; hasStart: boolean;
+  keepTrip: boolean; onKeepTrip: (v: boolean) => void; revision: string;
+}) {
+  const kept = kind === "rev" && keepTrip ? [] : [...new Set(p.kept)];
   const warns = [
     askedDays && p.days.length !== askedDays ? `Khác số ngày: bản ${p.days.length} ngày, chuyến ${askedDays} ngày` : "",
     p.services === 0 ? "Chưa có dịch vụ, chỉ lấy được chương trình" : "",
-    kind !== "rev" && !hasStart && p.services > 0 ? "Chuyến chưa có ngày đi nên chưa lấy được giá theo ngày" : "",
-    // Chưa có ngày đi thì mọi dòng đều giữ giá cũ — đã báo ở dòng trên
-    hasStart && kept.length ? `Giữ giá cũ, cần kiểm lại: ${kept.slice(0, 4).join(", ")}${kept.length > 4 ? ` và ${kept.length - 4} dịch vụ khác` : ""}` : "",
+    kind !== "rev" && !hasStart && p.services > 0 ? "Chuyến chưa có ngày đến: giá tạm theo hôm nay" : "",
+    kept.length ? `Giữ giá cũ, cần kiểm lại: ${kept.slice(0, 4).join(", ")}${kept.length > 4 ? ` và ${kept.length - 4} dịch vụ khác` : ""}` : "",
     p.nameDays.length ? `Nội dung ngày ${p.nameDays.join(", ")} còn nhắc tên khách cũ` : "",
+    p.nameBlocks?.length ? `Đoạn ${p.nameBlocks.join(", ")} còn nhắc tên khách cũ` : "",
   ].filter(Boolean);
   return (
     <>
       <h3 className="flex items-center gap-1 text-base font-semibold">{p.title}<InfoTip>{sameCustomer ? INFO_REQUEST : INFO[kind]}</InfoTip></h3>
-      <p className="mt-0.5 text-muted-foreground">
-        {p.price ? <><b className="text-foreground">{p.price}</b> / khách{kind === "rev" ? "" : ` cho đoàn ${pax} khách`}</> : "Chưa có giá"}
+      {p.trip ? (
+        <fieldset className="mt-2 grid gap-2">
+          <legend className="sr-only">Ngày đến và số khách</legend>
+          {([[false, "Theo chuyến hiện tại", p.trip.now, p.trip.nowPrice], [true, `Giữ như ${revision}`, p.trip.old, p.trip.oldPrice]] as const).map(([v, label, trip, price]) => (
+            <label key={label} className={cn("flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2", keepTrip === v && "border-primary bg-accent")}>
+              <input type="radio" name="keepTrip" className="mt-1 accent-primary" checked={keepTrip === v} onChange={() => onKeepTrip(v)} />
+              <span><b className="font-medium">{label}</b>: {trip}<span className="block text-muted-foreground">{price || "Chưa có giá"}</span></span>
+            </label>
+          ))}
+        </fieldset>
+      ) : <p className="mt-0.5 text-muted-foreground">
+        {p.price ? <><b className="text-foreground">{p.price}</b>{kind === "rev" ? "" : ` cho đoàn ${pax} khách`}</> : "Chưa có giá"}
         {p.quoted && <> · giá gốc {p.quoted}</>}
-      </p>
+      </p>}
       <ol className="mt-3 divide-y border-y">
         {p.days.map((d) => (
           <li key={d.dayNo} className="flex gap-3 py-1.5"><span className="w-14 shrink-0 text-muted-foreground">Ngày {d.dayNo}</span><span className="min-w-0">{d.title || "—"}</span></li>

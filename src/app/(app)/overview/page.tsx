@@ -1,58 +1,50 @@
-import { notFound } from "next/navigation";
+import { isSale } from "@/lib/domain/booking-state";
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
 import { AlertTriangle, ArrowRight } from "lucide-react";
+import { Delta } from "@/components/delta";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { MonthPicker } from "@/components/month-picker";
 import { StatCard } from "@/components/stat-card";
 import { OpsStatusBadge, ToneBadge } from "@/components/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { allBookingViews, db } from "@/lib/data/repo";
 import { kpiRevenue, kpiTier } from "@/lib/domain/commission";
 import { followUpBySales, type FollowUpSalesRow } from "@/lib/domain/follow-up";
+import { LOST_LABEL, lostByReason } from "@/lib/domain/lost";
+import { marginToCheck } from "@/lib/domain/booking-list";
 import { fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
-import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
-import { changePct, monthFigures, requestFunnel, salesRowUsers, type Funnel } from "@/lib/domain/overview";
-import { monthPeriodKey, shiftMonth } from "@/lib/domain/period";
-import { isOpenRequest } from "@/lib/domain/request-list";
+import { monthFigures, monthRows, requestFunnel, salesRowUsers, sourceRows, winRate, type MonthRow, type SourceRow } from "@/lib/domain/overview";
+import { inPeriod, parseMonth, prevPeriod, shiftMonth } from "@/lib/domain/period";
+import { isOpenRequest, markCancelled } from "@/lib/domain/request-list";
 import type { User } from "@/lib/domain/types";
 import { financeEnabled } from "@/lib/features";
 import { money, moneyShort, pct } from "@/lib/format";
-import { can, canSeeBooking, canSeeRequest, canViewRequests } from "@/lib/rbac";
+import { listHref, monthHref } from "@/lib/list-view";
+import { can, canSeeBooking, canSeeRequest, canViewOverview, canViewRequests } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
+import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Tổng quan" };
 export const dynamic = "force-dynamic";
 
 type Views = Awaited<ReturnType<typeof allBookingViews>>;
 type Data = Awaited<ReturnType<typeof db>>;
+type Reqs = ReturnType<typeof markCancelled<Data["requests"][number]>>;
 
-export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
+export default async function OverviewPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const user = await requireUser();
-  if (user.role === "USER") notFound();
+  if (!canViewOverview(user)) redirect("/");
   const today = todayISO();
   const current = today.slice(0, 7);
-  const month = (await searchParams).m ?? current;
-  // Ops thường: số liệu hiện tại của tour mình phụ trách, không theo tháng
-  const noMonth = user.role === "OPERATOR";
+  const month = parseMonth((await searchParams).m, current);
   return (
     <>
-      <PageHeader
-        title={noMonth ? "Tổng quan" : `Tổng quan · Tháng ${fmtMonth(month)}`}
-        actions={noMonth ? undefined : <MonthPicker value={month} current={current} />}
-      />
+      <PageHeader title="Tổng quan" actions={<MonthPicker value={month} current={current} />} />
       <PageBody>
-        {user.role === "SALES" ? (
-          <SalesDashboard user={user} month={month} today={today} />
-        ) : user.role === "OPERATOR" || user.role === "OPS_MANAGER" ? (
-          <OpsDashboard user={user} month={month} today={today} />
-        ) : user.role === "MARKETING" ? (
-          <MarketingDashboard user={user} month={month} />
-        ) : (
-          <CompanyDashboard user={user} month={month} today={today} />
-        )}
+        {user.role === "MARKETING" ? <MarketingDashboard user={user} month={month} today={today} /> : <CompanyDashboard user={user} month={month} today={today} />}
       </PageBody>
     </>
   );
@@ -60,71 +52,33 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
 /* ---------- dùng chung ---------- */
 
-const enc = encodeURIComponent;
-/** Link sang danh sách lọc sẵn theo tháng (DataTable đọc ?per=&pf=&quick=&f.<cột>=). Mở tab Tất cả: số tháng gồm cả request đã chốt / mất */
-const listHref = (path: string, month: string, field: string, extra: Record<string, string> = {}) =>
-  `${path}?per=${enc(monthPeriodKey(month))}&pf=${field}${Object.entries({ tab: "all", ...extra }).map(([k, v]) => `&${k}=${enc(v)}`).join("")}`;
-const monthShort = (month: string) => `T${Number(month.slice(5))}`;
-
-/** ▲ / ▼ % so với tháng trước */
-function Delta({ cur, prev, month }: { cur: number; prev: number; month: string }) {
-  const p = changePct(cur, prev);
-  const label = `so với ${monthShort(shiftMonth(month, -1))}`;
-  if (p === null) return cur ? <span>{label}: 0</span> : null;
-  if (Math.abs(p) < 0.5) return <span>= {label}</span>;
-  const up = p > 0;
-  return (
-    <span className={up ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400"}>
-      {up ? "▲" : "▼"} {Math.abs(p).toFixed(0)}% {label}
-    </span>
-  );
-}
 const Dot = () => <span className="text-muted-foreground/60"> · </span>;
 
 function quotedRequestIds(d: Data): Set<string> {
   return new Set(d.quotes.filter((q) => q.status === "SENT" || q.status === "ACCEPTED" || q.customerConfirmedAt).flatMap((q) => (q.requestId ? [q.requestId] : [])));
 }
 
-/** Thẻ KPI cá nhân (doanh thu theo ngày chốt so với chỉ tiêu) */
-function KpiCard({ user, d, month }: { user: User; d: Data; month: string }) {
-  const revenue = kpiRevenue(d.bookings, user.id, month);
-  const kpi = kpiTier(revenue, d.kpiTiers);
-  const target = user.kpiTarget || 120_000_000;
-  return (
-    <StatCard label="KPI của tôi (theo ngày chốt)" value={moneyShort(revenue)} tone={revenue >= target ? "good" : undefined}>
-      <Progress aria-label="Tiến độ KPI tháng" value={Math.min(100, (revenue / target) * 100)} />
-      <div>
-        {kpi.tier ? (
-          <>Đạt <b>{kpi.tier.name}</b> · thưởng {money(kpi.bonus)}đ</>
-        ) : (
-          revenue >= target ? <>Đạt KPI {moneyShort(target)}</> : <>Còn {moneyShort(target - revenue)} để đạt KPI {moneyShort(target)}</>
-        )}
-        {kpi.next && kpi.tier && <> · còn {moneyShort(kpi.next.minRevenue - revenue)} tới {kpi.next.name}</>}
-      </div>
-    </StatCard>
-  );
-}
-
 /** Phễu request nhận trong tháng */
-function FunnelCard({ f, prev, month }: { f: Funnel; prev: Funnel; month: string }) {
-  const extra: Record<string, string> = {};
+function FunnelCard({ reqs, quoted, month, today }: { reqs: Reqs; quoted: ReadonlySet<string>; month: string; today: string }) {
+  const f = requestFunnel(reqs, month, quoted), before = requestFunnel(reqs, shiftMonth(month, -1), quoted);
+  const prev = prevPeriod(month, today);
+  /** Request không chốt theo lý do */
+  const reasons = lostByReason(reqs.filter((r) => r.receivedAt.startsWith(month)));
   const steps = [
-    { label: "Request nhận", n: f.received, href: listHref("/requests", month, "receivedAt", extra) },
+    { label: "Request nhận", n: f.received, href: monthHref("/requests", month, "receivedAt") },
     { label: "Đã liên hệ", n: f.contacted },
     { label: "Đã báo giá", n: f.quoted },
-    { label: "Chốt", n: f.won, href: listHref("/requests", month, "receivedAt", { ...extra, "f.status": "WON" }), good: true },
+    { label: "Chốt", n: f.won, href: monthHref("/requests", month, "receivedAt", { quick: "won" }), good: true },
   ];
-  const rate = (n: number) => (f.received ? (n / f.received) * 100 : 0);
-  const winRate = f.received ? (f.won / f.received) * 100 : null;
-  const prevRate = prev.received ? (prev.won / prev.received) * 100 : null;
+  const rate = (n: number) => (f.received - f.junk > 0 ? Math.min(100, (n / (f.received - f.junk)) * 100) : 0);
   return (
     <Card>
       <CardHeader>
         <CardTitle>
           Phễu request nhận tháng {fmtMonth(month)}
           <InfoTip>
-            Chỉ tính các request nhận trong tháng: đã liên hệ = đã khác trạng thái Mới; đã báo giá = đã gửi báo giá (hoặc trạng thái sau báo giá).
-            Tỷ lệ chốt = chốt / nhận trong cùng nhóm này, nên tháng gần đây còn tăng dần khi request được chốt.
+            Chỉ tính các request nhận trong tháng: đã liên hệ = đã khác trạng thái Mới; đã báo giá = đã gửi báo giá.
+            Tỷ lệ tính trên request nhận trừ trùng / spam; tháng gần đây còn tăng dần khi request được chốt.
           </InfoTip>
         </CardTitle>
       </CardHeader>
@@ -149,36 +103,152 @@ function FunnelCard({ f, prev, month }: { f: Funnel; prev: Funnel; month: string
           })}
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          <span>Tỷ lệ chốt <b className="text-foreground">{pct(winRate)}</b>{prevRate !== null && <> ({monthShort(shiftMonth(month, -1))}: {pct(prevRate)})</>}</span>
-          <span>Request nhận: <Delta cur={f.received} prev={prev.received} month={month} /></span>
-          <Link href={listHref("/requests", month, "receivedAt", { ...extra, "f.status": "LOST" })} className="hover:underline">Không chốt {f.lost}</Link>
+          <span>Tỷ lệ chốt <b className="text-foreground">{pct(f.winRate)}</b>{prev && before.winRate !== null && <> (T{Number(shiftMonth(month, -1).slice(5))}: {pct(before.winRate)})</>}</span>
+          {prev && <span>Request nhận: <Delta cur={f.received} prev={reqs.filter((r) => inPeriod(r.receivedAt, prev.range)).length} label={prev.label} /></span>}
+          {f.cancelled > 0 && <span>Booking huỷ {f.cancelled}</span>}
           <span>Đang mở {f.open}</span>
         </div>
+        {reasons.length > 0 && (
+          <div className="border-t pt-3">
+            <Link href={monthHref("/requests", month, "receivedAt", { tab: "lost" })} className="text-sm font-medium hover:underline">Không chốt {f.lost}</Link>
+            <ul className="mt-2 grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
+              {reasons.map(({ code, n }) => (
+                <li key={code}>
+                  <Link href={monthHref("/requests", month, "receivedAt", { tab: "lost", "f.lostCode": code })} className="grid grid-cols-[9rem_1fr_auto] items-center gap-3 text-sm hover:underline">
+                    <span className="truncate text-muted-foreground">{LOST_LABEL[code]}</span>
+                    <span className="h-1.5 rounded-full bg-muted"><i className="block h-1.5 rounded-full bg-rose-400" style={{ width: `${(n / reasons[0].n) * 100}%` }} /></span>
+                    <b className="tabular-nums">{n}</b>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Request theo nguồn, dòng Tổng bằng phễu; `money`: kèm doanh thu booking (Marketing không xem tiền) */
+function SourceCard({ rows, month, money: seeMoney }: { rows: SourceRow[]; month: string; money?: boolean }) {
+  if (!rows.length) return null;
+  const sum = (k: "received" | "junk" | "quoted" | "won" | "revenue") => rows.reduce((t, r) => t + r[k], 0);
+  const cells = (r: Omit<SourceRow, "source">) => (
+    <>
+      <TableCell className="text-right tabular-nums">{r.received}</TableCell>
+      <TableCell className="hidden text-right tabular-nums sm:table-cell">{r.junk || "—"}</TableCell>
+      <TableCell className="hidden text-right tabular-nums sm:table-cell">{r.quoted}</TableCell>
+      <TableCell className="text-right tabular-nums">{r.won}</TableCell>
+      <TableCell className={cn("text-right tabular-nums", !seeMoney && "pr-6")}>{pct(r.winRate)}</TableCell>
+      {seeMoney && <TableCell className="pr-6 text-right tabular-nums">{r.revenue ? moneyShort(r.revenue) : "—"}</TableCell>}
+    </>
+  );
+  return (
+    <Card>
+      <CardHeader><CardTitle>Request theo nguồn · tháng {fmtMonth(month)}{seeMoney && <InfoTip>Doanh thu = giá bán các booking đã chốt từ request nhận trong tháng.</InfoTip>}</CardTitle></CardHeader>
+      <CardContent className="overflow-x-auto px-0">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="px-6">Nguồn</TableHead>
+              <TableHead className="text-right">Request</TableHead>
+              <TableHead className="hidden text-right sm:table-cell">Trùng / spam</TableHead>
+              <TableHead className="hidden text-right sm:table-cell">Đã báo giá</TableHead>
+              <TableHead className="text-right">Chốt</TableHead>
+              <TableHead className={cn("text-right", !seeMoney && "pr-6")}>Tỷ lệ chốt</TableHead>
+              {seeMoney && <TableHead className="pr-6 text-right">Doanh thu</TableHead>}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((r) => (
+              <TableRow key={r.source || "none"}>
+                <TableCell className="px-6"><Link href={monthHref("/requests", month, "receivedAt", { "f.source": r.source || "none" })} className="hover:underline">{r.source || "Không rõ"}</Link></TableCell>
+                {cells(r)}
+              </TableRow>
+            ))}
+          </TableBody>
+          <TableFooter>
+            <TableRow>
+              <TableCell className="px-6">Tổng</TableCell>
+              {cells({ received: sum("received"), junk: sum("junk"), quoted: sum("quoted"), won: sum("won"), revenue: sum("revenue"), winRate: winRate(sum("won"), sum("received") - sum("junk")) })}
+            </TableRow>
+          </TableFooter>
+        </Table>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** 5 tháng trước tới 6 tháng sau theo tháng về: doanh thu đã có trong tay cho các tháng tới */
+function MonthsCard({ rows, current, month, link }: { rows: MonthRow[]; current: string; month: string; link: boolean }) {
+  const max = Math.max(1, ...rows.map((r) => r.revenue));
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          Doanh thu theo tháng về
+          <InfoTip>Booking đang hoạt động theo tháng khách về, booking huỷ tính phí giữ lại vào tháng huỷ. Lãi là của tour đã gửi điều hành, đúng số ở Lãi tour; booking chưa gửi chưa có chi phí nên chưa tính lãi.</InfoTip>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="relative overflow-x-auto px-0">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="px-6">Tháng</TableHead>
+              <TableHead className="text-right">Tour</TableHead>
+              <TableHead className="hidden text-right sm:table-cell">Khách</TableHead>
+              <TableHead className="hidden w-[24%] md:table-cell"><span className="sr-only">Biểu đồ doanh thu</span></TableHead>
+              <TableHead className="text-right">Doanh thu</TableHead>
+              <TableHead className="text-right">Chưa gửi điều hành</TableHead>
+              <TableHead className="text-right">Lãi</TableHead>
+              <TableHead className="pr-6 text-right">Còn phải thu</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((r) => (
+              <TableRow key={r.month} className={cn(r.month === month && "bg-muted/40")}>
+                <TableCell className="px-6 whitespace-nowrap">
+                  {link ? <Link href={`/finance/tours?m=${r.month}`} className="hover:underline">{fmtMonth(r.month)}</Link> : fmtMonth(r.month)}
+                  {r.month === current && <span className="text-xs text-muted-foreground"> · nay</span>}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{r.tours || "—"}</TableCell>
+                <TableCell className="hidden text-right tabular-nums sm:table-cell">{r.pax || "—"}</TableCell>
+                <TableCell className="hidden md:table-cell" aria-hidden>
+                  <div className={cn("h-2 rounded", r.month > current ? "bg-primary/40" : "bg-primary/80")} style={{ width: `${(r.revenue / max) * 100}%` }} />
+                </TableCell>
+                <TableCell className="text-right font-medium tabular-nums">{r.revenue ? moneyShort(r.revenue) : "—"}</TableCell>
+                <TableCell className="text-right text-muted-foreground tabular-nums">{r.unsent.n ? `${r.unsent.n} · ${moneyShort(r.unsent.revenue)}` : "—"}</TableCell>
+                <TableCell className={cn("text-right tabular-nums", (r.profit ?? 0) < 0 && "text-rose-700")}>{r.profit === null ? "—" : moneyShort(r.profit)}</TableCell>
+                <TableCell className={cn("pr-6 text-right tabular-nums", r.receivable > 0 && "text-amber-700")}>{r.receivable ? moneyShort(r.receivable) : "—"}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       </CardContent>
     </Card>
   );
 }
 
 /** Booking có margin bất thường */
-function MarginCard({ views, names }: { views: Views; names: Map<string, string> }) {
-  const flagged = views.filter((v) => v.booking.status !== "CANCELLED" && v.finance.marginFlag);
+function MarginCard({ views, names, today }: { views: Views; names: Map<string, string>; today: string }) {
+  const flagged = views.filter((v) => marginToCheck(v.booking, v.finance.marginFlag, today)).sort((a, b) => a.booking.startDate.localeCompare(b.booking.startDate));
   if (!flagged.length) return null;
   return (
     <Card className="border-amber-300 bg-amber-50/50 dark:bg-amber-950/20">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-amber-700">
           <AlertTriangle className="size-4" /> Booking cần kiểm tra margin · {flagged.length}
-          <InfoTip>Margin cao bất thường khi tour chưa chốt (chi phí có thể chưa nhập đủ), hoặc thấp hơn mức tối thiểu.</InfoTip>
+          <InfoTip>Margin cao bất thường khi tour chưa chốt (chi phí có thể chưa nhập đủ), hoặc thấp hơn mức tối thiểu. Chỉ tính booking chưa hoàn tất tour, chưa về quá 30 ngày.</InfoTip>
         </CardTitle>
       </CardHeader>
       <CardContent className="px-0">
         <Table>
           <TableBody>
-            {flagged.map(({ booking: b, finance: f }) => (
+            {flagged.slice(0, 10).map(({ booking: b, finance: f }) => (
               <TableRow key={b.id}>
                 <TableCell className="px-6">
                   <Link href={`/bookings/${b.id}`} className="font-medium hover:underline">{b.code}</Link>
-                  <div className="text-xs text-muted-foreground">{names.get(b.salesId) ?? "—"} · đi {fmtDate(b.startDate)}</div>
+                  <div className="text-xs text-muted-foreground">{names.get(b.salesId) ?? "—"} · đến {fmtDate(b.startDate)}</div>
                 </TableCell>
                 <TableCell className="text-right">
                   <div className="tabular-nums">{pct(f.marginPct)}</div>
@@ -189,119 +259,9 @@ function MarginCard({ views, names }: { views: Views; names: Map<string, string>
             ))}
           </TableBody>
         </Table>
+        {flagged.length > 10 && <div className="px-6 pt-3"><Link href="/bookings?tab=all&quick=margin" className="text-sm font-medium text-primary hover:underline">Xem tất cả ({flagged.length})</Link></div>}
       </CardContent>
     </Card>
-  );
-}
-
-function UpcomingTours({ title, views }: { title: string; views: Views }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-      </CardHeader>
-      <CardContent className="px-0">
-        <Table>
-          <TableBody>
-            {views.length === 0 && (
-              <TableRow><TableCell className="px-6 text-muted-foreground">Không có tour sắp khởi hành</TableCell></TableRow>
-            )}
-            {views.map(({ booking: b }) => (
-              <TableRow key={b.id}>
-                <TableCell className="px-6">
-                  <Link href={`/bookings/${b.id}`} className="font-medium hover:underline">{b.code}</Link>
-                  <div className="text-xs text-muted-foreground">{b.customerName} · {b.adults + b.children} khách</div>
-                </TableCell>
-                <TableCell className="hidden sm:table-cell">{fmtDate(b.startDate)}</TableCell>
-                <TableCell className="pr-6 text-right"><OpsStatusBadge s={b.opsStatus} /><div className="mt-1 text-xs text-muted-foreground sm:hidden">{fmtDate(b.startDate)}</div></TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </CardContent>
-    </Card>
-  );
-}
-
-/* ---------- Sales ---------- */
-
-async function SalesDashboard({ user, month, today }: { user: User; month: string; today: string }) {
-  const d = await db();
-  const prevM = shiftMonth(month, -1);
-  const mine = d.requests.filter((r) => r.salesId === user.id);
-  const quoted = quotedRequestIds(d);
-  const f = requestFunnel(mine, month, quoted);
-  const fPrev = requestFunnel(mine, prevM, quoted);
-  const views = (await allBookingViews(today)).filter((v) => canSeeBooking(user, v.booking));
-  const comm = views.filter((v) => v.commission.month === month);
-  const commMain = comm.filter((v) => v.booking.salesId === user.id).reduce((t, v) => t + v.commission.main.amount, 0);
-  const commSup = comm.filter((v) => v.booking.supportSalesId === user.id).reduce((t, v) => t + (v.commission.support?.amount ?? 0), 0);
-  const allFinal = comm.length > 0 && comm.every((v) => v.commission.state === "FINAL");
-  const open = mine.filter((r) => !["WON", "LOST"].includes(r.status));
-  const fuDue = open.filter((r) => r.nextFollowUpAt && r.nextFollowUpAt <= today).length;
-  const upcoming = views
-    .filter((v) => v.booking.startDate >= today && v.booking.status !== "CANCELLED")
-    .sort((a, b) => (a.booking.startDate < b.booking.startDate ? -1 : 1))
-    .slice(0, 6);
-
-  return (
-    <>
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <StatCard
-          label="Request nhận trong tháng"
-          value={f.received}
-          hint={<Delta cur={f.received} prev={fPrev.received} month={month} />}
-          href={listHref("/requests", month, "receivedAt")}
-        />
-        <StatCard
-          label="Đã chốt / tỷ lệ chốt"
-          value={`${f.won} · ${pct(f.received ? (f.won / f.received) * 100 : null)}`}
-          info="Request nhận trong tháng đã chốt / số request nhận trong tháng"
-          href={listHref("/requests", month, "receivedAt", { "f.status": "WON" })}
-        />
-        <KpiCard user={user} d={d} month={month} />
-        <StatCard
-          label="Hoa hồng tháng"
-          value={moneyShort(commMain + commSup)}
-          info="Theo tháng tour kết thúc"
-          hint={
-            <>
-              Chính {money(commMain)}đ · Hỗ trợ {money(commSup)}đ ·{" "}
-              {allFinal ? <ToneBadge t="green">Đã chốt</ToneBadge> : <ToneBadge t="amber">Tạm tính</ToneBadge>}
-            </>
-          }
-        />
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Request của tôi đang mở · {open.length}</CardTitle>
-          </CardHeader>
-          <CardContent className="px-0">
-            <Table>
-              <TableBody>
-                {(["NEW", "CONTACTED", "QUOTED", "FOLLOW_UP"] as const).map((s) => (
-                  <TableRow key={s}>
-                    <TableCell className="px-6">
-                      <Link href={`/requests?tab=all&f.status=${s}`} className="hover:underline">{REQUEST_STATUS_LABEL[s]}</Link>
-                    </TableCell>
-                    <TableCell className="pr-6 text-right tabular-nums">{open.filter((r) => r.status === s).length}</TableCell>
-                  </TableRow>
-                ))}
-                <TableRow>
-                  <TableCell className="px-6">
-                    <Link href="/requests?quick=fu_due" className="hover:underline">Follow-up đến hạn</Link>
-                  </TableCell>
-                  <TableCell className="pr-6 text-right tabular-nums"><Warn n={fuDue} /></TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-        <UpcomingTours title="Tour sắp khởi hành của tôi" views={upcoming} />
-      </div>
-    </>
   );
 }
 
@@ -310,18 +270,18 @@ async function SalesDashboard({ user, month, today }: { user: User; month: strin
 async function CompanyDashboard({ user, month, today }: { user: User; month: string; today: string }) {
   const d = await db();
   const finOn = financeEnabled(d.settings);
-  const prevM = shiftMonth(month, -1);
+  const prev = prevPeriod(month, today);
   const views = (await allBookingViews(today)).filter((v) => canSeeBooking(user, v.booking));
-  const active = views.filter((v) => v.booking.status !== "CANCELLED");
-  const cur = monthFigures(views, month);
-  const last = monthFigures(views, prevM);
+  const active = views.filter((v) => isSale(v.booking));
+  const cur = monthFigures(views, month, today);
+  // Tour về trong tháng: tháng này đã gồm cả tour sắp về nên so trọn tháng trước
+  const last = monthFigures(views, shiftMonth(month, -1), today), lastLabel = `T${Number(shiftMonth(month, -1).slice(5))}`;
   const ending = active.filter((v) => v.commission.month === month);
   const closed = active.filter((v) => v.booking.closedAt.startsWith(month));
-  const notCompleted = ending.filter((v) => v.booking.opsStatus !== "COMPLETED").length;
-  const receivable = active.reduce((t, v) => t + Math.max(0, v.finance.receivable), 0);
+  const receivable = active.reduce((t, v) => t + v.finance.receivable, 0);
   const names = new Map(d.users.map((u) => [u.id, u.name]));
   const seeReq = canViewRequests(user);
-  const reqs = d.requests.filter((r) => canSeeRequest(user, r));
+  const reqs = markCancelled(d.requests.filter((r) => canSeeRequest(user, r)), d.bookings);
   const quoted = quotedRequestIds(d);
   const salesUsers = salesRowUsers(d.users, [...closed, ...ending].map((v) => v.booking), reqs.filter((r) => r.receivedAt.startsWith(month) || isOpenRequest(r)));
   const toursHref = finOn ? `/finance/tours?m=${month}` : undefined;
@@ -342,7 +302,8 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
       };
     })
     .sort((a, b) => b.rev - a.rev || b.won - a.won || b.req - a.req);
-  const tot = (k: "req" | "won" | "rev" | "com") => rows.reduce((t, r) => t + r[k], 0);
+  const noSales = reqs.filter((r) => !r.salesId && r.receivedAt.startsWith(month)).length;
+  const tot = (k: "req" | "won" | "rev" | "com") => rows.reduce((t, r) => t + r[k], k === "req" ? noSales : 0);
 
   return (
     <>
@@ -350,14 +311,15 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
         <StatCard
           label="Doanh thu chốt trong tháng"
           value={moneyShort(cur.revenueClosed)}
-          hint={<>{cur.closedCount} booking chốt<Dot /><Delta cur={cur.revenueClosed} prev={last.revenueClosed} month={month} /></>}
-          href={listHref("/bookings", month, "closedAt", { quick: "live" })}
+          hint={<>{cur.closedCount} booking chốt{prev && <><Dot /><Delta cur={cur.revenueClosed} prev={active.filter((v) => inPeriod(v.booking.closedAt, prev.range)).reduce((t, v) => t + v.finance.price, 0)} label={prev.label} /></>}</>}
+          info="Giá bán của booking chốt trong tháng, gồm vé máy bay"
+          href={monthHref("/bookings", month, "closedAt", { quick: "live" })}
         />
         <StatCard
           label="Doanh thu tour kết thúc"
           value={moneyShort(cur.revenueEnding)}
-          info="Tour có tháng kết thúc (tháng tính hoa hồng) là tháng đang xem"
-          hint={<>{cur.endingCount} tour<Dot /><Delta cur={cur.revenueEnding} prev={last.revenueEnding} month={month} /></>}
+          info="Số ở Lãi tour: tour kết thúc trong tháng, đã gửi điều hành; booking huỷ trong tháng tính phí huỷ giữ lại"
+          hint={<>{cur.endingCount} tour{prev && <><Dot /><Delta cur={cur.revenueEnding} prev={last.revenueEnding} label={lastLabel} /></>}</>}
           href={toursHref}
         />
         <StatCard
@@ -366,9 +328,8 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
           hint={
             <>
               Margin {pct(cur.revenueEnding ? (cur.profitEnding / cur.revenueEnding) * 100 : null)}
-              {notCompleted > 0 && <><Dot /><span className="text-amber-700">{notCompleted} tour chưa chốt</span></>}
-              <br />
-              <Delta cur={cur.profitEnding} prev={last.profitEnding} month={month} />
+              {cur.estimated > 0 && <><Dot /><span className="text-amber-700">{cur.estimated} tour chưa chốt</span></>}
+              {prev && <><br /><Delta cur={cur.profitEnding} prev={last.profitEnding} label={lastLabel} /></>}
             </>
           }
           href={toursHref}
@@ -378,19 +339,16 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
           value={moneyShort(receivable)}
           tone={receivable > 0 ? "warn" : undefined}
           info="Tất cả booking đang hoạt động, không theo tháng"
-          href="/bookings?quick=receivable"
+          href={listHref("/bookings", { quick: "receivable" })}
         />
       </div>
 
-      {seeReq && <FunnelCard f={requestFunnel(reqs, month, quoted)} prev={requestFunnel(reqs, prevM, quoted)} month={month} />}
+      <MonthsCard rows={monthRows(views, today)} current={today.slice(0, 7)} month={month} link={finOn} />
 
-      {(user.teams ?? []).includes("SALES") && !!user.kpiTarget && (
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-          <KpiCard user={user} d={d} month={month} />
-        </div>
-      )}
+      {seeReq && <FunnelCard reqs={reqs} quoted={quoted} month={month} today={today} />}
+      {seeReq && <SourceCard rows={sourceRows(reqs, month, quoted, new Map(active.map((v) => [v.booking.id, v.finance.price])))} month={month} money />}
 
-      <MarginCard views={views} names={names} />
+      <MarginCard views={views} names={names} today={today} />
 
       <Card>
         <CardHeader>
@@ -402,7 +360,7 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
               <TableRow>
                 <TableHead className="px-6">Sales</TableHead>
                 {seeReq && <TableHead className="text-right">Request</TableHead>}
-                <TableHead className="text-right">Chốt</TableHead>
+                <TableHead className="text-right">Booking chốt</TableHead>
                 <TableHead className="text-right">Doanh thu KPI</TableHead>
                 <TableHead>Bậc KPI</TableHead>
                 <TableHead className="pr-6 text-right">Hoa hồng</TableHead>
@@ -413,7 +371,7 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
                 <TableRow key={r.s.id}>
                   <TableCell className="px-6 font-medium">
                     {seeReq ? (
-                      <Link href={listHref("/requests", month, "receivedAt", { "f.salesId": r.s.id })} className="hover:underline">{r.s.name}</Link>
+                      <Link href={monthHref("/requests", month, "receivedAt", { "f.salesId": r.s.id })} className="hover:underline">{r.s.name}</Link>
                     ) : (
                       r.s.name
                     )}
@@ -426,6 +384,13 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
                   <TableCell className="pr-6 text-right tabular-nums">{money(r.com)}</TableCell>
                 </TableRow>
               ))}
+              {seeReq && noSales > 0 && (
+                <TableRow>
+                  <TableCell className="px-6"><Link href={monthHref("/requests", month, "receivedAt", { "f.salesId": "none" })} className="text-amber-700 hover:underline">Chưa chia sales</Link></TableCell>
+                  <TableCell className="text-right tabular-nums">{noSales}</TableCell>
+                  <TableCell colSpan={4} />
+                </TableRow>
+              )}
             </TableBody>
             <TableFooter>
               <TableRow>
@@ -470,10 +435,9 @@ function FollowUpCard({ rows, names, month }: { rows: FollowUpSalesRow[]; names:
     <Card>
       <CardHeader>
         <CardTitle>
-          Follow-up theo sales · chốt / mất: request nhận {fmtMonth(month)}
+          Follow-up theo sales · chốt / không chốt: request nhận {fmtMonth(month)}
           <InfoTip>
-            Đang mở: request chưa chốt / chưa mất, tính tới hôm nay. &quot;Chưa FL&quot; bỏ qua request mới chưa liên hệ. Chốt / mất: request nhận trong tháng {fmtMonth(month)} đã có kết quả, kèm số lần follow-up trung bình.
-            Lọc danh sách ở Requests (bộ lọc Follow-up / Số lần FL).
+            Đang mở: tính tới hôm nay. Chưa follow-up: bỏ qua request mới chưa liên hệ. Chốt / không chốt: request nhận trong tháng {fmtMonth(month)} đã có kết quả, kèm số lần follow-up trung bình (TB).
           </InfoTip>
         </CardTitle>
       </CardHeader>
@@ -484,12 +448,12 @@ function FollowUpCard({ rows, names, month }: { rows: FollowUpSalesRow[]; names:
               <TableHead className="px-6">Sales</TableHead>
               <TableHead className="text-right">Đang mở</TableHead>
               <TableHead className="text-right">Quá hạn</TableHead>
-              <TableHead className="text-right">Chưa đặt lịch</TableHead>
-              <TableHead className="text-right">Chưa FL</TableHead>
-              <TableHead className="text-right">TB FL đang mở</TableHead>
-              <TableHead className="border-l text-right">Chốt · TB FL</TableHead>
-              <TableHead className="text-right">Mất · TB FL</TableHead>
-              <TableHead className="pr-6 text-right">Mất khi chưa FL</TableHead>
+              <TableHead className="text-right">Chưa hẹn</TableHead>
+              <TableHead className="text-right">Chưa follow-up</TableHead>
+              <TableHead className="text-right">TB lần đang mở</TableHead>
+              <TableHead className="border-l text-right">Chốt · TB lần</TableHead>
+              <TableHead className="text-right">Không chốt · TB lần</TableHead>
+              <TableHead className="pr-6 text-right">Không chốt, chưa follow-up</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -516,123 +480,22 @@ function FollowUpCard({ rows, names, month }: { rows: FollowUpSalesRow[]; names:
   );
 }
 
-/* ---------- Điều hành ---------- */
-
-async function OpsDashboard({ user, month, today }: { user: User; month: string; today: string }) {
-  const d = await db();
-  const all = (await allBookingViews(today)).filter((v) => canSeeBooking(user, v.booking));
-  // Ops thường: chỉ tour mình phụ trách; Ops Manager: mọi tour
-  const mineOnly = !can(user, "ops.edit_all");
-  const views = all.filter((v) => v.booking.status !== "CANCELLED" && (!mineOnly || v.booking.opsOwnerId === user.id));
-  const inProgress = views.filter((v) => v.booking.opsStatus === "IN_PROGRESS");
-  const pending = views.reduce((t, v) => t + v.finance.pendingServices, 0);
-  const pendingTours = views.filter((v) => v.finance.pendingServices > 0).length;
-  const running = views.filter((v) => v.booking.startDate <= today && v.booking.endDate >= today);
-  const upcoming = views
-    .filter((v) => v.booking.startDate > today && v.booking.opsStatus !== "NOT_SENT")
-    .sort((a, b) => (a.booking.startDate < b.booking.startDate ? -1 : 1))
-    .slice(0, 8);
-  const supplierDue = views.reduce((t, v) => t + Math.max(0, v.finance.supplierDue), 0);
-  const unassigned = mineOnly ? 0 : views.filter((v) => !v.booking.opsOwnerId && v.booking.opsStatus !== "NOT_SENT" && v.booking.endDate >= today).length;
-  const seeMoney = can(user, "finance.view_all");
-  const cur = monthFigures(all, month);
-  const last = monthFigures(all, shiftMonth(month, -1));
-  // Ops: số chỉ tính tour mình phụ trách → danh sách mở ra cũng lọc theo mình
-  const mineQ = mineOnly ? `&f.opsOwnerId=${user.id}` : "";
-  const toursHref = financeEnabled(d.settings) && seeMoney ? `/finance/tours?m=${month}` : undefined;
-  return (
-    <>
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <StatCard label="Tour đang chạy" value={running.length} href={mineOnly ? `/bookings?view=calendar&o=${user.id}` : "/bookings?view=calendar"} />
-        <StatCard
-          label="Booking đang điều"
-          value={inProgress.length}
-          hint={unassigned > 0 ? <span className="text-amber-700">{unassigned} tour chưa phân công</span> : undefined}
-          href={unassigned > 0 ? "/bookings?tab=active&quick=noops" : `/bookings?tab=all&f.opsStatus=IN_PROGRESS${mineQ}`}
-        />
-        <StatCard
-          label="Dịch vụ chưa xác nhận"
-          value={pending}
-          tone={pending ? "warn" : undefined}
-          hint={pendingTours ? `${pendingTours} tour` : undefined}
-          href={`/bookings?tab=all&quick=pending${mineQ}`}
-        />
-        <StatCard label="Còn phải trả nhà cung cấp" value={moneyShort(supplierDue)} href={`/bookings?tab=all&quick=supplierdue${mineQ}`} />
-      </div>
-      {seeMoney && (
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-          <StatCard
-            label={`Doanh thu tour kết thúc ${monthShort(month)}`}
-            value={moneyShort(cur.revenueEnding)}
-            hint={<>{cur.endingCount} tour<Dot /><Delta cur={cur.revenueEnding} prev={last.revenueEnding} month={month} /></>}
-            href={toursHref}
-          />
-          <StatCard
-            label={`Lợi nhuận tour kết thúc ${monthShort(month)}`}
-            value={moneyShort(cur.profitEnding)}
-            hint={<>Margin {pct(cur.revenueEnding ? (cur.profitEnding / cur.revenueEnding) * 100 : null)}<Dot /><Delta cur={cur.profitEnding} prev={last.profitEnding} month={month} /></>}
-            href={toursHref}
-          />
-        </div>
-      )}
-      {seeMoney && <MarginCard views={all} names={new Map(d.users.map((u) => [u.id, u.name]))} />}
-      <UpcomingTours title={mineOnly ? "Tour sắp khởi hành của tôi" : "Tour sắp khởi hành"} views={upcoming} />
-    </>
-  );
-}
-
 /* ---------- Marketing ---------- */
 
-async function MarketingDashboard({ user, month }: { user: User; month: string }) {
+async function MarketingDashboard({ user, month, today }: { user: User; month: string; today: string }) {
   const d = await db();
-  const all = d.requests.filter((r) => canSeeRequest(user, r));
-  const reqs = all.filter((r) => r.receivedAt.startsWith(month));
+  const reqs = markCancelled(d.requests.filter((r) => canSeeRequest(user, r)), d.bookings);
   const quoted = quotedRequestIds(d);
-  const bySource = new Map<string, { total: number; won: number }>();
-  for (const r of reqs) {
-    const k = r.source ?? "Không rõ";
-    const e = bySource.get(k) ?? { total: 0, won: 0 };
-    e.total++;
-    if (r.status === "WON") e.won++;
-    bySource.set(k, e);
-  }
-  const rows = [...bySource.entries()].sort((a, b) => b[1].total - a[1].total);
-  const unassigned = reqs.filter((r) => !r.salesId && !["WON", "LOST"].includes(r.status)).length;
+  const unassigned = reqs.filter((r) => r.receivedAt.startsWith(month) && !r.salesId && isOpenRequest(r)).length;
   return (
     <>
       {unassigned > 0 && (
         <p className="text-sm">
-          <Link href={listHref("/requests", month, "receivedAt", { quick: "unassigned" })} className="font-medium text-amber-700 hover:underline dark:text-amber-400">{unassigned} request trong tháng chưa chia sales →</Link>
+          <Link href={monthHref("/requests", month, "receivedAt", { quick: "unassigned" })} className="font-medium text-amber-700 hover:underline">{unassigned} request trong tháng chưa chia sales →</Link>
         </p>
       )}
-      <FunnelCard f={requestFunnel(all, month, quoted)} prev={requestFunnel(all, shiftMonth(month, -1), quoted)} month={month} />
-      <Card>
-        <CardHeader><CardTitle>Request theo nguồn</CardTitle></CardHeader>
-        <CardContent className="px-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="px-6">Nguồn</TableHead>
-                <TableHead className="text-right">Request</TableHead>
-                <TableHead className="text-right">Chốt</TableHead>
-                <TableHead className="pr-6 text-right">Tỷ lệ</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map(([k, v]) => (
-                <TableRow key={k}>
-                  <TableCell className="px-6">
-                    <Link href={listHref("/requests", month, "receivedAt", k === "Không rõ" ? {} : { "f.source": k })} className="hover:underline">{k}</Link>
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">{v.total}</TableCell>
-                  <TableCell className="text-right tabular-nums">{v.won}</TableCell>
-                  <TableCell className="pr-6 text-right tabular-nums">{pct((v.won / v.total) * 100)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+      <FunnelCard reqs={reqs} quoted={quoted} month={month} today={today} />
+      <SourceCard rows={sourceRows(reqs, month, quoted)} month={month} />
     </>
   );
 }

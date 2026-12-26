@@ -1,16 +1,19 @@
 import { PRODUCT_TO_SERVICE, defaultSupplierFor, priceVnd, supplierPriceFor, type Product, type ProductPrice, type Supplier, type SupplierProduct } from "./catalog";
 import { addDays } from "./dates";
-import { costRooms, kmCost } from "./quote-auto";
+import { costCabins, costRooms, kmCost } from "./quote-auto";
 import { selectableSupplier } from "./suppliers";
 import { serviceAmount } from "./finance";
 import { lineAmount, type QuoteLine } from "./quote";
 import type { ISODate, OpsService, ServiceCategory } from "./types";
 
+/** `beds`: số khách cần nửa phòng (`bedGuests`) */
+export interface StayRooms { beds: number; rooms: number; singles: number }
+
 /** Số phòng / cabin phải đặt. Số lượng sales sửa tay (khác số tự tính) thì giữ, chỉ làm tròn lên */
-function fullRooms(l: Pick<QuoteLine, "category" | "unit" | "perPax" | "quantity">, stay?: { pax: number; rooms: number; singles: number }): number {
+function fullRooms(l: Pick<QuoteLine, "category" | "unit" | "perPax" | "quantity">, stay?: StayRooms): number {
   const n = l.quantity || 0;
-  if (!stay || stay.singles <= 0 || stay.pax <= 1) return Math.ceil(n);
-  const auto = l.unit === "ROOM_NIGHT" ? costRooms(stay.pax, stay.rooms, stay.singles) : l.category === "CRUISE" && l.perPax === 2 ? costRooms(stay.pax, Math.ceil(stay.pax / 2)) : undefined;
+  if (!stay || stay.singles <= 0 || stay.beds <= 1) return Math.ceil(n);
+  const auto = l.unit === "ROOM_NIGHT" ? costRooms(stay.beds, stay.rooms, stay.singles) : l.category === "CRUISE" && l.perPax === 2 ? costCabins(stay.beds, stay.rooms, stay.singles) : undefined;
   return Math.ceil(n === auto ? n + stay.singles / 2 : n);
 }
 
@@ -28,7 +31,7 @@ export function opsServicesFromQuote(
   /** Ngày (dayNo) → tên thành phố điểm đến của ngày trong báo giá → ô Vùng của dịch vụ */
   dayCity?: Map<number, string>,
   /** Khách ở phòng đơn: báo giá thu nửa phòng còn lại bằng phụ thu → phiếu điều tour cộng lại cho đủ phòng */
-  stay?: { pax: number; rooms: number; singles: number },
+  stay?: StayRooms,
 ): Omit<OpsService, "id" | "bookingId">[] {
   // Giá theo từng dịch vụ: bảng giá truyền vào là của cả danh mục, không lọc thì lấy nhầm giá dịch vụ khác của cùng NCC
   const pricesOf = new Map<string, ProductPrice[]>();
@@ -51,7 +54,6 @@ export function opsServicesFromQuote(
       // Dịch vụ chung có giá riêng của NCC → dùng giá NCC (USD đổi VND); dịch vụ của chính NCC → giá báo đã là giá NCC
       const sp = p && sup && rates && !p.supplierId ? supplierPriceFor(pricesOf.get(p.id) ?? [], p, sup.id, date, rates.pax) : undefined;
       const unitPrice = sp ? kmCost(priceVnd(sp, rates!.usdRate), p?.km, l.km)! : l.unitCost; // xe đi khác km gốc: theo km của dòng như lúc báo giá
-      const usdNote = sp?.currency === "USD" ? `Giá NCC ${sp.cost} USD` : undefined;
       return {
         category,
         region: l.dayNo ? dayCity?.get(l.dayNo) : undefined,
@@ -67,7 +69,7 @@ export function opsServicesFromQuote(
         quantity: (l.unit === "ROOM_NIGHT" || l.category === "CRUISE" ? fullRooms(l, stay) : l.quantity || 0) * (l.times || 0),
         productId: l.productId ?? undefined,
         quoteLineId: l.id,
-        note: [l.note, usdNote].filter(Boolean).join(" · ") || undefined,
+        note: l.note || undefined,
       };
     });
 }

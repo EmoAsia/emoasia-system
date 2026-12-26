@@ -128,8 +128,10 @@ export const slotInYear = (s: Pick<PriceSlot, "validFrom" | "validTo">, year: nu
 
 export interface PriceGrid {
   slots: (PriceSlot & { key: string })[];
-  /** productId → khoá khung → dòng giá */
+  /** productId → khoá khung → dòng giá; khung có vài dòng thì là dòng giá cao hơn, như lúc báo giá */
   cells: Map<string, Map<string, ProductPrice>>;
+  /** Giá còn lại của các ô trùng giá (cùng khung có 2 dòng khác tiền) */
+  dups: Map<string, Map<string, number[]>>;
   /** Năm có giá (để chọn) */
   years: number[];
 }
@@ -141,39 +143,19 @@ export function priceGrid(optionIds: string[], prices: ProductPrice[], year?: nu
   const years = new Set<number>();
   for (const r of rows) for (let y = Number(r.validFrom.slice(0, 4)); y <= Number(r.validTo.slice(0, 4)); y++) years.add(y);
   const slots = new Map<string, PriceSlot & { key: string }>();
-  const cells = new Map<string, Map<string, ProductPrice>>();
+  const cells = new Map<string, Map<string, ProductPrice>>(), dups: PriceGrid["dups"] = new Map();
   for (const r of rows) {
     const s = slotOf(r);
     if (year !== undefined && !slotInYear(s, year)) continue;
     const key = slotKey(s);
     if (!slots.has(key)) slots.set(key, { ...s, key });
     const m = cells.get(r.productId) ?? new Map<string, ProductPrice>();
-    if (!m.has(key)) m.set(key, r);
+    const was = m.get(key), [top, low] = was && dearer(was, r) <= 0 ? [was, r] : [r, was];
+    m.set(key, top);
     cells.set(r.productId, m);
+    if (low && low.cost !== top.cost) { const d = dups.get(r.productId) ?? new Map<string, number[]>(); d.set(key, [...(d.get(key) ?? []), low.cost]); dups.set(r.productId, d); }
   }
-  return { slots: [...slots.values()].sort(compareSlots), cells, years: [...years].sort((a, b) => a - b) };
-}
-
-/**
- * Khung giá cho lựa chọn tạo nhanh từ báo giá: lấy khung của dịch vụ đang phủ ngày đó (ưu tiên mùa cụ thể, dòng mọi khách),
- * không có thì cả năm của ngày đó, mùa Thường.
- */
-export function slotForDate(siblingPrices: ProductPrice[], date: ISODate): PriceSlot {
-  const hit = siblingPrices
-    .filter((x) => !x.supplierId && x.validFrom <= date && date <= x.validTo && x.dayType === "ALL" && (x.paxType ?? "ALL") === "ALL" && x.minPax == null && x.maxPax == null)
-    .sort((a, b) => SEASON_ORDER[b.season] - SEASON_ORDER[a.season] || b.validFrom.localeCompare(a.validFrom))[0];
-  if (hit) return slotOf(hit);
-  const y = date.slice(0, 4);
-  return { season: "NORMAL", validFrom: `${y}-01-01`, validTo: `${y}-12-31`, dayType: "ALL", paxType: "ALL", currency: "VND" };
-}
-
-/** Đọc số tiền gõ / dán: "1.250.000", "1,250,000", "1 250 000" → 1250000; USD giữ phần thập phân "12.5" */
-export function parseMoney(raw: string, currency: "VND" | "USD" = "VND"): number | null | undefined {
-  const t = raw.trim();
-  if (!t) return null;
-  const clean = currency === "USD" ? t.replace(/[,\s$]/g, "") : t.replace(/[.,\s₫đ]/gi, "");
-  const n = Number(clean);
-  return Number.isFinite(n) && n >= 0 && n <= 1e12 ? n : undefined;
+  return { slots: [...slots.values()].sort(compareSlots), cells, dups, years: [...years].sort((a, b) => a - b) };
 }
 
 /** Bảng dán từ Excel / Sheet: dòng tách \n, cột tách tab */

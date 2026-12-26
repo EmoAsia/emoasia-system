@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoDaysFor, insertProgramDay, moveProgramDay, movedDayNo, removeProgramDay, resizeProgram, sameAutoDays, syncAutoDays, type AutoDay, type AutoProduct } from "@/lib/domain/auto-days";
+import { autoDaysFor, autoProduct, doubleGuideDays, insertProgramDay, moveProgramDay, movedDayNo, offPlaceDays, removeProgramDay, resizeProgram, sameAutoDays, syncAutoDays, type AutoDay, type AutoProduct } from "@/lib/domain/auto-days";
 
 // Hà Nội N1–2, Hạ Long N3, Ninh Bình (đi trong ngày) N4 → nghỉ Hà Nội, về N5
 const HN = "hn", HL = "hl", NB = "nb";
@@ -40,6 +40,56 @@ describe("autoDaysFor", () => {
   it("sameAutoDays không phụ thuộc thứ tự", () => {
     expect(sameAutoDays({ days: [2, 1], whole: false }, { days: [1, 2], whole: false })).toBe(true);
     expect(sameAutoDays({ days: [1], whole: false }, { days: [1, 2], whole: false })).toBe(false);
+  });
+});
+
+describe("dịch vụ theo miền", () => {
+  const cities = [{ id: HN, region: "NORTH" as const }, { id: HL, region: "NORTH" as const }, { id: "ha", region: "CENTRAL" as const }, { id: "sg", region: "SOUTH" as const }];
+  const P = (o: Partial<Parameters<typeof autoProduct>[0]>) => autoProduct({ category: "GUIDE", unit: "DAY", name: "Guide tiếng Anh cả ngày", ...o }, cities);
+  // Hà Nội N1–3 (Hạ Long N2), Hội An N4–5, Sài Gòn N6–7, về N8
+  const tour: AutoDay[] = [HN, HL, HN, "ha", "ha", "sg", "sg", undefined].map((cityId, i) => ({ dayNo: i + 1, cityId }));
+  it("guide của từng miền chỉ gán ngày ở miền đó, cộng lại đúng số ngày tour", () => {
+    expect(autoDaysFor(P({ region: "NORTH" }), tour).days).toEqual([1, 2, 3]);
+    expect(autoDaysFor(P({ region: "CENTRAL" }), tour).days).toEqual([4, 5]);
+    expect(autoDaysFor(P({ region: "SOUTH" }), tour).days).toEqual([6, 7, 8]);
+    expect(autoDaysFor(P({}), tour).days).toHaveLength(8);
+  });
+  it("ngày giữa chưa chọn nơi nghỉ: vẫn thuộc miền của ngày trước", () => {
+    const hole = tour.map((d) => (d.dayNo === 5 ? { dayNo: 5 } : d));
+    expect(autoDaysFor(P({ region: "CENTRAL" }), hole).days).toEqual([4, 5]);
+    expect(autoDaysFor(P({ region: "SOUTH" }), hole).days).toEqual([6, 7, 8]);
+  });
+  it("chương trình chưa ghi nơi nào: guide mọi ngày như cũ; tới miền khác: không gán", () => {
+    expect(autoDaysFor(P({ region: "NORTH" }), [{ dayNo: 1 }, { dayNo: 2 }]).days).toEqual([1, 2]);
+    expect(autoDaysFor(P({ region: "PHU_QUOC" }), tour)).toEqual({ days: [], whole: false });
+  });
+  it("đón / tiễn sân bay theo chặng ở miền đó, không ra sân bay giữa Hà Nội – Hạ Long – Hà Nội", () => {
+    const xe = (name: string, cityIds: string[]) => P({ category: "TRANSPORT", unit: "VEHICLE_TRIP", name, cityIds });
+    expect(autoDaysFor(xe("Đón/tiễn sân bay Nội Bài", [HN]), tour).days).toEqual([1, 4]);
+    expect(autoDaysFor(xe("Đón sân bay Đà Nẵng", ["ha"]), tour).days).toEqual([4]);
+    expect(autoDaysFor(xe("Tiễn sân bay Tân Sơn Nhất", ["sg"]), tour).days).toEqual([8]);
+    // Quay lại Hà Nội cuối tour: hai chặng
+    const back: AutoDay[] = [HN, "ha", HN, undefined].map((cityId, i) => ({ dayNo: i + 1, cityId }));
+    expect(autoDaysFor(xe("Đón/tiễn sân bay Nội Bài", [HN]), back).days).toEqual([1, 2, 3, 4]);
+    // Đêm giữa chưa chọn nơi nghỉ: coi như chưa rời miền
+    const hole: AutoDay[] = [HN, undefined, HN, undefined].map((cityId, i) => ({ dayNo: i + 1, cityId }));
+    expect(autoDaysFor(xe("Đón/tiễn sân bay Nội Bài", [HN]), hole).days).toEqual([1, 4]);
+    // Không tới miền đó: ngày đầu / ngày cuối, có cảnh báo sai nơi
+    expect(autoDaysFor(xe("Đón sân bay Phú Quốc", ["pq"]), tour).days).toEqual([1]);
+  });
+  it("cảnh báo ngày không tới nơi của dịch vụ: khác miền, tính cả nơi nghỉ đêm trước", () => {
+    const xe = P({ category: "TRANSPORT", unit: "VEHICLE_TRIP", name: "Đón/tiễn sân bay Nội Bài", cityIds: [HN] });
+    expect(offPlaceDays(xe, [1, 4, 8], tour)).toEqual([8]);
+    expect(offPlaceDays(P({ region: "CENTRAL" }), [3, 4, 6], tour)).toEqual([3]);
+    // Khách sạn phải đúng thành phố của đêm đó
+    expect(offPlaceDays(P({ category: "HOTEL", unit: "ROOM_NIGHT", name: "KS", cityIds: [HN] }), [1, 2, 3], tour)).toEqual([2]);
+    expect(offPlaceDays(P({}), [1, 8], tour)).toEqual([]);
+    expect(offPlaceDays(P({ category: "WATER", unit: "PAX", name: "Nước uống", region: "NORTH" }), [6], tour)).toEqual([]);
+  });
+  it("2 guide cả ngày cùng một ngày; guide đón tiễn không tính", () => {
+    const g = (name: string, dayNo: number) => ({ category: "GUIDE" as const, name, productId: name, dayNo });
+    expect(doubleGuideDays([g("Guide miền Bắc", 1), g("Guide miền Bắc", 2), g("Guide miền Trung", 2), g("Guide đón/tiễn sân bay", 1)])).toEqual({ days: [2], names: ["Guide miền Bắc", "Guide miền Trung"] });
+    expect(doubleGuideDays([g("Guide miền Bắc", 1), g("Guide miền Trung", 2)])).toBeUndefined();
   });
 });
 

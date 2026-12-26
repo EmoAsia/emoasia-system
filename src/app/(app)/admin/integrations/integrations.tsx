@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { confirmDialog } from "@/components/confirm-dialog";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Copy, Link2, Pencil, Plus, ShieldCheck, Trash2, Webhook } from "lucide-react";
-import { checkChannel, deleteChannel, rotateWebhook, saveChannel } from "@/app/actions/integrations";
+import { checkChannel, removeChannel, rotateWebhook, saveChannel } from "@/app/actions/integrations";
 import { ActionDialog } from "@/components/action-dialog";
 import { Field } from "@/components/form-field";
 import { ToneBadge } from "@/components/status-badge";
@@ -11,9 +12,13 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useRun } from "@/components/use-run";
+import { SILENT_HOURS, dayHoursSince } from "@/lib/inbox";
 import type { IntegrationChannel } from "@/lib/integrations/store";
+import { cn } from "@/lib/utils";
+import { fmtDateTime } from "@/lib/domain/dates";
 
-const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "—");
+const fmt = (iso?: string) => (iso ? fmtDateTime(iso) : "—");
 
 export function ChannelDialog({ c, canStoreToken }: { c?: IntegrationChannel; canStoreToken: boolean }) {
   return (
@@ -46,7 +51,7 @@ export function ChannelDialog({ c, canStoreToken }: { c?: IntegrationChannel; ca
 
 function WebhookButton({ c }: { c: IntegrationChannel }) {
   const [url, setUrl] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Dialog onOpenChange={(o) => !o && setUrl(null)}>
       <DialogTrigger asChild>
@@ -85,7 +90,7 @@ function WebhookButton({ c }: { c: IntegrationChannel }) {
 }
 
 function CheckButton({ id }: { id: string }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Button variant="outline" size="sm" disabled={pending} onClick={() => start(async () => {
       const r = await checkChannel(id);
@@ -97,16 +102,23 @@ function CheckButton({ id }: { id: string }) {
   );
 }
 
-function DeleteButton({ c }: { c: IntegrationChannel }) {
-  const [pending, start] = useTransition();
+/** Trang đã có hội thoại → Ngừng dùng (giữ chat); trang chưa nhận tin nào → xoá hẳn */
+function RemoveButton({ c }: { c: IntegrationChannel }) {
+  const [pending, start] = useRun();
+  const keep = c.chats > 0;
+  // Đã ngừng dùng
+  if (keep && !c.active && !c.hasToken && !c.hasWebhook) return null;
+  const text = keep
+    ? `Ngừng dùng trang ${c.name}? Token và URL webhook bị bỏ, trang không nhận tin nữa. ${c.chats} hội thoại đã nhận giữ nguyên trong request / booking. Nhớ tắt webhook trên Pancake.`
+    : `Xoá trang ${c.name}? Trang chưa có hội thoại nào; token và URL webhook bị xoá. Nhớ tắt webhook trên Pancake.`;
   return (
-    <Button variant="ghost" size="icon" className="size-8 text-rose-700" aria-label={`Xoá ${c.name}`} disabled={pending}
-      onClick={() => confirm(`Xoá trang ${c.name}? Token và sự kiện webhook đã nhận của trang này sẽ bị xoá; nhớ tắt webhook trên Pancake.`) && start(async () => {
-        const r = await deleteChannel(c.id);
+    <Button variant="ghost" size={keep ? "sm" : "icon"} className={cn("h-8 text-rose-700", !keep && "w-8")} aria-label={keep ? undefined : `Xoá ${c.name}`} disabled={pending}
+      onClick={() => confirmDialog(text, "Tiếp tục").then((ok) => { if (ok) start(async () => {
+        const r = await removeChannel(c.id);
         if (r.error) toast.error(r.error);
-        else toast.success("Đã xoá");
-      })}>
-      <Trash2 className="size-4" />
+        else toast.success(r.retired ? "Đã ngừng dùng trang" : "Đã xoá");
+      }); })}>
+      {keep ? "Ngừng dùng" : <Trash2 className="size-4" />}
     </Button>
   );
 }
@@ -121,7 +133,7 @@ export function IntegrationsPanel({ channels, canStoreToken }: { channels: Integ
       )}
       {channels.length === 0 && <p className="text-sm text-muted-foreground">Chưa nối trang nào.</p>}
       {channels.map((c) => {
-        const stale = c.hasWebhook && c.active && c.lastEventAt && Date.now() - Date.parse(c.lastEventAt) > 3 * 86_400_000;
+        const stale = c.hasWebhook && c.active && c.lastEventAt && dayHoursSince(c.lastEventAt) >= SILENT_HOURS;
         return (
           <div key={c.id} className="rounded-lg border p-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -131,7 +143,7 @@ export function IntegrationsPanel({ channels, canStoreToken }: { channels: Integ
               {c.active ? <ToneBadge t="green">Đang dùng</ToneBadge> : <ToneBadge t="gray">Tắt</ToneBadge>}
               <span className="ml-auto flex items-center gap-1">
                 <ChannelDialog c={c} canStoreToken={canStoreToken} />
-                <DeleteButton c={c} />
+                <RemoveButton c={c} />
               </span>
             </div>
             <dl className="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">

@@ -1,10 +1,12 @@
 import { effectivePrice } from "@/lib/domain/catalog";
 import type { City } from "../domain/city";
 import { ROLE_LABEL, TEAM_LABEL } from "../domain/labels";
-import type { TourDay, TourLine, TourProduct } from "../domain/tour";
+import { blockRow } from "../domain/program";
+import type { TourBlock, TourDay, TourLine, TourProduct } from "../domain/tour";
 import { canManageTours, canViewBookingQuotes, canViewCatalog, canViewQuotes, canViewRequests, canViewSuppliers, canViewTours } from "../rbac";
 import { quoteHref } from "../trip-nav";
 import { quoteTrip } from "../domain/quote-owner";
+import { quoteParts } from "../data/repo";
 import { ToolError, type ToolCtx } from "./tools";
 
 /**
@@ -16,27 +18,26 @@ const link = (c: ToolCtx, path: string) => c.baseUrl.replace(/\/$/, "") + path;
 const bySort = <T extends { sort?: number }>(a: T, b: T) => (a.sort ?? 0) - (b.sort ?? 0);
 
 /** Báo giá ở dạng save_quote nhận (giống trình soạn báo giá gửi lên) */
-export function quoteForEdit(c: ToolCtx, quoteId: string) {
+export async function quoteForEdit(c: ToolCtx, quoteId: string) {
   const q = c.d.quotes.find((x) => x.id === quoteId.trim());
   const { r, b } = q ? quoteTrip(c.d, q) : {};
   if (!q || (q.bookingId ? !b || !canViewBookingQuotes(c.user, b) : !r || !canViewQuotes(c.user, r, b))) throw new ToolError(`Không tìm thấy báo giá "${quoteId}" (hoặc bạn không có quyền xem)`);
-  const days = c.d.quoteDays.filter((x) => x.quoteId === q.id).sort((a, z) => a.dayNo - z.dayNo);
-  const lines = c.d.quoteLines.filter((x) => x.quoteId === q.id).sort(bySort);
-  const blocks = c.d.quoteBlocks.filter((x) => x.quoteId === q.id).sort(bySort);
+  const { quoteDays: days, quoteLines, quoteBlocks } = await quoteParts([q.id]);
+  const lines = [...quoteLines].sort(bySort), blocks = [...quoteBlocks].sort(bySort);
   return {
     quoteId: q.id,
     revision: q.revision,
     status: q.status,
     editable: q.status === "DRAFT",
     url: link(c, quoteHref(q)),
-    hint: "Sửa trong input rồi gọi run_action save_quote { quoteId, input }. unitCost = giá vốn 1 đơn vị (VND) — lấy từ search_catalog; productId null = dòng tự nhập. Tổng / giá bán server tự tính.",
+    hint: "Sửa trong input rồi gọi run_action save_quote { quoteId, input }. Mục Bao gồm khách thấy tự suy từ dịch vụ: blocks INCLUDED chỉ cần cho mục khác dịch vụ. unitCost = giá vốn 1 đơn vị (VND) — lấy từ search_catalog; costManual true = giá sửa tay, không đổi theo danh mục; productId null = dòng tự nhập. adults từ 10 tuổi (gồm foc khách miễn phí: tính vốn, không trả tiền), children 4–9 tuổi trả childPct % giá land người lớn, infants dưới 4 tuổi không tính. Tổng / giá bán server tự tính.",
     input: {
       updatedAt: q.updatedAt,
-      title: q.title ?? "", startDate: q.startDate ?? "", adults: q.adults, children: q.children, rooms: q.rooms,
+      title: q.title ?? "", startDate: q.startDate ?? "", adults: q.adults, children: q.children, infants: q.infants ?? 0, foc: q.foc ?? 0, childPct: q.childPct ?? null, rooms: q.rooms,
       marginLand: q.marginLand, marginFlight: q.marginFlight, marginOverseas: q.marginOverseas, usdRate: q.usdRate,
       singleSupplement: q.singleSupplement ?? null, singleGuests: q.singleGuests ?? 0, note: q.note ?? "",
-      introEn: q.introEn ?? "", coverImageUrl: q.coverImageUrl ?? "", showPrice: q.showPrice ?? true, validUntil: q.validUntil ?? "",
-      pricingMode: q.pricingMode ?? "CATALOG", currency: q.currency ?? "USD", rounding: "SHEET",
+      introEn: q.introEn ?? "", showPrice: q.showPrice ?? true, validUntil: q.validUntil ?? "",
+      pricingMode: q.pricingMode ?? "CATALOG", currency: q.currency ?? "USD",
       depositPercent: q.depositPercent ?? null,
       days: days.map((x) => ({
         dayNo: x.dayNo, title: x.title ?? "", meals: x.meals ?? "", overnight: x.overnight ?? "", cityId: x.cityId ?? null, destCityIds: x.destCityIds ?? [],
@@ -44,9 +45,9 @@ export function quoteForEdit(c: ToolCtx, quoteId: string) {
       })),
       lines: lines.map((l, i) => ({
         dayNo: l.dayNo ?? null, sort: i, productId: l.productId ?? null, category: l.category, name: l.name, unit: l.unit,
-        unitCost: l.unitCost, quantity: l.quantity, times: l.times, perPax: l.perPax ?? null, km: l.km ?? null, note: l.note ?? "",
+        unitCost: l.unitCost, costManual: !!l.costManual, quantity: l.quantity, times: l.times, perPax: l.perPax ?? null, km: l.km ?? null, note: l.note ?? "",
       })),
-      blocks: blocks.map((x, i) => ({ kind: x.kind, title: x.title, bodyEn: x.bodyEn, sort: i })),
+      blocks: blocks.map((x, i) => blockRow(x, i)),
       priceLines: (q.priceLines ?? []).map((l) => ({ ...l, label: l.label ?? "" })),
       paxTiers: (q.paxTiers ?? []).map((t) => ({ pax: t.pax, price: t.price, auto: !!t.auto })),
     },
@@ -54,7 +55,7 @@ export function quoteForEdit(c: ToolCtx, quoteId: string) {
 }
 
 /** Tour mẫu ở dạng save_tour nhận */
-export function tourForEdit(c: ToolCtx, t: { tour: TourProduct; days: TourDay[]; lines: TourLine[]; blocks: { kind: string; title: string; bodyEn: string; sort?: number }[] } | undefined, tourId: string) {
+export function tourForEdit(c: ToolCtx, t: { tour: TourProduct; days: TourDay[]; lines: TourLine[]; blocks: TourBlock[] } | undefined, tourId: string) {
   if (!canViewTours(c.user) || !t) throw new ToolError(`Không tìm thấy tour "${tourId}" (hoặc bạn không có quyền xem)`);
   return {
     tourId: t.tour.id,
@@ -64,7 +65,7 @@ export function tourForEdit(c: ToolCtx, t: { tour: TourProduct; days: TourDay[];
     input: {
       updatedAt: t.tour.updatedAt ?? "",
       code: t.tour.code ?? "", name: t.tour.name, durationDays: t.tour.durationDays, regions: t.tour.regions ?? [],
-      introEn: t.tour.introEn ?? "", coverImageUrl: t.tour.coverImageUrl ?? "", note: t.tour.note ?? "", active: t.tour.active,
+      introEn: t.tour.introEn ?? "", note: t.tour.note ?? "", active: t.tour.active,
       days: [...t.days].sort((a, z) => a.dayNo - z.dayNo).map((x) => ({
         dayNo: x.dayNo, title: x.title ?? "", meals: x.meals ?? "", overnight: x.overnight ?? "", cityId: x.cityId ?? null, destCityIds: x.destCityIds ?? [],
         descriptionEn: x.descriptionEn ?? "", imageUrl: x.imageUrl ?? "",
@@ -73,7 +74,7 @@ export function tourForEdit(c: ToolCtx, t: { tour: TourProduct; days: TourDay[];
         dayNo: l.dayNo ?? null, sort: i, productId: l.productId ?? null, category: l.category, name: l.name, unit: l.unit,
         unitCost: l.unitCost, quantity: l.quantity ?? null, times: l.times ?? null, perPax: l.perPax ?? null, km: l.km ?? null, note: l.note ?? "",
       })),
-      blocks: [...t.blocks].sort(bySort).map((x, i) => ({ kind: x.kind, title: x.title, bodyEn: x.bodyEn, sort: i })),
+      blocks: [...t.blocks].sort(bySort).map((x, i) => blockRow(x, i)),
     },
   };
 }
@@ -109,7 +110,7 @@ export function searchCatalog(c: ToolCtx, cities: City[], a: SearchCatalogArgs) 
       // Giá 1 đơn vị dùng cho mấy khách (cabin, thuyền): số lượng = khách ÷ perPax làm tròn lên, gửi kèm perPax ở dòng báo giá
       perPax: p.perPax ?? null, ...(p.perPaxUnclear ? { perPaxUnclear: true } : {}),
       region: p.region ?? null, cities: (p.cityIds ?? []).map((id) => cityCode.get(id)).filter(Boolean), supplier: supplierName(p.supplierId),
-      km: p.km ?? null, vehicleSeats: p.vehicleSeats ?? null, needsReview: !!p.needsReview,
+      km: p.km ?? null, vehicleSeats: p.vehicleSeats ?? null,
       // Hết giá: giá cũ mà màn báo giá đang dùng
       ...(() => {
         const own = c.d.productPrices.filter((x) => x.productId === p.id && !x.supplierId);

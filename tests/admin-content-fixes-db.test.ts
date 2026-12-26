@@ -15,8 +15,10 @@ import * as T from "@/app/actions/tours";
 import { db } from "@/lib/data/repo";
 import { tourDetail, toursData } from "@/lib/data/tours";
 import { sql } from "@/lib/data/sql";
+import { addDays, todayISO } from "@/lib/domain/dates";
 import type { Role, User } from "@/lib/domain/types";
 import { actAs } from "@/lib/session";
+import { dbq } from "./db-quotes";
 
 const q = async <R = Record<string, unknown>,>(t: string, p?: unknown[]) => (await sql()).query<R>(t, p);
 const fd = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
@@ -41,7 +43,7 @@ describe("Thông số kinh doanh", () => {
     ]));
     expect(await setting()).toMatchObject({ companyName: "CTY A", usdRate: 25900, vehicleRules: [{ seats: 16 }], features: { quotes: true, finance: true } });
   });
-  it("tỉ giá có dấu nghìn, % dấu phẩy đọc đúng; ô trống / chữ báo lỗi, không thành 0", async () => {
+  it("tỷ giá có dấu nghìn, % dấu phẩy đọc đúng; ô trống / chữ báo lỗi, không thành 0", async () => {
     expect(await as("ADMIN", () => S.saveSettings({}, fd({ usdRate: "26.000", minMarginB2C: "17,5", minMarginGroup10: "12.345" })))).toMatchObject({ ok: true });
     expect(await setting()).toMatchObject({ usdRate: 26000, minMarginB2C: 17.5 });
     const r = await as("ADMIN", () => S.saveSettings({}, fd({ usdRate: "26", minMarginB2C: "", depositPercent: "ba mươi" })));
@@ -61,6 +63,18 @@ describe("Người dùng", () => {
     const bad = await as("ADMIN", () => S.saveUser(s.id, {}, form(s, { rateSolo: "", kpiTarget: "abc" })));
     expect(bad.fieldErrors).toEqual({ rateSolo: "Nhập số từ 0 đến 100", kpiTarget: "Nhập số không âm" });
   });
+  it("đổi tỷ lệ hoa hồng: mặc định áp từ booking chốt ngày mai, chọn được ngày; không đổi tỷ lệ thì không ghi mốc", async () => {
+    const s = await user("SALES"), hist = async () => (await q<{ h: unknown }>("SELECT rate_history AS h FROM app.app_user WHERE id = $1", [s.id]))[0].h;
+    await q("UPDATE app.app_user SET rate_solo = 0.08, rate_pair_main = 0.05, rate_pair_sub = 0.03, rate_history = '[]' WHERE id = $1", [s.id]);
+    await as("ADMIN", () => S.saveUser(s.id, {}, form(s, { team_SALES: "on" })));
+    expect(await hist()).toEqual([]);
+    await as("ADMIN", () => S.saveUser(s.id, {}, form(s, { team_SALES: "on", rateSolo: "10" })));
+    expect(await hist()).toEqual([{ before: addDays(todayISO(), 1), solo: 0.08, main: 0.05, support: 0.03 }]);
+    await as("ADMIN", () => S.saveUser(s.id, {}, form(s, { team_SALES: "on", rateSolo: "9", ratesFrom: "2026-01-01" })));
+    expect(await hist()).toEqual([{ before: "2026-01-01", solo: 0.08, main: 0.05, support: 0.03 }]);
+    expect((await as("ADMIN", () => S.saveUser(s.id, {}, form(s, { rateSolo: "7", ratesFrom: "mai" })))).fieldErrors?.ratesFrom).toBeTruthy();
+    expect((await db()).users.find((u) => u.id === s.id)?.rateHistory).toHaveLength(1);
+  });
   it("Quản trị cuối cùng không tự bỏ quyền Quản trị; còn người khác thì được", async () => {
     const me = await user("ADMIN");
     await q("UPDATE app.app_user SET active = false WHERE role = 'ADMIN' AND id <> $1", [me.id]);
@@ -76,7 +90,7 @@ describe("Người dùng", () => {
 describe("Tour mẫu", () => {
   const input = async (id: string) => {
     const t = (await tourDetail(id))!;
-    return { updatedAt: t.tour.updatedAt!, name: t.tour.name, durationDays: t.tour.durationDays, active: true, days: t.days.map((d) => ({ dayNo: d.dayNo, title: d.title })), lines: [], blocks: [] };
+    return { updatedAt: t.tour.updatedAt!, name: t.tour.name, durationDays: t.tour.durationDays, active: t.tour.active, days: t.days.map((d) => ({ dayNo: d.dayNo, title: d.title })), lines: [], blocks: [] };
   };
   it("hai người lưu cùng lúc từ cùng một bản: chỉ một người lưu được", async () => {
     const id = await redirected(as("ADMIN", () => T.createTour()));
@@ -96,7 +110,7 @@ describe("Tour mẫu", () => {
     expect(b.days.map((l) => [l.cityId, l.destCityIds])).toEqual(a.days.map((l) => [l.cityId, l.destCityIds]));
   });
   it("lưu báo giá thành tour; bản không có ngày (itinerary link ngoài) vẫn có ngày 1", async () => {
-    const d = await db();
+    const d = await dbq();
     const qt = d.quotes.find((x) => x.requestId && d.quoteDays.some((y) => y.quoteId === x.id) && d.quoteLines.some((y) => y.quoteId === x.id))!;
     const t = (await tourDetail(await redirected(as("ADMIN", () => T.saveQuoteAsTour(qt.id, "Từ báo giá")))))!;
     expect(t.days).toHaveLength(d.quoteDays.filter((x) => x.quoteId === qt.id).length);

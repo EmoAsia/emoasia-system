@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Booking, User } from "@/lib/domain/types";
 import {
-  canChangeCode, canEditBookingPrice, canEditBookingSales, canEditTravellers, canMarkFinalConfirmation, canOperateBooking, canSeeBooking, canWriteOpsLog,
+  canChangeCode, canEditBookingSales, canEditClosedAt, canEditTravellers, canMarkFinalConfirmation, canOperateBooking, canSeeBooking, canWriteOpsLog,
 } from "@/lib/rbac";
 
 const user = (p: Partial<User>): User => ({ id: "u", email: "u@x", name: "U", role: "SALES", active: true, loginMethods: [], ...p }) as User;
 const bk = (p: Partial<Booking>): Booking =>
-  ({ id: "b", code: "X", salesId: "u", customerName: "A", adults: 2, children: 0, closedAt: "2026-11-01", startDate: "2026-12-20", endDate: "2026-12-25", status: "RECEIVED", landTourVN: 0, landTourIntl: 0, airfare: 0, opsStatus: "NOT_SENT", ...p }) as Booking;
+  ({ id: "b", code: "X", salesId: "u", customerName: "A", adults: 2, children: 0, closedAt: "2026-11-01", startDate: "2026-12-20", endDate: "2026-12-25", status: "ACTIVE", landTourVN: 0, landTourIntl: 0, airfare: 0, opsStatus: "NOT_SENT", ...p }) as Booking;
 
 describe("phối hợp sales ↔ điều hành (D20)", () => {
   const sales = user({});
@@ -16,12 +16,13 @@ describe("phối hợp sales ↔ điều hành (D20)", () => {
   const sm = user({ id: "sm", role: "SALES_MANAGER" });
   const sent = bk({ opsStatus: "IN_PROGRESS", opsOwnerId: "op" });
 
-  it("sales sửa booking của mình kể cả sau khi gửi; giá + code khoá sau khi gửi", () => {
+  it("sales sửa booking của mình (cả giá bán) kể cả sau khi gửi; ngày chốt + code khoá sau khi gửi", () => {
     expect(canEditBookingSales(sales, sent)).toBe(true);
     expect(canEditBookingSales(other, sent)).toBe(false);
-    expect(canEditBookingPrice(sales, bk({}))).toBe(true);
-    expect(canEditBookingPrice(sales, sent)).toBe(false);
-    expect(canEditBookingPrice(mgr, sent)).toBe(true);
+    expect(canEditClosedAt(sales, bk({}))).toBe(true);
+    expect(canEditClosedAt(sales, sent)).toBe(false);
+    expect(canEditClosedAt(other, bk({}))).toBe(false);
+    expect(canEditClosedAt(mgr, sent)).toBe(true);
     expect(canChangeCode(sales, bk({}))).toBe(true);
     expect(canChangeCode(sales, sent)).toBe(false);
   });

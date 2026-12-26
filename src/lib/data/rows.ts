@@ -7,7 +7,7 @@ export type Table =
   | "customer_invoice" | "fin_account" | "fin_category" | "fin_txn"
   | "supplier_product" | "supplier_contact" | "supplier_bank_account" | "supplier_contract"
   | "tour_product" | "tour_product_day" | "tour_product_line" | "tour_product_block" | "city"
-  | "transport_route" | "transport_tariff" | "toll_segment" | "transport_holiday"
+  | "transport_route" | "transport_tariff" | "toll_segment"
   | "import_batch" | "integration_channel" | "chat_event" | "chat_conversation" | "chat_message";
 
 const TO_SNAKE: Record<string, string> = { landTourVN: "land_tour_vn" };
@@ -33,9 +33,10 @@ export function fromRow<T>(r: Row): T {
   return o as T;
 }
 
+const isObj = (v: unknown) => !!v && typeof v === "object" && !(v instanceof Date);
+/** Object, mảng chứa object → jsonb. Mảng chữ / số giữ nguyên (cột text[]); mảng chữ cho cột jsonb thì nơi gọi tự JSON.stringify */
 function toParam(v: unknown) {
-  if (v && typeof v === "object" && !Array.isArray(v) && !(v instanceof Date)) return JSON.stringify(v);
-  return v;
+  return isObj(v) && (!Array.isArray(v) || v.some(isObj)) ? JSON.stringify(v) : v;
 }
 
 /** INSERT 1 dòng, trả về id. Bỏ qua trường undefined. */

@@ -53,11 +53,11 @@ export function Metric({
 }) {
   const body = (
     <>
-      <div className="flex items-center gap-1 text-xs text-muted-foreground">{label}</div>
+      <div className={cn("flex items-center gap-1 text-xs text-muted-foreground", info && "pr-6")}>{label}</div>
       <div className={cn("truncate text-xl font-semibold tracking-tight tabular-nums", metricToneCls(tone))}>
         {value}{unit && <small className="ml-1 text-xs font-medium text-muted-foreground">{unit}</small>}
       </div>
-      {hint && <div className="truncate text-xs text-muted-foreground">{hint}</div>}
+      {hint && <div className="text-xs text-muted-foreground sm:truncate">{hint}</div>}
       {children}
     </>
   );
@@ -85,7 +85,7 @@ export function Section({
   count?: React.ReactNode;
   info?: React.ReactNode;
   action?: React.ReactNode;
-  children: React.ReactNode;
+  children?: React.ReactNode;
   className?: string;
   bodyClassName?: string;
 }) {
@@ -95,9 +95,9 @@ export function Section({
         <h3 className="text-[15px] font-semibold">{title}</h3>
         {count != null && <span className="text-sm text-muted-foreground tabular-nums">{count}</span>}
         {info && <InfoTip>{info}</InfoTip>}
-        {action && <div className="ml-auto flex items-center gap-2">{action}</div>}
+        {action && <div className="ml-auto flex flex-wrap items-center gap-2">{action}</div>}
       </div>
-      <div className={bodyClassName}>{children}</div>
+      {children && <div className={bodyClassName}>{children}</div>}
     </section>
   );
 }
@@ -177,9 +177,9 @@ export function TaskRow({ kind, kindTone, who, sub, detail, due, dueTone, href, 
   );
   const grid = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 md:grid-cols-[8rem_minmax(0,11rem)_minmax(0,1fr)_10.5rem]";
   return (
-    <div className={cn("group relative border-t first:border-t-0 transition-colors hover:bg-muted/40", className)}>
-      {href ? <Link href={href} className={grid}>{inner}</Link> : <div className={grid}>{inner}</div>}
-      {action && <div className="absolute top-1/2 right-[12rem] -translate-y-1/2">{action}</div>}
+    <div className={cn("border-t first:border-t-0 transition-colors hover:bg-muted/40 md:flex md:items-center", className)}>
+      {href ? <Link href={href} className={cn(grid, "md:min-w-0 md:flex-1")}>{inner}</Link> : <div className={cn(grid, "md:min-w-0 md:flex-1")}>{inner}</div>}
+      {action !== undefined && <div className="px-4 pb-2.5 empty:hidden md:w-32 md:shrink-0 md:p-0 md:pr-3 md:empty:block">{action}</div>}
     </div>
   );
 }

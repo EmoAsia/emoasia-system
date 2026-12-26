@@ -30,7 +30,7 @@ describe("checkArgs", () => {
     expect(checkArgs(spec("update_request"), { requestId: "x" }, { pax: 3 })).toBeNull();
   });
   it("không huỷ booking / dịch vụ qua AI", () => {
-    expect(checkArgs(spec("set_booking_status"), { bookingId: "x" }, { status: "CANCELLED" })).toMatch(/huỷ/);
+    expect(ACTION_NAMES.filter((k) => /cancel_booking|restore|booking_status/.test(k))).toEqual([]);
     expect(checkArgs(spec("save_service"), { bookingId: "x" }, { status: "CANCELLED", category: "HOTEL", description: "a" })).toMatch(/huỷ/);
   });
 });

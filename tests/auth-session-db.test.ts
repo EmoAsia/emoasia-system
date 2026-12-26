@@ -18,15 +18,16 @@ vi.mock("next/headers", () => ({
 import AuthorizePage from "@/app/oauth/authorize/page";
 import * as SES from "@/app/actions/session";
 import { startImpersonation, stopImpersonation } from "@/app/actions/impersonate";
-import { saveUser, setTempPassword } from "@/app/actions/settings";
+import { saveUser, setTempPassword, signOutEverywhere } from "@/app/actions/settings";
 import { GET as cron } from "@/app/api/cron/daily/route";
 import { GET as oauthLogin } from "@/app/api/oauth/login/route";
+import { POST as oauthRegister } from "@/app/api/oauth/register/route";
 import { POST as oauthToken } from "@/app/api/oauth/token/route";
-import { createApiToken, issueApiToken, listApiTokens, tokenActive } from "@/lib/auth/api-token";
+import { createApiToken, issueApiToken, listApiTokens, tokenActive, verifyApiToken } from "@/lib/auth/api-token";
 import { registerClient } from "@/lib/auth/oauth";
 import { hashPassword } from "@/lib/auth/password";
 import { RETURN_COOKIE, takeReturn } from "@/lib/auth/return-to";
-import { ADMIN_COOKIE, createSession, destroySession, SESSION_COOKIE, sessionUserId } from "@/lib/auth/session";
+import { ADMIN_COOKIE, createSession, destroySession, listSessions, SESSION_COOKIE, sessionUserId } from "@/lib/auth/session";
 import { db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
 import { currentUser, impersonation } from "@/lib/session";
@@ -60,7 +61,7 @@ describe("server action phải có đăng nhập", () => {
   /** Không cần phiên: đăng nhập / đăng xuất, và link công khai (kiểm bằng mã link) */
   const PUBLIC = new Set([
     "session.demoLoginEnabled", "session.signInAs", "session.signInWithPassword", "session.signOut", "impersonate.stopImpersonation",
-    "program.confirmProgram", "ops.supplierRespond", "ops.markSupplierViewed", "invoice.recordInvoiceView",
+    "program.confirmProgram", "program.askProgramChange", "ops.supplierRespond", "ops.supplierConfirmAll", "ops.markSupplierViewed", "invoice.recordInvoiceView",
   ]);
   // Trường tối thiểu để qua bước kiểm đầu vào đứng trước bước kiểm phiên
   const ID = "00000000-0000-4000-8000-000000000001";
@@ -94,17 +95,46 @@ describe("server action phải có đăng nhập", () => {
 });
 
 describe("đăng nhập mật khẩu", () => {
-  it("nhiều lần sai cùng lúc vẫn bị đếm đủ và khoá", async () => {
+  const at = (ip: string) => S.headers.set("x-forwarded-for", ip);
+  it("nhiều lần sai cùng lúc vẫn bị đếm đủ và khoá; hết giờ thì thử lại được", async () => {
     const u = await user("SALES", { password: true });
+    at("10.0.0.1");
     const rs = await Promise.all(Array.from({ length: 8 }, (_, i) => login(u.email, `sai-${i}`)));
     expect(rs.every((r) => r.error)).toBe(true);
-    expect((await login(u.email, PASS)).error).toContain("tạm khoá");
-    // Hết hạn khoá: được thử lại từ đầu, đúng thì vào và xoá bộ đếm
-    await q("UPDATE app.app_user SET locked_until = now() - interval '1 minute' WHERE id = $1", [u.id]);
+    expect((await login(u.email, PASS)).error).toContain("thử lại sau");
+    await q("UPDATE app.rate_limit SET reset_at = now() - interval '1 minute' WHERE key LIKE 'login:' || $1 || ':%'", [u.email]);
     expect((await login(u.email, "sai")).error).toBe("Email hoặc mật khẩu không đúng");
     expect(await goesTo(login(u.email, PASS))).toBe("/");
-    expect((await q("SELECT failed_logins, locked_until FROM app.app_user WHERE id = $1", [u.id]))[0]).toEqual({ failed_logins: 0, locked_until: null });
+    expect(await q("SELECT 1 FROM app.rate_limit WHERE key LIKE 'login:' || $1 || ':%'", [u.email])).toEqual([]);
     expect((await currentUser())?.id).toBe(u.id);
+  });
+
+  it("người ngoài thử sai không khoá được nhân viên đăng nhập từ nơi khác; Quản trị được báo", async () => {
+    const [a, u] = [await user("ADMIN"), await user("SALES", { password: true })];
+    at("203.0.113.9");
+    for (let i = 0; i < 7; i++) await login(u.email, "do-tham");
+    at("10.0.0.2");
+    expect(await goesTo(login(u.email, PASS))).toBe("/");
+    expect((await q<{ text: string }>("SELECT text FROM app.notification WHERE user_id = $1 AND kind = 'SYSTEM'", [a.id])).map((x) => x.text).join()).toContain(u.name);
+  });
+
+  it("câu trả lời giống hệt nhau cho email có thật và không có thật", async () => {
+    const u = await user("SALES", { password: true });
+    at("10.0.0.3");
+    const say = async (email: string) => { const out: unknown[] = []; for (let i = 0; i < 7; i++) out.push((await login(email, "sai")).error); return out; };
+    expect(await say("khong-co@example.com")).toEqual(await say(u.email));
+  });
+
+  it("một nơi thử nhiều email bị chặn cả nơi đó; đăng nhập đúng không bị tính", async () => {
+    const u = await user("SALES", { password: true });
+    at("198.51.100.7");
+    await goesTo(login(u.email, PASS));
+    await login("thu1@example.com", "sai");
+    expect(await q("SELECT hits FROM app.rate_limit WHERE key = 'login-ip:198.51.100.7'")).toEqual([{ hits: 1 }]);
+    await q("UPDATE app.rate_limit SET hits = 40 WHERE key = 'login-ip:198.51.100.7'");
+    expect((await login(u.email, PASS)).error).toContain("thử lại sau");
+    at("10.0.0.4");
+    expect(await goesTo(login(u.email, PASS))).toBe("/");
   });
 
   it("chọn nhanh vai trò không chạy ở Production dù DEMO_LOGIN còn bật", async () => {
@@ -206,7 +236,78 @@ describe("Quản trị sửa người dùng", () => {
   });
 });
 
+describe("thiết bị đang đăng nhập", () => {
+  /** Mở thêm 1 thiết bị khác cho người này, trả về cookie của thiết bị đó */
+  const device = async (id: string) => { const keep = S.jar.get(SESSION_COOKIE); await createSession(id, "google"); const t = S.jar.get(SESSION_COOKIE)!; if (keep) S.jar.set(SESSION_COOKIE, keep); return t; };
+
+  it("xem và đăng xuất từng thiết bị / mọi thiết bị khác; không đụng được phiên người khác", async () => {
+    const [u, v] = [await user("SALES"), await user("SALES")];
+    await device(v.id);
+    S.jar.clear();
+    await createSession(u.id, "google");
+    await device(u.id); await device(u.id);
+    const list = await listSessions(u.id);
+    expect(list.map((x) => x.current)).toEqual([true, false, false]);
+    expect(await SES.signOutDevice((await listSessions(v.id))[0].id)).toHaveProperty("error");
+    expect(await SES.signOutDevice(list[1].id)).toEqual({ ok: true });
+    expect(await sessions(u.id)).toBe(2);
+    expect(await SES.signOutDevice()).toEqual({ ok: true });
+    expect((await listSessions(u.id)).map((x) => x.current)).toEqual([true]);
+    expect(await sessions(v.id)).toBe(1);
+  });
+
+  it("7 ngày không mở app thì phiên hết hạn; đang dùng thì lần dùng cuối được ghi", async () => {
+    const u = await user("SALES");
+    await createSession(u.id, "google");
+    await q("UPDATE app.session SET last_seen_at = now() - interval '6 days' WHERE user_id = $1", [u.id]);
+    expect((await currentUser())?.id).toBe(u.id);
+    expect((await q<{ ok: boolean }>("SELECT last_seen_at > now() - interval '1 minute' AS ok FROM app.session WHERE user_id = $1", [u.id]))[0].ok).toBe(true);
+    await q("UPDATE app.session SET last_seen_at = now() - interval '8 days' WHERE user_id = $1", [u.id]);
+    expect(await currentUser()).toBeNull();
+  });
+
+  it("đặt mật khẩu tạm, đăng xuất mọi thiết bị: ngắt cả kết nối AI; chưa đổi mật khẩu tạm thì token không chạy", async () => {
+    const [a, u] = [await user("ADMIN"), await user("SALES", { password: true })];
+    await createSession(a.id, "google");
+    const query = (await sql()).query;
+    const one = await createApiToken(query, u.id, "Claude");
+    await device(u.id);
+    expect((await setTempPassword(u.id)).tempPassword).toBeTruthy();
+    expect(await verifyApiToken(query, one.token)).toBeNull();
+    const two = await createApiToken(query, u.id, "Claude");
+    expect(await verifyApiToken(query, two.token)).toBeNull(); // mật khẩu tạm
+    await q("UPDATE app.app_user SET must_change_password = false WHERE id = $1", [u.id]);
+    expect((await verifyApiToken(query, two.token))?.userId).toBe(u.id);
+    await device(u.id);
+    expect(await signOutEverywhere(u.id)).toEqual({ ok: true });
+    expect(await sessions(u.id)).toBe(0);
+    expect(await verifyApiToken(query, two.token)).toBeNull();
+  });
+
+  it("tự đổi mật khẩu: ngắt cả kết nối AI; chỉ Quản trị đăng xuất người khác", async () => {
+    const u = await user("SALES", { password: true });
+    await createSession(u.id, "password");
+    const query = (await sql()).query, t = await createApiToken(query, u.id, "Claude");
+    expect(await goesTo(SES.changePassword({}, fd({ current: PASS, next: "matkhau-moi-22", confirm: "matkhau-moi-22" })))).toBe("/");
+    expect(await verifyApiToken(query, t.token)).toBeNull();
+    expect((await signOutEverywhere((await user("ADMIN")).id)).error).toBeTruthy();
+  });
+});
+
 describe("OAuth cho AI", () => {
+  it("đăng ký ứng dụng: chỉ khi AI đang bật, chỉ tên miền đã biết, có hạn mức", async () => {
+    const reg = (uri: string) => oauthRegister(new Request("https://app.example.com/api/oauth/register", { method: "POST", body: JSON.stringify({ client_name: "Claude", redirect_uris: [uri] }) }));
+    const flag = (on: boolean) => q("UPDATE app.setting SET value = jsonb_set(value, '{features}', coalesce(value->'features', '{}'::jsonb) || jsonb_build_object('mcp', $1::boolean)) WHERE id = 1", [on]);
+    S.headers.set("x-forwarded-for", "192.0.2.1");
+    await flag(false);
+    expect((await reg("https://claude.ai/api/mcp/auth_callback")).status).toBe(403);
+    await flag(true);
+    expect((await reg("https://claude.ai/api/mcp/auth_callback")).status).toBe(201);
+    expect((await reg("https://khac.example/cb")).status).toBe(400);
+    for (let i = 0; i < 30; i++) await reg("https://claude.ai/api/mcp/auth_callback");
+    expect((await reg("https://claude.ai/api/mcp/auth_callback")).status).toBe(429);
+  });
+
   it("quay lại trang cho phép sau đăng nhập: giữ nguyên tham số đã mã hoá", async () => {
     const next = `/oauth/authorize?${new URLSearchParams({ client_id: "emc_x", redirect_uri: "https://x.example/cb?a=1&b=2", state: "a+b/c==&d%" })}`;
     const res = await oauthLogin(new Request(`https://app.example.com/api/oauth/login?next=${encodeURIComponent(next)}`));
@@ -219,8 +320,8 @@ describe("OAuth cho AI", () => {
 
   it("yêu cầu sai tham số: báo tại trang, không tự chuyển sang địa chỉ ngoài", async () => {
     vi.stubGlobal("React", await import("react")); // trang .tsx chạy ngoài Next
-    const c = await registerClient((await sql()).query, { client_name: "X", redirect_uris: ["https://khac.example/cb"] });
-    const page = AuthorizePage({ searchParams: Promise.resolve({ client_id: c.client_id, redirect_uri: "https://khac.example/cb", response_type: "token" }) });
+    const c = await registerClient((await sql()).query, { client_name: "X", redirect_uris: ["https://claude.ai/cb"] });
+    const page = AuthorizePage({ searchParams: Promise.resolve({ client_id: c.client_id, redirect_uri: "https://claude.ai/cb", response_type: "token" }) });
     expect(await goesTo(page)).toBeUndefined();
   });
 

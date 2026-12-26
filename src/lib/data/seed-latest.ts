@@ -1,9 +1,9 @@
 import type { Product } from "../domain/catalog";
 import { suggestProductCities, type City } from "../domain/city";
-import type { OpsService, SupplierPayment } from "../domain/types";
 import { sendFormVersion } from "./booking-form";
+import { ensurePrepaidFund } from "./funds";
 import { fromRow, insertRow, updateRow } from "./rows";
-import { FORM_V2_CUSTOMER } from "./seed-cases";
+import { FORM_V2_CUSTOMER, PAX_CHANGE_CUSTOMER } from "./seed-cases";
 import type { Query } from "./sql";
 
 /** Dữ liệu GIẢ cho các phần chỉ dựng được trong DB (12/2026): xe theo tuyến, Booking form v2, đề nghị thanh toán đủ trạng thái, email… */
@@ -49,6 +49,13 @@ async function seedTransport(q: Query) {
       await q("INSERT INTO app.transport_std_price (route_id, vehicle_type_id, price) VALUES ($1, $2, $3)", [id, v, Number(p.cost)]);
       fixed.push({ route: id, vehicle: v, price: Number(p.cost), region: r.region });
     }
+    // Tuyến giá trọn: loại xe chưa ghi giá thì không có giá (db/0171) → ghi đủ 16 / 29 chỗ theo tỉ lệ đ/km, chừa xe 45 chỗ làm ca "chưa có giá"
+    const known = ps.map((p) => ({ i: VEHICLES.indexOf(`V${parseInt(p.vehicle, 10)}`), cost: Number(p.cost) })).sort((a, b) => b.i - a.i), rates = STD[r.region] ?? STD.NORTH;
+    for (const [i, code] of VEHICLES.entries()) {
+      if (!known.length || code === "V45" || parseInt(code.slice(1), 10) > (maxSeats ?? 99) || known.some((k) => k.i === i)) continue;
+      const base = known.find((k) => k.i < i) ?? known[known.length - 1];
+      await q("INSERT INTO app.transport_std_price (route_id, vehicle_type_id, price) VALUES ($1, $2, $3)", [id, veh.get(code), Math.round((base.cost * rates[i]) / rates[base.i] / 50_000) * 50_000]);
+    }
   }
   // Không đè định mức thật nếu database đã có
   for (const [region, rates] of Object.entries(STD)) for (const [i, per] of rates.entries()) {
@@ -73,15 +80,19 @@ async function seedTransport(q: Query) {
 
 /** Sales gửi cập nhật Booking form (v2): dòng đã đặt → Cần đổi / Cần huỷ, dòng mới → chờ đặt */
 async function seedFormV2(q: Query) {
-  const [b] = await q<{ id: string; sales_id: string; accepted_quote_id: string | null; form_note: string | null; start: string }>(
-    "SELECT id, sales_id, accepted_quote_id, form_note, to_char(start_date, 'YYYY-MM-DD') AS start FROM app.booking WHERE customer_name = $1", [FORM_V2_CUSTOMER]);
+  const [b] = await q<{ id: string; sales_id: string; start: string }>(
+    "SELECT id, sales_id, to_char(start_date, 'YYYY-MM-DD') AS start FROM app.booking WHERE customer_name = $1", [FORM_V2_CUSTOMER]);
   const item = async (name: string) => (await q<{ id: string }>("SELECT id FROM app.booking_form_item WHERE booking_id = $1 AND description LIKE $2 ORDER BY date LIMIT 1", [b.id, `${name}%`]))[0].id;
   await updateRow(q, "booking_form_item", await item("Du thuyền Ngọc Trai"), { quantity: 2, note: "Khách đi thêm bạn — đổi thành 2 cabin" });
   await updateRow(q, "booking_form_item", await item("Hà Nội city tour"), { removed: true });
   await q("INSERT INTO app.booking_form_item (booking_id, category, date, region, description, quantity, note, sort) VALUES ($1, 'MEAL', $2::date + 1, 'Hà Nội', 'Bữa tối kỷ niệm ngày cưới', 2, 'Bàn cạnh cửa sổ', 99)", [b.id, b.start]);
-  const services = (await q("SELECT * FROM app.ops_service WHERE booking_id = $1", [b.id])).map((r) => fromRow<OpsService>(r));
-  const paid = (await q("SELECT ops_service_id FROM app.fin_txn WHERE ops_service_id IS NOT NULL AND booking_id = $1", [b.id])).map((r) => fromRow<SupplierPayment>(r));
-  await sendFormVersion(q, { id: b.id, acceptedQuoteId: b.accepted_quote_id ?? undefined, formNote: b.form_note ?? undefined }, b.sales_id, { services, supplierPayments: paid, quoteLines: [] });
+  await sendFormVersion(q, b.id, b.sales_id);
+}
+
+/** Khách thêm 1 người sau khi đã gửi điều hành: Booking form báo số khách chưa gửi, chương trình chính lệch số khách */
+async function seedPaxChange(q: Query) {
+  const [b] = await q<{ id: string }>("UPDATE app.booking SET adults = adults + 1 WHERE customer_name = $1 RETURNING id", [PAX_CHANGE_CUSTOMER]);
+  await q("UPDATE app.request SET pax = pax + 1 WHERE booking_id = $1", [b.id]);
 }
 
 /** Thu chi: đề nghị đã chi / bị từ chối / tạm ứng guide, khoản kế toán đã xác nhận / chưa thấy tiền, giao dịch đã huỷ */
@@ -117,6 +128,41 @@ async function seedMoneyStates(q: Query) {
             WHERE a.name = 'Tiền mặt' AND c.name = 'Văn phòng phẩm, công cụ dụng cụ' LIMIT 1`, [acc]);
 }
 
+/** Tiền ra: tour đã về chờ quyết toán guide (có thu hộ khách), NCC phải hoàn, NCC có tiền trả trước, đề nghị hoàn tiền khách */
+async function seedMoneyOut(q: Query) {
+  const [bank] = await q<{ id: string }>("SELECT id FROM app.fin_account WHERE name = 'TK công ty VND'"), [cash] = await q<{ id: string }>("SELECT id FROM app.fin_account WHERE name = 'Tiền mặt'");
+  const [acc] = await q<{ id: string }>("SELECT id FROM app.app_user WHERE role = 'ACCOUNTANT' AND active ORDER BY created_at, email LIMIT 1");
+  const tours = await q<{ id: string; start: string; end: string; past: boolean; guide: string; guide_name: string; owner: string }>(
+    `SELECT DISTINCT ON (b.id) b.id, to_char(b.start_date, 'YYYY-MM-DD') AS start, to_char(b.end_date, 'YYYY-MM-DD') AS end, b.end_date < current_date AS past, r.id AS guide, r.name AS guide_name, b.ops_owner_id AS owner
+       FROM app.booking b JOIN app.resource_assignment a ON a.booking_id = b.id JOIN app.resource r ON r.id = a.resource_id AND r.kind = 'GUIDE'
+      WHERE b.ops_status = 'IN_PROGRESS' AND b.status <> 'CANCELLED' AND b.start_date <= current_date ORDER BY b.id`);
+  for (const b of tours) {
+    const line = (category: string, description: string, date: string, unitPrice: number, quantity: number) =>
+      insertRow(q, "ops_service", { bookingId: b.id, category, description, date, resourceId: b.guide, supplierName: b.guide_name, status: "BOOKED", unitPrice, quantity });
+    await line("TICKET", "Vé thắng cảnh trên đường", b.start, 250_000, 2);
+    await line("MEAL", "Ăn trưa dọc đường", b.start, 180_000, 3);
+    await line("GUIDE", "Công guide", b.start, 700_000, 2);
+    if (!b.past) continue;
+    await insertRow(q, "fin_txn", { kind: "GUIDE_ADVANCE", date: b.start, amount: 2_000_000, accountId: cash.id, bookingId: b.id, resourceId: b.guide, note: "Tạm ứng vé, ăn trưa", createdById: acc.id });
+    await insertRow(q, "fin_txn", { kind: "CUSTOMER_IN", payKind: "BALANCE", date: b.end, amount: 1_500_000, bookingId: b.id, resourceId: b.guide, note: "Khách trả tiền mặt cho guide", createdById: acc.id });
+  }
+  // Dịch vụ đã trả tiền rồi huỷ không mất phí → NCC phải hoàn
+  const [c] = await q<{ id: string; date: string; supplier_id: string; supplier_name: string }>(
+    `SELECT b.id, to_char(b.start_date, 'YYYY-MM-DD') AS date, s.id AS supplier_id, s.name AS supplier_name FROM app.booking b, app.supplier s
+      WHERE b.customer_name = $1 AND s.code = 'CRU-LAN_HA-NGOCTRAI'`, [FORM_V2_CUSTOMER]);
+  const cancelled = await insertRow(q, "ops_service", { bookingId: c.id, category: "OTHER", description: "Kayak hang Sáng Tối", date: c.date, supplierId: c.supplier_id, supplierName: c.supplier_name, status: "CANCELLED", unitPrice: 600_000, quantity: 2 });
+  await q("INSERT INTO app.fin_txn (date, kind, amount, account_id, booking_id, ops_service_id, method, created_by_id) VALUES (current_date - 4, 'SUPPLIER_PAY', 1200000, $1, $2, $3, 'Chuyển khoản', $4)", [bank.id, c.id, cancelled, acc.id]);
+  // Tiền trả trước ở du thuyền
+  const prepaid = await ensurePrepaidFund(q, c.supplier_id);
+  await q("INSERT INTO app.fin_txn (date, kind, amount, account_id, to_account_id, method, note, created_by_id) VALUES (current_date - 6, 'TRANSFER', 20000000, $1, $2, 'Chuyển khoản', 'Đặt trước mùa cao điểm', $3)", [bank.id, prepaid, acc.id]);
+  // Sales đề nghị hoàn tiền khách
+  const [r] = await q<{ id: string; customer_name: string; sales_id: string }>(
+    `SELECT b.id, b.customer_name, b.sales_id FROM app.booking b WHERE b.ops_status = 'IN_PROGRESS' AND b.status <> 'CANCELLED' AND b.start_date > current_date
+        AND (SELECT sum(t.amount) FROM app.fin_txn t WHERE t.booking_id = b.id AND t.kind = 'CUSTOMER_IN' AND NOT t.needs_confirm AND t.voided_at IS NULL) > 5000000 ORDER BY b.start_date LIMIT 1`);
+  const refund = await insertRow(q, "payment_request", { supplierName: r.customer_name, kind: "REFUND", amount: 1_500_000, status: "PENDING", requestedById: r.sales_id, note: "Khách bỏ bữa tối trên thuyền", payeeInfo: "Wise · tài khoản của khách (mẫu)" });
+  await insertRow(q, "payment_request_line", { requestId: refund, bookingId: r.id, amount: 1_500_000 });
+}
+
 /** Email đã gửi từ app (ghi log), tour mẫu đủ ô gợi ý, yêu cầu NCC nối hồ sơ */
 async function seedMisc(q: Query) {
   await q("DELETE FROM app.email_log WHERE from_email LIKE '%@emoasia.demo'");
@@ -135,6 +181,8 @@ async function seedMisc(q: Query) {
 export async function seedLatest(q: Query) {
   await seedTransport(q);
   await seedFormV2(q);
+  await seedPaxChange(q);
   await seedMoneyStates(q);
+  await seedMoneyOut(q);
   await seedMisc(q);
 }

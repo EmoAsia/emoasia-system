@@ -22,19 +22,27 @@ Trạng thái: **đã làm và lên production** (12/2026, PR #329 — theme Ind
 
 ## Còn lại (chưa làm — cần dữ liệu / tính năng mới, hỏi người dùng trước)
 
-- Nút "Request changes" ở trang khách (báo sales).
 - SLA theo giờ ("còn 40 phút") — `request.received_at` chỉ có ngày.
 - Cảnh báo "giá tour cũ N ngày" — cần cột riêng.
 - "Dùng cho request…" từ tour mẫu; tab "Chương trình gửi khách" trong soạn tour.
 - Đổi tình trạng dịch vụ ngay trên Pill ở phiếu điều tour; lọc dịch vụ.
-- Trang khách: thời gian di chuyển trên dải route, chip kiểu tour, tóm tắt mục Before you go, tên khách sạn tiếng Anh.
+- Trang khách: thời gian di chuyển trên dải route, chip kiểu tour, tóm tắt mục Before you go.
 - Hôm nay: phím tắt J/K, ô chọn nhiều việc.
+
+## Chương trình gửi khách: một nguồn cho từng thứ (12/2026)
+
+- **Trạng thái ở phía khách** chỉ tính ở `programStatus` (`src/lib/domain/program-state.ts`), dùng chung cho trang `/p`, bản in và lúc khách bấm: OPEN · RECONFIRM (ngày tour đổi sau khi khách đồng ý) · CONFIRMED (đồng ý, chưa có tiền đã xác nhận) · BOOKED (đã nhận cọc) · REPLACED (có bản mới, kể cả bản của booking) · EXPIRED · CANCELLED · CLOSED. Hạn giữ giá chỉ hiện ở OPEN / EXPIRED.
+- **Khách nhắn**: *Request changes*, *Ask for an updated price* (link hết hạn) và lời nhắn lúc xác nhận ghi vào Internal notes (`internal_note.author_id` trống = khách), báo sales (`QUOTE_MESSAGE` / `QUOTE_CONFIRMED`), kéo follow-up về hôm nay, request Không chốt thì mở lại. Tối đa 10 tin / chuyến / 24 giờ.
+- **Bao gồm** suy từ dịch vụ ở Tính giá + bữa trong chương trình mỗi lần hiện (`src/lib/domain/included.ts`), không lưu nên không cũ. `quote_block` chỉ giữ đoạn sales tự thêm và dòng tự sinh đã sửa chữ / ẩn (`auto_key`, `auto_text`, `hidden`). Tips, e-visa, bảo hiểm đã tính trong giá thì mục tương ứng ở Không bao gồm tự ẩn. Đoạn tên "Included" viết tay cả danh sách (tour cũ) dùng nguyên, hộp Gửi nhắc nhóm dịch vụ chưa được kể.
+- **Tên dịch vụ khách thấy**: `serviceNameEn` (`src/lib/domain/service-name.ts`) lấy Tên tiếng Anh ở danh mục, chưa nhập thì bỏ tiền tố + bỏ dấu; hộp Gửi liệt kê dịch vụ chưa có tên tiếng Anh.
+- **Nơi nghỉ của ngày cuối** chỉ là nơi kết thúc: không tính đêm, trừ khi có khách sạn / tàu phủ đêm đó (`sleepsLastNight`).
+- **Tự lưu** (báo giá, tour mẫu): không tới được máy chủ thì thử lại sau 3 / 10 / 30 giây và khi có mạng; lần lưu lỗi cất phần đang soạn ở máy (`localStorage`), tải lại trang thì có *Khôi phục*. Người khác vừa lưu trước → dừng, *Tải lại*.
+- **Tour mẫu** mới tạo / chép / lưu từ báo giá là *Chưa dùng*, bấm *Đưa vào dùng* mới hiện cho sales (cần tên, ≥ 1 tiêu đề ngày, ≥ 1 dịch vụ); xoá được khi chưa request / báo giá nào dùng.
 
 ## Trước khi làm (lưu lại để tham khảo)
 
 - **Theme màu**: mockup dùng bảng màu "Indochine" (navy + vàng, nền ngà, font Be Vietnam Pro). Đã đưa 3 phương án (Indochine · Midnight tối · Lotus coral) — chưa chọn.
 - Theme áp cho cả app (đổi `globals.css`) hay cho người dùng tự chọn (có chế độ tối → phải rà màu cứng `bg-white`, nền cảnh báo…).
-- Nút **"Request changes"** ở trang khách (tính năng mới: khách gửi yêu cầu sửa → báo sales).
 
 ## Bộ component (GĐ1)
 

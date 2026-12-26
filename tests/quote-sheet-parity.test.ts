@@ -9,32 +9,23 @@ const L = (p: Partial<QuoteLine>): QuoteLine => ({ sort: 0, category: "TRANSPORT
 const q = { adults: 6, children: 0, marginLand: 20, marginFlight: 8, marginOverseas: 10, usdRate: 25_000 };
 const land = [L({ unitCost: 10_000_000 })]; // bán 12.500.000 → 2.083.333,33 / khách
 
-describe("làm tròn giá như sheet", () => {
-  it("mọi báo giá làm tròn như sheet (bỏ kiểu lên 10.000đ, kể cả bản cũ ghi UP)", () => {
-    const t = quoteTotals({ ...q, rounding: "UP" }, land);
-    expect(t.pricePerPax).toBe(2_083_333);
-    expect(t.totalPrice).toBe(12_500_000);
+describe("làm tròn giá", () => {
+  it("USD: giá / khách = ROUND như sheet; mọi tổng = giá / khách đã làm tròn × số khách", () => {
+    const t = quoteTotals(q, land);
     expect(t.pricePerPaxUsd).toBe(83);
-    expect(t.totalUsd).toBe(500);
+    expect(t).toMatchObject({ clientTotal: 498, totalUsd: 498, totalPrice: 498 * 25_000, pricePerPax: 83 * 25_000 });
+    expect(bookingPricesFromQuote(q, land).total).toBe(498 * 25_000);
+    const row = programPriceRows(q, land).at(-1);
+    expect([row?.value, row?.sub]).toEqual(["83 USD / person", "498 USD for 6 pax"]);
   });
-  it("SHEET: giá/khách = tổng ÷ khách, USD = ROUND, tổng USD = ROUND(tổng VND / tỉ giá)", () => {
-    const t = quoteTotals({ ...q, rounding: "SHEET" }, land);
-    expect(t.pricePerPax).toBe(2_083_333);
-    expect(t.totalPrice).toBe(12_500_000);
-    expect(t.pricePerPaxUsd).toBe(83);
-    expect(t.totalUsd).toBe(500);
-    expect(bookingPricesFromQuote({ ...q, rounding: "SHEET" }, land).total).toBe(12_500_000);
+  it("VND: làm tròn đến đồng", () => {
+    const t = quoteTotals({ ...q, currency: "VND" }, land);
+    expect(t).toMatchObject({ pricePerPax: 2_083_333, totalPrice: 2_083_333 * 6, pricePerPaxUsd: 83 });
   });
-  it("toUsd theo cách làm tròn", () => {
+  it("chưa có tỷ giá: tính VND, không chia cho 0", () => expect(quoteTotals({ ...q, usdRate: 0 }, land)).toMatchObject({ pricePerPax: 2_083_333, pricePerPaxUsd: 0 }));
+  it("toUsd", () => {
     expect(toUsd(2_510_000, 25_000)).toBe(100);
-    expect(toUsd(2_510_000, 25_000, "SHEET")).toBe(100);
     expect(toUsd(100, 0)).toBe(0);
-  });
-  it("bảng giá gửi khách: tổng đoàn theo tổng USD của sheet", () => {
-    const t = quoteTotals({ ...q, rounding: "SHEET" }, land);
-    const rows = programPriceRows({ ...q, rounding: "SHEET", pricePerPaxUsd: t.pricePerPaxUsd }, land);
-    expect(rows.at(-1)?.value).toBe("83 USD / person");
-    expect(rows.at(-1)?.sub).toBe("500 USD for 6 pax");
   });
 });
 
@@ -76,8 +67,5 @@ describe("phụ thu phòng đơn gồm du thuyền", () => {
   it("giá vốn = phòng ÷ 2 × đêm; du thuyền theo khách = 1 suất", () => {
     expect(singleSupplementCost(lines)).toBe(4_500_000);
   });
-  it("giá bán theo cách làm tròn", () => {
-    expect(singleSupplementSell(4_500_000, 20)).toBe(5_625_000);
-    expect(singleSupplementSell(4_500_000, 20, "SHEET")).toBe(5_625_000);
-  });
+  it("giá bán cộng % lãi land", () => expect(singleSupplementSell(4_500_000, 20)).toBe(5_625_000));
 });

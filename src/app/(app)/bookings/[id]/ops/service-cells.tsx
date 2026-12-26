@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useRef, useState, useTransition } from "react";
+import type { CancelFee } from "@/lib/domain/cancel-policy";
+import { useId, useRef, useState } from "react";
 import { ChevronDown, MessageSquarePlus } from "lucide-react";
 import { toast } from "sonner";
 import { patchServices } from "@/app/actions/bookings";
@@ -13,9 +14,11 @@ import { formatThousands } from "@/lib/domain/money-text";
 import { SERVICE_STATUSES, type ServiceStatus } from "@/lib/domain/types";
 import { cn } from "@/lib/utils";
 import { SupplierPicker } from "@/components/supplier-picker";
+import { useRun } from "@/components/use-run";
 import { SERVICE_SUPPLIER_TYPES } from "@/lib/domain/suppliers";
 import type { ServiceCategory } from "@/lib/domain/types";
 import { saveOpsTodo } from "@/app/actions/bookings";
+import { CancelServiceDialog } from "./pending-client";
 import { useOpsCatalog } from "./service-form";
 
 /** Sửa ngay trên bảng dịch vụ của phiếu điều tour — mỗi ô tự lưu khi rời ô / Enter; Esc trả về giá trị cũ. */
@@ -24,11 +27,11 @@ type Patch = Parameters<typeof patchServices>[2];
 type Ref = { bookingId: string; serviceId: string; label: string };
 
 function useSave({ bookingId, serviceId }: Ref) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const save = (patch: Patch, onFail?: () => void, onOk?: () => void) =>
     start(async () => {
       const r = await patchServices(bookingId, [serviceId], patch);
-      const err = r.error ?? (r.skipped?.length ? "Chọn NCC / guide cho dịch vụ này trước (nút Sửa)" : undefined);
+      const err = r.error ?? (r.skipped?.length ? `Chưa đổi được: ${r.skipped[0]}` : undefined);
       if (err) { toast.error(err); onFail?.(); } else { if (r.notice) toast.warning(r.notice); onOk?.(); }
     });
   return { pending, save };
@@ -122,8 +125,9 @@ export function NoteCell({ value, editable, ...ref }: Ref & { value?: string; ed
   );
 }
 
-/** Tình trạng: bấm nhãn → chọn tình trạng (lưu ngay) + hạn giữ chỗ / hạn cọc */
-export function StatusCell({ status, tone, text: shown, holdUntil, depositDue, ...ref }: Ref & { status: ServiceStatus; tone: PillTone; text: string; holdUntil?: string; depositDue?: string }) {
+/** Tình trạng: bấm nhãn → chọn tình trạng (lưu ngay) + hạn giữ chỗ / hạn cọc. Huỷ dòng đã xác nhận / đã trả tiền (`paid`) thì hỏi phí huỷ */
+export function StatusCell({ status, tone, text: shown, holdUntil, depositDue, reconfirmed, paid, cancelFee, ...ref }: Ref & { /** Phí huỷ điền sẵn */ cancelFee: CancelFee; status: ServiceStatus; tone: PillTone; text: string; holdUntil?: string; depositDue?: string; paid: number; /** Đã gọi lại NCC chốt lịch; undefined = dòng chưa xác nhận */ reconfirmed?: boolean }) {
+  const [cancelling, setCancelling] = useState(false);
   const { pending, save } = useSave(ref);
   const [open, setOpen] = useState(false);
   const [hold, setHold] = useState("");
@@ -131,6 +135,8 @@ export function StatusCell({ status, tone, text: shown, holdUntil, depositDue, .
   const id = `st-${ref.serviceId}`;
   const dirty = hold !== (holdUntil ?? "") || dep !== (depositDue ?? "");
   return (
+    <>
+      {cancelling && <CancelServiceDialog description={ref.label} paid={paid} suggest={cancelFee} onClose={() => setCancelling(false)} run={(fee) => patchServices(ref.bookingId, [ref.serviceId], { status: "CANCELLED", cancelFee: fee })} />}
     <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) { setHold(holdUntil ?? ""); setDep(depositDue ?? ""); } }}>
       <PopoverTrigger asChild>
         <button type="button" disabled={pending} aria-label={`Tình trạng ${shown} · ${ref.label}`} className={cn(pillCls(tone), "cursor-pointer hover:brightness-95 disabled:opacity-50")}>
@@ -144,12 +150,15 @@ export function StatusCell({ status, tone, text: shown, holdUntil, depositDue, .
               key={x} type="button" aria-pressed={x === status} disabled={pending}
               className={cn("rounded px-2 py-1 text-left hover:bg-accent", x === status && "bg-accent font-medium")}
               // Giữ chỗ: để mở để nhập luôn hạn
-              onClick={() => { if (x === status) return; save({ status: x }); if (x !== "ON_HOLD") setOpen(false); }}
+              onClick={() => { if (x === status) return; if (x === "CANCELLED" && (paid > 0 || status === "BOOKED")) return void (setOpen(false), setCancelling(true)); save({ status: x, statusWas: status }); if (x !== "ON_HOLD") setOpen(false); }}
             >
               {SERVICE_STATUS_LABEL[x]}
             </button>
           ))}
         </div>
+        {reconfirmed !== undefined && (
+          <Button size="sm" variant="outline" disabled={pending} onClick={() => save({ reconfirmed: !reconfirmed }, undefined, () => setOpen(false))}>{reconfirmed ? "Bỏ đánh dấu chốt lại" : "Đã chốt lại với NCC"}</Button>
+        )}
         <div className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1.5 border-t pt-2 text-xs">
           <label htmlFor={`${id}-h`}>Giữ chỗ tới</label><Input id={`${id}-h`} type="date" className="h-7 text-xs" value={hold} onChange={(e) => setHold(e.target.value)} />
           <label htmlFor={`${id}-d`}>Hạn cọc</label><Input id={`${id}-d`} type="date" className="h-7 text-xs" value={dep} onChange={(e) => setDep(e.target.value)} />
@@ -157,27 +166,30 @@ export function StatusCell({ status, tone, text: shown, holdUntil, depositDue, .
         <Button size="sm" disabled={!dirty || pending} onClick={() => save({ holdUntil: hold, depositDue: dep }, undefined, () => setOpen(false))}>Lưu hạn</Button>
       </PopoverContent>
     </Popover>
+    </>
   );
 }
 
 const editCls = "-mx-1 block rounded px-1 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 outline-none disabled:opacity-50";
 
 /** Ngày (khách sạn: check-in / check-out): bấm để sửa; khách sạn đổi ngày thì số đêm và thành tiền tính lại, giữ số phòng */
-export function DateCell({ date, checkOut, hotel, children, ...ref }: Ref & { date?: string; checkOut?: string; hotel: boolean; children: React.ReactNode }) {
+export function DateCell({ date, checkOut, startTime, hotel, children, ...ref }: Ref & { date?: string; checkOut?: string; startTime?: string; hotel: boolean; children: React.ReactNode }) {
   const { pending, save } = useSave(ref);
   const [open, setOpen] = useState(false);
   const [d, setD] = useState("");
   const [o, setO] = useState("");
+  const [t, setT] = useState("");
   const id = `dt-${ref.serviceId}`;
-  const dirty = d !== (date ?? "") || o !== (checkOut ?? "");
-  const submit = () => save({ date: d, ...(hotel || checkOut ? { checkOut: o } : {}) }, undefined, () => setOpen(false));
+  const dirty = d !== (date ?? "") || o !== (checkOut ?? "") || t !== (startTime ?? "");
+  const submit = () => save({ date: d, ...(hotel || checkOut ? { checkOut: o } : {}), ...(hotel ? {} : { startTime: t }) }, undefined, () => setOpen(false));
   return (
-    <Popover open={open} onOpenChange={(x) => { setOpen(x); if (x) { setD(date ?? ""); setO(checkOut ?? ""); } }}>
+    <Popover open={open} onOpenChange={(x) => { setOpen(x); if (x) { setD(date ?? ""); setO(checkOut ?? ""); setT(startTime ?? ""); } }}>
       <PopoverTrigger asChild><button type="button" disabled={pending} aria-label={`Sửa ngày · ${ref.label}`} className={editCls}>{children}</button></PopoverTrigger>
       <PopoverContent align="start" className="w-56">
         <form className="grid gap-2 text-xs" onSubmit={(e) => { e.preventDefault(); if (dirty) submit(); }}>
           <label htmlFor={`${id}-d`}>{hotel ? "Check-in" : "Ngày"}</label><Input id={`${id}-d`} type="date" className="h-8 text-xs" value={d} onChange={(e) => setD(e.target.value)} />
           {(hotel || checkOut) && <><label htmlFor={`${id}-o`}>Check-out</label><Input id={`${id}-o`} type="date" className="h-8 text-xs" value={o} onChange={(e) => setO(e.target.value)} /></>}
+          {!hotel && <><label htmlFor={`${id}-t`}>Giờ</label><Input id={`${id}-t`} inputMode="numeric" autoComplete="off" placeholder="08:30" className="h-8 text-xs" value={t} onChange={(e) => setT(e.target.value)} /></>}
           <Button size="sm" type="submit" disabled={!dirty || pending}>Lưu ngày</Button>
         </form>
       </PopoverContent>
@@ -192,33 +204,39 @@ export function PayeeCell({ category, payee, name, canCreate, children, ...ref }
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild><button type="button" disabled={pending} aria-label={`Đổi NCC · ${ref.label}`} className={editCls}>{children}</button></PopoverTrigger>
-      <PopoverContent align="start" className="w-80 overflow-visible"><PayeePick {...ref} category={category} payee={payee} name={name} canCreate={canCreate} onPick={(id) => save({ payee: id }, undefined, () => setOpen(false))} /></PopoverContent>
+      <PopoverContent align="start" className="w-80 overflow-visible"><PayeePick {...ref} category={category} payee={payee} name={name} canCreate={canCreate} autoFocus onPick={(id) => save({ payee: id }, undefined, () => setOpen(false))} /></PopoverContent>
     </Popover>
   );
 }
-function PayeePick({ bookingId, serviceId, category, payee, name, canCreate, onPick }: Ref & { category: ServiceCategory; payee?: string; name?: string; canCreate?: boolean; onPick: (id: string) => void }) {
+export function PayeePick({ bookingId, serviceId, category, payee, name, canCreate, autoFocus, onPick }: Ref & { autoFocus?: boolean; category: ServiceCategory; payee?: string; name?: string; canCreate?: boolean; onPick: (id: string) => void }) {
   const data = useOpsCatalog(bookingId, category);
   if (!data) return <p className="text-sm text-muted-foreground">{data === undefined ? "Đang tải danh sách NCC…" : "Không tải được danh sách NCC"}</p>;
   return (
     <div className="grid gap-1.5">
       <label htmlFor={`sup-${serviceId}`} className="text-xs">Nhà cung cấp</label>
-      <SupplierPicker id={`sup-${serviceId}`} options={data.suppliers} types={SERVICE_SUPPLIER_TYPES[category] ?? []} defaultId={payee} defaultName={name} canCreate={canCreate} onPick={onPick} />
+      <SupplierPicker autoFocus={autoFocus} id={`sup-${serviceId}`} options={data.suppliers} types={SERVICE_SUPPLIER_TYPES[category] ?? []} defaultId={payee} defaultName={name} canCreate={canCreate} onPick={onPick} />
     </div>
   );
 }
 
-/** Code booking NCC: ô chữ nhỏ dưới tên NCC, tự lưu khi rời ô */
-export function RefCell({ value, ...ref }: Ref & { value?: string }) {
+const SMALL: Record<"bookingRef" | "driverInfo", { label: string; placeholder: string }> = {
+  bookingRef: { label: "Code booking", placeholder: "+ code booking" },
+  driverInfo: { label: "Lái xe", placeholder: "+ lái xe, SĐT, biển số" },
+};
+/** Code booking NCC / lái xe: ô chữ nhỏ dưới tên NCC, tự lưu khi rời ô */
+export function RefCell({ value, field = "bookingRef", ...ref }: Ref & { value?: string; field?: keyof typeof SMALL }) {
   const { pending, save } = useSave(ref);
   const skip = useRef(false);
   return (
-    <input
+    <>
+    {/* textarea: tên lái xe + SĐT + biển số dài hơn ô thì xuống dòng, không bị cắt */}
+    <textarea
+      rows={1}
       key={value ?? ""}
-      aria-label={`Code booking · ${ref.label}`}
+      aria-label={`${SMALL[field].label} · ${ref.label}`}
       defaultValue={value}
-      placeholder="+ code booking"
+      placeholder={SMALL[field].placeholder}
       maxLength={200}
-      autoComplete="off"
       disabled={pending}
       onKeyDown={(e) => {
         if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
@@ -227,26 +245,29 @@ export function RefCell({ value, ...ref }: Ref & { value?: string }) {
       onBlur={(e) => {
         const el = e.currentTarget;
         if (skip.current) { skip.current = false; return; }
-        if (el.value.trim() !== (value ?? "")) save({ bookingRef: el.value }, () => { el.value = value ?? ""; });
+        if (el.value.trim() !== (value ?? "")) save({ [field]: el.value.replace(/\s+/g, " ") }, () => { el.value = value ?? ""; });
       }}
-      className={cn("-mx-1 h-6 w-full max-w-44 rounded border border-transparent bg-transparent px-1 text-xs outline-none placeholder:text-muted-foreground/70 hover:border-input focus:border-ring focus:bg-card focus:ring-2 focus:ring-ring/30", !value && "print:hidden")}
+      className={cn("-mx-1 block min-h-6 field-sizing-content w-full max-w-44 resize-none rounded border border-transparent bg-transparent px-1 py-0.5 text-xs leading-4 outline-none placeholder:text-muted-foreground/70 hover:border-input focus:border-ring focus:bg-card focus:ring-2 focus:ring-ring/30 print:hidden")}
     />
+    {value && <span className="hidden print:block">{value}</span>}
+    </>
   );
 }
 
 /** Việc còn lại của tour — tự lưu khi rời ô */
 export function OpsTodo({ bookingId, value, editable }: { bookingId: string; value?: string; editable: boolean }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   // Có thể hiện 2 nơi (trang ở màn nhỏ + panel)
   const id = useId();
   if (!editable && !value) return null;
   return (
-    <div data-slot="card" className="rounded-xl border bg-card px-4 py-3">
+    <div data-slot="card" className={cn("rounded-xl border bg-card px-4 py-3", !value && "print:hidden")}>
       <label htmlFor={id} className="text-sm font-semibold">Việc còn lại</label>
+      {editable && value && <p className="mt-1 hidden text-sm whitespace-pre-line print:block">{value}</p>}
       {editable ? (
         <textarea
           id={id} key={value ?? ""} rows={Math.min(6, Math.max(1, (value ?? "").split("\n").length))} defaultValue={value} maxLength={2000} disabled={pending} placeholder="Chờ KS Sapa gửi code, xin số hộ chiếu…"
-          className="mt-1 block w-full resize-y rounded-md border border-input bg-transparent px-2 py-1.5 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30 disabled:opacity-60"
+          className="mt-1 block w-full resize-y rounded-md border border-input bg-transparent px-2 py-1.5 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30 disabled:opacity-60 print:hidden"
           onBlur={(e) => {
             const v = e.target.value;
             if (v.trim() === (value ?? "").trim()) return;

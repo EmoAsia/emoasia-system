@@ -1,15 +1,18 @@
 "use server";
 
+import { keepNewer, pickOf } from "@/lib/form-merge";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { loadBookingForm, sendFormVersion } from "@/lib/data/booking-form";
-import { audit, db, getBooking } from "@/lib/data/repo";
+import { citiesData } from "@/lib/data/cities";
+import { mainQuoteServices } from "@/lib/data/quote-copy";
+import { audit, dbWithCatalog, getBooking, withQuotes } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
+import { txOrError } from "@/lib/data/pay-guard";
 import { notifyOps } from "@/lib/data/trip-notify";
-import { diffSummary } from "@/lib/domain/booking-form";
 import { fmtDate } from "@/lib/domain/dates";
-import { SERVICE_REQUEST_CATEGORIES, requestQuantity } from "@/lib/domain/ops";
+import { SERVICE_REQUEST_CATEGORIES, requestQuantity, timeText } from "@/lib/domain/ops";
 import type { Booking, User } from "@/lib/domain/types";
 import { canRequestServices, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -28,6 +31,7 @@ const ItemSchema = z.object({
   region: opt,
   date: optDate,
   checkOut: optDate,
+  startTime: opt.refine((v) => timeText(v) !== null, "Giờ dạng 08:30").transform((v) => timeText(v) ?? undefined),
   detail: opt,
   note: opt,
   /** Khách sạn: số phòng; tour ghép / vé: số khách; xe: số xe; guide: số ngày */
@@ -54,14 +58,17 @@ export async function saveFormItem(bookingId: string, itemId: string | null, _: 
     for (const i of parsed.error.issues) out[String(i.path[0])] ??= i.message;
     return { fieldErrors: out };
   }
+  const { items } = await loadBookingForm(b.id);
+  const old = itemId ? items.find((x) => x.id === itemId) : undefined;
+  if (itemId && !old) return { error: "Không tìm thấy dòng" };
+  const clash = old && keepNewer(form, ItemSchema, parsed.data, pickOf(old, ["description", "region", "date", "checkOut", "detail", "note", ...(form.has("startTime") ? ["startTime" as const] : [])]));
+  if (clash) return clash;
   const { units, ...v } = parsed.data;
   if (v.date && (v.date < b.startDate || v.date > b.endDate)) return { fieldErrors: { date: `Ngày nằm ngoài tour (${fmtDate(b.startDate)} – ${fmtDate(b.endDate)})` } };
   const quantity = requestQuantity(v.category, units ?? 1, v.date, v.checkOut);
   const q = (await sql()).query;
-  const { items } = await loadBookingForm(b.id);
-  const values = { ...v, quantity, region: v.region ?? null, date: v.date ?? null, checkOut: v.checkOut ?? null, detail: v.detail ?? null, note: v.note ?? null };
+  const values = { ...v, quantity, region: v.region ?? null, date: v.date ?? null, checkOut: v.checkOut ?? null, detail: v.detail ?? null, note: v.note ?? null, ...(form.has("startTime") ? { startTime: v.startTime ?? null } : {}) };
   if (itemId) {
-    if (!items.some((x) => x.id === itemId)) return { error: "Không tìm thấy dòng" };
     await updateRow(q, "booking_form_item", itemId, { ...values, updatedAt: new Date() });
   } else {
     await insertRow(q, "booking_form_item", { bookingId: b.id, ...v, quantity, sort: Math.max(0, ...items.map((x) => x.sort)) + 1 });
@@ -112,14 +119,14 @@ export async function sendFormUpdate(bookingId: string): Promise<{ error?: strin
   const { user, b, error } = await load(bookingId);
   if (!b) return { error };
   if (b.opsStatus === "NOT_SENT") return { error: "Chưa gửi điều hành — dùng nút Gửi điều hành" };
-  const d = await db();
-  const s = await sql();
+  const fill = mainQuoteServices(await withQuotes(await dbWithCatalog(), [b.acceptedQuoteId]), b, await citiesData());
   let out: { version: number; summary: string } | undefined;
-  await s.tx(async (t) => {
-    const r = await sendFormVersion(t, b, user.id, { services: d.services, supplierPayments: d.supplierPayments, quoteLines: d.quoteLines });
-    out = { version: r.version, summary: diffSummary(r.diff.counts) };
-    await notifyOps(t, b, user, `${user.name} gửi Booking form v${r.version}: ${out.summary}`, { log: true });
+  const res = await txOrError(await sql(), async (t) => {
+    const r = await sendFormVersion(t, b.id, user.id, fill, false);
+    out = { version: r.version, summary: r.summary };
+    await notifyOps(t, b, user, `${user.name} gửi Booking form v${r.version}: ${r.summary}`);
   });
+  if ("error" in res) return { error: res.error };
   await audit(user.id, "booking_form", b.id, "send", out);
   revalidatePath("/", "layout");
   return { version: out?.version };

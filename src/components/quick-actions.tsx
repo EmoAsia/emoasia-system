@@ -6,10 +6,11 @@ import { createContext, useActionState, useContext, useEffect, useMemo, useState
 import { Banknote, CalendarOff, FilePlus2, ListChecks, MessageSquarePlus, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { followUpQueue, quickPayContext, quickRequestContext, type FollowUpQueueItem } from "@/app/actions/quick";
+import { keepValues } from "@/components/action-dialog";
 import { FollowUpForm } from "@/components/follow-up-form";
 import { searchIndex, type SearchItem } from "@/app/actions/search";
 import { addInternalNote } from "@/app/actions/notes";
-import { RecordIncomeButton } from "@/app/(app)/cash/cash-client";
+import { RecordIncomeButton } from "@/app/(app)/cash/income-client";
 import { NewRequestDialog } from "@/app/(app)/requests/new-request-dialog";
 import type { PaletteAction } from "@/components/command-palette";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { guard, toastActionError } from "@/components/use-run";
+import { textMatcher } from "@/lib/search-text";
 import { cn } from "@/lib/utils";
 
 export interface QuickPerms {
@@ -48,11 +51,11 @@ export function QuickActionsProvider({ perms, children }: { perms: QuickPerms; c
   // Mỗi lần mở tải lại: khung app không tải lại khi chuyển trang, giữ bản cũ sẽ thiếu booking mới / sai số còn phải thu
   const actions = useMemo(() => {
     const a: PaletteAction[] = [];
-    if (perms.pay) a.push({ id: "pay", label: "Ghi tiền khách về", hint: "Chọn booking → số tiền, quỹ", keywords: "ghi tien thu coc thanh toan payment", run: () => { setPay(null); setPayOpen(true); quickPayContext().then(setPay); } });
-    if (perms.request) a.push({ id: "request", label: "Request mới", hint: "Khách, nguồn, thời gian", keywords: "tao request lead moi", run: () => { setReq(null); setReqOpen(true); quickRequestContext().then((x) => x && setReq(x)); } });
+    if (perms.pay) a.push({ id: "pay", label: "Ghi tiền khách về", hint: "Chọn booking → số tiền, quỹ", keywords: "ghi tien thu coc thanh toan payment", run: () => { setPay(null); setPayOpen(true); quickPayContext().then(setPay, (e) => { setPayOpen(false); toastActionError(e); }); } });
+    if (perms.request) a.push({ id: "request", label: "Request mới", hint: "Khách, nguồn, thời gian", keywords: "tao request lead moi", run: () => { setReq(null); setReqOpen(true); quickRequestContext().then((x) => x && setReq(x), (e) => { setReqOpen(false); toastActionError(e); }); } });
     if (perms.request) a.push({ id: "followup", label: "Follow-up đến hạn", hint: "Ghi lần lượt từng request quá hạn / hôm nay", keywords: "follow up lien he nhac khach", run: () => setFuOpen(true) });
     if (perms.note) a.push({ id: "note", label: "Ghi chú nội bộ", hint: "Chọn request / booking → ghi chú, gọi @người", keywords: "ghi chu note nhac", run: () => setNoteOpen(true) });
-    a.push({ id: "leave", label: "Xin nghỉ phép", hint: "Nhân sự", keywords: "nghi phep leave", run: () => router.push("/hr") });
+    a.push({ id: "leave", label: "Xin nghỉ phép", hint: "Nhân sự", keywords: "nghi phep leave", run: () => router.push("/hr?new=1") });
     return a;
   }, [perms, router]);
 
@@ -124,10 +127,10 @@ function QuickNote({ open, onOpenChange }: { open: boolean; onOpenChange: (o: bo
   const [trips, setTrips] = useState<SearchItem[] | null>(null);
   const [q, setQ] = useState("");
   const [pick, setPick] = useState<SearchItem | null>(null);
-  useEffect(() => { if (open) searchIndex().then((x) => setTrips(x.trips)); }, [open]);
+  useEffect(() => { if (open) searchIndex().then((x) => setTrips(x.trips), (e) => { setTrips((t) => t ?? []); toastActionError(e); }); }, [open]);
   useEffect(() => { if (!open) { setPick(null); setQ(""); } }, [open]);
-  const norm = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").toLowerCase();
-  const list = (trips ?? []).filter((t) => !q || norm(`${t.title} ${t.hay}`).includes(norm(q))).slice(0, 20);
+  const hit = textMatcher(q);
+  const list = (trips ?? []).filter((t) => hit(`${t.title} ${t.hay}`)).slice(0, 20);
   const target = pick ? (pick.href.startsWith("/bookings/") ? { bookingId: pick.href.split("/")[2] } : { requestId: pick.href.split("/")[2] }) : null;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -153,7 +156,7 @@ function QuickNote({ open, onOpenChange }: { open: boolean; onOpenChange: (o: bo
 }
 
 function NoteForm({ target, label, href, onChange, onDone }: { target: { requestId?: string; bookingId?: string }; label: string; href: string; onChange: () => void; onDone: () => void }) {
-  const [state, action, pending] = useActionState(addInternalNote.bind(null, target), {});
+  const [state, action, pending] = useActionState(guard(addInternalNote.bind(null, target)), {});
   const router = useRouter();
   useEffect(() => {
     if (state.ok) {
@@ -162,7 +165,7 @@ function NoteForm({ target, label, href, onChange, onDone }: { target: { request
     }
   }, [state, onDone, href, router]);
   return (
-    <form action={action} className="space-y-3">
+    <form onSubmit={keepValues(action)} className="space-y-3">
       <div className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm">
         <span className="min-w-0 flex-1 truncate">{label}</span>
         <button type="button" onClick={onChange} className="text-xs text-primary hover:underline">Đổi</button>
@@ -202,13 +205,13 @@ function FollowUpRunner({ onClose }: { onClose: () => void }) {
           <div className="space-y-3">
             <div className="flex items-start gap-3 rounded-lg bg-muted px-3 py-2 text-sm">
               <div className="min-w-0 flex-1">
-                <b className="text-base">{it.customer}</b> <span className={cn("ml-1 text-xs", it.overdue ? "text-rose-700" : "text-amber-700")}>{it.overdue ? "quá hạn" : "hôm nay"}</span>
+                <b className="text-base">{it.customer}</b> <span className={cn("ml-1 text-xs", it.overdue ? "text-rose-700" : "text-amber-700")}>{it.due}</span>
                 <div className="text-xs text-muted-foreground">{it.sub}</div>
-                {it.lastFeedback && <div className="mt-1 text-xs">Lần trước: {it.lastFeedback}</div>}
+                {it.lastFeedback && <div className="mt-1 text-xs">Phản hồi gần nhất: {it.lastFeedback}</div>}
               </div>
               <Link href={it.leadHref} onClick={close} className="shrink-0 text-xs text-primary hover:underline">Mở hồ sơ</Link>
             </div>
-            <FollowUpForm key={it.id} requestId={it.id} today={q!.today} streak={it.streak} leadHref={it.leadHref} onDone={() => { setDone((x) => x + 1); setI((x) => x + 1); }} />
+            <FollowUpForm key={it.id} requestId={it.id} today={q!.today} quoted={it.quoted} streak={it.streak} travelStart={it.travelStart} travelDateText={it.travelDateText} contact={it.contact} leadHref={it.leadHref} booking={it.booking} onDone={() => { setDone((x) => x + 1); setI((x) => x + 1); }} />
             <div className="flex justify-end"><Button variant="ghost" size="sm" onClick={() => setI((x) => x + 1)}>Bỏ qua →</Button></div>
           </div>
         )}

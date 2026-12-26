@@ -18,6 +18,6 @@ describe("rooming list", () => {
     expect(csv.startsWith("﻿")).toBe(true);
     expect(csv).toContain('"Walker, Alice (X1)"');
     expect(csv).toContain("Nights,2");
-    expect(csv).toContain("(chưa xếp),,Bob Ray");
+    expect(csv).toContain("(unassigned),,Bob Ray");
   });
 });

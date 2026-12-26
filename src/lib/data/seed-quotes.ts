@@ -1,12 +1,14 @@
 import { catalogCost, type Product } from "../domain/catalog";
 import { addDays } from "../domain/dates";
-import { defaultMargins, defaultQuantity, type QuoteDay, type QuoteLine } from "../domain/quote";
+import { defaultMargins, defaultQuantity, type PayingQuote, type QuoteDay, type QuoteLine } from "../domain/quote";
+import { defaultRooms } from "../domain/quote-auto";
 import type { DB } from "./seed";
 
 /** Lịch trình mẫu 4N Hà Nội – Ninh Bình – Lan Hạ: ngày + dòng dịch vụ lấy giá từ danh mục */
-export function demoItinerary(db: DB, start: string, pax: number) {
+export function demoItinerary(db: DB, start: string, guests: number | PayingQuote) {
   const find = (name: string, vehicle?: string) => db.products.find((p) => p.name.startsWith(name) && (!vehicle || p.vehicle === vehicle));
-  const rooms = Math.ceil(pax / 2);
+  const party = typeof guests === "number" ? { adults: guests, children: 0 } : guests;
+  const pax = party.adults + party.children, rooms = defaultRooms(party);
   const plan: [number, string, Product | undefined, number?][] = [
     [1, "Hanoi Arrival – Old Quarter", find("Đón/tiễn sân bay Nội Bài", pax > 6 ? "16 chỗ" : "7 chỗ")],
     [1, "", find("Khách sạn Hoa Sen Hà Nội"), 2],
@@ -17,7 +19,7 @@ export function demoItinerary(db: DB, start: string, pax: number) {
     [2, "", find("Guide tiếng Anh cả ngày")],
     [0, "", find("Nước uống trên xe"), 4],
   ];
-  const head = { adults: pax, children: 0, rooms, ...defaultMargins(pax, db.settings), usdRate: db.settings.usdRate };
+  const head = { ...party, rooms, ...defaultMargins(pax, db.settings), usdRate: db.settings.usdRate };
   const DESC: Record<number, string> = {
     1: "Welcome to Vietnam! Your guide meets you at the airport and takes you to your hotel in the Old Quarter.\nIn the late afternoon, stroll around Hoan Kiem Lake and the lively streets of the Old Quarter.\nTip: Vietnam drives on the right — look both ways and cross slowly and steadily.",
     2: "A full-day trip to Ninh Binh, known as the “Ha Long Bay on land”: the ancient capital of Hoa Lu and a peaceful rowing-boat ride through the rice fields and limestone caves of Tam Coc.",

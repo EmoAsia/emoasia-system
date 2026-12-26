@@ -1,11 +1,11 @@
 import type { ID, ISODate, PaymentKind } from "../types";
 
-/** Tỉ giá khi Thông số chưa có */
+/** Tỷ giá khi Thông số chưa có */
 export const DEFAULT_USD_RATE = 25_500;
 
 /** Loại giao dịch tiền — bảng `fin_txn` (docs/ACCOUNTING-BASIC.md) */
 export const TXN_KINDS = [
-  "CUSTOMER_IN", "CUSTOMER_REFUND", "SUPPLIER_PAY", "EXPENSE", "INCOME", "TRANSFER", "GUIDE_ADVANCE", "GUIDE_SPEND", "GUIDE_RETURN",
+  "CUSTOMER_IN", "CUSTOMER_REFUND", "SUPPLIER_PAY", "SUPPLIER_REFUND", "EXPENSE", "INCOME", "TRANSFER", "GUIDE_ADVANCE", "GUIDE_SPEND", "GUIDE_RETURN",
 ] as const;
 export type TxnKind = (typeof TXN_KINDS)[number];
 
@@ -29,11 +29,13 @@ export interface FinTxn {
   bookingId?: ID;
   opsServiceId?: ID;
   invoiceId?: ID;
-  /** Guide (tạm ứng / chi / hoàn ứng) */
+  /** Guide (tạm ứng / chi / hoàn ứng); ở tiền khách = guide thu hộ, tiền nằm ở guide tới khi quyết toán */
   resourceId?: ID;
   batchId?: ID;
   /** D26: ghi từ đề nghị thanh toán (Đã chi) */
   paymentRequestId?: ID;
+  /** Khoản chi sinh từ "Đã trả lương" — bỏ ở Nhân sự › Bảng lương, không huỷ ở Thu chi */
+  payrollId?: ID;
   ref?: string;
   counterparty?: string;
   note?: string;
@@ -41,7 +43,9 @@ export interface FinTxn {
   recognizedMonth?: string;
   /** Chi / Thu khác: có hoá đơn / chứng từ */
   hasInvoice?: boolean;
-  /** D26: tiền khách sales ghi → chờ Kế toán xác nhận tiền về (chưa tính vào đã thu / quỹ) */
+  /** Link chứng từ (hoá đơn, uỷ nhiệm chi…) */
+  attachment?: string;
+  /** D26: tiền vào do người không có quyền tài chính ghi (tiền khách, NCC hoàn, guide hoàn ứng) → chờ Kế toán xác nhận, chưa tính vào số liệu */
   needsConfirm?: boolean;
   confirmedAt?: string;
   confirmedById?: ID;
@@ -56,8 +60,9 @@ export interface FinTxn {
   createdAt?: string;
 }
 
+/** Loại quỹ tạo ở Quỹ & danh mục; PREPAID = tiền trả trước ở một NCC, app tự tạo từ hồ sơ NCC */
 export const FIN_ACCOUNT_KINDS = ["CASH", "BANK", "GATEWAY", "POS", "PERSONAL"] as const;
-export type FinAccountKind = (typeof FIN_ACCOUNT_KINDS)[number];
+export type FinAccountKind = (typeof FIN_ACCOUNT_KINDS)[number] | "PREPAID";
 
 /** Quỹ tiền */
 export interface FinAccount {
@@ -67,6 +72,10 @@ export interface FinAccount {
   currency: "VND" | "USD";
   /** Người giữ (thủ quỹ / chủ TK cá nhân) */
   holder?: string;
+  /** Trả trước NCC: tiền đang nằm ở NCC này, chỉ dùng để trả đúng NCC đó, không tính vào tiền công ty đang có */
+  supplierId?: ID;
+  /** Phương thức thanh toán đổ vào quỹ này — gợi ý quỹ khi ghi / xác nhận tiền khách (db/0167) */
+  methods?: string[];
   /** Số dư đầu kỳ tại ngày bắt đầu (theo tiền tệ của quỹ) */
   openingBalance: number;
   openingDate?: ISODate;
@@ -90,5 +99,7 @@ export interface FinCategory {
   active: boolean;
   sort: number;
   systemKey?: string;
+  /** Lương ghi tay: chỉ tính vào lãi lỗ ở tháng chưa có bảng lương */
+  isPayroll?: boolean;
   note?: string;
 }

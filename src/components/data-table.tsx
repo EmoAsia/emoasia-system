@@ -12,9 +12,12 @@ import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { textMatcher } from "@/lib/search-text";
 import { cn } from "@/lib/utils";
+import { promptDialog } from "@/components/confirm-dialog";
 import { SelectionBar } from "@/components/lean";
 import { PIN, PinnedHScroll } from "@/components/sticky-hscroll";
 import { inPeriod, periodOptions, periodRange, type PeriodDir, type PeriodKey } from "@/lib/domain/period";
@@ -86,30 +89,42 @@ export interface RowGroup {
   label: React.ReactNode;
   rank?: number;
   tone?: "red" | "amber" | "violet";
+  /** Thứ tự dòng trong nhóm (tăng dần) khi người dùng chưa tự chọn cột sắp xếp */
+  order?: string;
 }
 interface SavedView {
   name: string;
   state: ViewState;
 }
 /** Lần bấm Back / Forward gần nhất — chỉ khôi phục trang + vị trí cuộn khi quay lại bằng Back (UX-PLAN 2.6) */
-let lastPopAt = 0;
-if (typeof window !== "undefined") window.addEventListener("popstate", () => { lastPopAt = Date.now(); });
-/** localStorage có thể bị chặn (chế độ riêng tư…) — lỗi thì bỏ qua */
-function readLS<T>(key: string): T | null {
+let lastPop = { at: 0, path: "" };
+if (typeof window !== "undefined") window.addEventListener("popstate", () => { lastPop = { at: Date.now(), path: window.location.pathname }; });
+const justPopped = () => Date.now() - lastPop.at < 3000 && lastPop.path === window.location.pathname;
+/** Vừa Back / Forward về đây, hoặc vừa tải lại chính trang này (F5): trả lại đúng danh sách đang xem */
+const cameBack = () => {
+  if (justPopped()) return true;
+  const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+  return nav?.type === "reload" && performance.now() < 10_000 && new URL(nav.name).pathname === window.location.pathname;
+};
+/** Bộ nhớ trình duyệt có thể bị chặn (chế độ riêng tư…) — lỗi thì bỏ qua. "local" = nhớ lâu dài, "session" = trong tab này */
+type Store = "localStorage" | "sessionStorage";
+function readLS<T>(key: string, store: Store = "localStorage"): T | null {
   try {
-    const v = window.localStorage.getItem(key);
+    const v = window[store].getItem(key);
     return v ? (JSON.parse(v) as T) : null;
   } catch {
     return null;
   }
 }
-function writeLS(key: string, value: unknown) {
+function writeLS(key: string, value: unknown, store: Store = "localStorage") {
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
+    window[store].setItem(key, JSON.stringify(value));
   } catch {
     /* bỏ qua */
   }
 }
+/** Phần bộ lọc được nhớ cho lần vào sau: chỉ ô lọc + thời gian, thứ nhìn thấy ngay trên thanh lọc. Chữ tìm và lọc nhanh chỉ sống trong lần xem đó */
+const filterKey = (s: Pick<ViewState, "filters" | "period">) => JSON.stringify([s.filters ?? [], s.period ?? {}]);
 
 /** Bộ lọc truyền qua URL; xoá khỏi thanh địa chỉ sau khi đọc để tải lại không áp lần nữa */
 function readUrlFilters(): ViewState | null {
@@ -229,39 +244,42 @@ export function DataTable<T>({
   const [per, setPer] = useState<PeriodState>({});
   const [quick, setQuick] = useState<string | undefined>();
   const [views, setViews] = useState<SavedView[]>([]);
-  const loaded = useRef(false);
+  /** Đã khôi phục trạng thái đang nhớ → từ đây mới ghi lại */
+  const [ready, setReady] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
 
+  /** Bộ lọc đến từ link (Dashboard, Tổng quan…): không ghi đè bộ lọc đang nhớ cho tới khi người dùng tự đổi */
+  const linked = useRef<string | undefined>(undefined);
+  /** Đọc địa chỉ một lần cho mỗi bảng (đọc xong là xoá khỏi địa chỉ) */
+  const link = useRef<{ key?: string; state: ViewState | null } | null>(null);
   // Khôi phục trạng thái lần trước (sau khi mount để không lệch hydrate)
   useEffect(() => {
-    const fromUrl = readUrlFilters();
-    if (storageKey) {
-      const last = readLS<ViewState>(`dt:${storageKey}:last`);
-      if (last) {
-        setSorting(last.sorting ?? initialSorting);
-        setFilters(last.filters ?? []);
-        setVisibility(last.visibility ?? initialHidden);
-        setQuery(last.query ?? "");
-        setPer(last.period ?? {});
-        setQuick(last.quick);
-      }
-      setViews(readLS<SavedView[]>(`dt:${storageKey}:views`) ?? []);
+    const fromUrl = link.current && link.current.key === storageKey ? link.current.state : (readUrlFilters() ?? (initialQuery ? { query: initialQuery } : null));
+    link.current = { key: storageKey, state: fromUrl };
+    const last = storageKey ? readLS<ViewState>(`dt:${storageKey}:last`) : null;
+    const back = storageKey && !fromUrl && cameBack() ? readLS<ViewState & { linked?: string }>(`dt:${storageKey}:now`, "sessionStorage") : null;
+    const st: ViewState | null = back ?? (fromUrl ? { sorting: last?.sorting, visibility: last?.visibility, ...fromUrl } : last && { ...last, query: undefined, quick: undefined });
+    if (st) {
+      setSorting(st.sorting ?? initialSorting);
+      setFilters(st.filters ?? []);
+      setVisibility(st.visibility ?? initialHidden);
+      setQuery(st.query ?? "");
+      setPer(st.period ?? {});
+      setQuick(st.quick);
     }
-    // Link từ trang khác (vd. Tổng quan): ?quick=…&per=…&pf=…&f.<cột>=… — thay bộ lọc đang nhớ
-    if (fromUrl) {
-      setFilters(fromUrl.filters ?? []);
-      setQuery("");
-      setPer(fromUrl.period ?? {});
-      setQuick(fromUrl.quick);
-    }
-    if (initialQuery) { setFilters([]); setQuery(initialQuery); }
-    loaded.current = true;
+    linked.current = back ? back.linked : fromUrl ? filterKey(fromUrl) : undefined;
+    if (storageKey) setViews(readLS<SavedView[]>(`dt:${storageKey}:views`) ?? []);
+    setReady(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storageKey]);
   useEffect(() => {
-    if (storageKey && loaded.current) writeLS(`dt:${storageKey}:last`, { sorting, filters, visibility, query, period: per, quick });
-  }, [storageKey, sorting, filters, visibility, query, per, quick]);
+    if (!storageKey || !ready) return;
+    const now = { sorting, filters, visibility, period: per };
+    if (linked.current !== undefined && linked.current !== filterKey(now)) linked.current = undefined;
+    writeLS(`dt:${storageKey}:now`, { ...now, query, quick, linked: linked.current }, "sessionStorage");
+    writeLS(`dt:${storageKey}:last`, linked.current === undefined ? now : { ...readLS<ViewState>(`dt:${storageKey}:last`), sorting, visibility });
+  }, [storageKey, ready, sorting, filters, visibility, query, per, quick]);
   const applyView = (v: ViewState) => {
     setSorting(v.sorting ?? []);
     setFilters(v.filters ?? []);
@@ -281,12 +299,8 @@ export function DataTable<T>({
   );
   const quickDef = quickFilters.find((q) => q.key === quick);
   const hasQuick = !!quickDef;
-  const matchQuery = (row: T) => {
-    if (!query) return true;
-    const hay = searchText(row).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-    const needle = query.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-    return needle.split(/\s+/).every((w) => hay.includes(w));
-  };
+  const matches = useMemo(() => textMatcher(query), [query]);
+  const matchQuery = (row: T) => !query || matches(searchText(row));
   const saveViews = (next: SavedView[]) => {
     setViews(next);
     if (storageKey) writeLS(`dt:${storageKey}:views`, next);
@@ -329,7 +343,7 @@ export function DataTable<T>({
   useEffect(() => {
     if (!posKey) return;
     const saved = (() => { try { return JSON.parse(sessionStorage.getItem(posKey) ?? "null") as { page: number; y: number } | null; } catch { return null; } })();
-    if (!saved || Date.now() - lastPopAt > 3000) return;
+    if (!saved || !justPopped()) return;
     // sau khi bộ lọc đã khôi phục (effect trên) — bảng reset trang khi lọc đổi, nên đặt trang ở lượt sau
     const t = setTimeout(() => {
       table.setPageIndex(saved.page);
@@ -363,7 +377,22 @@ export function DataTable<T>({
             return !fn || fn(r, f.id, f.value, () => undefined);
           }))
           .map((r) => r.original);
-  const activeFilters = filters.filter((f) => f.value !== "__all").length + (query ? 1 : 0) + (range ? 1 : 0) + (quickDef ? 1 : 0);
+  // Bộ lọc của cột chỉ có ở tab khác (vd. Lý do ở tab Không chốt) không tính
+  const colIds = new Set(table.getAllLeafColumns().map((c) => c.id));
+  const activeFilters = filters.filter((f) => f.value !== "__all" && colIds.has(f.id)).length + (query ? 1 : 0) + (range ? 1 : 0) + (quickDef ? 1 : 0);
+  const clearFilters = () => {
+    setFilters([]);
+    setQuery("");
+    setPer((p) => ({ field: p.field }));
+    setQuick(undefined);
+  };
+  /** Không có dòng nào: nói rõ do đang lọc / tìm, bỏ lọc ngay tại chỗ */
+  const nothing = activeFilters > 0 && data.length > 0 ? (
+    <span className="inline-flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
+      {query ? `Không tìm thấy “${query}”${activeFilters > 1 ? " với bộ lọc này" : ""}` : "Không có kết quả với bộ lọc này"}
+      <Button variant="outline" size="sm" onClick={clearFilters}>{query && activeFilters === 1 ? "Xoá chữ tìm" : "Xoá lọc"}</Button>
+    </span>
+  ) : empty;
   const ctl: SummaryCtl = {
     quick,
     toggleQuick: (k) => setQuick((q) => (q === k ? undefined : k)),
@@ -376,13 +405,15 @@ export function DataTable<T>({
   const grouped = useMemo(() => {
     if (!groupBy) return null;
     const all = table.getPrePaginationRowModel().rows.map((r, i) => ({ r, i, g: groupBy(r.original) }));
+    const byOrder = JSON.stringify(sorting) === JSON.stringify(initialSorting);
+    const cmp = (a: RowGroup | null, b: RowGroup | null) => (byOrder && a?.order !== undefined && b?.order !== undefined ? (a.order < b.order ? -1 : a.order > b.order ? 1 : 0) : 0);
     const rank = (g: RowGroup | null) => (g ? (g.rank ?? 0) : Number.POSITIVE_INFINITY);
-    all.sort((a, b) => rank(a.g) - rank(b.g) || (a.g && b.g ? a.g.key.localeCompare(b.g.key, "vi") : 0) || a.i - b.i);
+    all.sort((a, b) => rank(a.g) - rank(b.g) || (a.g && b.g ? a.g.key.localeCompare(b.g.key, "vi") : 0) || cmp(a.g, b.g) || a.i - b.i);
     const counts = new Map<string, number>();
     for (const x of all) if (x.g) counts.set(x.g.key, (counts.get(x.g.key) ?? 0) + 1);
     return { all, counts };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- tính lại theo mô hình dòng của bảng
-  }, [groupBy, table.getPrePaginationRowModel()]);
+  }, [groupBy, sorting, table.getPrePaginationRowModel()]);
   const { pageIndex, pageSize: size } = table.getState().pagination;
   const pageRows = grouped
     ? grouped.all.slice(pageIndex * size, (pageIndex + 1) * size)
@@ -391,6 +422,9 @@ export function DataTable<T>({
   const rowMenu = !!rowHref;
   const showMore = facets.length > 2 && !moreOpen;
   const todoItems = todo?.(baseRows, ctl);
+  // Số trên nút Cần xử lý = số dòng (một dòng dính hai việc chỉ đếm một)
+  const urgent = quickFilters.filter((f) => todoItems?.some((i) => i.key === f.key && i.tone && i.count > 0));
+  const todoTotal = urgent.length ? baseRows.filter((r) => urgent.some((f) => f.test(r))).length : 0;
   const savedViews = (trigger: React.ReactNode) => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
@@ -416,8 +450,8 @@ export function DataTable<T>({
           ))}
           <DropdownMenuSeparator />
           <DropdownMenuItem
-            onSelect={() => {
-              const name = window.prompt("Tên bộ lọc (vd: Quá hạn follow-up của tôi)")?.trim();
+            onSelect={async () => {
+              const name = await promptDialog("Tên bộ lọc", "Lưu");
               if (!name) return;
               saveViews([...views.filter((x) => x.name !== name), { name, state: { sorting, filters, visibility, query, period: per, quick } }].slice(-10));
             }}
@@ -452,8 +486,12 @@ export function DataTable<T>({
   const bulkOn = !!bulk;
   const colCount = table.getVisibleLeafColumns().length + (rowMenu ? 1 : 0) + (bulkOn ? 1 : 0);
   const selectable = (r: T) => !!bulk && (bulk.canSelect?.(r) ?? true);
-  const pageIds = bulkOn ? table.getRowModel().rows.map((r) => r.original).filter(selectable).map((r) => bulk!.rowId(r)) : [];
-  const allOnPage = pageIds.length > 0 && pageIds.every((id) => sel.has(id));
+  const idsOf = (rows: T[]) => (bulkOn ? rows.filter(selectable).map((r) => bulk!.rowId(r)) : []);
+  // Đúng các dòng đang hiện: khi nhóm dòng, trang xếp lại theo nhóm chứ không theo thứ tự của bảng
+  const pageIds = idsOf(pageRows.map((x) => x.r.original));
+  const groupIds = (key: string) => idsOf((grouped?.all ?? []).filter((x) => x.g?.key === key).map((x) => x.r.original));
+  const allIn = (ids: string[]) => ids.length > 0 && ids.every((id) => sel.has(id));
+  const toggleAll = (ids: string[]) => setSel((x) => { const n = new Set(x), off = ids.every((id) => x.has(id)); for (const id of ids) { if (off) n.delete(id); else n.add(id); } return n; });
   const toggle = (id: string) => setSel((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const selIds = bulkOn ? data.filter((r) => sel.has(bulk!.rowId(r)) && selectable(r)).map((r) => bulk!.rowId(r)) : [];
   const BULK_CELL = cn("w-9 px-2", stickyScrollbar && PIN.first);
@@ -485,11 +523,71 @@ export function DataTable<T>({
     </div>
   );
 
+  /** Ô lọc theo cột + thời gian: hàng ngang trên thanh lọc, hoặc xếp dọc trong ngăn Lọc của điện thoại */
+  const perText = !period || !perField ? "" : (([v, l]) => (period.fields.length > 1 ? l : `${perField.label}: ${v === "" ? "mọi lúc" : l.toLowerCase()}`))(
+    custom ? ["custom", "Tuỳ chọn…"] : [per.key ?? "", periodOptions(perField.dir ?? "past").find((o) => o.value === per.key)?.label ?? "Mọi lúc"]);
+  const filterBar = (stack: boolean) => (
+    <>
+      {facets.filter((f, i) => stack || i < 2 || moreOpen || (table.getColumn(f.columnId)?.getFilterValue() ?? "__all") !== "__all").map((f) => (
+        <Select
+          key={f.columnId}
+          value={(table.getColumn(f.columnId)?.getFilterValue() as string) ?? "__all"}
+          onValueChange={(v) => table.getColumn(f.columnId)?.setFilterValue(v === "__all" ? undefined : v)}
+        >
+          <SelectTrigger size="sm" aria-label={`Lọc ${f.label}`} className={stack ? "w-full" : "min-w-36"}>
+            {/* Chữ truyền sẵn: có ngay trong HTML đầu tiên, không để ô trống tới khi trang chạy xong */}
+              <SelectValue>{f.options.find((o) => o.value === table.getColumn(f.columnId)?.getFilterValue())?.label ?? `${f.label}: tất cả`}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all">{f.label}: tất cả</SelectItem>
+            {f.options.map((o) => (
+              <SelectItem key={o.value} value={o.value}>
+                {o.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ))}
+      {period && perField && (
+        <>
+          {period.fields.length > 1 && (
+            <Select value={perField.key} onValueChange={(v) => setPer((p) => ({ ...p, field: v }))}>
+              <SelectTrigger size="sm" aria-label="Lọc thời gian theo" className={cn(stack && "w-full")}><SelectValue>{perField.label}</SelectValue></SelectTrigger>
+              <SelectContent>
+                {period.fields.map((f) => <SelectItem key={f.key} value={f.key}>{f.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          )}
+          <Select
+            value={custom ? "custom" : (per.key ?? "__all")}
+            onValueChange={(v) => setPer((p) => ({ ...p, key: v === "__all" ? undefined : v === "custom" ? `custom:${period.today}:${period.today}` : (v as PeriodKey) }))}
+          >
+            <SelectTrigger size="sm" aria-label="Thời gian" className={cn(stack && "w-full")}><SelectValue>{perText}</SelectValue></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all">{period.fields.length > 1 ? "Mọi lúc" : `${perField.label}: mọi lúc`}</SelectItem>
+              {periodOptions(perField.dir ?? "past").map((o) => <SelectItem key={o.value} value={o.value}>{period.fields.length > 1 ? o.label : `${perField.label}: ${o.label.toLowerCase()}`}</SelectItem>)}
+              <SelectItem value="custom">Tuỳ chọn…</SelectItem>
+            </SelectContent>
+          </Select>
+          {custom && (
+            <span className="flex items-center gap-1">
+              <Input type="date" aria-label="Từ ngày" value={custom[1]} onChange={(e) => setPer((p) => ({ ...p, key: `custom:${e.target.value}:${custom[2]}` }))} className="h-8 w-36" />
+              <span className="text-muted-foreground">–</span>
+              <Input type="date" aria-label="Đến ngày" value={custom[2]} onChange={(e) => setPer((p) => ({ ...p, key: `custom:${custom[1]}:${e.target.value}` }))} className="h-8 w-36" />
+            </span>
+          )}
+        </>
+      )}
+    </>
+  );
+  const filterCount = activeFilters - (query ? 1 : 0) - (quickDef ? 1 : 0);
+  const hasFilters = facets.length > 0 || !!period || !!storageKey || !!pagerStart;
+
   return (
     <div className="space-y-3">
       {summaryTop && summary?.(baseRows, ctl)}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-56 2xl:w-72">
+        <div className="relative min-w-40 flex-1 sm:w-56 sm:flex-none 2xl:w-72">
           <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
@@ -498,57 +596,29 @@ export function DataTable<T>({
             className="h-8 pl-8"
           />
         </div>
-        {facets.filter((f, i) => i < 2 || moreOpen || (table.getColumn(f.columnId)?.getFilterValue() ?? "__all") !== "__all").map((f) => (
-          <Select
-            key={f.columnId}
-            value={(table.getColumn(f.columnId)?.getFilterValue() as string) ?? "__all"}
-            onValueChange={(v) => table.getColumn(f.columnId)?.setFilterValue(v === "__all" ? undefined : v)}
-          >
-            <SelectTrigger size="sm" aria-label={`Lọc ${f.label}`} className="min-w-36">
-              <SelectValue placeholder={f.label} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__all">{f.label}: tất cả</SelectItem>
-              {f.options.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ))}
-        {period && perField && (
-          <>
-            {period.fields.length > 1 && (
-              <Select value={perField.key} onValueChange={(v) => setPer((p) => ({ ...p, field: v }))}>
-                <SelectTrigger size="sm" aria-label="Lọc thời gian theo"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {period.fields.map((f) => <SelectItem key={f.key} value={f.key}>{f.label}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            )}
-            <Select
-              value={custom ? "custom" : (per.key ?? "__all")}
-              onValueChange={(v) => setPer((p) => ({ ...p, key: v === "__all" ? undefined : v === "custom" ? `custom:${period.today}:${period.today}` : (v as PeriodKey) }))}
-            >
-              <SelectTrigger size="sm" aria-label="Thời gian"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all">{period.fields.length > 1 ? "Mọi lúc" : `${perField.label}: mọi lúc`}</SelectItem>
-                {periodOptions(perField.dir ?? "past").map((o) => <SelectItem key={o.value} value={o.value}>{period.fields.length > 1 ? o.label : `${perField.label}: ${o.label.toLowerCase()}`}</SelectItem>)}
-                <SelectItem value="custom">Tuỳ chọn…</SelectItem>
-              </SelectContent>
-            </Select>
-            {custom && (
-              <span className="flex items-center gap-1">
-                <Input type="date" aria-label="Từ ngày" value={custom[1]} onChange={(e) => setPer((p) => ({ ...p, key: `custom:${e.target.value}:${custom[2]}` }))} className="h-8 w-36" />
-                <span className="text-muted-foreground">–</span>
-                <Input type="date" aria-label="Đến ngày" value={custom[2]} onChange={(e) => setPer((p) => ({ ...p, key: `custom:${custom[1]}:${e.target.value}` }))} className="h-8 w-36" />
-              </span>
-            )}
-          </>
+        {/* Điện thoại: mọi ô lọc nằm trong một ngăn, danh sách hiện ngay dưới ô tìm */}
+        {hasFilters && (
+          <Sheet>
+            <SheetTrigger asChild>
+              <Button variant="outline" size="sm" className={cn("md:hidden", filterCount > 0 && "border-primary bg-primary/10 text-primary")}><ListFilter /> Lọc{filterCount > 0 && ` (${filterCount})`}</Button>
+            </SheetTrigger>
+            <SheetContent side="bottom" className="max-h-[85svh] gap-0 overflow-y-auto rounded-t-xl md:hidden">
+              <SheetHeader><SheetTitle>Lọc</SheetTitle></SheetHeader>
+              <div className="grid gap-2.5 px-4 pb-4">
+                {filterBar(true)}
+                {pagerStart && <div className="pt-1">{pagerStart}</div>}
+                <div className="flex items-center gap-2 pt-2">
+                  {storageKey && savedViews(<Button variant="outline" size="sm"><Bookmark /> Bộ lọc{views.length > 0 && ` ${views.length}`}</Button>)}
+                  {activeFilters > 0 && <Button variant="ghost" size="sm" onClick={clearFilters}>Xoá lọc <X /></Button>}
+                  <SheetClose asChild><Button size="sm" className="ml-auto">Xem {filteredRows.length} dòng</Button></SheetClose>
+                </div>
+              </div>
+            </SheetContent>
+          </Sheet>
         )}
+        <div className="hidden md:contents">{filterBar(false)}</div>
         {(showMore || storageKey || !rowMenu) && (
-          <div className="flex h-8 items-stretch overflow-hidden rounded-md border bg-card shadow-xs">
+          <div className="flex h-8 items-stretch overflow-hidden rounded-md border bg-card shadow-xs max-md:hidden">
             {showMore && (
               <Button variant="ghost" size="sm" className="h-full rounded-none" onClick={() => setMoreOpen(true)}>
                 <ListFilter /> Lọc thêm
@@ -567,7 +637,7 @@ export function DataTable<T>({
             )}
           </div>
         )}
-        {quickDef && !todoItems && (
+        {quickDef && !todoItems?.some((i) => i.key === quick) && (
           <Button variant="secondary" size="sm" onClick={() => setQuick(undefined)} aria-label={`Bỏ lọc ${quickDef.label}`}>
             {quickDef.label} <X />
           </Button>
@@ -576,18 +646,14 @@ export function DataTable<T>({
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => {
-              setFilters([]);
-              setQuery("");
-              setPer((p) => ({ field: p.field }));
-              setQuick(undefined);
-            }}
+            onClick={clearFilters}
           >
             Xoá lọc <X />
           </Button>
         )}
-        <div className="ml-auto flex items-center gap-2">
-          {todoItems && <TodoMenu items={todoItems} active={quick} onPick={(k: string) => ctl.toggleQuick(k)} />}
+        <div className={cn("ml-auto flex items-center gap-2", pagerTop && "max-md:w-full")}>
+          {pagerTop && <span className="mr-auto text-sm text-muted-foreground md:hidden">{count}</span>}
+          {todoItems && <TodoMenu items={todoItems} total={todoTotal} active={quick} onPick={(k: string) => ctl.toggleQuick(k)} />}
           {toolbar}
         </div>
       </div>
@@ -596,7 +662,7 @@ export function DataTable<T>({
       {!summaryTop && summary?.(baseRows, ctl)}
 
       {pagerTop && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground max-md:hidden">
           <div className="flex items-center">{pagerStart}</div>
           <div className="ml-auto flex items-center gap-3">
             {count}
@@ -606,7 +672,7 @@ export function DataTable<T>({
       )}
       {mobileCard && (
         <div className="space-y-2 md:hidden">
-          {pageRows.length === 0 && <p className="rounded-lg border bg-card px-4 py-8 text-center text-sm text-muted-foreground">{empty}</p>}
+          {pageRows.length === 0 && <div className="rounded-lg border bg-card px-4 py-8 text-center text-sm text-muted-foreground">{nothing}</div>}
           {pageRows.map(({ r: row, g }, idx) => (
             <Fragment key={row.id}>
               {g && g.key !== pageRows[idx - 1]?.g?.key && (
@@ -627,7 +693,7 @@ export function DataTable<T>({
           ))}
         </div>
       )}
-      <div ref={wrapRef} className={cn("rounded-lg border bg-card", mobileCard && "max-md:hidden", stickyScrollbar ? "overflow-clip" : "overflow-hidden")}>
+      <div ref={wrapRef} className={cn("@container rounded-lg border bg-card", mobileCard && "max-md:hidden", stickyScrollbar ? "overflow-clip" : "overflow-hidden")}>
         <Table ref={tableRef} className={cn(stickyScrollbar && PIN.table)} containerClassName={cn(stickyScrollbar && PIN.container)}>
           <TableHeader className="bg-muted/70">
             {table.getHeaderGroups().map((hg) => (
@@ -638,9 +704,9 @@ export function DataTable<T>({
                       type="checkbox"
                       aria-label="Chọn cả trang"
                       className="size-4 accent-primary align-middle"
-                      checked={allOnPage}
+                      checked={allIn(pageIds)}
                       disabled={!pageIds.length}
-                      onChange={() => setSel((x) => { const n = new Set(x); for (const id of pageIds) { if (allOnPage) n.delete(id); else n.add(id); } return n; })}
+                      onChange={() => toggleAll(pageIds)}
                     />
                   </TableHead>
                 )}
@@ -650,6 +716,7 @@ export function DataTable<T>({
                   return (
                     <TableHead
                       key={h.id}
+                      aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined}
                       className={cn(
                         "whitespace-nowrap",
                         hi === 0 && STICKY_HEAD,
@@ -688,8 +755,9 @@ export function DataTable<T>({
           <TableBody>
             {table.getRowModel().rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={colCount} className="h-24 text-center text-muted-foreground">
-                  {empty}
+                <TableCell colSpan={colCount} className="h-24 p-0 text-muted-foreground">
+                  {/* Giữa khung nhìn, không phải giữa bảng (bảng rộng hơn màn thì chữ lệch ra ngoài) */}
+                  <div className={cn("sticky left-0 flex justify-center px-4 text-center", stickyScrollbar && PIN.first)} style={{ width: "min(100%, 100cqw)" }}>{nothing}</div>
                 </TableCell>
               </TableRow>
             )}
@@ -704,8 +772,11 @@ export function DataTable<T>({
                       g.tone === "red" ? "bg-rose-50 text-rose-700" : g.tone === "amber" ? "bg-amber-50 text-amber-700" : g.tone === "violet" ? "bg-violet-50 text-violet-700" : "bg-muted/60 text-muted-foreground",
                     )}
                   >
-                    <div className={cn("sticky left-0 w-fit px-3 py-1.5", stickyScrollbar && PIN.first)}>
-                      {g.label} <span className="font-normal normal-case tabular-nums">· {grouped?.counts.get(g.key) ?? 0}</span>
+                    <div className={cn("sticky left-0 flex w-fit items-center px-3 py-1.5", bulkOn && "pl-2", stickyScrollbar && PIN.first)}>
+                      {groupIds(g.key).length > 0 && (
+                        <input type="checkbox" aria-label="Chọn cả nhóm" title="Chọn cả nhóm" className="mr-3 size-4 accent-primary" checked={allIn(groupIds(g.key))} onChange={() => toggleAll(groupIds(g.key))} />
+                      )}
+                      {g.label} <span className="ml-1 font-normal normal-case tabular-nums">· {grouped?.counts.get(g.key) ?? 0}</span>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -799,10 +870,10 @@ function RowMenu({ href, pinned }: { href: string; pinned?: boolean }) {
 }
 
 /**
- * Nút xổ "Cần xử lý" (phương án J): số trên nút = số việc cam / đỏ đang có; nút đỏ khi có việc đỏ.
+ * Nút xổ "Cần xử lý" (phương án J): số trên nút = số dòng đang dính việc cam / đỏ; nút đỏ khi có việc đỏ.
  * Đang lọc theo 1 việc → nút hiện tên việc + số, có ✕ để bỏ lọc.
  */
-function TodoMenu({ items, active, onPick }: { items: TodoItem[]; active?: string; onPick: (key: string) => void }) {
+function TodoMenu({ items, total, active, onPick }: { items: TodoItem[]; total: number; active?: string; onPick: (key: string) => void }) {
   const cur = items.find((i) => i.key === active);
   const open = items.filter((i) => i.tone && i.count > 0);
   const bad = open.some((i) => i.tone === "bad");
@@ -821,7 +892,7 @@ function TodoMenu({ items, active, onPick }: { items: TodoItem[]; active?: strin
             )}
           >
             <Flag />
-            {cur ? <>{cur.label} · <b className="tabular-nums">{cur.count}</b></> : <>Cần xử lý{open.length > 0 && <b className="tabular-nums"> · {open.length}</b>}</>}
+            {cur ? <>{cur.label} · <b className="tabular-nums">{cur.count}</b></> : <>Cần xử lý{total > 0 && <b className="tabular-nums"> · {total}</b>}</>}
             <ChevronDown className="size-3.5 opacity-70" />
           </Button>
         </DropdownMenuTrigger>

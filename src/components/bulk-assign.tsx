@@ -1,8 +1,10 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
+import { useRun } from "@/components/use-run";
 
 /**
  * Gán người cho nhiều dòng đã chọn (docs/UX-PLAN.md 2.10) — chạy action từng dòng như thao tác lẻ (server kiểm quyền từng dòng),
@@ -20,7 +22,7 @@ export function BulkAssign({ ids, label, options, run, consequence, onDone }: {
 }) {
   const router = useRouter();
   const [who, setWho] = useState("");
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const name = options.find((o) => o.value === who)?.label;
   return (
     <span className="flex items-center gap-2">
@@ -37,8 +39,8 @@ export function BulkAssign({ ids, label, options, run, consequence, onDone }: {
         type="button"
         disabled={!who || pending}
         className="h-8 rounded-md bg-white px-3 text-sm font-medium text-inverse disabled:opacity-50"
-        onClick={() => {
-          if (!confirm(`${label} ${ids.length} dòng cho ${name}?${consequence ? `\n${consequence}` : ""}`)) return;
+        onClick={async () => {
+          if (!(await confirmDialog(`${label} ${ids.length} dòng cho ${name}?${consequence ? `\n${consequence}` : ""}`, "Giao"))) return;
           start(async () => {
             let ok = 0;
             const errs: string[] = [];

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import { textMatcher } from "@/lib/search-text";
 import { cn } from "@/lib/utils";
 
 /** Tab nhóm của trang danh sách (nhớ tab đã chọn trên trình duyệt này) */
@@ -85,4 +86,25 @@ export function ListTabs<T extends string>({
     </div>
   );
   return slot ? createPortal(el, slot) : el;
+}
+
+/** Đang tìm: chữ đó còn có ở tab nào khác, bấm để sang (chữ tìm giữ nguyên). Đặt ở `searchNote` của DataTable */
+export function OtherTabHits<T extends string, R>({ query, tabs, onPick, rows, inTab, text }: {
+  query: string;
+  /** Các tab khác tab đang mở (bỏ tab gộp như Tất cả) */
+  tabs: readonly { id: T; label: string }[];
+  onPick: (t: T) => void;
+  rows: R[];
+  inTab: (row: R, tab: T) => boolean;
+  text: (row: R) => string;
+}) {
+  const hits = useMemo(() => { const ok = textMatcher(query); return rows.filter((r) => ok(text(r))); }, [query, rows, text]);
+  const found = tabs.map((t) => ({ ...t, n: hits.filter((r) => inTab(r, t.id)).length })).filter((t) => t.n > 0);
+  if (!found.length) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+      Có ở tab khác:
+      {found.map((t) => <button key={t.id} type="button" onClick={() => onPick(t.id)} className="font-medium text-primary hover:underline">{t.label} ({t.n})</button>)}
+    </p>
+  );
 }

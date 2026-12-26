@@ -23,15 +23,18 @@ export function tripDays(
   b: Pick<Booking, "startDate" | "endDate">,
   program: Pick<QuoteDay, "dayNo" | "title" | "meals" | "overnight">[],
   services: OpsService[],
+  /** Ngày 1 của chương trình trên lịch (`programStart`); trống = ngày đến */
+  programFrom: ISODate = b.startDate,
 ): { days: TripDay[]; other: OpsService[] } {
   const live = services
     .filter((s) => s.status !== "CANCELLED" && s.category !== "CANCELLATION")
     .sort((x, y) => (x.date ?? "9999").localeCompare(y.date ?? "9999"));
   const n = Math.min(MAX_DAYS, Math.max(1, diffDays(b.startDate, b.endDate) + 1));
   const used = new Set<string>();
+  const offset = diffDays(programFrom, b.startDate);
   const days = Array.from({ length: n }, (_, i): TripDay => {
     const date = addDays(b.startDate, i);
-    const p = program.find((x) => x.dayNo === i + 1);
+    const p = program.find((x) => x.dayNo === i + 1 + offset);
     const nights = (s: OpsService) => s.category === "HOTEL" && !!s.checkOut && !!s.date && s.checkOut > s.date;
     const list = live.filter((s) => !!s.date && (nights(s) ? s.date <= date && date < s.checkOut! : s.date === date));
     list.forEach((s) => used.add(s.id));

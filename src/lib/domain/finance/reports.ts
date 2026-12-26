@@ -2,9 +2,10 @@
  * Báo cáo của module Tài chính — hàm thuần (docs/ACCOUNTING-BASIC.md mục 4):
  * lãi tour, báo cáo tháng, chia tiền trả NCC gộp.
  */
+import { isSale } from "../booking-state";
 import type { BookingFinance } from "./index";
 import type { Booking, ID, ISODate } from "../types";
-import { fundBalances, isLive, plMonthOf, TXN_SIGN } from "./txn";
+import { effectOn, fundBalances, isLive, isPrepaid, plMonthOf, TXN_SIGN } from "./txn";
 import type { FinAccount, FinCategory, FinTxn, PlGroup } from "./types";
 
 export const monthOf = (d: ISODate) => d.slice(0, 7);
@@ -26,11 +27,6 @@ export function monthEnd(m: string): ISODate {
 /** Đã hoàn tất = opsStatus COMPLETED (điều hành bấm Hoàn tất tour) */
 export const isClosed = (b: Pick<Booking, "opsStatus">) => b.opsStatus === "COMPLETED";
 
-/** Tour chờ hoàn tất: đã gửi điều hành, chưa hoàn tất, đã kết thúc (hoặc đã huỷ) */
-export function isAwaitingClose(b: Pick<Booking, "opsStatus" | "endDate" | "status">, today: ISODate): boolean {
-  return b.opsStatus === "IN_PROGRESS" && (b.endDate < today || b.status === "CANCELLED");
-}
-
 // ---------------- Lãi tour ----------------
 
 export interface TourProfit {
@@ -47,20 +43,32 @@ export interface TourProfit {
   supplierDue: number;
   supplierOver: number;
   paid: number;
+  /** Chênh tỷ giá, phí thanh toán đã thu nằm trong doanh thu */
+  fxProfit: number;
+  feeProfit: number;
+  /** Chênh tỷ giá, tiền về sau lúc chốt chưa nằm trong lãi tour — dòng riêng ở Báo cáo tháng */
+  unbooked: number;
 }
 
-/** Doanh thu tính lãi: tour huỷ = số tiền khách đã trả và không hoàn (phí huỷ giữ lại) */
-export function tourRevenue(b: Pick<Booking, "status">, f: Pick<BookingFinance, "price" | "paid"> & { extraIncome?: number }): number {
-  return (b.status === "CANCELLED" ? Math.max(0, f.paid) : f.price) + (f.extraIncome ?? 0);
+/**
+ * Booking có mặt trong Lãi tour / Báo cáo tháng: đã gửi điều hành, đã kết thúc (kể cả quên gửi điều hành), hoặc đã huỷ mà còn giữ tiền khách.
+ * Đang giữ chỗ: chưa bán được, không có mặt.
+ * Tháng tính: tháng kết thúc tour; booking huỷ tính vào tháng huỷ (phí huỷ, phí NCC phát sinh lúc đó, không chờ tới ngày về).
+ */
+export function inTourReport(b: Pick<Booking, "status" | "opsStatus" | "endDate" | "holdUntil">, f: Pick<BookingFinance, "revenue" | "cost">, today: ISODate): boolean {
+  if (b.status === "CANCELLED") return f.revenue > 0 || f.cost > 0;
+  if (!isSale(b)) return false;
+  return b.opsStatus !== "NOT_SENT" || b.endDate < today;
 }
+export const tourMonth = (b: Pick<Booking, "status" | "endDate" | "cancelledAt">): string => monthOf((b.status === "CANCELLED" && b.cancelledAt) || b.endDate);
 
 export function tourProfit(b: Booking, f: BookingFinance): TourProfit {
-  const closed = isClosed(b) && !!b.closeSnapshot;
-  const revenue = closed ? b.closeSnapshot!.revenue : tourRevenue(b, f);
-  const cost = closed ? b.closeSnapshot!.cost : f.cost;
-  const profit = revenue - cost;
-  return { booking: b, closed: isClosed(b), revenue, cost, profit, marginPct: revenue > 0 ? (profit / revenue) * 100 : null, supplierPaid: f.supplierPaid, supplierDue: f.supplierDue, supplierOver: f.supplierPaid + f.supplierDue - (f.cost - (f.extraCost ?? 0)), paid: f.paid };
+  return { booking: b, closed: isClosed(b), revenue: f.revenue, cost: f.cost, profit: f.profit, marginPct: f.marginPct, supplierPaid: f.supplierPaid, supplierDue: f.supplierDue, supplierOver: f.supplierOver, paid: f.paid, fxProfit: f.fxProfit, feeProfit: f.feeProfit, unbooked: f.unbooked };
 }
+
+/** Các tour tính vào tháng — một tập, một cách tính cho Lãi tour, Tổng quan, Báo cáo tháng */
+export const monthTours = (views: { booking: Booking; finance: BookingFinance }[], month: string, today: ISODate): TourProfit[] =>
+  views.filter((v) => tourMonth(v.booking) === month && inTourReport(v.booking, v.finance, today)).map((v) => tourProfit(v.booking, v.finance));
 
 // ---------------- Báo cáo tháng ----------------
 
@@ -85,14 +93,32 @@ export interface MonthlyReport {
   /** Thu khác (lãi tiền gửi, thu nhập khác…) */
   income: CategoryLine[];
   incomeTotal: number;
+  /** Chênh tỷ giá, tiền về sau lúc chốt của các tour trong tháng, chưa nằm trong lãi tour */
+  unbooked: number;
   /** Chi phí lương (bảng lương HR: gross + BH công ty đóng) */
   payroll: number;
   payrollStatus?: "DRAFT" | "FINAL" | "PAID" | "MISSING";
   net: number;
-  /** Tiền (VND) tất cả quỹ VND: đầu tháng, thu, chi, cuối tháng */
-  cash: { opening: number; inflow: number; outflow: number; closing: number };
-  /** Thu (+) / chi (−) theo loại, chỉ các quỹ VND; TRANSFER = đổi với quỹ USD (chuyển giữa quỹ VND không tính) */
-  flows: { kind: FinTxn["kind"]; amount: number }[];
+  /** Tiền các quỹ công ty theo từng tiền tệ (không gồm tiền trả trước đang ở NCC). Mỗi tiền tệ tự khớp: đầu tháng + thu − chi = cuối tháng */
+  cash: CashMove;
+  cashUsd: CashMove;
+  /** Tiền cuối tháng quy VND theo tỷ giá Thông số */
+  cashTotal: number;
+  flows: CashFlow[];
+}
+
+export interface CashMove { opening: number; inflow: number; outflow: number; closing: number }
+
+/** Thu / chi trong tháng theo loại; TRANSFER = đổi VND ↔ USD, nạp / rút trả trước NCC (chuyển giữa hai quỹ cùng tiền tệ không tính) */
+export interface CashFlow {
+  kind: FinTxn["kind"];
+  in: boolean;
+  vnd: number;
+  usd: number;
+  /** VND không qua quỹ công ty: chưa ghi quỹ, khách trả cho guide, trừ vào trả trước NCC, trước ngày mở quỹ */
+  outside: number;
+  /** VND theo tỷ giá lúc ghi = tổng của loại này ở Sổ thu chi */
+  total: number;
 }
 
 export interface MonthlyInput {
@@ -106,7 +132,7 @@ export interface MonthlyInput {
 }
 
 export function monthlyReport(i: MonthlyInput): MonthlyReport {
-  const ts = i.tours.filter((t) => monthOf(t.booking.endDate) === i.month && (t.booking.status !== "CANCELLED" || t.revenue > 0 || t.cost > 0));
+  const ts = i.tours.filter((t) => tourMonth(t.booking) === i.month && (t.booking.status !== "CANCELLED" || t.revenue > 0 || t.cost > 0));
   const revenue = ts.reduce((s, t) => s + t.revenue, 0);
   const cost = ts.reduce((s, t) => s + t.cost, 0);
   const cat = new Map(i.categories.map((c) => [c.id, c]));
@@ -128,30 +154,42 @@ export function monthlyReport(i: MonthlyInput): MonthlyReport {
   const income = byCat("INCOME");
   const expenseTotal = expenses.reduce((s, x) => s + x.amount, 0);
   const incomeTotal = income.reduce((s, x) => s + x.amount, 0);
+  const unbooked = ts.reduce((s, t) => s + t.unbooked, 0);
   const payroll = i.payroll?.gross ?? 0;
-  // Tiền các quỹ VND: số dư đầu / cuối tháng, thu / chi thật trong tháng (bỏ chuyển giữa các quỹ VND; đổi VND ↔ USD là tiền ra / vào thật
-  // của nhóm quỹ này). Quỹ mở trong tháng: số dư ban đầu tính vào đầu kỳ, giao dịch trước ngày mở không tính → đầu kỳ + thu − chi = cuối kỳ
-  const vnd = i.accounts.filter((a) => a.currency === "VND");
-  const prevEnd = monthEnd(monthAdd(i.month, -1));
-  const end = monthEnd(i.month);
-  const total = (asOf: ISODate) => fundBalances(vnd, i.txns, i.usdRate, asOf).reduce((s, x) => s + (x.account.openingDate && x.account.openingDate > end ? 0 : x.balance), 0);
-  let inflow = 0;
-  let outflow = 0;
-  // Chuyển quỹ có cả hai chiều (đổi VND → USD, USD → VND): tách theo chiều để các dòng cộng đúng bằng tổng thu / tổng chi
-  const flowsMap = new Map<string, { kind: FinTxn["kind"]; amount: number }>();
+  // Quỹ mở trong tháng: số dư ban đầu tính vào đầu kỳ, giao dịch trước ngày mở không tính → đầu kỳ + thu − chi = cuối kỳ
+  const end = monthEnd(i.month), prevEnd = monthEnd(monthAdd(i.month, -1));
+  const flowsMap = new Map<string, CashFlow>();
+  const flow = (kind: FinTxn["kind"], inn: boolean) => {
+    const k = `${kind}|${inn}`;
+    if (!flowsMap.has(k)) flowsMap.set(k, { kind, in: inn, vnd: 0, usd: 0, outside: 0, total: 0 });
+    return flowsMap.get(k)!;
+  };
+  const move = (currency: "VND" | "USD"): CashMove => {
+    const funds = i.accounts.filter((a) => a.currency === currency && !isPrepaid(a));
+    const total = (asOf: ISODate) => fundBalances(funds, i.txns, i.usdRate, asOf).reduce((s, x) => s + (x.account.openingDate && x.account.openingDate > end ? 0 : x.balance), 0);
+    const r = { opening: total(prevEnd), inflow: 0, outflow: 0, closing: total(end) };
+    for (const t of inMonth) {
+      const n = funds.reduce((s, a) => s + effectOn(t, a, i.usdRate), 0);
+      if (Math.abs(n) < 0.005) continue;
+      if (n > 0) r.inflow += n; else r.outflow -= n;
+      flow(t.kind, n > 0)[currency === "VND" ? "vnd" : "usd"] += Math.abs(n);
+    }
+    return r;
+  };
+  const cash = move("VND"), cashUsd = move("USD");
+  const own = i.accounts.filter((a) => !isPrepaid(a));
   for (const t of inMonth) {
-    const counts = (id?: string) => { const a = id ? vnd.find((x) => x.id === id) : undefined; return !!a && !(a.openingDate && t.date < a.openingDate); };
-    const sign = t.kind === "TRANSFER" ? Number(counts(t.toAccountId)) - Number(counts(t.accountId)) : counts(t.accountId) ? TXN_SIGN[t.kind] : 0;
-    if (sign > 0) inflow += t.amount;
-    else if (sign < 0) outflow += t.amount;
-    if (sign) { const k = `${t.kind}|${sign}`; flowsMap.set(k, { kind: t.kind, amount: (flowsMap.get(k)?.amount ?? 0) + sign * t.amount }); }
+    if (!TXN_SIGN[t.kind]) continue;
+    const f = flow(t.kind, TXN_SIGN[t.kind] > 0);
+    f.total += t.amount;
+    if (!own.some((a) => effectOn(t, a, i.usdRate) !== 0)) f.outside += t.amount;
   }
   return {
     month: i.month, tours: ts.length, estimated: ts.filter((t) => !t.closed).length, revenue, cost, gross: revenue - cost,
-    expenses, expenseTotal, income, incomeTotal, payroll, payrollStatus: i.payroll ? i.payroll.status : "MISSING",
-    net: revenue - cost - expenseTotal - payroll + incomeTotal,
-    cash: { opening: total(prevEnd), inflow, outflow, closing: total(end) },
-    flows: [...flowsMap.values()],
+    expenses, expenseTotal, income, incomeTotal, unbooked, payroll, payrollStatus: i.payroll ? i.payroll.status : "MISSING",
+    net: revenue - cost - expenseTotal - payroll + incomeTotal + unbooked,
+    cash, cashUsd, cashTotal: cash.closing + cashUsd.closing * i.usdRate,
+    flows: [...flowsMap.values()].sort((a, b) => b.total + b.vnd + b.usd - (a.total + a.vnd + a.usd)),
   };
 }
 

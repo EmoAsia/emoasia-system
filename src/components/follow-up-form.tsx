@@ -1,24 +1,27 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useState, useTransition } from "react";
+import { confirmDialog } from "@/components/confirm-dialog";
+import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Pencil, PhoneCall, Trash2 } from "lucide-react";
 import { addFollowUp, deleteFollowUp, updateFollowUp } from "@/app/actions/requests";
-import { ActionDialog } from "@/components/action-dialog";
-import { NativeSelect } from "@/components/form-field";
-import { Field } from "@/components/form-field";
+import { ActionDialog, keepValues } from "@/components/action-dialog";
+import { Chip } from "@/components/chip";
+import { ContactButtons } from "@/components/contact";
+import { Field, NativeSelect } from "@/components/form-field";
+import { LostReasonFields, useLostReason } from "@/components/lost-reason";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { guard, useRun } from "@/components/use-run";
 import { addDays, fmtDate } from "@/lib/domain/dates";
 import {
-  FEEDBACK_TEMPLATES, FOLLOW_UP_CHANNEL_LABEL, NEXT_PRESETS, NO_REPLY_TEMPLATE, SILENT_CLOSE_AFTER, suggestNextDays,
+  FEEDBACK_TEMPLATES, FOLLOW_UP_CHANNEL_LABEL, NEXT_PRESETS, approxTravel, closeHint, isNoReplyTemplate, suggestNextDays,
 } from "@/lib/domain/follow-up";
 import { FOLLOW_UP_CHANNELS, type FollowUpChannel } from "@/lib/domain/types";
-import { cn } from "@/lib/utils";
 
 type Outcome = "CONTINUE" | "WON" | "LOST";
 const OUTCOMES: { value: Outcome; label: string }[] = [
@@ -27,94 +30,84 @@ const OUTCOMES: { value: Outcome; label: string }[] = [
   { value: "LOST", label: "Không chốt" },
 ];
 
-export function Chip({ on, onClick, children, tone }: { on?: boolean; onClick: () => void; children: React.ReactNode; tone?: "good" | "bad" }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={cn(
-        "rounded-full border px-2.5 py-1 text-xs transition-colors",
-        on
-          ? tone === "good"
-            ? "border-emerald-600 bg-emerald-600 text-white"
-            : tone === "bad"
-              ? "border-rose-600 bg-rose-600 text-white"
-              : "border-primary bg-primary text-primary-foreground"
-          : "bg-card hover:bg-muted",
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
 export interface FollowUpFormProps {
   requestId: string;
   today: string;
-  /** Số lần gần nhất liên tiếp khách không trả lời */
+  /** Số lần gần nhất liên tiếp khách chưa phản hồi */
   streak?: number;
-  /** Link request (hồ sơ lead) — "Khách đồng ý" mở dialog Chốt booking ở đó */
+  /** Đã báo giá cho khách → hẹn theo ngày đến; chưa thì hẹn sát */
+  quoted: boolean;
+  /** Ngày đến (và khoảng thời gian khách ghi) → gợi ý hẹn, nhắc khi đã qua ngày đến */
+  travelStart?: string;
+  travelDateText?: string;
+  /** Liên hệ khách ngay trên form (người dùng được nhắn khách) */
+  contact?: { phone?: string; email?: string; name: string };
+  /** Link request (hồ sơ lead) — "Khách đồng ý" mở dialog Tạo booking ở đó */
   leadHref: string;
+  /** Request đã có booking giữ chỗ (hoặc đã nhả): "Khách đồng ý" mở booking để Chốt / Khôi phục, không tạo booking nữa */
+  booking?: { href: string; holding: boolean };
   onDone?: () => void;
 }
 
-/** Ghi follow-up: kết quả · kênh · feedback (mẫu nhanh) · hẹn lần sau (chọn nhanh) */
-export function FollowUpForm({ requestId, today, streak = 0, leadHref, onDone }: FollowUpFormProps) {
+/** Ghi follow-up: kết quả · kênh · phản hồi (mẫu nhanh, không bắt buộc) · hẹn lần sau (gợi ý theo ngày đến) */
+export function FollowUpForm({ requestId, today, quoted, streak = 0, travelStart, travelDateText, contact, leadHref, booking, onDone }: FollowUpFormProps) {
   const router = useRouter();
-  const [state, formAction, pending] = useActionState(addFollowUp.bind(null, requestId), {});
+  const [state, formAction, pending] = useActionState(guard(addFollowUp.bind(null, requestId)), {});
   const [outcome, setOutcome] = useState<Outcome>("CONTINUE");
   const [channel, setChannel] = useState<FollowUpChannel | "">("");
-  const [feedback, setFeedback] = useState("");
-  const [noReply, setNoReply] = useState(false);
-  const suggested = suggestNextDays(streak + (noReply ? 1 : 0));
-  const [nextDays, setNextDays] = useState<number | "custom">(suggested);
-  const [nextCustom, setNextCustom] = useState(addDays(today, suggested));
+  const [picked, setPicked] = useState<string[]>([]);
+  const [text, setText] = useState("");
+  const lost = useLostReason();
+  const feedback = [...picked, text.trim()].filter(Boolean).join(" · ");
+  const noReply = picked.some(isNoReplyTemplate);
+  // Lần này tính luôn: chưa ghi phản hồi = khách còn im lặng
+  const quiet = streak + (noReply || !feedback ? 1 : 0);
+  const travel = approxTravel({ travelStart, travelDateText }, today);
+  const [chosen, setChosen] = useState<number | "custom" | null>(null);
+  const nextDays = chosen ?? suggestNextDays({ quoted, streak: quiet, travel, today });
+  const [nextCustom, setNextCustom] = useState(addDays(today, 1));
   const [otherDay, setOtherDay] = useState(false);
   const [date, setDate] = useState(today);
-  const silent = streak + (noReply ? 1 : 0) >= SILENT_CLOSE_AFTER;
+  const hint = closeHint({ streak, travelStart, travel, today });
 
   useEffect(() => {
     if (!state.ok) return;
-    toast.success(outcome === "LOST" ? "Đã ghi và đóng request" : "Đã ghi follow-up");
+    toast.success(outcome === "LOST" ? "Đã đóng request" : "Đã ghi follow-up");
     onDone?.();
-    if (outcome === "WON") router.push(`${leadHref}?chot=1`);
+    if (outcome === "WON") router.push(booking?.href ?? `${leadHref}?chot=1`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
 
-  const pickTemplate = (t: string) => {
-    setFeedback((f) => (f.trim() && !FEEDBACK_TEMPLATES.some((x) => x === f.trim()) ? `${f.trim()} · ${t}` : t));
-    if (t === NO_REPLY_TEMPLATE) {
-      setNoReply(true);
-      if (nextDays !== "custom") setNextDays(suggestNextDays(streak + 1));
-    }
-  };
+  const toggle = (t: string) => setPicked((xs) => (xs.includes(t) ? xs.filter((x) => x !== t) : [...xs.filter((x) => !(isNoReplyTemplate(t) && isNoReplyTemplate(x))), t]));
   const next = outcome !== "CONTINUE" ? "" : nextDays === "custom" ? nextCustom : addDays(today, nextDays);
   const e = state.fieldErrors ?? {};
 
   return (
-    <form
-      onSubmit={(ev) => {
-        ev.preventDefault();
-        const data = new FormData(ev.currentTarget);
-        startTransition(() => formAction(data));
-      }}
-      className="grid gap-4"
-    >
+    <form onSubmit={keepValues(formAction)} className="grid gap-4">
       <input type="hidden" name="outcome" value={outcome} />
       <input type="hidden" name="channel" value={channel} />
-      <input type="hidden" name="noReply" value={noReply ? "1" : ""} />
       <input type="hidden" name="nextFollowUpAt" value={next} />
       <input type="hidden" name="date" value={date} />
 
+      {contact && (contact.phone || contact.email) && <ContactButtons {...contact} onUse={setChannel} />}
+
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Kết quả">
         <span className="mr-1 text-xs text-muted-foreground">Kết quả</span>
-        {OUTCOMES.map((o) => (
+        {OUTCOMES.filter((o) => !booking?.holding || o.value !== "LOST").map((o) => (
           <Chip key={o.value} on={outcome === o.value} onClick={() => setOutcome(o.value)} tone={o.value === "WON" ? "good" : o.value === "LOST" ? "bad" : undefined}>
             {o.label}
           </Chip>
         ))}
       </div>
+
+      {hint && outcome === "CONTINUE" && (
+        <Alert className="border-amber-300 text-amber-800 dark:text-amber-300">
+          <AlertDescription className="flex flex-wrap items-center gap-2">
+            {hint}
+            {!booking?.holding && <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => { setOutcome("LOST"); lost.onCode("NO_REPLY"); }}>Không chốt</Button>}
+          </AlertDescription>
+        </Alert>
+      )}
 
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Kênh liên hệ">
         <span className="mr-1 text-xs text-muted-foreground">Kênh</span>
@@ -123,28 +116,19 @@ export function FollowUpForm({ requestId, today, streak = 0, leadHref, onDone }:
         ))}
       </div>
 
-      <Field label={outcome === "LOST" ? "Lý do không chốt *" : "Feedback của khách *"} htmlFor={`fb-${requestId}`} error={e.feedback}>
-        <div className="space-y-2">
-          <div className="flex flex-wrap gap-1.5">
-            {FEEDBACK_TEMPLATES.map((t) => (
-              <Chip key={t} on={feedback.includes(t)} onClick={() => pickTemplate(t)}>{t}</Chip>
-            ))}
+      {outcome === "LOST" ? (
+        <LostReasonFields {...lost} id={`fb-${requestId}`} noteName="feedback" errors={e} />
+      ) : (
+        <Field label="Phản hồi của khách" htmlFor={`fb-${requestId}`} error={e.feedback} info="Không bắt buộc. Để trống = đã liên hệ, khách chưa phản hồi.">
+          <div className="space-y-2">
+            <input type="hidden" name="feedback" value={feedback} />
+            <input type="hidden" name="noReply" value={noReply ? "1" : ""} />
+            <div className="flex flex-wrap gap-1.5">
+              {FEEDBACK_TEMPLATES.map((t) => <Chip key={t} on={picked.includes(t)} onClick={() => toggle(t)}>{t}</Chip>)}
+            </div>
+            <Textarea id={`fb-${requestId}`} rows={2} value={text} onChange={(ev) => setText(ev.target.value)} />
           </div>
-          <Textarea id={`fb-${requestId}`} name="feedback" rows={2} value={feedback} onChange={(ev) => setFeedback(ev.target.value)} />
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">
-            <input type="checkbox" checked={noReply} onChange={(ev) => setNoReply(ev.target.checked)} className="size-3.5" />
-            Khách không trả lời
-          </label>
-        </div>
-      </Field>
-
-      {silent && outcome === "CONTINUE" && (
-        <Alert className="border-amber-300 text-amber-800 dark:text-amber-300">
-          <AlertDescription className="flex flex-wrap items-center gap-2">
-            Khách không trả lời {streak + (noReply ? 1 : 0)} lần liên tiếp.
-            <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => setOutcome("LOST")}>Đóng request</Button>
-          </AlertDescription>
-        </Alert>
+        </Field>
       )}
 
       {outcome === "CONTINUE" && (
@@ -152,9 +136,9 @@ export function FollowUpForm({ requestId, today, streak = 0, leadHref, onDone }:
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Hẹn lần tiếp theo">
             <span className="mr-1 text-xs text-muted-foreground">Hẹn lần sau</span>
             {NEXT_PRESETS.map((p) => (
-              <Chip key={p.days} on={nextDays === p.days} onClick={() => setNextDays(p.days)}>{p.label}</Chip>
+              <Chip key={p.days} on={nextDays === p.days} onClick={() => setChosen(p.days)}>{p.label}</Chip>
             ))}
-            <Chip on={nextDays === "custom"} onClick={() => setNextDays("custom")}>Chọn ngày</Chip>
+            <Chip on={nextDays === "custom"} onClick={() => setChosen("custom")}>Chọn ngày</Chip>
             {nextDays !== "custom" && <span className="text-xs text-muted-foreground">→ {fmtDate(next)}</span>}
           </div>
           {nextDays === "custom" && (
@@ -176,7 +160,7 @@ export function FollowUpForm({ requestId, today, streak = 0, leadHref, onDone }:
           </button>
         )}
         <Button type="submit" disabled={pending} variant={outcome === "LOST" ? "destructive" : "default"}>
-          {pending ? "Đang lưu…" : outcome === "WON" ? "Ghi & chốt booking" : outcome === "LOST" ? "Ghi & đóng request" : "Ghi follow-up"}
+          {pending ? "Đang lưu…" : outcome === "WON" ? (booking ? "Ghi & mở booking" : "Ghi & tạo booking") : outcome === "LOST" ? "Đóng request" : "Ghi follow-up"}
         </Button>
       </div>
       {state.error && (
@@ -218,7 +202,7 @@ export function FollowUpDialog({ title, label = "Ghi", ...props }: FollowUpFormP
 
 /** Sửa / xoá lần follow-up của mình (server kiểm lại: người ghi, trong 24 giờ) */
 export function FollowUpEntryActions({ f }: { f: { id: string; date: string; feedback: string; channel?: FollowUpChannel; noReply?: boolean } }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <span className="inline-flex items-center gap-0.5">
       <ActionDialog
@@ -240,7 +224,7 @@ export function FollowUpEntryActions({ f }: { f: { id: string; date: string; fee
                 </NativeSelect>
               </Field>
             </div>
-            <Field label="Feedback" htmlFor={`f-${f.id}`} error={e.feedback}>
+            <Field label="Phản hồi của khách" htmlFor={`f-${f.id}`} error={e.feedback}>
               <Textarea id={`f-${f.id}`} name="feedback" rows={3} defaultValue={f.feedback} />
             </Field>
             <label className="flex items-center gap-2 text-sm">
@@ -255,8 +239,8 @@ export function FollowUpEntryActions({ f }: { f: { id: string; date: string; fee
         className="size-6 text-muted-foreground hover:text-destructive"
         aria-label="Xoá lần follow-up"
         disabled={pending}
-        onClick={() => {
-          if (!confirm("Xoá lần follow-up này?")) return;
+        onClick={async () => {
+          if (!(await confirmDialog("Xoá lần follow-up này? Trạng thái và ngày hẹn về như trước lần đó.", "Xoá"))) return;
           start(async () => {
             const r = await deleteFollowUp(f.id);
             if (r.error) toast.error(r.error);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildTourCode, checkTourCode, nameToken, salesTag } from "@/lib/domain/code";
-import { bookingCommission, DEFAULT_KPI_TIERS, kpiRevenue, kpiTier } from "@/lib/domain/commission";
+import { bookingCommission, changeRates, visibleCommission, DEFAULT_KPI_TIERS, kpiRevenue, kpiTier } from "@/lib/domain/commission";
 import { bookingFinance, canCompleteOps, minMarginFor } from "@/lib/domain/finance";
 import type { Booking, OpsService, Settings, User } from "@/lib/domain/types";
 
@@ -19,7 +19,7 @@ function user(id: string, p: Partial<User> = {}): User {
 function booking(p: Partial<Booking>): Booking {
   return {
     id: "b1", bookingNo: "EA26-0001", code: "X", salesId: "s2", customerName: "A", adults: 2, children: 0, closedAt: "2026-07-14",
-    startDate: "2026-11-14", endDate: "2026-11-21", status: "RECEIVED", landTourVN: 0, landTourIntl: 0, airfare: 0,
+    startDate: "2026-11-14", endDate: "2026-11-21", status: "ACTIVE", landTourVN: 0, landTourIntl: 0, airfare: 0,
     opsStatus: "IN_PROGRESS", ...p,
   };
 }
@@ -70,6 +70,22 @@ describe("tài chính & hoa hồng — đối chiếu số liệu sheet Manage B
     expect(c.month).toBe("2025-12");
   });
 
+  it("đổi tỷ lệ: booking chốt trước giữ tỷ lệ cũ, chốt sau theo tỷ lệ mới; chọn lùi ngày = sửa lại", () => {
+    const u = users.get("s5")!; // 8 / 5 / 3
+    const raised: User = { ...u, rateSolo: 0.1, rateHistory: changeRates(u, { solo: 0.1, main: 0.05, support: 0.03 }, "2026-07-01") };
+    const amount = (x: User, closedAt: string) => {
+      const b = booking({ salesId: "s5", landTourVN: 20_000_000, closedAt, endDate: "2026-12-15" });
+      return Math.round(bookingCommission(b, bookingFinance(b, [svc(10_000_000)], [], [], settings, "2026-11-30"), new Map([[x.id, x]])).main.amount);
+    };
+    expect([amount(raised, "2026-06-30"), amount(raised, "2026-07-01")]).toEqual([800_000, 1_000_000]);
+    const again: User = { ...raised, rateSolo: 0.12, rateHistory: changeRates(raised, { solo: 0.12, main: 0.05, support: 0.03 }, "2026-09-01") };
+    expect(["2026-06-30", "2026-08-31", "2026-09-01"].map((d) => amount(again, d))).toEqual([800_000, 1_000_000, 1_200_000]);
+    // nhập nhầm 12, sửa thành 11 cùng ngày áp dụng: không thêm mốc thừa
+    expect(changeRates(again, { solo: 0.11, main: 0.05, support: 0.03 }, "2026-09-01")).toEqual(again.rateHistory);
+    // trả về tỷ lệ gốc từ mốc đầu: hết lịch sử
+    expect(changeRates(again, { solo: 0.08, main: 0.05, support: 0.03 }, "2026-07-01")).toEqual([]);
+  });
+
   it("Booking mẫu 2 (cặp đôi s2 + s5): 593.399 và 356.039,64", () => {
     const b = booking({ salesId: "s2", supportSalesId: "s5", landTourVN: 60_216_000 });
     const f = bookingFinance(b, [svc(48_348_012)], [], [], settings, "2026-11-30");
@@ -79,6 +95,23 @@ describe("tài chính & hoa hồng — đối chiếu số liệu sheet Manage B
     expect(c.main.amount).toBeCloseTo(593_399.4, 1);
     expect(c.support!.amount).toBeCloseTo(356_039.64, 2);
     expect(c.state).toBe("ESTIMATED"); // điều hành chưa "Điều xong"
+  });
+
+  it("chưa nhập chi phí: hoa hồng 0, không lấy cả giá bán làm lãi; hoàn tất rồi thì theo số thật", () => {
+    const b = booking({ salesId: "s2", landTourVN: 50_000_000 });
+    const c = (o: Partial<Booking>) => bookingCommission({ ...b, ...o }, bookingFinance({ ...b, ...o }, [], [], [], settings, "2026-11-30"), users);
+    expect(c({})).toMatchObject({ noCost: true, profit: 0, main: { amount: 0 } });
+    expect(c({ opsStatus: "COMPLETED" }).profit).toBe(50_000_000);
+  });
+
+  it("sales chỉ thấy phần hoa hồng của mình, người xem được tất cả thấy cả hai", () => {
+    const b = booking({ salesId: "s2", supportSalesId: "s5", landTourVN: 60_216_000 });
+    const c = bookingCommission(b, bookingFinance(b, [svc(48_348_012)], [], [], settings, "2026-11-30"), users);
+    const seen = (id: string, all = false) => { const v = visibleCommission(c, id, all); return v && [v.main, v.support, v.total].map((x) => (x === undefined ? "" : Math.round(x))); };
+    expect(seen("s2")).toEqual([593_399, "", 593_399]);
+    expect(seen("s5")).toEqual(["", 356_040, 356_040]);
+    expect(seen("acc", true)).toEqual([593_399, 356_040, 949_439]);
+    expect(seen("khac")).toBeUndefined();
   });
 
   it("chi phí gồm giá vốn vé MB, bỏ dịch vụ huỷ; công nợ theo tiền thực trả", () => {

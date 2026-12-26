@@ -56,28 +56,6 @@ export function lineDays(l: Pick<QuoteLine, "dayNo" | "category" | "unit" | "tim
   return out.length ? out : [l.dayNo];
 }
 
-/**
- * Dòng theo đêm (khách sạn / tàu) vừa đổi ngày hoặc số đêm: trước đó đang đúng giá danh mục → lấy giá danh mục theo các đêm mới.
- * Giá sửa tay giữ nguyên. Trả về chính mảng cũ nếu không có gì đổi.
- */
-export function repriceNights<L extends GridLine & Pick<QuoteLine, "unitCost">>(before: L[], after: L[], catalogOf: (l: L) => number | undefined): L[] {
-  if (before === after) return after;
-  const byKey = new Map(before.map((l) => [l.key, l]));
-  let changed = false;
-  const out = after.map((l) => {
-    if (!l.productId || !isNightly(l)) return l;
-    // Dòng tách / dời ngày có key mới → so với dòng cũ cùng dịch vụ, cùng giá
-    const old = byKey.get(l.key) ?? before.find((x) => x.productId === l.productId && x.unitCost === l.unitCost);
-    if (!old || old.productId !== l.productId || old.unitCost !== l.unitCost || (old.dayNo === l.dayNo && old.times === l.times)) return l;
-    if (catalogOf(old) !== old.unitCost) return l;
-    const c = catalogOf(l);
-    if (c === undefined || c === l.unitCost) return l;
-    changed = true;
-    return { ...l, unitCost: c };
-  });
-  return changed ? out : after;
-}
-
 /** Khoá gộp hàng: cùng sản phẩm danh mục; dòng tự nhập theo `rowId`, không có thì theo nhóm + tên (chưa có tên = hàng riêng) */
 export const rowKeyOf = (l: Pick<GridLine, "productId" | "category" | "name" | "key" | "rowId">) =>
   l.productId ? `p:${l.productId}` : l.rowId ? `r:${l.rowId}` : l.name.trim() ? `m:${l.category}:${l.name.trim().toLowerCase()}` : `r:${l.key}`;
@@ -118,6 +96,13 @@ export function gridRows<L extends GridLine>(lines: L[], nDays: number): GridRow
   }
   for (const r of map.values()) r.days.sort((a, b) => a - b);
   return [...map.values()];
+}
+
+/** Dịch vụ danh mục đã có trong ngày đó (hoặc đã tính Cả tour) — thêm nữa là tính tiền 2 lần */
+export function hasOnDay(lines: Pick<QuoteLine, "dayNo" | "productId" | "category" | "unit" | "times">[], productId: string | null | undefined, dayNo: number | null | undefined, nDays: number): "day" | "whole" | false {
+  const same = productId ? lines.filter((l) => l.productId === productId) : [];
+  if (same.some((l) => !l.dayNo)) return "whole";
+  return dayNo && same.some((l) => lineDays(l, nDays).includes(dayNo)) ? "day" : false;
 }
 
 /** Chuỗi ngày liên tiếp: [1,2,3,6] → [[1,3],[6,6]] */
@@ -191,7 +176,8 @@ type CovLine = Pick<QuoteLine, "dayNo" | "category" | "unit" | "times"> & { name
 
 /**
  * Độ phủ từng ngày cho mỗi nhóm (key của GRID_SECTIONS). Mảng dài nDays + 1: phần tử cuối = cột "Cả tour".
- * - Khách sạn: đêm 1…N−1 có nơi nghỉ (cityId) cần chỗ ngủ — khách sạn → ok, du thuyền ngủ đêm → inc, không có → gap.
+ * - Khách sạn: đêm 1…N−1 cần chỗ ngủ, kể cả đêm chưa chọn nơi nghỉ (chương trình trống tinh, chưa ngày nào có thành phố, thì chưa nhắc)
+ *   — khách sạn → ok, du thuyền ngủ đêm → inc, không có → gap.
  * - Bữa ăn: bữa trưa / tối trong chương trình cần dịch vụ ăn — dòng bữa → ok, tour ghép / du thuyền → inc, không có → gap.
  *   Chỉ có bữa sáng: theo khách sạn đêm trước → inc.
  * - Guide: dòng guide → ok, tour ghép / du thuyền → inc.
@@ -203,6 +189,7 @@ export function coverage(days: CovDay[], lines: CovLine[], skips: CoverageSkip[]
     lines.some((l) => cats.includes(l.category) && (!pred || pred(l)) && lineDays(l, n).includes(d));
   const wholeOf = (cats: ProductCategory[]) => lines.some((l) => cats.includes(l.category) && !l.dayNo);
   const out: Record<string, Cover[]> = {};
+  const placed = days.some((x) => x.cityId);
   for (const s of GRID_SECTIONS) {
     const arr: Cover[] = [];
     for (const day of days) {
@@ -211,7 +198,7 @@ export function coverage(days: CovDay[], lines: CovLine[], skips: CoverageSkip[]
       const aboard = (x: number) => lines.some((l) => l.category === "CRUISE" && sleepNights(l, n).includes(x));
       const pkg = on(["JOIN_TOUR", "CRUISE"], d) || aboard(d);
       if (s.key === "hotel") {
-        const needNight = d < n && !!day.cityId;
+        const needNight = d < n && placed;
         if (on(["HOTEL"], d, isNightly)) c = "ok";
         else if (aboard(d)) c = "inc";
         else if (needNight) c = "gap";
@@ -235,21 +222,40 @@ export function coverage(days: CovDay[], lines: CovLine[], skips: CoverageSkip[]
   return out;
 }
 
+/** `noStay`: đêm thiếu khách sạn vì chương trình chưa chọn nơi nghỉ (Overnight) */
+export interface CoverageGap {
+  section: string;
+  dayNo: number;
+  noStay?: boolean;
+}
+
 /** Ngày còn thiếu (để hiện "KS đêm 14", "bữa ngày 1") */
-export function coverageGaps(cov: Record<string, Cover[]>): { section: string; dayNo: number }[] {
-  const out: { section: string; dayNo: number }[] = [];
-  for (const [k, arr] of Object.entries(cov)) arr.forEach((c, i) => c === "gap" && i < arr.length - 1 && out.push({ section: k, dayNo: i + 1 }));
+export function coverageGaps(cov: Record<string, Cover[]>, days: Pick<CovDay, "dayNo" | "cityId">[]): CoverageGap[] {
+  const out: CoverageGap[] = [];
+  const noStay = new Set(days.filter((d) => !d.cityId).map((d) => d.dayNo));
+  for (const [k, arr] of Object.entries(cov)) arr.forEach((c, i) => c === "gap" && i < arr.length - 1 && out.push({ section: k, dayNo: i + 1, ...(k === "hotel" && noStay.has(i + 1) ? { noStay: true } : {}) }));
   return out;
 }
 
+/** Ngày vừa thêm, hoặc đêm trước vừa chọn khách sạn (`fresh`), sau một đêm khách sạn / tàu: bữa sáng đã nằm trong giá phòng → chọn sẵn B, sales bỏ được */
+export const withBreakfast = <D extends { dayNo: number; meals?: string }>(days: D[], lines: Parameters<typeof sleepNights>[0][], fresh: number[]): D[] =>
+  days.map((d) => (fresh.includes(d.dayNo) && !d.meals && lines.some((l) => sleepNights(l, days.length).includes(d.dayNo - 1)) ? { ...d, meals: "B" } : d));
+/** Ngày có bữa sáng khách sạn vừa thêm: sáng sau những đêm `after` có chỗ ngủ mà `before` chưa có */
+export function freshMornings(before: Parameters<typeof sleepNights>[0][], after: Parameters<typeof sleepNights>[0][], nDays: number): number[] {
+  const was = new Set(before.flatMap((l) => sleepNights(l, nDays)));
+  return [...new Set(after.flatMap((l) => sleepNights(l, nDays)))].filter((d) => !was.has(d)).map((d) => d + 1);
+}
+/** Chèn `n` ngày sau ngày `after` / xoá 1 ngày: ô "không cần" đi theo ngày của nó */
+export const skipsAfterInsert = (skips: CoverageSkip[], after: number, n = 1) => skips.map((x) => (x.d > after ? { ...x, d: x.d + n } : x));
+export const skipsAfterRemove = (skips: CoverageSkip[], dayNo: number) => skips.filter((x) => x.d !== dayNo).map((x) => (x.d > dayNo ? { ...x, d: x.d - 1 } : x));
 /** Bỏ ô "không cần" không còn ứng với ngày nào (đổi số ngày) */
 export const cleanSkips = (skips: CoverageSkip[], nDays: number) => skips.filter((x) => x.d >= 1 && x.d <= nDays && GRID_SECTIONS.some((s) => s.key === x.s));
 
 export const SECTION_SHORT: Record<string, string> = { transport: "xe", hotel: "khách sạn", guide: "guide", meal: "bữa", ticket: "vé", misc: "khoản khác", flight: "vé máy bay", overseas: "tour nước ngoài" };
 
 /** "khách sạn đêm ngày 3, bữa ngày 1" — tóm tắt ô thiếu cho cảnh báo gửi khách */
-export function gapSummary(gaps: { section: string; dayNo: number }[]): string {
-  return gaps.map((g) => (g.section === "hotel" ? `khách sạn đêm ngày ${g.dayNo}` : `${SECTION_SHORT[g.section] ?? g.section} ngày ${g.dayNo}`)).join(", ");
+export function gapSummary(gaps: CoverageGap[]): string {
+  return gaps.map((g) => (g.noStay ? `đêm ngày ${g.dayNo} chưa chọn nơi nghỉ` : g.section === "hotel" ? `khách sạn đêm ngày ${g.dayNo}` : `${SECTION_SHORT[g.section] ?? g.section} ngày ${g.dayNo}`)).join(", ");
 }
 
 /** Thành phố nghỉ đêm mà 1 hàng khách sạn đang phục vụ (thành phố của đa số đêm) */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cityNights, cleanSkips, coverage, coverageGaps, gapSummary, gridRows, joinRoom, lineDays, mealSet, parseDayText, rowCity, runs, setRowDays, splitRoom, type GridLine } from "@/lib/domain/tick-grid";
+import { cityNights, cleanSkips, coverage, coverageGaps, freshMornings, gapSummary, gridRows, joinRoom, lineDays, mealSet, parseDayText, rowCity, runs, setRowDays, skipsAfterInsert, skipsAfterRemove, splitRoom, withBreakfast, type GridLine } from "@/lib/domain/tick-grid";
 
 const L = (p: Partial<GridLine> & { key: string }): GridLine => ({ category: "TRANSPORT", unit: "VEHICLE_TRIP", name: "Xe", times: 1, dayNo: null, productId: "x", ...p });
 
@@ -62,7 +62,17 @@ describe("bảng tick dạng lưới", () => {
     expect(cov.meal.slice(0, 4)).toEqual(["gap", "inc", "inc", "none"]);
     expect(cov.guide.slice(0, 2)).toEqual(["none", "inc"]);
     expect(cov.transport.slice(0, 2)).toEqual(["none", "ok"]);
-    expect(coverageGaps(cov)).toEqual([{ section: "hotel", dayNo: 3 }, { section: "meal", dayNo: 1 }]);
+    expect(coverageGaps(cov, days)).toEqual([{ section: "hotel", dayNo: 3 }, { section: "meal", dayNo: 1 }]);
+  });
+
+  it("đêm chưa chọn nơi nghỉ vẫn là đêm thiếu khách sạn; chương trình trống tinh thì chưa nhắc", () => {
+    const days = [{ dayNo: 1, cityId: "hn" }, { dayNo: 2 }, { dayNo: 3, cityId: "sg" }, { dayNo: 4 }];
+    const hotel = { dayNo: 1, category: "HOTEL" as const, unit: "ROOM_NIGHT" as const, times: 1 };
+    const gaps = coverageGaps(coverage(days, [hotel]), days);
+    expect(gaps).toEqual([{ section: "hotel", dayNo: 2, noStay: true }, { section: "hotel", dayNo: 3 }]);
+    expect(gapSummary(gaps)).toBe("đêm ngày 2 chưa chọn nơi nghỉ, khách sạn đêm ngày 3");
+    const blank = [{ dayNo: 1 }, { dayNo: 2 }];
+    expect(coverageGaps(coverage(blank, []), blank)).toEqual([]);
   });
 
   it("ô đã quyết không cần thì không còn là thiếu", () => {
@@ -70,7 +80,7 @@ describe("bảng tick dạng lưới", () => {
     const cov = coverage(days, [], [{ s: "meal", d: 1, note: "khách tự túc" }]);
     expect(cov.meal[0]).toBe("skip");
     expect(cov.hotel[0]).toBe("gap");
-    expect(coverageGaps(cov)).toEqual([{ section: "hotel", dayNo: 1 }]);
+    expect(coverageGaps(cov, days)).toEqual([{ section: "hotel", dayNo: 1 }]);
     expect(cleanSkips([{ s: "meal", d: 5 }, { s: "x", d: 1 }, { s: "hotel", d: 1 }], 2)).toEqual([{ s: "hotel", d: 1 }]);
     expect(gapSummary([{ section: "hotel", dayNo: 3 }, { section: "meal", dayNo: 1 }])).toBe("khách sạn đêm ngày 3, bữa ngày 1");
   });
@@ -119,5 +129,24 @@ describe("dòng nhập tay", () => {
     expect(splitRoom(joinRoom("KS Mẫu – Sapa", ""))).toEqual({ hotel: "KS Mẫu - Sapa", room: "" });
     expect(splitRoom(joinRoom("", "Deluxe"))).toEqual({ hotel: "", room: "Deluxe" });
     expect(splitRoom(joinRoom("", "Deluxe").trim())).toEqual({ hotel: "", room: "Deluxe" });
+  });
+});
+
+describe("thêm / xoá ngày", () => {
+  it("ô “không cần” đi theo ngày của nó", () => {
+    const skips = [{ s: "meal", d: 2 }, { s: "guide", d: 4 }];
+    expect(skipsAfterInsert(skips, 1).map((x) => x.d)).toEqual([3, 5]);
+    expect(skipsAfterInsert(skips, 2, 3).map((x) => x.d)).toEqual([2, 7]);
+    expect(skipsAfterRemove(skips, 2)).toEqual([{ s: "guide", d: 3 }]);
+  });
+  it("ngày mới sau đêm khách sạn chọn sẵn bữa sáng; không đụng ngày cũ và ngày sau đêm chưa có khách sạn", () => {
+    const hotel = { dayNo: 1, category: "HOTEL" as const, unit: "ROOM_NIGHT" as const, times: 2, name: "Lotus" };
+    const days = [1, 2, 3, 4].map((dayNo) => ({ dayNo, meals: undefined as string | undefined }));
+    expect(withBreakfast(days, [hotel], [2, 4]).map((d) => d.meals)).toEqual([undefined, "B", undefined, undefined]);
+    expect(withBreakfast([{ dayNo: 2, meals: "L" }], [hotel], [2])[0].meals).toBe("L");
+    // Chọn khách sạn cho đêm mới: chỉ sáng sau đêm đó, đêm đã có chỗ ngủ thì thôi
+    expect(freshMornings([], [hotel], 5)).toEqual([2, 3]);
+    expect(freshMornings([hotel], [{ ...hotel, times: 3 }], 5)).toEqual([4]);
+    expect(freshMornings([hotel], [{ ...hotel, name: "Khách sạn khác" }], 5)).toEqual([]);
   });
 });

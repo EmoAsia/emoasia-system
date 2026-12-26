@@ -14,17 +14,18 @@ import type { MessageLog, MessageTemplate } from "../domain/message";
 import { PRODUCT_TO_SERVICE, type Product, type ProductPrice, type Supplier, type SupplierProduct } from "../domain/catalog";
 import { seedCatalog } from "./seed-catalog";
 import { demoItinerary } from "./seed-quotes";
-import { seedCases } from "./seed-cases";
+import { EDITED_INVOICE_CUSTOMER, seedCases } from "./seed-cases";
 import { bookingPricesFromQuote, quoteTotals, type Quote, type QuoteDay, type QuoteLine } from "../domain/quote";
 import type { ContentBlock, QuoteBlock } from "../domain/program";
 import type { SupplierRequest } from "../domain/ops";
 import type { Flight } from "../domain/flights";
 import type { Assignment, Resource } from "../domain/resources";
 import { addDays, todayISO } from "../domain/dates";
-import { defaultInstallments, defaultInvoiceLines, invoiceNumber, invoiceTotals, type CustomerInvoice } from "../domain/invoice";
+import { computeInvoice, defaultInstallments, defaultInvoiceLines, invoiceNumber, invoiceTotals, type CustomerInvoice } from "../domain/invoice";
+import { invoiceDocData } from "../invoice-view";
 import type { FinAccount, FinCategory, FinTxn } from "../domain/finance/types";
 import type {
-  Booking, Customer, DocumentLink, FollowUp, InternalNote, KpiTier, PaymentDue, Lead, OpsLog, OpsService, Payment, ServiceStatus, Settings,
+  Booking, Customer, DocumentLink, FollowUp, InternalNote, KpiTier, Lead, OpsLog, OpsService, Payment, ServiceStatus, Settings,
   SupplierPayment, Traveller, User,
 } from "../domain/types";
 
@@ -66,7 +67,6 @@ export interface DB {
   internalNotes: InternalNote[];
   customers: Customer[];
   /** Sinh từ invoice khi đọc (repo) — seed để trống */
-  paymentDues: PaymentDue[];
   messageTemplates: MessageTemplate[];
   messageLogs: MessageLog[];
   suppliers: Supplier[];
@@ -111,6 +111,10 @@ const SETTINGS: Settings = {
   minMarginGroup20: 12,
   requestSources: ["FB Ads", "Fanpage", "Whatsapp", "Website", "Email", "Tripadvisor", "Giới thiệu", "Khách cũ", "B2B"],
   depositPercent: 30,
+  childPct: 50,
+  childFrom: 4,
+  adultFrom: 10,
+  childAirPct: 100,
   features: { quotes: true, chatReply: true, finance: true, emailSend: true },
   companyName: "EMOASIA TRAVEL",
   companyAddress: "31 Khuc Hao, Danang, Vietnam",
@@ -119,7 +123,9 @@ const SETTINGS: Settings = {
   companyEmail: "sales@emoasiatravel.com",
   companyWebsite: "www.emoasiatravel.com",
   invoicePaymentInfo: "Bank transfer: [Demo bank account — replace in Settings]\nOnline card payment (OnePay) / Wise: link sent by your sales consultant\nPlease include the booking code in the transfer note.",
-  paymentMethods: ["Wise", "9pay", "Western Union", "Bank Transfer (cty)", "Bank Transfer (cá nhân)", "Tiền mặt", "PayPal"],
+  paymentFees: [{ method: "OnePay", pct: 3.5, fixed: 0 }],
+  invoiceFeeMethod: "OnePay",
+  paymentMethods: ["OnePay", "Wise", "9pay", "Western Union", "Bank Transfer (cty)", "Bank Transfer (cá nhân)", "Tiền mặt", "PayPal"],
   fundHolders: ["Công ty", "Kế toán", "Thủ quỹ"],
 };
 
@@ -131,7 +137,7 @@ export function createSeed(today = todayISO()): DB {
   const db: DB = {
     users: [{ ...ADMIN }],
     requests: [], followUps: [], documents: [], bookings: [], payments: [], travellers: [], flights: [], services: [],
-    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], supplierProducts: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], supplierRequests: [], resources: [], assignments: [],
+    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], supplierProducts: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], supplierRequests: [], resources: [], assignments: [],
     customerInvoices: [],
     finTxns: [],
     finAccounts: [],
@@ -155,7 +161,7 @@ export function createSeed(today = todayISO()): DB {
   const start = addDays(today, 10);
   const pax = 4;
   const received = addDays(today, -21);
-  const customer: Customer = { id: id("cus"), name, phone: "+61 412 555 018", phoneKey: phoneKey("+61 412 555 018"), email: "emma.carter@example.com", nationality: "Australia" };
+  const customer: Customer = { id: id("cus"), name, phone: "+61 412 555 018", phoneKey: phoneKey("+61 412 555 018"), email: "emma.carter@example.com", nationality: "Australia", note: "Kỷ niệm ngày cưới tháng 5; chồng dị ứng hải sản có vỏ" };
   db.customers.push(customer);
   const code = buildTourCode({ start, tag: salesTag(ADMIN), name, days: 4, pax });
   const lead: Lead = {
@@ -172,9 +178,9 @@ export function createSeed(today = todayISO()): DB {
   );
 
   // ---------- Báo giá RV1 (đã gửi, khách xem) + RV2 (khách xác nhận qua link) ----------
-  const it = demoItinerary(db, start, pax);
-  // Gia đình 2 người lớn + 2 trẻ em; cộng lời land tour 22% (trên mức tối thiểu 17%)
-  const head = { ...it.head, adults: 2, children: 2, marginLand: 22 };
+  const it = demoItinerary(db, start, { adults: 2, children: 2, childPct: 50 });
+  // Gia đình 2 người lớn + 2 trẻ em (trả 50%, ngủ chung); cộng lời land tour 22% (trên mức tối thiểu 17%)
+  const head = { ...it.head, marginLand: 22 };
   const { days, lines } = it;
   const mkQuote = (rev: 1 | 2, ls: Omit<QuoteLine, "id" | "quoteId">[], extra: Partial<Quote>) => {
     const qid = id("quo");
@@ -214,23 +220,23 @@ export function createSeed(today = todayISO()): DB {
   const b: Booking = {
     id: id("bkg"), bookingNo: nextBookingNo(db.bookings.map((x) => x.bookingNo), start), code, requestId: lead.id, acceptedQuoteId: rv2.id, salesId: me, customerName: name, phone: customer.phone, email: customer.email,
     nationality: "Australia", adults: 2, children: 2, closedAt: confirmed, startDate: start, endDate: addDays(start, days.length - 1),
-    status: "RECEIVED", landTourVN: price.landTourVN, landTourIntl: price.landTourIntl, airfare: price.airfare,
+    status: "ACTIVE", landTourVN: price.landTourVN, landTourIntl: price.landTourIntl, airfare: price.airfare,
     note: "Hanoi - Ninh Binh - Lan Ha Bay", opsStatus: "IN_PROGRESS", sentToOpsAt: addDays(confirmed, 1), opsOwnerId: me, bkkStatus: "Booking",
     cutOffDate: addDays(today, 3),
     flightsInfo: "Cả nhà đi chung 1 PNR, 4 kiện hành lý ký gửi",
     visaInfo: "Hộ chiếu Úc — khách tự làm e-visa",
-    dietary: "1 khách ăn chay (con gái 12 tuổi)",
+    dietary: "1 khách ăn chay (con gái 8 tuổi)",
     otherNotes: "Sinh nhật chồng khách ngày 3 — chuẩn bị bánh kem trên du thuyền",
   };
   db.bookings.push(b);
   lead.bookingId = b.id;
   db.documents.push({ id: id("doc"), bookingId: b.id, kind: "OTHER", label: "Vé máy bay khách gửi", url: "https://drive.google.com/file/d/demo", createdAt: addDays(confirmed, 2) });
-  db.seedNotifications!.push({ id: id("ntf"), userId: me, actorId: me, kind: "OPS_ASSIGNED", bookingId: b.id, requestId: lead.id, text: `Booking mới gửi điều hành: ${code} — ${name}, khởi hành ${start.split("-").reverse().join("/")}`, createdAt: at(b.sentToOpsAt!, "03:00") });
+  db.seedNotifications!.push({ id: id("ntf"), userId: me, actorId: me, kind: "OPS_ASSIGNED", bookingId: b.id, requestId: lead.id, text: `Booking mới gửi điều hành: ${code} — ${name}, đến ${start.split("-").reverse().join("/")}`, createdAt: at(b.sentToOpsAt!, "03:00") });
 
   // Invoice gửi khách (đòi cọc) — đã gửi, khách đã mở; đợt cọc tự tính, phần còn lại vào ngày đến
   const inv1: CustomerInvoice = {
     id: id("inv"), bookingId: b.id, invoiceNo: invoiceNumber(b.bookingNo, 1), issuedDate: confirmed, currency: "USD", fxRate: SETTINGS.usdRate,
-    lines: defaultInvoiceLines(b, SETTINGS.usdRate), depositLandPct: 30, depositOtherPct: 100,
+    lines: defaultInvoiceLines(b, SETTINGS.usdRate, "USD", { childPct: 50 }), depositLandPct: 30, depositOtherPct: 100,
     installments: defaultInstallments(confirmed, start), adjustments: [], docMode: "INVOICE", versions: [],
     notes: "Prices include all services as per the confirmed program (RV2).", status: "SENT", token: DEMO_TOKENS.invoice, sentAt: at(confirmed, "04:00"),
     viewCount: 2, firstViewedAt: at(confirmed, "11:10"), lastViewedAt: at(addDays(confirmed, 1), "06:20"), createdById: me,
@@ -302,7 +308,7 @@ export function createSeed(today = todayISO()): DB {
   // Nhật ký điều hành + ghi chú nội bộ
   db.opsLogs.push(
     { id: id("log"), bookingId: b.id, date: b.sentToOpsAt!, content: `Sales gửi điều hành (${ADMIN.name}) · phụ trách: ${ADMIN.name}`, byId: me },
-    { id: id("log"), bookingId: b.id, date: addDays(confirmed, 3), content: "Đã xác nhận khách sạn và xe đón sân bay", byId: me },
+    { id: id("log"), bookingId: b.id, date: addDays(confirmed, 3), content: "Đã xác nhận khách sạn và xe đón sân bay", byId: me, manual: true },
     { id: id("log"), bookingId: b.id, date: addDays(today, -2), content: "Gửi yêu cầu đặt du thuyền + guide cho NCC", byId: me },
   );
   db.internalNotes.push(
@@ -313,5 +319,17 @@ export function createSeed(today = todayISO()): DB {
 
   // ---------- Thêm nhiều case: người dùng theo vai trò, request / booking ở mọi chặng, tiền, kế toán ----------
   seedCases(db, { id, today, adminId: me });
+  seedInvoiceVersions(db);
   return db;
+}
+
+/** Invoice mẫu đã gửi khách: lưu bản v1 như lúc bấm gửi; một invoice sửa sau khi gửi */
+function seedInvoiceVersions(db: DB) {
+  for (const inv of db.customerInvoices.filter((x) => x.status === "SENT")) {
+    const b = db.bookings.find((x) => x.id === inv.bookingId)!;
+    const calc = computeInvoice(inv, { payments: [], arrival: b.startDate, today: inv.issuedDate });
+    inv.versions = [{ n: 1, mode: "INVOICE", sentAt: inv.sentAt!, data: { ...invoiceDocData({ inv, calc }, b, inv.issuedDate), bookingCancelled: undefined } }];
+  }
+  const edited = db.customerInvoices.find((x) => x.bookingId === db.bookings.find((b) => b.customerName === EDITED_INVOICE_CUSTOMER)?.id);
+  if (edited) edited.adjustments = [{ label: "Offered bank fee", amount: -12.5 }];
 }

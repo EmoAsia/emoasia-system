@@ -4,14 +4,18 @@ import { bookingUrl } from "@/lib/trip-nav";
 import { notFound } from "next/navigation";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { db, getBooking } from "@/lib/data/repo";
+import { headCount } from "@/lib/domain/guests";
 import { diffDays, fmtDate } from "@/lib/domain/dates";
+import { hotelRooms } from "@/lib/domain/ops";
 import { roomingCsv, roomingList } from "@/lib/domain/ops-docs";
 import { canEditTravellers, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
+import { cn } from "@/lib/utils";
 import { PrintButton } from "../ops/ops-actions";
 import { PageActions } from "../booking-shell";
 import { CsvButton, RoomEditor } from "../ops/docs-client";
 
+export const metadata = { title: "Rooming" };
 
 export const dynamic = "force-dynamic";
 
@@ -31,20 +35,25 @@ export default async function RoomingPage({ params }: { params: Promise<{ id: st
         <PageActions><PrintButton /></PageActions>
         <Card className="gap-3 print:hidden">
           <CardHeader>
-            <CardTitle>Xếp phòng ({rooms.length} phòng · {travellers.length}/{b.adults + b.children} khách)<InfoTip>Khách cùng phòng ghi giống nhau (vd. “R1 DBL”). Dùng chung cho mọi khách sạn của tour.</InfoTip></CardTitle>
+            <CardTitle>Xếp phòng ({rooms.length} phòng · {travellers.length}/{headCount(b)} khách)<InfoTip>Khách cùng phòng ghi giống nhau (vd. “R1 DBL”). Dùng chung cho mọi khách sạn của tour.</InfoTip></CardTitle>
           </CardHeader>
           <CardContent>
             {travellers.length === 0 ? <p className="text-sm text-muted-foreground">Chưa có danh sách đoàn — thêm khách ở tab <Link href={bookingUrl(b, "travellers")} className="underline">Danh sách khách</Link>.</p> : <RoomEditor bookingId={b.id} travellers={travellers} canEdit={edit} />}
           </CardContent>
         </Card>
         {hotels.length === 0 && <p className="text-sm text-muted-foreground">{b.opsStatus === "NOT_SENT" ? "Rooming list theo từng khách sạn có sau khi điều hành nhập dịch vụ khách sạn / tàu." : "Booking chưa có dịch vụ khách sạn / tàu."}</p>}
-        {hotels.map((h) => (
+        {hotels.map((h) => {
+          // Tàu bán theo khách thì không có số phòng để so
+          const booked = hotelRooms(h)?.rooms;
+          const off = booked !== undefined && (booked !== rooms.length || unassigned.length > 0);
+          return (
           <Card key={h.id} className="gap-3 break-inside-avoid">
-            <CardHeader>
+            <CardHeader className="print:block">
               <CardTitle>{h.description}{h.supplierName && <span className="font-normal text-muted-foreground"> · {h.supplierName}</span>}</CardTitle>
               <CardDescription>
                 Đoàn {b.customerName} ({b.code}) · Check-in {fmtDate(h.date)} · Check-out {fmtDate(h.checkOut)}
                 {h.date && h.checkOut && <> · {diffDays(h.date, h.checkOut)} đêm</>}{h.detail && <> · {h.detail}</>}{h.bookingRef && <> · Mã đặt: <b>{h.bookingRef}</b></>}
+                {booked !== undefined && <span className={cn("block print:hidden", off && "font-medium text-amber-700")}>Đặt {booked} phòng · đã xếp {rooms.length}{unassigned.length > 0 && ` · ${unassigned.length} khách chưa có phòng`}</span>}
               </CardDescription>
               <CardAction className="print:hidden">
                 <CsvButton filename={`Rooming list - ${b.code} - ${h.description}.csv`.replace(/[\\/:*?"<>|]/g, "-")} csv={roomingCsv(b, h, travellers)} />
@@ -70,7 +79,8 @@ export default async function RoomingPage({ params }: { params: Promise<{ id: st
               {b.dietary && <p className="px-6 pt-2 text-sm">Ăn uống: {b.dietary}</p>}
             </CardContent>
           </Card>
-        ))}
+          );
+        })}
     </>
   );
 }

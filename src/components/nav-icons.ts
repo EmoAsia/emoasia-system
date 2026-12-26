@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   BadgePercent, Banknote, Bell, BookOpenCheck, BookText, CalendarOff, ChartColumnBig, FileText, Handshake, IdCard, Inbox,
-  Landmark, LayoutDashboard, LayoutTemplate, LineChart, Map as MapIcon, MessageSquareText, Package, PhoneCall, Plug, Receipt, Scale, Settings,
+  Landmark, LayoutDashboard, LayoutTemplate, LineChart, Map as MapIcon, MessageSquareText, Package, PhoneCall, Plug, Receipt, Scale, ScrollText, Settings,
   ShieldCheck, SlidersHorizontal, Sun, ToggleRight, Upload, UserRound, Users, Wallet,
 } from "lucide-react";
 
@@ -10,8 +10,6 @@ export interface NavItem {
   href: string;
   label: string;
   icon: keyof typeof ICONS;
-  badge?: number;
-  soon?: boolean;
 }
 export interface NavGroup {
   label: string;
@@ -46,6 +44,7 @@ export const ICONS = {
   toggle: ToggleRight,
   plug: Plug,
   upload: Upload,
+  log: ScrollText,
   sliders: SlidersHorizontal,
   supplier: Handshake,
   template: LayoutTemplate,

@@ -1,7 +1,8 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { InfoTip } from "@/components/info-tip";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRightLeft, Download, Link2, MessageSquare, MoreHorizontal, Search, Unlink } from "lucide-react";
 import { toast } from "sonner";
@@ -12,10 +13,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useRun } from "@/components/use-run";
 import type { LinkableChat } from "@/lib/integrations/link";
 import { cn } from "@/lib/utils";
-
-const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+import { fmtDateTime } from "@/lib/domain/dates";
 
 /** Gọi hàm tìm sau khi ngừng gõ 300ms */
 export function useChatSearch<T>(fn: (q: string) => Promise<T[]>, enabled: boolean) {
@@ -32,6 +33,9 @@ export function useChatSearch<T>(fn: (q: string) => Promise<T[]>, enabled: boole
   return { q, setQ, items };
 }
 
+/** Hội thoại của người khác: chỉ báo ai đang giữ */
+export const assignedTo = (c: LinkableChat) => (c.assignees?.length ? `Pancake đang gán ${c.assignees.join(", ")}` : "Pancake chưa gán ai");
+
 /** 1 dòng hội thoại trong danh sách chọn */
 export function ChatRow({ c, action, muted }: { c: LinkableChat; action: React.ReactNode; /** Làm mờ (không chọn được) */ muted?: boolean }) {
   return (
@@ -45,6 +49,7 @@ export function ChatRow({ c, action, muted }: { c: LinkableChat; action: React.R
           {c.status === "IGNORED" && <ToneBadge t="gray">Đã bỏ qua</ToneBadge>}
           {(c.status === "LEAD" || c.status === "LINKED") && <ToneBadge t="amber">Đang gắn {c.requestCode || c.requestName}</ToneBadge>}
         </div>
+        {c.locked && <div className="text-xs text-amber-800 dark:text-amber-200">{assignedTo(c)}</div>}
         {c.requestId && (c.requestStatus || c.requestSales) && (
           <div className="text-xs text-amber-800 dark:text-amber-200">
             Request {c.requestCode || c.requestName}{c.requestStatus && ` · ${c.requestStatus}`}{c.requestSales && ` · sales ${c.requestSales}`}
@@ -53,7 +58,7 @@ export function ChatRow({ c, action, muted }: { c: LinkableChat; action: React.R
         <div className="text-xs text-muted-foreground">
           {c.channelName} · {c.type === "COMMENT" ? "comment" : "inbox"}
           {[c.phone, c.email].filter(Boolean).map((x) => ` · ${x}`)}
-          {c.lastCustomerMessageAt && ` · ${timeFmt.format(new Date(c.lastCustomerMessageAt))}`}
+          {c.lastCustomerMessageAt && ` · ${fmtDateTime(c.lastCustomerMessageAt)}`}
         </div>
         {c.snippet && <p className="line-clamp-1 text-xs">{c.snippet}</p>}
       </div>
@@ -66,7 +71,7 @@ export function ChatRow({ c, action, muted }: { c: LinkableChat; action: React.R
 export function ChatLinkDialog({ requestId, variant = "outline" }: { requestId: string; variant?: "outline" | "default" }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const [ref, setRef] = useState("");
   const [err, setErr] = useState<string>();
   const { q, setQ, items } = useChatSearch(async (s) => {
@@ -82,7 +87,7 @@ export function ChatLinkDialog({ requestId, variant = "outline" }: { requestId: 
   };
   const link = (c: LinkableChat) =>
     start(async () => {
-      if (c.requestId && !confirm(`Hội thoại đang gắn với ${c.requestCode || c.requestName}. Chuyển sang chuyến đi này?`)) return;
+      if (c.requestId && !(await confirmDialog(`Hội thoại đang gắn với ${c.requestCode || c.requestName}. Chuyển sang chuyến đi này?`, "Chuyển"))) return;
       const r = await linkChat(c.id, requestId);
       if (r.error) toast.error(r.error);
       else done(`Đã gắn chat của ${c.customerName ?? "khách"}`);
@@ -116,7 +121,7 @@ export function ChatLinkDialog({ requestId, variant = "outline" }: { requestId: 
         ) : (
           <ul className="max-h-[45svh] divide-y overflow-y-auto rounded-lg border text-sm">
             {items.map((c) => (
-              <ChatRow key={c.id} c={c} action={<Button type="button" size="sm" variant={c.matched ? "default" : "outline"} disabled={pending} onClick={() => link(c)}>{c.requestId ? "Chuyển về đây" : "Gắn"}</Button>} />
+              <ChatRow key={c.id} c={c} muted={c.locked} action={!c.locked && <Button type="button" size="sm" variant={c.matched ? "default" : "outline"} disabled={pending} onClick={() => link(c)}>{c.requestId ? "Chuyển về đây" : "Gắn"}</Button>} />
             ))}
           </ul>
         )}
@@ -138,12 +143,12 @@ export function ChatLinkDialog({ requestId, variant = "outline" }: { requestId: 
 /** Menu của 1 hội thoại trong mục Chat: chuyển sang request khác / gỡ khỏi chuyến đi */
 export function ChatThreadMenu({ conversationId, name }: { conversationId: string; name?: string }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const [moveOpen, setMoveOpen] = useState(false);
   const [ref, setRef] = useState("");
   const unlink = () =>
     start(async () => {
-      if (!confirm(`Gỡ chat của ${name ?? "khách"} khỏi chuyến đi? Hội thoại quay về "Mới" ở Pancake chat.`)) return;
+      if (!(await confirmDialog(`Gỡ chat của ${name ?? "khách"} khỏi chuyến đi? Hội thoại quay về Mới ở Pancake Leads.`, "Gỡ chat"))) return;
       const r = await unlinkChat(conversationId);
       if (r.error) toast.error(r.error);
       else {

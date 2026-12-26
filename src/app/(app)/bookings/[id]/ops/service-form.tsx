@@ -34,6 +34,8 @@ export interface CatalogOptions {
   defaultDate: string;
   /** Ngày → thành phố của chương trình đã chốt: dịch vụ đúng thành phố xếp lên đầu */
   cityOfDate?: Record<string, string>;
+  /** Ngày → chuyến bay trong ngày (gợi ý giờ đón / tiễn) */
+  flightOfDate?: Record<string, string>;
 }
 
 export interface OpsCatalogData {
@@ -84,7 +86,7 @@ type Spec = {
 /** Ô hiện sẵn theo từng loại dịch vụ; phần còn lại nằm trong "Thêm chi tiết" */
 const SPEC: Record<ServiceCategory, Spec> = {
   HOTEL: { name: "Khách sạn / tàu", placeholder: "Tìm trong danh mục hoặc gõ tên", detail: "Hạng phòng / loại giường", detailHint: "Deluxe — 2 DBL", date: "Check-in", qty: "Số phòng", ref: "Code booking" },
-  TRANSPORT: { name: "Hành trình", placeholder: "Đón sân bay, Hà Nội – Hạ Long…", detail: "Loại xe", detailHint: "16 chỗ", date: "Ngày", qty: "Số xe", contact: "Thông tin lái xe" },
+  TRANSPORT: { name: "Hành trình", placeholder: "Đón sân bay, Hà Nội – Hạ Long…", detail: "Loại xe", detailHint: "16 chỗ", date: "Ngày", qty: "Số xe" },
   GUIDE: { name: "Nội dung", placeholder: "Guide tiếng Anh Hà Nội", detail: "Ngôn ngữ / lưu đêm", date: "Từ ngày", qty: "Số ngày", contact: "Liên hệ guide", payee: "Guide / nhà cung cấp" },
   JOIN_TOUR: { name: "Tour ghép", placeholder: "Hạ Long 1 ngày", detail: "Điểm đón / trả", date: "Ngày", qty: "Số khách" },
   MEAL: { name: "Bữa ăn", placeholder: "Ăn trưa nhà hàng", detail: "Thực đơn / yêu cầu", detailHint: "Set menu, 1 khách ăn chay", date: "Ngày", qty: "Số suất" },
@@ -159,6 +161,7 @@ function ServiceFields({ e, bookingId, category, s, base, date0, importCost }: {
   const [contact, setContact] = useState(s?.contactInfo ?? "");
   const [autoContact, setAutoContact] = useState<string>();
   const [note, setNote] = useState(s?.note ?? "");
+  const [time, setTime] = useState(s?.startTime ?? "");
   const [status, setStatus] = useState<ServiceStatus>(s?.status ?? "PENDING");
   const [self, setSelf] = useState(!!s?.selfBooked);
   const [hint, setHint] = useState("");
@@ -243,6 +246,8 @@ function ServiceFields({ e, bookingId, category, s, base, date0, importCost }: {
       <input ref={root} type="hidden" name="category" value={category} />
       <input type="hidden" name="productId" value={productId} />
       <input type="hidden" name="selfBookedField" value="1" />
+      {/* Giá trị lúc mở form: NCC trả lời trong lúc đang sửa thì ô không đụng tới giữ bản mới */}
+      {s && <><input type="hidden" name="statusWas" value={s.status} /><input type="hidden" name="bookingRefWas" value={s.bookingRef ?? ""} /><input type="hidden" name="holdUntilWas" value={s.holdUntil ?? ""} /></>}
       <Field
         label={`${spec.name} *`} htmlFor="description" error={e.description} className="sm:col-span-2"
         hint={product ? <>Từ danh mục{product.vehicle ? ` · ${product.vehicle}` : ""} · <button type="button" className="underline" onClick={() => { setProductId(""); setHint(""); setAuto(undefined); }}>Bỏ liên kết</button></> : undefined}
@@ -273,6 +278,11 @@ function ServiceFields({ e, bookingId, category, s, base, date0, importCost }: {
           <Input id="checkOut" name="checkOut" type="date" min={date ? addDays(date, 1) : undefined} value={checkOut} onChange={(ev) => changeCheckOut(ev.target.value)} />
         </Field>
       )}
+      {!hotel && category !== "CANCELLATION" && (
+        <Field label="Giờ" htmlFor="startTime" error={e.startTime} hint={category === "TRANSPORT" || category === "VISA" ? base.flightOfDate?.[date] : undefined}>
+          <Input id="startTime" name="startTime" inputMode="numeric" autoComplete="off" placeholder="08:30" value={time} onChange={(ev) => setTime(ev.target.value)} />
+        </Field>
+      )}
       <Field label={hotel && !byRoom ? "Phòng × đêm" : spec.qty} htmlFor={byRoom ? "units" : "quantity"} error={e.units ?? e.quantity} info={hotel && !byRoom ? "Số lượng cũ không chia hết cho số đêm nên giữ nguyên cách ghi phòng × đêm" : undefined}>
         <Input id={byRoom ? "units" : "quantity"} name={byRoom ? "units" : "quantity"} inputMode="decimal" value={qty} onChange={(ev) => setQty(ev.target.value.replace(/[^\d.,]/g, ""))} />
       </Field>
@@ -283,6 +293,7 @@ function ServiceFields({ e, bookingId, category, s, base, date0, importCost }: {
       </div>
       {spec.ref && refField}
       {spec.contact && !self && contactField}
+      {category === "TRANSPORT" && !self && <Field label="Lái xe" htmlFor="driverInfo" info="Tên, SĐT, biển số. Khách thấy ở xác nhận cuối, guide thấy ở phiếu guide."><Input id="driverInfo" name="driverInfo" defaultValue={s?.driverInfo} placeholder="Anh Dũng 0912… · 30A-123.45" /></Field>}
       <div className={cn("space-y-1.5", self && "hidden")}>
         <Field label="Tình trạng" htmlFor="status">
           <NativeSelect id="status" name="status" value={status} onChange={(ev) => setStatus(ev.target.value as ServiceStatus)}>
@@ -313,7 +324,7 @@ function ServiceFields({ e, bookingId, category, s, base, date0, importCost }: {
           {!spec.detail && <input type="hidden" name="detail" value={detail} />}
           {!spec.ref && refField}
           {!spec.contact && contactField}
-          <Field label="Hạn cọc / thanh toán NCC" htmlFor="depositDue"><Input id="depositDue" name="depositDue" type="date" defaultValue={s?.depositDue} /></Field>
+          <Field label="Hạn cọc" info="Hết hạn này khi đã trả đủ cọc; phần còn lại theo điều khoản thanh toán của NCC" htmlFor="depositDue"><Input id="depositDue" name="depositDue" type="date" defaultValue={s?.depositDue} /></Field>
           <Field label="VAT" htmlFor="vat">
             <NativeSelect id="vat" name="vat" defaultValue={s?.vat ?? ""}>
               <option value="">— Chưa rõ —</option>

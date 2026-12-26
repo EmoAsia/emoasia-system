@@ -1,15 +1,16 @@
 "use server";
 
-import { todayISO } from "@/lib/domain/dates";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { citiesData } from "@/lib/data/cities";
+import { lockPrices, priceLog } from "@/lib/data/price-write";
 import { audit, dbWithCatalog } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql, type Query } from "@/lib/data/sql";
-import { DAY_TYPES, PAX_TYPES, SEASONS, priceFor, suggestProductCode, suggestServiceCode, type Product, type ProductPrice } from "@/lib/domain/catalog";
-import { foldText as fold, optionName, seatsFromLabel, serviceBaseName, serviceOptions, slotForDate, slotKey, slotOf, type PriceSlot } from "@/lib/domain/catalog-grid";
-import { canEditServiceOptions, canQuickCreateOption, canReviewOptions } from "@/lib/rbac";
+import { DAY_TYPES, PAX_TYPES, SEASONS, priceFor, suggestProductCode, suggestServiceCode, type Product } from "@/lib/domain/catalog";
+import { foldText as fold, optionName, seatsFromLabel, serviceBaseName, serviceOptions, slotKey, slotOf, type PriceSlot } from "@/lib/domain/catalog-grid";
+import { lowPrice, priceEditError } from "@/lib/domain/price-edit";
+import { canEditServiceOptions } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
 const touch = () => revalidatePath("/", "layout");
@@ -47,24 +48,29 @@ export async function setGridPrices(entries: { productId: string; slot: PriceSlo
   const byId = new Map(d.products.map((p) => [p.id, p]));
   for (const e of parsed.data) {
     const p = byId.get(e.productId);
-    if (!p) return { error: "Không tìm thấy dịch vụ" };
-    if (!canEditServiceOptions(user, p)) return { error: p.supplierId ? "Chỉ Ops Manager / Quản lý được sửa giá NCC" : "Chỉ Quản lý hoặc Admin được sửa giá chuẩn" };
-    if (e.slot.currency === "USD" && !p.supplierId) return { error: "Giá chuẩn ghi VND; USD chỉ dùng cho dịch vụ thuộc 1 NCC" };
+    const denied = priceEditError(user, p, null) ?? (e.cost === null ? undefined : lowPrice(e.cost, e.slot.currency));
+    if (denied) return { error: denied };
+    if (e.slot.currency === "USD" && !p!.supplierId) return { error: "Giá chuẩn ghi VND; USD chỉ dùng cho dịch vụ thuộc 1 NCC" };
   }
-  const std = d.productPrices.filter((x) => !x.supplierId);
-  const find = (productId: string, key: string) => std.find((x) => x.productId === productId && slotKey(slotOf(x)) === key);
   const logs: [string, string, Record<string, unknown>][] = [];
   await (await sql()).tx(async (q) => {
+    const std = (await lockPrices(q, [...new Set(parsed.data.flatMap((e) => serviceOptions(d.products, byId.get(e.productId)!).map((x) => x.id)))])).filter((x) => !x.supplierId);
+    const find = (productId: string, key: string) => std.filter((x) => x.productId === productId && slotKey(slotOf(x)) === key);
     for (const e of parsed.data) {
       const slot = e.slot as PriceSlot;
       const key = slotKey(slotOf({ ...slot, minPax: slot.minPax, maxPax: slot.maxPax }));
-      const old = find(e.productId, key);
+      // Ô trùng giá: ghi / xoá ô là áp cho cả các dòng trùng, không thì dòng kia vẫn được dùng để báo giá
+      const [old, ...twins] = find(e.productId, key);
+      for (const x of twins) {
+        await q("DELETE FROM app.product_price WHERE id = $1", [x.id]);
+        logs.push([e.productId, "price.delete", { cost: x.cost, ...priceLog(x), via: "grid" }]);
+      }
       if (old && e.cost === null) {
         await q("DELETE FROM app.product_price WHERE id = $1", [old.id]);
-        logs.push([e.productId, "price.delete", { cost: old.cost, season: old.season, validFrom: old.validFrom, validTo: old.validTo, via: "grid" }]);
+        logs.push([e.productId, "price.delete", { cost: old.cost, ...priceLog(old), via: "grid" }]);
       } else if (old && e.cost !== null && old.cost !== e.cost) {
         await updateRow(q, "product_price", old.id, { cost: e.cost });
-        logs.push([e.productId, "price.update", { from: old.cost, to: e.cost, season: old.season, validFrom: old.validFrom, via: "grid" }]);
+        logs.push([e.productId, "price.update", { from: old.cost, to: e.cost, ...priceLog(old), via: "grid" }]);
       } else if (!old && e.cost !== null) {
         const sibling = serviceOptions(d.products, byId.get(e.productId)!).map((x) => x.id);
         const tpl = std.find((x) => sibling.includes(x.productId) && slotKey(slotOf(x)) === key);
@@ -72,10 +78,66 @@ export async function setGridPrices(entries: { productId: string; slot: PriceSlo
           productId: e.productId, ...slot, minPax: slot.minPax ?? null, maxPax: slot.maxPax ?? null, cost: e.cost, supplierId: null,
           note: tpl?.note ?? null, contractId: tpl?.contractId ?? null, vatIncluded: tpl?.vatIncluded ?? null,
         });
-        logs.push([e.productId, "price.create", { cost: e.cost, season: slot.season, validFrom: slot.validFrom, via: "grid" }]);
+        logs.push([e.productId, "price.create", { cost: e.cost, ...priceLog(slot), via: "grid" }]);
       }
     }
   });
+  for (const [pid, action, detail] of logs) await audit(user.id, "product", pid, action, detail);
+  if (logs.length) touch();
+  return { ok: true, changed: logs.length };
+}
+
+const ColumnSchema = z.object({
+  supplierId: z.string().uuid(),
+  category: z.enum(["HOTEL", "CRUISE"]),
+  from: SlotSchema,
+  /** Đổi mùa / ngày của cột · chép sang cột mới (+%) · xoá cột */
+  op: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("move"), to: SlotSchema }),
+    z.object({ kind: z.literal("copy"), to: SlotSchema, percent: z.number().min(-50, "Từ −50 đến 100").max(100, "Từ −50 đến 100") }),
+    z.object({ kind: z.literal("delete") }),
+  ]),
+});
+
+/** Sửa cả cột khung giá của một khách sạn / tàu trong một lần (đổi ngày cao điểm không phải mở từng phòng) */
+export async function editPriceColumn(input: z.input<typeof ColumnSchema>): Promise<{ ok?: true; error?: string; changed?: number }> {
+  const user = await requireUser();
+  const p = ColumnSchema.safeParse(input);
+  if (!p.success) return { error: p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ" };
+  const { supplierId, category, from, op } = p.data;
+  const denied = priceEditError(user, { supplierId }, null);
+  if (denied) return { error: denied };
+  const d = await dbWithCatalog();
+  const ids = d.products.filter((x) => x.supplierId === supplierId && x.category === category).map((x) => x.id);
+  if (!ids.length) return { error: "NCC chưa có dịch vụ" };
+  const fromKey = slotKey(from as PriceSlot), toKey = op.kind === "delete" ? "" : slotKey(op.to as PriceSlot);
+  if (toKey === fromKey) return { error: "Khung giá mới giống khung cũ" };
+  const logs: [string, string, Record<string, unknown>][] = [];
+  const err = await (await sql()).tx(async (q) => {
+    const std = (await lockPrices(q, ids)).filter((x) => !x.supplierId), rows = std.filter((x) => slotKey(slotOf(x)) === fromKey);
+    if (!rows.length) return "Cột giá này vừa được người khác sửa. Tải lại trang để xem";
+    const taken = new Set(std.filter((x) => slotKey(slotOf(x)) === toKey).map((x) => x.productId));
+    if (op.kind === "move" && rows.some((x) => taken.has(x.productId))) return "Đã có cột giá đúng khung này";
+    if (op.kind === "copy" && op.to.currency !== from.currency) return "Chép giá phải cùng tiền tệ";
+    for (const x of rows) {
+      if (op.kind === "delete") {
+        await q("DELETE FROM app.product_price WHERE id = $1", [x.id]);
+        logs.push([x.productId, "price.delete", { cost: x.cost, ...priceLog(x), via: "column" }]);
+      } else if (op.kind === "move") {
+        await updateRow(q, "product_price", x.id, { season: op.to.season, validFrom: op.to.validFrom, validTo: op.to.validTo, dayType: op.to.dayType });
+        logs.push([x.productId, "price.move", { cost: x.cost, ...priceLog({ ...x, ...op.to }), was: priceLog(x) }]);
+      } else if (!taken.has(x.productId)) {
+        const cost = !op.percent ? x.cost : x.currency === "USD" ? Math.round(x.cost * (100 + op.percent)) / 100 : Math.round((x.cost * (100 + op.percent)) / 100_000) * 1000;
+        await insertRow(q, "product_price", {
+          productId: x.productId, ...(op.to as PriceSlot), minPax: x.minPax ?? null, maxPax: x.maxPax ?? null, cost, supplierId: null, note: x.note ?? null, contractId: null, vatIncluded: x.vatIncluded ?? null,
+        });
+        taken.add(x.productId); // ô trùng giá: chỉ chép giá đang dùng (dòng cao hơn đứng trước)
+        logs.push([x.productId, "price.create", { cost, ...priceLog(op.to as PriceSlot), via: "column" }]);
+      }
+    }
+    return undefined;
+  });
+  if (err) return { error: err };
   for (const [pid, action, detail] of logs) await audit(user.id, "product", pid, action, detail);
   if (logs.length) touch();
   return { ok: true, changed: logs.length };
@@ -93,7 +155,6 @@ async function createOption(
   links: { supplierId: string; productId: string; preferred: boolean; active: boolean }[],
   from: Product,
   label: string,
-  needsReview: boolean,
 ): Promise<{ product: Product; existing: boolean }> {
   const siblings = serviceOptions(products, from);
   const dup = siblings.find((x) => fold(x.optionLabel ?? "") === fold(label) || fold(x.name) === fold(optionName(serviceBaseName(from.name, from.optionLabel), label)));
@@ -109,7 +170,7 @@ async function createOption(
     category: from.category, region: from.region ?? null, unit: from.unit, supplierId: from.supplierId ?? null, cityIds: from.cityIds ?? [],
     serviceCode, code, name: optionName(serviceBaseName(from.name, from.optionLabel), label), optionLabel: label,
     vehicleSeats: seats ?? null, vehicle: seats && from.vehicle ? `${seats} chỗ` : null, km: from.km ?? null, descriptionEn: from.descriptionEn ?? null,
-    active: true, needsReview,
+    active: true,
   };
   const id = await insertRow(q, "product", v);
   for (const l of links.filter((x) => x.productId === from.id && x.active)) {
@@ -131,7 +192,7 @@ export async function addServiceOption(fromId: string, rawLabel: string, copyPri
   let out: { product: Product; existing: boolean } | undefined;
   let copied = 0;
   await (await sql()).tx(async (q) => {
-    out = await createOption(q, d.products, d.supplierProducts, from, label.data, false);
+    out = await createOption(q, d.products, d.supplierProducts, from, label.data);
     if (out.existing || !copyPrices) return;
     for (const x of d.productPrices.filter((r) => r.productId === from.id && !r.supplierId)) {
       await insertRow(q, "product_price", {
@@ -165,6 +226,7 @@ export async function addRooms(input: z.input<typeof RoomsSchema>): Promise<{ er
   if (!p.success) return { error: "Dữ liệu không hợp lệ" };
   const v = p.data;
   if (!canEditServiceOptions(user, { supplierId: v.supplierId })) return { error: "Chỉ Ops Manager / Quản lý được sửa giá NCC" };
+  for (const r of v.rows) for (const [i, c] of r.costs.entries()) { const low = c === null ? undefined : lowPrice(c, v.slots[i]?.currency); if (low) return { error: `${r.label}: ${low}` }; }
   const [d, cities] = await Promise.all([dbWithCatalog(), citiesData()]);
   const s = d.suppliers.find((x) => x.id === v.supplierId);
   if (!s) return { error: "Không tìm thấy NCC" };
@@ -208,59 +270,6 @@ export async function addRooms(input: z.input<typeof RoomsSchema>): Promise<{ er
 }
 
 /**
- * Báo giá: gõ lựa chọn chưa có → tạo ngay (cờ "cần rà") + 1 dòng giá chuẩn cho khung đang phủ ngày dùng.
- * Trả về lựa chọn (và dòng giá) để màn soạn dùng luôn.
- */
-export async function quickCreateOption(
-  fromId: string,
-  rawLabel: string,
-  cost: number | null,
-  date: string | null,
-): Promise<{ product?: Product; price?: ProductPrice; existing?: boolean; error?: string }> {
-  const user = await requireUser();
-  if (!canQuickCreateOption(user)) return { error: "Bạn không có quyền tạo hạng phòng mới" };
-  const label = LabelSchema.safeParse(rawLabel);
-  if (!label.success) return { error: label.error.issues[0].message };
-  const c = z.number().min(0).max(1e12).nullable().safeParse(cost);
-  if (!c.success) return { error: "Giá không hợp lệ" };
-  const day = date && ISO.safeParse(date).success ? date : todayISO();
-  const d = await dbWithCatalog();
-  const from = d.products.find((x) => x.id === fromId);
-  if (!from) return { error: "Không tìm thấy dịch vụ" };
-  let out: { product: Product; existing: boolean } | undefined;
-  let price: ProductPrice | undefined;
-  await (await sql()).tx(async (q) => {
-    out = await createOption(q, d.products, d.supplierProducts, from, label.data, true);
-    if (out.existing || c.data === null || c.data === 0) return;
-    const sib = serviceOptions(d.products, from).map((x) => x.id);
-    const slot = slotForDate(d.productPrices.filter((x) => sib.includes(x.productId)), day);
-    // Dịch vụ chung chỉ ghi giá chuẩn VND
-    const s: PriceSlot = from.supplierId ? slot : { ...slot, currency: "VND" };
-    const row = { productId: out.product.id, ...s, minPax: s.minPax ?? null, maxPax: s.maxPax ?? null, cost: c.data, supplierId: null, note: "Tạo nhanh từ báo giá" };
-    const pid = await insertRow(q, "product_price", row);
-    price = { ...s, id: pid, productId: out.product.id, cost: c.data, note: row.note };
-  });
-  if (!out) return { error: "Không tạo được" };
-  if (!out.existing) {
-    await audit(user.id, "product", out.product.id, "create", { name: out.product.name, from: from.id, quick: true, cost: c.data });
-    touch();
-  }
-  return { product: out.product, price, existing: out.existing };
-}
-
-/** Bỏ cờ "cần rà" sau khi Quản lý / Ops Manager kiểm tra lựa chọn tạo nhanh */
-export async function markOptionReviewed(id: string): Promise<{ ok?: true; error?: string }> {
-  const user = await requireUser();
-  if (!canReviewOptions(user)) return { error: "Chỉ Ops Manager / Quản lý được rà danh mục" };
-  const d = await dbWithCatalog();
-  if (!d.products.some((x) => x.id === id)) return { error: "Không tìm thấy" };
-  await updateRow((await sql()).query, "product", id, { needsReview: false });
-  await audit(user.id, "product", id, "review", {});
-  touch();
-  return { ok: true };
-}
-
-/**
  * Sửa giá vốn danh mục ngay từ ô Đơn giá của bảng tick báo giá (docs/UX-PLAN.md 2.8): sửa đúng dòng giá chuẩn
  * đang áp dụng cho ngày + số khách của dòng báo giá (như lúc tính giá). Không có dòng giá áp dụng → báo, không tự tạo.
  * Báo giá khác không đổi (giá đã chép vào từng báo giá).
@@ -272,13 +281,14 @@ export async function setCatalogCostFromQuote(input: { productId: string; date: 
   const d = await dbWithCatalog();
   const prod = d.products.find((x) => x.id === p.data.productId);
   if (!prod) return { error: "Không tìm thấy dịch vụ" };
-  if (!canEditServiceOptions(user, prod)) return { error: prod.supplierId ? "Chỉ Ops Manager / Quản lý được sửa giá NCC" : "Chỉ Quản lý hoặc Admin được sửa giá chuẩn" };
+  const denied = priceEditError(user, prod, null) ?? lowPrice(p.data.cost);
+  if (denied) return { error: denied };
   const row = priceFor(d.productPrices.filter((x) => x.productId === prod.id), prod.unit, p.data.date, p.data.pax);
   if (!row) return { error: `Chưa có dòng giá áp dụng ngày ${p.data.date.split("-").reverse().join("/")} (đang tính theo giá cũ hoặc chưa có) — nhập giá mới ở Dịch vụ & giá` };
   if (row.currency && row.currency !== "VND") return { error: "Dòng giá đang áp dụng ghi USD — sửa ở Dịch vụ & giá" };
   if (row.cost === p.data.cost) return { ok: true, season: row.season };
   await updateRow((await sql()).query, "product_price", row.id, { cost: p.data.cost });
-  await audit(user.id, "product", prod.id, "price.update", { from: row.cost, to: p.data.cost, season: row.season, validFrom: row.validFrom, validTo: row.validTo, via: "quote" });
+  await audit(user.id, "product", prod.id, "price.update", { from: row.cost, to: p.data.cost, ...priceLog(row), via: "quote" });
   touch();
   return { ok: true, season: row.season };
 }

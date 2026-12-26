@@ -10,6 +10,12 @@ import { sql } from "../data/sql";
  */
 export const SESSION_COOKIE = "emo_session";
 const SESSION_DAYS = 14;
+/** Còn dùng thì được gia hạn, nhưng quá N ngày từ lúc đăng nhập là phải đăng nhập lại */
+const MAX_DAYS = 90;
+/** Không mở app quá N ngày thì phải đăng nhập lại */
+const IDLE_DAYS = 7;
+/** Ghi last_seen_at tối đa 1 lần / N phút (tránh ghi DB mỗi lần mở trang) */
+const TOUCH_MINUTES = 10;
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
@@ -21,6 +27,9 @@ export async function requestMeta() {
   };
 }
 
+/** Một nơi truy cập: IPv4 nguyên, IPv6 lấy khối /64 (một máy tự đổi địa chỉ trong khối này) */
+export const ipBlock = (ip: string | undefined) => (!ip ? "-" : ip.includes(":") ? ip.split(":").slice(0, 4).join(":") : ip).slice(0, 60);
+
 export async function createSession(userId: string, method: "password" | "google" | "demo") {
   const token = randomBytes(32).toString("base64url");
   const expires = new Date(Date.now() + SESSION_DAYS * 86400_000);
@@ -30,7 +39,7 @@ export async function createSession(userId: string, method: "password" | "google
     `INSERT INTO app.session (token_hash, user_id, method, ip, user_agent, expires_at) VALUES ($1, $2, $3, $4, $5, $6)`,
     [sha256(token), userId, method, meta.ip ?? null, meta.userAgent ?? null, expires.toISOString()],
   );
-  await s.query(`UPDATE app.app_user SET last_login_at = now(), failed_logins = 0, locked_until = NULL WHERE id = $1`, [userId]);
+  await s.query(`UPDATE app.app_user SET last_login_at = now() WHERE id = $1`, [userId]);
   await audit(userId, "auth", userId, "login", { method, ip: meta.ip });
   const jar = await cookies();
   jar.set(SESSION_COOKIE, token, cookieOpts(expires));
@@ -52,25 +61,45 @@ export async function sessionInfo(): Promise<SessionInfo | null> {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  const rows = await (await sql()).query<{ user_id: string; impersonator_id: string | null; expires_at: string; admin_ok: boolean | null }>(
-    `SELECT s.user_id, s.impersonator_id, to_char(s.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS expires_at,
+  const { query } = await sql();
+  const rows = await query<{ id: string; stale: boolean; user_id: string; impersonator_id: string | null; expires_at: string; admin_ok: boolean | null }>(
+    `SELECT s.id, s.last_seen_at < now() - make_interval(mins => ${TOUCH_MINUTES}) AS stale, s.user_id, s.impersonator_id, to_char(s.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS expires_at,
             (a.active AND a.role = 'ADMIN') AS admin_ok
        FROM app.session s LEFT JOIN app.app_user a ON a.id = s.impersonator_id
-      WHERE s.token_hash = $1 AND s.expires_at > now()`,
+      WHERE s.token_hash = $1 AND s.expires_at > now() AND s.last_seen_at > now() - make_interval(days => ${IDLE_DAYS})`,
     [sha256(token)],
   );
   const r = rows[0];
   if (!r) return null;
+  if (r.stale) await query("UPDATE app.session SET last_seen_at = now() WHERE id = $1", [r.id]);
   if (r.impersonator_id) {
     const adminToken = jar.get(ADMIN_COOKIE)?.value;
     if (!r.admin_ok || !adminToken) return null;
-    const [own] = await (await sql()).query<{ user_id: string }>(
+    const [own] = await query<{ user_id: string }>(
       `SELECT user_id FROM app.session WHERE token_hash = $1 AND expires_at > now() AND impersonator_id IS NULL`,
       [sha256(adminToken)],
     );
     if (own?.user_id !== r.impersonator_id) return null;
   }
   return { userId: r.user_id, impersonatorId: r.impersonator_id ?? undefined, expiresAt: r.expires_at };
+}
+
+/**
+ * Đang dùng app mà phiên còn dưới 7 ngày thì gia hạn tiếp, không để người mở app hằng ngày bị đăng xuất giữa buổi.
+ * Tối đa MAX_DAYS từ lúc đăng nhập; không áp cho phiên đăng nhập thay. Chỉ gọi trong route handler / action (ghi cookie).
+ */
+export async function renewSession(): Promise<void> {
+  const jar = await cookies();
+  const token = jar.get(SESSION_COOKIE)?.value;
+  if (!token) return;
+  const [r] = await (await sql()).query<{ expires_at: Date | string }>(
+    `UPDATE app.session SET expires_at = LEAST(now() + make_interval(days => ${SESSION_DAYS}), created_at + make_interval(days => ${MAX_DAYS}))
+      WHERE token_hash = $1 AND impersonator_id IS NULL AND expires_at > now() AND expires_at < now() + interval '7 days'
+        AND created_at + make_interval(days => ${MAX_DAYS}) > expires_at + interval '1 hour'
+      RETURNING expires_at`,
+    [sha256(token)],
+  );
+  if (r) jar.set(SESSION_COOKIE, token, cookieOpts(new Date(r.expires_at)));
 }
 
 /** Trả về user_id của phiên hợp lệ (chưa hết hạn), hoặc null */
@@ -144,4 +173,32 @@ export async function revokeUserSessions(userId: string, keepCurrent = false) {
   } else {
     await s.query(`DELETE FROM app.session WHERE user_id = $1`, [userId]);
   }
+}
+
+export interface DeviceSession {
+  id: string;
+  method: string;
+  ip?: string;
+  userAgent?: string;
+  createdAt: string;
+  lastSeenAt: string;
+  current: boolean;
+}
+
+/** Thiết bị đang đăng nhập của 1 người, mới dùng trước (không gồm phiên Quản trị đăng nhập thay — đã có nhật ký riêng) */
+export async function listSessions(userId: string): Promise<DeviceSession[]> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  const ts = (c: string) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
+  return (await sql()).query<DeviceSession>(
+    `SELECT id, method, ip, user_agent AS "userAgent", ${ts("created_at")} AS "createdAt", ${ts("last_seen_at")} AS "lastSeenAt", token_hash = $2 AS current
+       FROM app.session WHERE user_id = $1 AND impersonator_id IS NULL AND expires_at > now() AND last_seen_at > now() - make_interval(days => ${IDLE_DAYS})
+      ORDER BY token_hash = $2 DESC, last_seen_at DESC LIMIT 50`,
+    [userId, token ? sha256(token) : ""],
+  );
+}
+
+/** Đăng xuất 1 thiết bị của `userId`; false nếu phiên không còn */
+export async function revokeSession(id: string, userId: string): Promise<boolean> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return false;
+  return (await (await sql()).query("DELETE FROM app.session WHERE id = $1 AND user_id = $2 AND impersonator_id IS NULL RETURNING id", [id, userId])).length > 0;
 }

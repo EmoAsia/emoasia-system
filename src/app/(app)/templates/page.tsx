@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { InfoTip } from "@/components/info-tip";
+import { ListBox, Pill } from "@/components/lean";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { ToneBadge } from "@/components/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,25 +10,31 @@ import { UrlTabs } from "@/components/url-tabs";
 import { db } from "@/lib/data/repo";
 import { BLOCK_KINDS, BLOCK_KIND_LABEL } from "@/lib/domain/program";
 import { TRIP_STAGE_LABEL, type TripStage } from "@/lib/domain/trip";
+import { canManageHR } from "@/lib/hr/access";
+import { CONTRACT_KIND_LABEL } from "@/lib/hr/contract";
+import { contractLists } from "@/lib/hr/contract-data";
+import { DEPARTMENT_LABEL } from "@/lib/hr/domain";
 import { canManageContentBlocks, canManageTemplates } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { pickTab } from "@/lib/tabs";
 import { cn } from "@/lib/utils";
 import { ContentBlockDialog } from "./content-block-dialog";
+import { ContractTemplateDialog } from "./contract-templates";
 import { TemplateDialog } from "./template-dialog";
 
 export const metadata = { title: "Mẫu nội dung" };
 export const dynamic = "force-dynamic";
 
-/** Quản lý › Mẫu nội dung: mẫu tin nhắn gửi khách + thư viện đoạn nội dung chương trình (tiếng Anh) */
+/** Quản lý › Mẫu nội dung: mẫu tin nhắn gửi khách + thư viện đoạn nội dung chương trình (tiếng Anh) + mẫu hợp đồng nhân viên */
 export default async function TemplatesPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const user = await requireUser();
   const msgs = canManageTemplates(user);
   const blocks = canManageContentBlocks(user);
-  if (!msgs && !blocks) notFound();
-  const tabs = [...(msgs ? (["messages"] as const) : []), ...(blocks ? (["blocks"] as const) : [])];
+  const hr = canManageHR(user);
+  if (!msgs && !blocks && !hr) notFound();
+  const tabs = [...(msgs ? (["messages"] as const) : []), ...(blocks ? (["blocks"] as const) : []), ...(hr ? (["contracts"] as const) : [])];
   const tab = pickTab((await searchParams).tab, tabs);
-  const d = await db();
+  const d = await db(), contracts = hr ? (await contractLists()).templates : [];
   const sent = new Map<string, number>();
   for (const m of d.messageLogs) if (m.templateId) sent.set(m.templateId, (sent.get(m.templateId) ?? 0) + 1);
   return (
@@ -37,6 +45,7 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
           <TabsList>
             {msgs && <TabsTrigger value="messages">Tin nhắn ({d.messageTemplates.length})</TabsTrigger>}
             {blocks && <TabsTrigger value="blocks">Đoạn chương trình ({d.contentBlocks.length})</TabsTrigger>}
+            {hr && <TabsTrigger value="contracts">Hợp đồng ({contracts.length})</TabsTrigger>}
           </TabsList>
           {msgs && (
             <TabsContent value="messages" className="space-y-3">
@@ -71,7 +80,7 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
           {blocks && (
             <TabsContent value="blocks" className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm text-muted-foreground">Thư viện đoạn nội dung<InfoTip>Các đoạn tiếng Anh dùng lại trong chương trình gửi khách. Đoạn “Mặc định” tự gắn vào báo giá mới và tour mới; sales sửa riêng cho từng khách được.</InfoTip></p>
+                <p className="text-sm text-muted-foreground">Thư viện đoạn nội dung<InfoTip>Các đoạn tiếng Anh dùng lại trong chương trình gửi khách. Đoạn “Mặc định” tự gắn vào báo giá mới và tour mới; sales sửa riêng cho từng khách được. Mốc tuổi viết bằng biến <code>{"{{child_from}}"}</code>, <code>{"{{child_to}}"}</code>, <code>{"{{adult_from}}"}</code>: trang khách điền theo mốc của báo giá.</InfoTip></p>
                 <ContentBlockDialog />
               </div>
               {BLOCK_KINDS.map((k) => (
@@ -91,6 +100,25 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
                   </CardContent>
                 </Card>
               ))}
+            </TabsContent>
+          )}
+          {hr && (
+            <TabsContent value="contracts" className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-muted-foreground">Mẫu hợp đồng nhân viên<InfoTip>Lập hợp đồng cho từng người ở Nhân viên, cột Hợp đồng. Mẫu nạp sẵn chưa được luật sư soát: đọc lại trước khi dùng thật.</InfoTip></p>
+                <ContractTemplateDialog all={contracts.map(({ sections: _, ...t }) => t)} />
+              </div>
+              <ListBox className="divide-y">
+                {contracts.map((t) => (
+                  <Link key={t.id} href={`/templates/contracts/${t.id}`} className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm hover:bg-muted", !t.active && "opacity-60")}>
+                    <b className="min-w-0 flex-1 basis-full font-medium sm:basis-0">{t.name}</b>
+                    <span className="text-muted-foreground">{t.departments.length ? t.departments.map((x) => DEPARTMENT_LABEL[x]).join(", ") : "Mọi phòng"}</span>
+                    <Pill tone="blue">{CONTRACT_KIND_LABEL[t.kind]}</Pill>
+                    {!t.active && <Pill>Ngừng dùng</Pill>}
+                  </Link>
+                ))}
+                {contracts.length === 0 && <p className="px-4 py-3 text-sm text-muted-foreground">Chưa có mẫu hợp đồng.</p>}
+              </ListBox>
             </TabsContent>
           )}
         </UrlTabs>

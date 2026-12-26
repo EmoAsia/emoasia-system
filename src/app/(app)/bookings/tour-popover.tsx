@@ -65,7 +65,7 @@ export function TourBar({ bookingId, href, className, style, title, children }: 
           <>
             <div className="border-b px-4 py-3">
               <div className="flex items-baseline justify-between gap-2">
-                <Link href={`/bookings/${data.id}/ops`} className="font-mono font-semibold hover:underline">{data.code ?? data.bookingNo}</Link>
+                <Link href={href} className="font-mono font-semibold hover:underline">{data.code ?? data.bookingNo}</Link>
                 <span className={cn("text-xs", data.booked < data.total ? "text-amber-700" : "text-emerald-700")}>{data.total ? `${data.booked}/${data.total} dịch vụ đã đặt` : "Chưa có dịch vụ"}</span>
               </div>
               <div className="text-xs text-muted-foreground">{data.customer} · {data.pax} khách · {dm(data.start)} → {dm(data.end)}</div>
@@ -92,7 +92,7 @@ export function TourBar({ bookingId, href, className, style, title, children }: 
               {data.assign && (
                 <AssignDialog bookingId={data.id} start={data.start} end={data.end} {...data.assign} onAssigned={load} />
               )}
-              <Link href={`/bookings/${data.id}/ops`} className="ml-auto text-xs text-primary hover:underline">Phiếu điều tour →</Link>
+              <Link href={href} className="ml-auto text-xs text-primary hover:underline">{href.endsWith("/ops") ? "Phiếu điều tour" : "Mở booking"} →</Link>
             </div>
           </>
         )}

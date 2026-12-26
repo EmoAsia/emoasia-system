@@ -182,6 +182,7 @@ describe("file .xlsx mẫu (3 sheet không mã)", () => {
   const rc = {
     routes: [{ id: "rt1", code: "HN-HL", name: "Hà Nội – Hạ Long", aliases: [], region: "NORTH", kind: "DAY", km: 170, active: true }] as unknown as import("@/lib/domain/transport").TransportRoute[],
     vehicles: [7, 16, 29, 35, 45].map((n) => ({ id: `v${n}`, name: `${n} chỗ`, seats: n, active: true, autoPick: true })) as unknown as import("@/lib/domain/transport").VehicleType[],
+    rates: [],
     prices: [],
   };
   const roundTrip = async () => {

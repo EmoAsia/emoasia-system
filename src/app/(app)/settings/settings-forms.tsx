@@ -1,11 +1,15 @@
 "use client";
 
+import { CUTOFF_DAYS } from "@/lib/domain/booking-state";
 import { saveSettings } from "@/app/actions/settings";
 import { InlineActionForm } from "@/components/action-dialog";
-import { Field } from "@/components/form-field";
+import { Field, NativeSelect } from "@/components/form-field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import type { Settings } from "@/lib/domain/types";
+import { DEFAULT_CHILD_PCT } from "@/lib/domain/quote";
+import { agesOf } from "@/lib/domain/guests";
+import { PROFIT_RATE_LABEL } from "@/lib/domain/labels";
+import { PROFIT_RATES, type Settings } from "@/lib/domain/types";
 
 /** Thông số kinh doanh chia tab: mỗi form chỉ gửi ô của tab mình (saveSettings chỉ ghi các ô có trên form). */
 export function PricingSettingsForm({ s }: { s: Settings }) {
@@ -13,16 +17,26 @@ export function PricingSettingsForm({ s }: { s: Settings }) {
     <InlineActionForm action={saveSettings} submitLabel="Lưu giá & báo giá" className="max-w-3xl sm:grid-cols-2">
       {(e) => (
         <>
-          <Field label="Tỉ giá USD → VND" htmlFor="usdRate" error={e.usdRate}><Input id="usdRate" name="usdRate" inputMode="numeric" defaultValue={s.usdRate} /></Field>
+          <Field label="Tỷ giá USD → VND" htmlFor="usdRate" error={e.usdRate}><Input id="usdRate" name="usdRate" inputMode="numeric" defaultValue={s.usdRate} /></Field>
+          <Field label="Lãi tour & hoa hồng" htmlFor="profitRate" error={e.profitRate} info="VND thực nhận: tiền USD khách trả tính theo tỷ giá lúc về quỹ, phần chưa thu tạm tính tỷ giá booking. Tỷ giá booking: cả tour theo một tỷ giá, chênh lệch ghi riêng ở Báo cáo tháng. KPI doanh số luôn theo tỷ giá booking. Đổi cách tính không sửa số của tour đã hoàn tất.">
+            <NativeSelect id="profitRate" name="profitRate" defaultValue={s.profitRate ?? "RECEIVED"}>
+              {PROFIT_RATES.map((k) => <option key={k} value={k}>{PROFIT_RATE_LABEL[k]}</option>)}
+            </NativeSelect>
+          </Field>
           <Field label="Ngưỡng cảnh báo margin cao (%)" htmlFor="highMarginThreshold" error={e.highMarginThreshold} info="Khi booking đang điều mà margin vượt ngưỡng → nghi chưa nhập đủ chi phí">
             <Input id="highMarginThreshold" name="highMarginThreshold" inputMode="decimal" defaultValue={s.highMarginThreshold} />
           </Field>
           <Field label="Margin tối thiểu B2C (%)" htmlFor="minMarginB2C" error={e.minMarginB2C}><Input id="minMarginB2C" name="minMarginB2C" inputMode="decimal" defaultValue={s.minMarginB2C} /></Field>
           <Field label="Margin tối thiểu đoàn ≥ 10 khách (%)" htmlFor="minMarginGroup10" error={e.minMarginGroup10}><Input id="minMarginGroup10" name="minMarginGroup10" inputMode="decimal" defaultValue={s.minMarginGroup10} /></Field>
           <Field label="Margin tối thiểu đoàn > 20 khách (%)" htmlFor="minMarginGroup20" error={e.minMarginGroup20}><Input id="minMarginGroup20" name="minMarginGroup20" inputMode="decimal" defaultValue={s.minMarginGroup20} /></Field>
-          <Field label="Cộng thêm cho giá cũ (% mỗi năm)" htmlFor="oldPricePct" error={e.oldPricePct} info="Dịch vụ chưa có giá cho ngày đi thì báo giá tự lấy giá cùng ngày năm trước, cộng thêm % này cho mỗi năm. 0 = giữ nguyên giá cũ."><Input id="oldPricePct" name="oldPricePct" inputMode="decimal" defaultValue={s.oldPricePct ?? 0} /></Field>
+          <Field label="Cộng thêm cho giá cũ (% mỗi năm)" htmlFor="oldPricePct" error={e.oldPricePct} info="Dịch vụ chưa có giá cho ngày sử dụng thì báo giá tự lấy giá cùng ngày năm trước, cộng thêm % này cho mỗi năm. 0 = giữ nguyên giá cũ."><Input id="oldPricePct" name="oldPricePct" inputMode="decimal" defaultValue={s.oldPricePct ?? 0} /></Field>
           <Field label="% cọc" info="Gợi ý cho báo giá mới, tính trên land tour" htmlFor="depositPercent" error={e.depositPercent}><Input id="depositPercent" name="depositPercent" inputMode="decimal" defaultValue={s.depositPercent ?? 30} /></Field>
+          <Field label="Tuổi trẻ em từ" htmlFor="childFrom" error={e.childFrom} info="Nhỏ hơn là em bé: miễn phí, không tính vào số khách. Báo giá, booking đã tạo giữ mốc cũ."><Input id="childFrom" name="childFrom" inputMode="numeric" defaultValue={agesOf(s).childFrom} /></Field>
+          <Field label="Tuổi người lớn từ" htmlFor="adultFrom" error={e.adultFrom} info="Từ tuổi này tính như người lớn. Báo giá, booking đã tạo giữ mốc cũ."><Input id="adultFrom" name="adultFrom" inputMode="numeric" defaultValue={agesOf(s).adultFrom} /></Field>
+          <Field label="Giá trẻ em (% giá người lớn)" htmlFor="childPct" error={e.childPct} info="Gợi ý cho báo giá mới, trẻ em ngủ chung với bố mẹ. Tính trên land tour. Kê thêm giường hoặc trẻ trả giá khác thì sửa ngay trong báo giá."><Input id="childPct" name="childPct" inputMode="decimal" defaultValue={s.childPct ?? DEFAULT_CHILD_PCT} /></Field>
+          <Field label="Vé máy bay trẻ em (% vé người lớn)" htmlFor="childAirPct" error={e.childAirPct} info="Cho báo giá mới từ danh mục; báo giá đã tạo giữ mức cũ."><Input id="childAirPct" name="childAirPct" inputMode="decimal" defaultValue={s.childAirPct ?? 100} /></Field>
           <Field label="Hiệu lực báo giá (ngày)" htmlFor="quoteValidDays" error={e.quoteValidDays} info="Hiện trên chương trình gửi khách"><Input id="quoteValidDays" name="quoteValidDays" inputMode="numeric" defaultValue={s.quoteValidDays ?? 14} /></Field>
+          <Field label="Cut-off (số ngày trước ngày đến)" htmlFor="serviceCutoffDays" error={e.serviceCutoffDays} info="Hạn chốt dịch vụ với NCC. Booking mới tự có hạn này; quá hạn mà còn dịch vụ chưa xác nhận thì báo đỏ. Sửa cho từng booking ở Thông tin điều hành."><Input id="serviceCutoffDays" name="serviceCutoffDays" inputMode="numeric" defaultValue={s.serviceCutoffDays ?? CUTOFF_DAYS} /></Field>
         </>
       )}
     </InlineActionForm>

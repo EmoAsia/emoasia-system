@@ -2,7 +2,7 @@ import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { CostComparison } from "@/lib/domain/quote-ops";
-import { money } from "@/lib/format";
+import { money, pct } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /** So vốn trong báo giá đã chốt với chi phí thực trong Phiếu điều tour */
@@ -22,7 +22,7 @@ export function CostComparisonCard({ c, revision, quoteId, compact, className }:
           <div className="rounded-lg bg-muted/50 p-3"><div className="text-xs text-muted-foreground">Chi phí thực</div><div className="font-medium tabular-nums">{money(c.actual)}</div></div>
           <div className="rounded-lg bg-muted/50 p-3">
             <div className="text-xs text-muted-foreground">Chênh lệch</div>
-            <div className={cn("font-medium tabular-nums", tone)}>{sign(c.diff)}{money(c.diff)}{c.diffPct !== null && <span className="text-xs"> ({sign(c.diffPct)}{c.diffPct.toFixed(1)}%)</span>}</div>
+            <div className={cn("font-medium tabular-nums", tone)}>{sign(c.diff)}{money(c.diff)}{c.diffPct !== null && <span className="text-xs"> ({sign(c.diffPct)}{pct(c.diffPct)})</span>}</div>
           </div>
         </div>
         {!compact && (changed.length > 0 || c.extra.length > 0) && (

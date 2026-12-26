@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSeed } from "@/lib/data/seed";
+import { isHolding } from "@/lib/domain/booking-state";
+import { isOpenRequest } from "@/lib/domain/request-list";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import { BOOKING_STATUSES, OPS_STATUSES, REQUEST_STATUSES, ROLES } from "@/lib/domain/types";
 
@@ -27,6 +29,10 @@ describe("seed — đủ case", () => {
     for (const s of BOOKING_STATUSES) expect(d.bookings.some((b) => b.status === s), s).toBe(true);
     for (const s of OPS_STATUSES) expect(d.bookings.some((b) => b.opsStatus === s), s).toBe(true);
     expect(d.bookings.some((b) => !b.requestId)).toBe(true);
+    // Giữ chỗ: còn hạn + quá hạn, request gốc vẫn đang theo
+    const held = d.bookings.filter(isHolding);
+    expect(held.map((b) => b.holdUntil! < today).sort()).toEqual([false, true]);
+    for (const b of held) expect(isOpenRequest(d.requests.find((r) => r.id === b.requestId)!)).toBe(true);
     expect(d.bookings.some((b) => b.startDate <= today && b.endDate >= today && b.status !== "CANCELLED")).toBe(true);
     expect(d.bookings.some((b) => b.startDate > today && b.startDate <= addDays(today, 3))).toBe(true);
     expect(d.bookings.some((b) => b.adults >= 20 && b.supportSalesId)).toBe(true);

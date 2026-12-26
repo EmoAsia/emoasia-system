@@ -1,72 +1,97 @@
 import Link from "next/link";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { UrlTabs } from "@/components/url-tabs";
+import type { Role } from "@/lib/domain/types";
 import { requireUser } from "@/lib/session";
+import { pickTab } from "@/lib/tabs";
 
-export const metadata = { title: "Hướng dẫn" };
+export const metadata = { title: "Hướng dẫn nhanh" };
 
 type Step = { title: string; body: React.ReactNode };
+const A = ({ href, children }: { href: string; children: React.ReactNode }) => <Link href={href} className="font-medium text-primary underline-offset-4 hover:underline">{children}</Link>;
 
 const SALES: Step[] = [
-  { title: "Đăng nhập", body: <>Vào <b>tms.emoasiatravel.com</b>, bấm <b>Đăng nhập bằng Google</b> (email công ty) hoặc dùng email + mật khẩu quản trị cấp. Lần đầu dùng mật khẩu tạm sẽ phải đổi mật khẩu.</> },
-  { title: "Mỗi sáng mở trang Hôm nay", body: <>Trang <Link href="/" className="underline">Hôm nay</Link> gom việc cần làm: request mới, follow-up đến hạn, khách cần thu cọc, booking chưa gửi điều hành. Làm từ trên xuống (Gấp → Trong hôm nay → Sắp tới).</> },
-  { title: "Nhận và chăm sóc request", body: <>Request mới vào <Link href="/requests" className="underline">Requests</Link> (xem dạng List hoặc <Link href="/requests?view=board" className="underline">Board</Link>). Mở request → tab <b>Follow-up</b>: ghi lại sau mỗi lần liên hệ (feedback của khách + ngày hẹn lần sau). Gửi báo giá xong, app tự hẹn follow-up sau 3 ngày.</> },
-  { title: "Itinerary & Pricing", body: <>Trong chuyến đi, tab <b>Itinerary &amp; Pricing</b> có 2 phần: Itinerary (lịch trình, nội dung gửi khách) và Pricing (tính giá). Soạn giá theo danh mục hoặc giá tay, gửi link chương trình cho khách. App báo khi khách mở hoặc xác nhận.</> },
-  { title: "Chốt booking", body: <>Khách đồng ý → bấm <b>Chuyển thành booking</b> (hoặc chốt từ báo giá). Khách quen / B2B không có request: vào <Link href="/bookings" className="underline">Bookings</Link> → <b>Tạo booking</b>, chọn nguồn.</> },
-  { title: "Thu tiền & invoice", body: <>Tab <b>Thanh toán</b>: ghi cọc / thanh toán khi nhận tiền. Gửi invoice cho khách bằng <b>Invoice</b> → tạo link → gửi WhatsApp / email.</> },
-  { title: "Danh sách khách", body: <>Khách cọc xong → xin thông tin đoàn, nhập ở tab <b>Danh sách khách</b>: họ tên như hộ chiếu, ngày sinh, số + hạn hộ chiếu (còn ≥ 6 tháng từ ngày đến), visa từng khách, ăn uống / dị ứng, lưu ý khác. <b>Chuyến bay</b> nhập từng chuyến đúng như vé (mã chuyến, sân bay, ngày giờ địa phương; mặc định cả đoàn) — app kiểm tra mã / giờ và cảnh báo khi lệch ngày tour. Xếp phòng ở tab <b>Rooming</b>. Thiếu gì trang Hôm nay sẽ nhắc khi còn ≤ 30 ngày.</> },
-  { title: "Booking form", body: <>Mục <b>Booking form</b> của booking là việc của sales trước khi bàn giao: <b>Dịch vụ</b> · <b>Danh sách khách</b> · <b>Rooming</b>, kèm nút <b>Gửi điều hành</b> (hiện các mục còn thiếu). Tab Dịch vụ: ghi điều hành cần đặt gì — khách sạn + số phòng / hạng phòng, xe / tour riêng (loại xe, có guide), tour ghép (điểm đón / trả), vé cần lưu ý. Điều hành điền nhà cung cấp, giá, tình trạng. Dòng điều hành đã gửi NCC thì nhắn ở Operation notes để đổi.</> },
-  { title: "Gửi điều hành", body: <>Bấm <b>Gửi điều hành</b>, chọn 1 người team Ops phụ trách; hộp thoại hiện thông tin bàn giao còn thiếu (vẫn gửi được). Sau khi gửi, <b>code và giá bán bị khoá</b> (nhờ Quản lý sửa); ngày, số khách, liên hệ, danh sách khách vẫn sửa được và điều hành tự nhận thông báo. Huỷ booking cũng báo điều hành để huỷ dịch vụ với NCC.</> },
-  { title: "Phối hợp với điều hành", body: <>Điều hành không liên hệ khách: khách đổi gì thì sales ghi vào <b>Operation notes</b> ở Phiếu điều tour (điều hành được báo). App báo sales khi NCC hết chỗ / chờ chỗ và khi đã đặt xong toàn bộ dịch vụ → sales gửi <b>xác nhận cuối</b> cho khách rồi đánh dấu ở checklist.</> },
-  { title: "Nhắn đồng nghiệp", body: <>Ở <b>Internal notes</b> cuối mỗi tab của request / booking, gõ <b>@tên</b> để nhắc đồng nghiệp — người đó nhận thông báo.</> },
-  { title: "Hoa hồng", body: <>Xem tại <Link href="/reports/commission" className="underline">Hoa hồng &amp; KPI</Link>: tạm tính khi chốt, chốt khi khách hoàn tất tour và thu đủ tiền.</> },
+  { title: "Đầu ngày", body: <><A href="/">Dashboard</A> có số tháng của mình và danh sách <b>Khách cần liên hệ</b>. Bấm một con số để mở đúng danh sách đó. Chuông góc phải báo việc mới, số tự cập nhật.</> },
+  { title: "Request", body: <>Khách nhắn Pancake: mở <A href="/leads">Pancake Leads</A>, tạo request hoặc gắn vào request đang có. Mở <A href="/requests">Requests</A> xem việc tiếp của từng khách. Liên hệ xong bấm <b>Đã follow-up</b> ngay trên dòng, app tự hẹn lần sau; khách có phản hồi thì bấm <b>Ghi</b>. Tick nhiều dòng để ghi cùng lúc, bấm sao để đưa vào tab Ưu tiên.</> },
+  { title: "Báo giá", body: <>Trong request, mục <b>Itinerary &amp; Pricing</b>: tạo từ tour mẫu, bản cũ hoặc bản trống; soạn chương trình ở tab Itinerary, tick dịch vụ ở tab Pricing. Bấm <b>Gửi báo giá</b> để khoá bản đó và lấy link gửi khách. App báo khi khách mở link hoặc xác nhận.</> },
+  { title: "Chốt booking", body: <>Khách đồng ý thì bấm <b>Tạo booking</b> trong request. Khách quen, đối tác không qua request: <A href="/bookings">Bookings</A> › <b>Tạo booking</b>.</> },
+  { title: "Tiền khách", body: <>Booking › <b>Tài chính › Thu</b>: soạn invoice, gửi link cho khách, bấm <b>Ghi tiền về</b> khi khách trả. Khoản sales ghi chờ Kế toán xác nhận rồi mới tính vào đã thu.</> },
+  { title: "Booking form", body: <>Ba phần sales chuẩn bị trước khi giao: <b>Dịch vụ</b>, <b>Danh sách khách</b> (dán cả bảng từ Google Sheets; hộ chiếu, chuyến bay, ăn uống), <b>Rooming</b>. Bấm <b>Gửi điều hành</b> và chọn người phụ trách; hộp thoại cho biết còn thiếu gì.</> },
+  { title: "Khách đổi yêu cầu", body: <>Sửa ở Booking form rồi bấm <b>Gửi cập nhật</b>: dịch vụ chưa đặt tự đổi theo, dịch vụ đã đặt được đánh dấu để điều hành xử lý với nhà cung cấp. Đổi ngày, số khách ở nút <b>Sửa</b> của booking; app báo trước những phần bị ảnh hưởng.</> },
+  { title: "Khách huỷ", body: <>Booking › nút <b>⋯</b> › <b>Huỷ booking</b>: chọn lý do, nhập phí huỷ giữ lại. Điều hành nhận việc huỷ với nhà cung cấp, phần tiền phải trả lại hiện ở mục Tài chính. Huỷ nhầm thì <b>Khôi phục</b>.</> },
+  { title: "Hoa hồng", body: <><A href="/reports/commission">Hoa hồng &amp; KPI</A>: tạm tính khi chốt, chốt số khi tour đã hoàn tất.</> },
 ];
 
 const OPS: Step[] = [
-  { title: "Nhận booking", body: <>Sales gửi điều hành và chọn bạn → bạn nhận thông báo. Danh sách ở <Link href="/bookings" className="underline">Bookings</Link>, lọc Của tôi; mở booking → <b>Phiếu điều tour</b>.</> },
-  { title: "Phiếu điều tour", body: <>Thêm dịch vụ (khách sạn, xe, guide, vé…) theo <b>Chương trình đã chốt</b>, gửi yêu cầu cho NCC, cập nhật trạng thái xác nhận, nhập <b>ngày cut-off</b>. Danh sách khách, chuyến bay, visa do sales nhập ở tab <b>Danh sách khách</b>; dịch vụ cần đặt sales ghi ở <b>Booking form › Dịch vụ</b> (hiện luôn trong phiếu) — bạn cũng sửa được, sales được báo. Trang Hôm nay nhắc <b>đón / tiễn bay</b> hôm nay và ngày mai.</> },
-  { title: "Khi có thay đổi", body: <>Sales sửa ngày / số khách / danh sách khách, gửi chương trình mới, huỷ booking → bạn nhận thông báo và dòng trong Operation notes. Cần hỏi khách thì nhờ sales (gõ <b>@tên</b> ở Activity log) — điều hành không liên hệ khách trực tiếp.</> },
-  { title: "Theo dõi", body: <><Link href="/bookings" className="underline">Bookings</Link> (Cần xử lý: chưa giao điều hành, quá cut-off…), dạng <Link href="/bookings?view=calendar" className="underline">Calendar</Link> và <Link href="/bookings?view=board" className="underline">Board</Link>.</> },
-  { title: "Kết thúc tour", body: <>Nhập đủ chi phí thực tế, trả NCC → điều hành phụ trách (hoặc Ops Manager / Quản lý) bấm <b>Hoàn tất tour</b> ở Phiếu điều tour; mở lại: cùng những người đó, ghi lý do.</> },
+  { title: "Nhận booking", body: <>Sales gửi điều hành thì chuông báo. <A href="/">Dashboard</A> có khối Điều hành và <b>Việc cần làm</b>; <A href="/bookings">Bookings</A> lọc sẵn bằng nút <b>Cần xử lý</b>, xem dạng <A href="/bookings?view=calendar">Calendar</A> hoặc <A href="/bookings?view=board">Board</A>.</> },
+  { title: "Phiếu điều tour", body: <>Dịch vụ chia theo loại như sheet cũ. Sửa số lượng, đơn giá, tình trạng, hạn ngay trên bảng; tick nhiều dòng để đổi cùng lúc. Gửi yêu cầu cho nhà cung cấp bằng link, họ trả lời là app cập nhật.</> },
+  { title: "Sales đổi sau khi gửi", body: <>Dòng ghi <b>Cần đổi</b> hoặc <b>Cần huỷ</b>: làm việc với nhà cung cấp xong bấm Đã đổi / Đã huỷ. Còn dòng này thì chưa hoàn tất tour được.</> },
+  { title: "Thanh toán nhà cung cấp", body: <>Tick dịch vụ ở phiếu điều tour rồi bấm <b>Đề nghị TT</b>, hoặc mở <A href="/operations/payables">Trả nhà cung cấp</A>, bấm vào một nhà cung cấp để gộp nhiều booking rồi <b>Gửi kế toán</b>. Kế toán chi xong app tự ghi vào sổ.</> },
+  { title: "Tiền guide", body: <>Booking › <b>Tài chính › Chi</b> › <b>Tạm ứng guide</b>: app điền sẵn vé và ăn. Tour về thì mở <b>Quyết toán guide</b>, nhập thực chi từng dòng, app tính số hoàn ứng hoặc trả thêm.</> },
+  { title: "Hỏi khách", body: <>Sales là người liên hệ khách. Ghi ở <b>Internal notes</b>, gõ <b>@tên</b> để người đó nhận thông báo.</> },
+  { title: "Kết thúc tour", body: <>Nhập đủ chi phí thực tế rồi bấm <b>Hoàn tất tour</b> ở phiếu điều tour. Sau đó ngày, số khách, giá bị khoá; muốn sửa thì mở lại và ghi lý do.</> },
 ];
 
-function Steps({ steps }: { steps: Step[] }) {
-  return (
-    <ol className="space-y-4">
-      {steps.map((s, i) => (
-        <li key={s.title} className="flex gap-3">
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{i + 1}</span>
-          <div className="min-w-0">
-            <div className="font-medium">{s.title}</div>
-            <p className="text-sm text-muted-foreground">{s.body}</p>
-          </div>
-        </li>
-      ))}
-    </ol>
-  );
-}
+const ACC: Step[] = [
+  { title: "Tiền khách về", body: <><A href="/cash">Thu chi</A>: bấm <b>Đối chiếu</b> từng khoản sales báo, so với sao kê, chọn quỹ rồi <b>Xác nhận</b>; <b>Xử lý lần lượt</b> đi hết danh sách bằng phím Y, N. Không thấy tiền thì bấm <b>Chưa thấy tiền</b>, sales được báo. Chỉ khoản đã xác nhận mới tính vào đã thu và số dư quỹ.</> },
+  { title: "Đề nghị thanh toán", body: <>Cũng ở <A href="/cash">Thu chi</A>: tick đề nghị của điều hành, lập lệnh trên ngân hàng rồi bấm <b>Đã lập lệnh</b>; ngân hàng duyệt xong bấm <b>Đã chi</b>. Từ chối phải ghi lý do.</> },
+  { title: "Công nợ nhà cung cấp", body: <><A href="/operations/payables">Trả nhà cung cấp</A>: mỗi nhà cung cấp một dòng kèm tuổi nợ, quá hạn lên trước. Bấm vào dòng, tick khoản cần trả rồi <b>Ghi đã trả</b>. Thiếu hoá đơn có danh sách riêng.</> },
+  { title: "Sổ và báo cáo", body: <><A href="/finance">Tài chính</A>: sổ thu chi, công nợ khách, lãi từng tour, báo cáo tháng, quỹ và danh mục thu chi.</> },
+];
 
-export default async function HelpPage() {
-  await requireUser();
+const KEYS: [string, string][] = [
+  ["Ctrl K", "Tìm khách, booking, invoice, nhà cung cấp, trang"],
+  ["T", "Ghi tiền khách về"],
+  ["N", "Ghi chú nội bộ"],
+  ["[", "Mở / thu menu"],
+  ["]", "Mở / đóng panel phải của booking, request"],
+  ["G rồi D · R · B · T", "Dashboard · Requests · Bookings · Thu chi"],
+  ["G rồi P · C · L", "Requests dạng Board · Bookings dạng Calendar · Pancake Leads"],
+];
+
+const TABS = [
+  { id: "sales", label: "Sales", steps: SALES },
+  { id: "ops", label: "Điều hành", steps: OPS },
+  { id: "acc", label: "Kế toán", steps: ACC },
+] as const;
+const IDS = TABS.map((t) => t.id);
+const MINE: Partial<Record<Role, (typeof IDS)[number]>> = { OPERATOR: "ops", OPS_MANAGER: "ops", ACCOUNTANT: "acc" };
+
+export default async function HelpPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const user = await requireUser();
+  const { tab } = await searchParams;
   return (
     <>
       <PageHeader title="Hướng dẫn nhanh" />
       <PageBody>
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <CardTitle>Sales</CardTitle>
-              <CardDescription>Từ request đến booking và gửi điều hành</CardDescription>
-            </CardHeader>
-            <CardContent><Steps steps={SALES} /></CardContent>
-          </Card>
-          <Card className="h-fit">
-            <CardHeader>
-              <CardTitle>Điều hành (team Ops)</CardTitle>
-              <CardDescription>Từ khi nhận booking đến khi tour kết thúc</CardDescription>
-            </CardHeader>
-            <CardContent><Steps steps={OPS} /></CardContent>
-          </Card>
+        <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,44rem)_22rem]">
+          <UrlTabs value={tab ? pickTab(tab, IDS) : MINE[user.role] ?? "sales"} first="">
+            <TabsList>{TABS.map((t) => <TabsTrigger key={t.id} value={t.id}>{t.label}</TabsTrigger>)}</TabsList>
+            {TABS.map((t) => (
+              <TabsContent key={t.id} value={t.id}>
+                <ol className="mt-3 divide-y rounded-lg border bg-card">
+                  {t.steps.map((s) => (
+                    <li key={s.title} className="grid gap-x-4 gap-y-1 px-4 py-3 text-sm sm:grid-cols-[10rem_1fr]">
+                      <h2 className="font-semibold">{s.title}</h2>
+                      <p className="leading-relaxed">{s.body}</p>
+                    </li>
+                  ))}
+                </ol>
+              </TabsContent>
+            ))}
+          </UrlTabs>
+          <section className="max-md:hidden">
+            <h2 className="flex h-8 items-center text-sm font-semibold">Phím tắt</h2>
+            <dl className="mt-3 divide-y rounded-lg border bg-card text-sm">
+              {KEYS.map(([k, v]) => (
+                <div key={k} className="grid grid-cols-[8.5rem_1fr] gap-3 px-4 py-2.5">
+                  <dt><kbd className="font-mono text-xs whitespace-nowrap">{k}</kbd></dt>
+                  <dd className="text-muted-foreground">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
         </div>
       </PageBody>
     </>

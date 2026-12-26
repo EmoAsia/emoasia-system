@@ -6,9 +6,11 @@ import { NoteComposer } from "@/components/internal-notes-client";
 import { NoteBody } from "@/components/note-body";
 import { Card, CardContent } from "@/components/ui/card";
 import { auditFor, db, type AuditEntry } from "@/lib/data/repo";
-import { fmtDate, todayISO } from "@/lib/domain/dates";
-import { BOOKING_STATUS_LABEL, DOCUMENT_KIND_LABEL, PAYMENT_KIND_LABEL, REQUEST_STATUS_LABEL, ROLE_LABEL } from "@/lib/domain/labels";
-import type { Booking, Lead, User } from "@/lib/domain/types";
+import { fmtDate, todayISO, vnDay, fmtDateTime } from "@/lib/domain/dates";
+import { DOCUMENT_KIND_LABEL, PAYMENT_KIND_LABEL, REQUEST_STATUS_LABEL, ROLE_LABEL } from "@/lib/domain/labels";
+import { CANCEL_REASON_LABEL } from "@/lib/domain/booking-state";
+import { lostText } from "@/lib/domain/lost";
+import type { Booking, CancelReason, Lead, User } from "@/lib/domain/types";
 import { money, moneyCur } from "@/lib/format";
 import { canSeeTrip } from "@/lib/rbac";
 import { bookingUrl, leadUrl } from "@/lib/trip-nav";
@@ -17,8 +19,6 @@ import { ActivityFilter, ActivityTabs, type ActivityKind } from "./trip-client";
 
 /** Hiện 2 nơi trên cùng trang → chỉ đọc nhật ký 1 lần */
 const auditOf = cache((requestId: string, bookingId: string) => auditFor([requestId, bookingId]));
-
-const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /**
  * Internal notes + Activity log của 1 chuyến đi. Tách theo giai đoạn:
@@ -59,8 +59,8 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, place }: {
     .filter((u) => u.id !== user.id && canSeeTrip(u, r, b ?? bk))
     .map((u) => ({ id: u.id, name: u.name, role: ROLE_LABEL[u.role] }));
 
-  // human: chữ người viết (ghi chú, nhật ký điều hành, nội dung follow-up) → tab Ghi chú; còn lại → tab Nhật ký
-  type Ev = { at: string; kind: ActivityKind; who?: string; title: React.ReactNode; body?: React.ReactNode; mine?: boolean; note?: boolean; human?: boolean; more?: Ev[] };
+  // human: chữ người viết (ghi chú, Operation notes, nội dung follow-up) → tab Internal notes; còn lại, gồm việc điều hành app tự ghi → tab Activity log
+  type Ev = { at: string; kind: ActivityKind; who?: string; /** Khách nhắn từ link chương trình */ guest?: boolean; title: React.ReactNode; body?: React.ReactNode; mine?: boolean; note?: boolean; human?: boolean; more?: Ev[] };
   const evs: Ev[] = [];
   const day = (s: string) => `${s}T00:00:00.000Z`;
   if (!b && r) {
@@ -69,13 +69,16 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, place }: {
       if (r.quoteSentAt) evs.push({ at: day(r.quoteSentAt), kind: "followup", title: "Gửi báo giá cho khách" });
       fus.forEach((f, i) => evs.push({ at: day(f.date), kind: "followup", who: f.byId, title: <>Follow-up lần {i + 1}{f.noReply && " · không trả lời"}</>, body: f.feedback, human: !!f.feedback }));
     }
-    if (bk && closedMark) evs.push({ at: closedMark, kind: "system", title: <>Chốt thành booking <Link href={bookingUrl(bk)} className="font-medium text-primary hover:underline">{bk.bookingNo}</Link> — nhật ký tiếp theo ở booking</> });
+    if (bk && closedMark) evs.push({ at: closedMark, kind: "system", title: <>{bk.holdUntil ? "Giữ chỗ bằng booking" : "Chốt thành booking"} <Link href={bookingUrl(bk)} className="font-medium text-primary hover:underline">{bk.bookingNo}</Link> — nhật ký tiếp theo ở booking</> });
   }
   docs.forEach((x) => evs.push({ at: day(x.createdAt), kind: "system", title: <>Thêm {DOCUMENT_KIND_LABEL[x.kind]} {x.label}</> }));
   payments.forEach((p) =>
     evs.push({ at: day(p.date), kind: "payment", title: <>{PAYMENT_KIND_LABEL[p.kind]}: <b>{money(p.amount)}đ</b>{p.currency === "USD" && <> ({p.originalAmount} USD)</>}{p.method && <> · {p.method}</>}</> }),
   );
-  if (b) d.opsLogs.filter((l) => l.bookingId === b.id).forEach((l) => evs.push({ at: day(l.date), kind: "ops", who: l.byId, title: "Nhật ký điều hành", body: l.content, human: true }));
+  const opsLogs = b ? d.opsLogs.filter((l) => l.bookingId === b.id) : [];
+  opsLogs.forEach((l) => evs.push({ at: l.createdAt && vnDay(l.createdAt) === l.date ? l.createdAt : day(l.date), kind: "ops", who: l.byId, ...(l.manual ? { title: "Operation note", body: l.content, human: true } : { title: l.content }) }));
+  /** Việc đã có dòng nhật ký điều hành kể đủ hơn (cùng người, cùng lúc) → không ghi thêm dòng thứ hai */
+  const told = (a: AuditEntry) => a.entity === "booking" && ALSO_OPS_LOG.has(a.action) && opsLogs.some((l) => !l.manual && l.byId === a.userId && !!l.createdAt && Math.abs(Date.parse(l.createdAt) - Date.parse(a.createdAt)) < 5000);
   const CH = { WHATSAPP: "WhatsApp", EMAIL: "email", COPY: "tin (sao chép)" } as const;
   d.messageLogs
     .filter((m) => (b ? m.bookingId === b.id : !!r && m.requestId === r.id && !m.bookingId))
@@ -98,9 +101,10 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, place }: {
         ),
       });
     });
-  notes.forEach((n) => evs.push({ at: n.createdAt, kind: "note", who: n.authorId, title: "", body: n.body, mine: n.authorId === user.id, note: true, human: true }));
+  notes.forEach((n) => evs.push({ at: n.createdAt, kind: "note", who: n.authorId, title: "", body: n.body, mine: n.authorId === user.id, guest: !n.authorId, note: true, human: true }));
   audit.forEach((a) => {
-    const t = auditText(a, booking?.currency, user.role !== "MARKETING");
+    if (told(a)) return;
+    const t = auditText(a, { currency: booking?.currency, showPrice: user.role !== "MARKETING", users });
     if (t) evs.push({ at: a.createdAt, kind: a.entity === "payment" || a.entity === "payment_due" || a.action.startsWith("invoice.") ? "payment" : a.entity === "ops_service" ? "ops" : "system", who: a.userId, title: t });
   });
   evs.sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : 0));
@@ -119,7 +123,7 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, place }: {
           logCount={logEv.length}
           extra={
             <>
-              <InfoTip><Lock className="size-3" /> Chỉ nhân viên thấy. Internal notes: chữ người viết (ghi chú nội bộ, nhật ký điều hành, nội dung follow-up) — không sửa, không xoá được. Activity log: thay đổi hệ thống tự ghi; thay đổi liền nhau của cùng người trong 30 phút gộp 1 dòng.</InfoTip>
+              <InfoTip><Lock className="size-3" /> Chỉ nhân viên thấy. Internal notes: chữ người viết (ghi chú nội bộ, Operation notes, nội dung follow-up) — không sửa, không xoá được. Activity log: thay đổi hệ thống tự ghi; thay đổi liền nhau của cùng người trong 30 phút gộp 1 dòng.</InfoTip>
               {b && r && <Link href={leadUrl(r)} className="text-xs text-primary hover:underline">Trước khi chốt <ArrowRight className="inline size-3" /></Link>}
             </>
           }
@@ -157,7 +161,7 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, place }: {
 
   function LogRow({ e, users }: { e: Ev; users: Map<string, User> }) {
     const u = e.who ? users.get(e.who) : undefined;
-    const when = e.at.endsWith("T00:00:00.000Z") ? fmtDate(e.at.slice(0, 10)) : timeFmt.format(new Date(e.at));
+    const when = e.at.endsWith("T00:00:00.000Z") ? fmtDate(e.at.slice(0, 10)) : fmtDateTime(e.at);
     return (
       <div className="flex gap-2 text-sm">
         <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", { followup: "bg-amber-500", payment: "bg-emerald-500", ops: "bg-sky-500", system: "bg-muted-foreground/50", note: "bg-primary" }[e.kind])} />
@@ -178,14 +182,14 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, place }: {
 
   function Event({ e, users }: { e: Ev; users: Map<string, User> }) {
     const u = e.who ? users.get(e.who) : undefined;
-    const when = e.at.endsWith("T00:00:00.000Z") ? fmtDate(e.at.slice(0, 10)) : timeFmt.format(new Date(e.at));
+    const when = e.at.endsWith("T00:00:00.000Z") ? fmtDate(e.at.slice(0, 10)) : fmtDateTime(e.at);
     // Mọi chữ người viết cùng một kiểu; nền vàng để không nhầm với tin gửi khách
     return (
       <li data-kind={e.kind} className="flex gap-2.5 text-sm">
-        <Avatar name={u?.name} mine={e.mine} />
+        <Avatar name={e.guest ? "Khách" : u?.name} mine={e.mine} />
         <div className="min-w-0 flex-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
           <div className="text-xs text-muted-foreground">
-            <span className="font-semibold text-foreground">{u?.name ?? "—"}</span>{u && ` ${ROLE_LABEL[u.role]}`} · {when}{!e.note && <> · {e.title}</>}
+            <span className="font-semibold text-foreground">{e.guest ? "Khách" : u?.name ?? "—"}</span>{u && ` ${ROLE_LABEL[u.role]}`} · {when}{!e.note && <> · {e.title}</>}
           </div>
           <div className="break-words whitespace-pre-wrap">{e.note && typeof e.body === "string" ? <NoteBody body={e.body} people={people} meId={user.id} /> : e.body}</div>
         </div>
@@ -212,15 +216,58 @@ function groupLog<T extends { at: string; kind: string; who?: string; more?: T[]
   return out;
 }
 
-function auditText(a: AuditEntry, bookingCurrency?: "VND" | "USD", showPrice = true): React.ReactNode | null {
+/** Thao tác trên booking ghi cả audit lẫn nhật ký điều hành */
+const ALSO_OPS_LOG = new Set(["update", "send_to_ops", "ops_completed", "ops_reopened", "cancel", "restore"]);
+
+/** Ô của request / booking trong nhật ký "Sửa: …" */
+const FIELD_LABEL: Record<string, string> = {
+  customerName: "Tên khách", code: "Code", phone: "SĐT", email: "Email", nationality: "Quốc tịch", source: "Nguồn", adId: "Ads ID", receivedAt: "Ngày nhận",
+  travelStart: "Ngày đến", travelDateText: "Khoảng thời gian", days: "Số ngày", pax: "Số khách", paxMax: "Số khách nhiều nhất", refPackage: "Ref package", tourProductId: "Tour mẫu", customerNotes: "Notes của khách",
+  salesId: "Sales", supportSalesId: "Sales hỗ trợ", startDate: "Ngày đến", endDate: "Ngày về", closedAt: "Ngày chốt", adults: "Người lớn", children: "Trẻ em",
+  landTourVN: "Land tour VN", landTourIntl: "Land tour nước ngoài", airfare: "Vé máy bay", currency: "Tiền tệ", fxRate: "Tỷ giá", note: "Hành trình", dietary: "Ăn uống", otherNotes: "Lưu ý",
+};
+/** Không hiện giá trị: SĐT / email của khách, chữ dài */
+const NAME_ONLY = new Set(["phone", "email", "customerNotes", "note", "dietary", "otherNotes"]);
+const isPair = (v: unknown): v is [unknown, unknown] => Array.isArray(v) && v.length === 2;
+
+/** "Sửa: Ngày đến 10/05/2027 → 12/05/2027, Số khách 2 → 4" từ nhật ký { ô: [cũ, mới] }; ô không có tên thì bỏ */
+function diffText(what: string, dt: Record<string, unknown>, users: Map<string, User>, showPrice: boolean): React.ReactNode | null {
+  const val = (k: string, v: unknown) =>
+    v === null || v === undefined || v === "" ? "trống"
+    : /salesId$/i.test(k) ? users.get(String(v))?.name ?? "?"
+    : /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? fmtDate(String(v))
+    : typeof v === "number" ? money(v) : String(v);
+  const isId = (v: unknown) => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
+  const hidden = (k: string, v: [unknown, unknown]) => NAME_ONLY.has(k) || (!/salesId$/i.test(k) && v.some(isId)) || (!showPrice && ["landTourVN", "landTourIntl", "airfare", "fxRate"].includes(k));
+  const parts = Object.entries(dt).filter(([k]) => FIELD_LABEL[k]).map(([k, v]) => (isPair(v) && !hidden(k, v) ? <>{FIELD_LABEL[k]} {val(k, v[0])} → <b>{val(k, v[1])}</b></> : <>{FIELD_LABEL[k]}</>));
+  return parts.length ? <>{what}: {parts.map((x, i) => <span key={i}>{i > 0 && ", "}{x}</span>)}</> : null;
+}
+
+function auditText(a: AuditEntry, { currency: bookingCurrency, showPrice, users }: { currency?: "VND" | "USD"; showPrice: boolean; users: Map<string, User> }): React.ReactNode | null {
   const dt = a.detail ?? {};
+  const statusName = (x: unknown) => REQUEST_STATUS_LABEL[x as keyof typeof REQUEST_STATUS_LABEL] ?? String(x);
   switch (`${a.entity}.${a.action}`) {
-    case "request.status": return <>Trạng thái: {REQUEST_STATUS_LABEL[dt.from as keyof typeof REQUEST_STATUS_LABEL] ?? String(dt.from)} → <b>{REQUEST_STATUS_LABEL[dt.to as keyof typeof REQUEST_STATUS_LABEL] ?? String(dt.to)}</b></>;
+    case "request.status": {
+      const before = (dt.before ?? {}) as { lostCode?: string; lostReason?: string }, after = (dt.after ?? {}) as typeof before;
+      const why = lostText(dt.to === "LOST" ? after : before);
+      return <>{dt.from === "LOST" && dt.to !== "LOST" ? "Mở lại" : "Trạng thái"}: {statusName(dt.from)}{dt.from === "LOST" && why && ` (${why})`} → <b>{statusName(dt.to)}</b>{dt.to === "LOST" && why && `: ${why}`}{dt.auto ? " (tự động)" : ""}</>;
+    }
+    case "request.reschedule": {
+      const d = (x: unknown) => { const v = (x as { nextFollowUpAt?: string } | undefined)?.nextFollowUpAt; return v ? fmtDate(v) : "chưa hẹn"; };
+      return <>Dời hẹn follow-up: {d(dt.before)} → <b>{d(dt.after)}</b>{dt.via === "hold" ? " (theo hạn giữ chỗ)" : dt.auto ? " (tự động)" : ""}</>;
+    }
+    case "request.undo": return <>Hoàn tác: {dt.from === dt.to ? "về như trước" : <>{statusName(dt.from)} → <b>{statusName(dt.to)}</b></>}</>;
+    case "request.change_customer": return <>Đổi khách: {String((dt.from as { name?: string } | undefined)?.name ?? "chưa có")} → <b>{String((dt.to as { name?: string } | undefined)?.name ?? "")}</b></>;
+    case "request.link_booking": return <>Nối với booking <b>{String(dt.code ?? "")}</b></>;
     case "request.create": return dt.direct ? "Tạo request khi tạo booking trực tiếp (không qua request)" : dt.fromChat ? "Tạo request từ hội thoại Pancake" : null;
     case "request.chat.link": return <>Gắn chat Pancake: <b>{String(dt.name ?? "khách")}</b> ({String(dt.channel ?? "")}){dt.from ? <> — chuyển từ {String(dt.from)}</> : null}{dt.imported != null ? <> — tải {String(dt.imported)} tin từ Pancake</> : null}</>;
     case "request.chat.unlink": return <>Gỡ chat Pancake: <b>{String(dt.name ?? "khách")}</b> ({String(dt.channel ?? "")}){dt.to ? <> — chuyển sang {String(dt.to)}</> : null}</>;
     case "request.create_from_chat": return "Tạo request từ hội thoại Pancake";
-    case "request.update": return dt.code ? <>Đổi code: {(dt.code as string[])[0] ?? "—"} → <b>{(dt.code as string[])[1] ?? "—"}</b></> : "Cập nhật thông tin request";
+    case "request.update": {
+      const rest = Object.keys(dt).filter((k) => FIELD_LABEL[k] && k !== "salesId" && !(k === "code" && isPair(dt.salesId)));
+      if (isPair(dt.salesId) && !rest.length) return <>Chuyển sales: {users.get(String(dt.salesId[0]))?.name ?? "chưa chia"} → <b>{users.get(String(dt.salesId[1]))?.name ?? "chưa chia"}</b></>;
+      return diffText("Sửa", dt, users, showPrice) ?? "Cập nhật thông tin request";
+    }
     case "request.quote.create": return <>Tạo báo giá RV{String(dt.revision)}{dt.from ? <> (chép từ RV{String(dt.from)})</> : dt.other ? <> (chép từ báo giá của khách khác)</> : null}</>;
     case "request.quote.rename": return <>Đổi tên RV{String(dt.revision)}: <b>{(dt.name as (string | null)[])[1] ?? "—"}</b></>;
     case "request.quote.send": return <>Gửi báo giá <b>RV{String(dt.revision)}</b>{showPrice && <>: {money(Number(dt.pricePerPax))}đ / USD {String(dt.pricePerPaxUsd)} mỗi khách</>}</>;
@@ -232,12 +279,15 @@ function auditText(a: AuditEntry, bookingCurrency?: "VND" | "USD", showPrice = t
     case "request.quote.unshare": return <>Tắt link chương trình RV{String(dt.revision)}</>;
     case "request.quote.confirmed": return <>Khách <b>{String(dt.name ?? "")}</b> xác nhận chương trình RV{String(dt.revision)}{dt.note ? <>: “{String(dt.note)}”</> : null}</>;
     case "request.quote.viewed": return <>Khách mở chương trình <b>RV{String(dt.revision)}</b> lần đầu</>;
-    case "booking.create": return <>Chốt booking <b>{String(dt.code ?? "")}</b>{dt.fromQuote ? <> từ báo giá RV{String(dt.fromQuote)}{dt.manual ? " (giá tay)" : " (tự tạo dòng Phiếu điều tour)"}</> : null}</>;
-    case "booking.status": return <>Booking: {BOOKING_STATUS_LABEL[dt.from as keyof typeof BOOKING_STATUS_LABEL]} → <b>{BOOKING_STATUS_LABEL[dt.to as keyof typeof BOOKING_STATUS_LABEL]}</b>{dt.auto ? " (tự động)" : ""}</>;
-    case "booking.update": {
-      const keys = Object.keys(dt);
-      return keys.length ? <>Sửa booking: {keys.join(", ")}</> : null;
-    }
+    case "booking.create": return <>{dt.holdUntil ? <>Tạo booking giữ chỗ tới <b>{fmtDate(String(dt.holdUntil))}</b></> : "Chốt booking"} <b>{String(dt.code ?? "")}</b>{dt.fromQuote ? <> từ báo giá RV{String(dt.fromQuote)}{dt.manual ? " (giá tay)" : " (tự tạo dòng Phiếu điều tour)"}</> : null}</>;
+    case "booking.cancel":
+    case "booking.cancel_update":
+      return <><b>{a.action === "cancel" ? "Huỷ booking" : "Sửa thông tin huỷ"}</b>: {CANCEL_REASON_LABEL[dt.reason as CancelReason] ?? ""}{dt.note ? ` — ${String(dt.note)}` : ""} · phí huỷ {moneyCur(Number(dt.fee) || 0, dt.currency as "VND" | "USD")}</>;
+    case "booking.restore": return <><b>Khôi phục booking</b>{Number(dt.rebook) > 0 && <> · {String(dt.rebook)} dịch vụ phải đặt lại</>}</>;
+    case "booking.hold_close": return <><b>Chốt booking</b> đang giữ chỗ{dt.paid ? " (khách đã trả tiền)" : ""} · ngày chốt {fmtDate(String(dt.closedAt))}</>;
+    case "booking.hold_reopen": return <><b>Trở lại giữ chỗ</b> tới {fmtDate(String(dt.holdUntil))} (khoản tiền khách bị huỷ)</>;
+    case "booking.hold_extend": return <>Đổi hạn giữ chỗ: {fmtDate(String(dt.from))} → <b>{fmtDate(String(dt.to))}</b></>;
+    case "booking.update": return diffText("Sửa booking", dt, users, showPrice);
     case "booking.price.from_quote":
     case "booking.price.keep": {
       const sum = (x: unknown) => { const o = (x ?? {}) as Record<string, number>; return (o.landTourVN ?? 0) + (o.landTourIntl ?? 0) + (o.airfare ?? 0); };
@@ -248,13 +298,16 @@ function auditText(a: AuditEntry, bookingCurrency?: "VND" | "USD", showPrice = t
         ? <>Cập nhật giá bán theo RV{String(dt.revision)}: {moneyCur(before, cur)} → <b>{moneyCur(sum(dt.after), cur)}</b></>
         : <>Giữ giá bán <b>{moneyCur(before, cur)}</b> (RV{String(dt.revision)}: {moneyCur(Number(dt.quoteTotal), cur)})</>;
     }
-    case "booking.send_to_ops": return "Gửi điều hành (khoá code & giá)";
+    case "booking.send_to_ops": return "Gửi điều hành (khoá code)";
     case "booking.ops_completed": return <><b>Hoàn tất tour</b></>;
+    case "booking.settled": return <><b>{dt.again ? "Quyết toán lại" : "Quyết toán"}</b> tour</>;
+    case "booking.unsettled": return "Bỏ quyết toán";
     case "booking.ops_reopened": return <>Mở lại phiếu điều tour: {String(dt.reason ?? "")}</>;
     case "booking.invoice.create": return <>Tạo invoice <b className="font-mono">{String(dt.invoiceNo)}</b></>;
     case "booking.invoice.sent": return <>Gửi khách {dt.mode === "RECEIPT" ? "receipt" : "invoice"} <b className="font-mono">{String(dt.invoiceNo)}</b>{dt.n ? ` (v${String(dt.n)})` : ""}</>;
     case "booking.invoice.void": return <>Huỷ invoice <span className="font-mono">{String(dt.invoiceNo)}</span></>;
     case "booking.invoice.restore": return <>Khôi phục invoice <span className="font-mono">{String(dt.invoiceNo)}</span></>;
+    case "booking.invoice.drop_fee": return <>Bỏ phí thanh toán {moneyCur(Number(dt.amount ?? 0), dt.currency === "USD" ? "USD" : "VND")} khỏi invoice <span className="font-mono">{String(dt.invoiceNo)}</span></>;
     case "booking.invoice.delete": return <>Xoá invoice nháp <span className="font-mono">{String(dt.invoiceNo)}</span></>;
     case "payment.delete": return "Xoá một khoản thanh toán";
     case "ops_service.create": return <>Thêm dịch vụ: {String(dt.description)} ({money(Number(dt.amount))})</>;

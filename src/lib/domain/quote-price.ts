@@ -1,4 +1,5 @@
-import { quoteTotals, singleGuestsOf, toUsd, type Quote, type QuoteLine, type QuoteRounding } from "./quote";
+import { childAgeEn, type Ages } from "./guests";
+import { hasChildRate, quoteTotals, singleGuestsOf, type GuestSplit, type PricedQuote, type Quote, type QuoteLine } from "./quote";
 
 /**
  * Giá báo khách của 1 bản báo giá (đợt 1 "giá tay"):
@@ -42,7 +43,7 @@ export interface ManualPriceLine {
 
 type ManualQuote = Pick<Quote, "adults" | "children" | "usdRate" | "singleSupplement" | "singleGuests"> & { currency?: QuoteCurrency };
 
-/** Tỉ giá VND / 1 đơn vị tiền của bản giá tay (USD: tỉ giá USD của báo giá) */
+/** Tỷ giá VND / 1 đơn vị tiền của bản giá tay (USD: tỷ giá USD của báo giá) */
 export const manualRate = (q: ManualQuote): number => ((q.currency ?? "USD") === "VND" ? 1 : q.usdRate || 0);
 
 export const lineTotal = (l: Pick<ManualPriceLine, "price" | "quantity">) => (l.price || 0) * (l.quantity || 0);
@@ -69,13 +70,20 @@ export function manualTotals(q: ManualQuote, lines: ManualPriceLine[]): ManualTo
   for (const l of lines) byCategory[l.category] += lineTotal(l);
   const base = byCategory.LAND_VN + byCategory.LAND_INTL + byCategory.FLIGHT + byCategory.OTHER;
   const rate = manualRate(q);
-  const guests = singleGuestsOf(q);
-  const total = base + (guests ? singleUnit({ ...q, pricingMode: "MANUAL" }) * guests : 0);
+  const own = { ...q, pricingMode: "MANUAL" as const };
+  const guests = singleGuestsOf(own);
+  const total = base + (guests ? singleUnit(own) * guests : 0);
   const totalPrice = Math.round(total * rate);
   const pricePerPax = Math.round((base * rate) / pax);
   // Làm tròn thường như sheet
   const pricePerPaxUsd = currency === "USD" ? Math.round(base / pax) : q.usdRate > 0 ? Math.round(pricePerPax / q.usdRate) : 0;
   return { pax, currency, byCategory, total, perPax: base / pax, totalPrice, pricePerPax, pricePerPaxUsd };
+}
+
+/** Gõ giá xong mới đổi đơn vị (500 USD thành 500đ, 12 triệu thành 12 triệu USD): giá / khách vô lý → nhắc xem lại ô Đơn vị giá */
+export function unitOddWarning(t: Pick<ManualTotals, "currency" | "perPax">): string | null {
+  const odd = t.perPax > 0 && (t.currency === "VND" ? t.perPax < 100_000 : t.perPax > 20_000);
+  return odd ? `Giá / khách ${fmtMoney(t.perPax, t.currency)} — xem lại ô Đơn vị giá` : null;
 }
 
 /** Giá bán chia theo ô của booking (VND) khi chốt từ bản giá tay. "Khác" gộp vào land tour VN. */
@@ -91,6 +99,10 @@ export function bookingPricesFromManual(q: ManualQuote, lines: ManualPriceLine[]
 export function newPriceLine(q: Pick<Quote, "adults" | "children">, category: PriceLineCategory = "LAND_VN"): ManualPriceLine {
   return { category, label: "", price: 0, per: "PAX", quantity: Math.max(1, q.adults + q.children) };
 }
+
+/** Đổi số khách của bản giá tay: dòng "/ khách" đang tính cho cả đoàn đi theo số khách mới, dòng chỉ áp cho vài khách giữ nguyên */
+export const scalePaxLines = <L extends Pick<ManualPriceLine, "per" | "quantity">>(lines: L[], from: number, to: number): L[] =>
+  from === to ? lines : lines.map((l) => (l.per === "PAX" && l.quantity === from ? { ...l, quantity: to } : l));
 
 /** Phụ thu phòng đơn / khách theo đơn vị tiền báo khách (đã làm tròn) */
 export function singleUnit(q: Pick<Quote, "singleSupplement" | "usdRate"> & { pricingMode?: PricingMode; currency?: QuoteCurrency }): number {
@@ -117,7 +129,20 @@ export interface PriceRow {
   sub?: string;
   /** Nhóm đang báo trong bảng giá theo cỡ nhóm */
   highlight?: boolean;
+  /** Nhóm đang báo có trẻ em trả giá riêng: "2 adults + 1 child" — giá người lớn thấp hơn cỡ nhóm toàn người lớn */
+  who?: string;
+  /** Giá thay cho giá người lớn (trẻ em), không phải khoản cộng thêm */
+  instead?: boolean;
 }
+
+const countEn = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** Ai trả tiền trong tổng đoàn: "4 pax", "2 adults + 1 child", "15 paying guests + 1 free place" */
+export const payersEn = (g: GuestSplit): string =>
+  [
+    ...(hasChildRate(g) ? [countEn(g.adults, "adult", "adults"), countEn(g.children, "child", "children")] : [g.foc ? countEn(g.payers, "paying guest", "paying guests") : `${g.payers} pax`]),
+    ...(g.foc ? [countEn(g.foc, "free place", "free places")] : []),
+  ].join(" + ");
+export const childLabel = (n: number, ages?: Ages) => `Child (${childAgeEn(ages)}) × ${n}`;
 
 /** Số lượng của dòng giá tay khi khác "/ khách cho cả đoàn" hoặc "/ đoàn × 1" */
 export const lineQtyText = (l: Pick<ManualPriceLine, "per" | "quantity">, pax: number) =>
@@ -128,22 +153,13 @@ export const fmtMoney = (n: number, cur: QuoteCurrency) => `${Math.round(n).toLo
 /** Tiền tệ báo khách của báo giá từ danh mục: USD (mặc định) hoặc VND — giá vẫn tính bằng VND, chỉ đổi cách hiện cho khách */
 export const catalogCurrency = (q: { currency?: QuoteCurrency }): "USD" | "VND" => (q.currency === "VND" ? "VND" : "USD");
 
-/** Giá / khách VND làm tròn thường như sheet (đến đồng) */
-export function catalogVndPerPax(vnd: number, pax: number, rounding?: QuoteRounding): number {
-  const v = vnd / Math.max(1, pax);
-  void rounding;
-  return Math.round(v);
-}
-
 /**
  * Bảng giá gửi khách — dùng chung cho cả 2 cách tính.
- * CATALOG: gộp theo nhóm (land tour / tour nước ngoài / vé máy bay), giá bán / khách bằng USD, không lộ giá vốn.
+ * CATALOG: gộp theo nhóm (land tour / tour nước ngoài / vé máy bay), giá bán / khách theo tiền tệ báo khách, không lộ giá vốn.
  * MANUAL: đúng các dòng sales nhập.
  */
 export function programPriceRows(
-  q: Pick<Quote, "adults" | "children" | "usdRate" | "marginLand" | "marginFlight" | "marginOverseas" | "pricePerPaxUsd" | "rounding" | "singleSupplement" | "singleGuests"> & {
-    pricingMode?: PricingMode; currency?: QuoteCurrency; priceLines?: ManualPriceLine[];
-  },
+  q: PricedQuote & { pricingMode?: PricingMode; priceLines?: ManualPriceLine[] },
   catalogLines: QuoteLine[],
 ): PriceRow[] {
   const pax = Math.max(1, q.adults + q.children);
@@ -172,31 +188,24 @@ export function programPriceRows(
     return rows;
   }
   // CATALOG
-  if (!q.pricePerPaxUsd) return [];
   const t = quoteTotals(q, catalogLines);
-  // Tiền tệ báo khách VND (khách Việt): giá / khách VND theo cách làm tròn của báo giá
-  if (catalogCurrency(q) === "VND") {
-    const perVnd = (vnd: number) => catalogVndPerPax(vnd, pax, q.rounding);
-    const flightV = t.price.FLIGHT > 0 ? perVnd(t.price.FLIGHT) : 0;
-    const overseasV = t.price.OVERSEAS > 0 ? perVnd(t.price.OVERSEAS) : 0;
-    const landV = Math.max(0, t.pricePerPax - flightV - overseasV);
-    const partsV: PriceRow[] = [];
-    if (landV > 0) partsV.push({ label: PRICE_LINE_CATEGORY_EN.LAND_VN, value: `${fmtMoney(landV, "VND")} / person` });
-    if (overseasV > 0) partsV.push({ label: PRICE_LINE_CATEGORY_EN.LAND_INTL, value: `${fmtMoney(overseasV, "VND")} / person` });
-    if (flightV > 0) partsV.push({ label: PRICE_LINE_CATEGORY_EN.FLIGHT, value: `${fmtMoney(flightV, "VND")} / person` });
-    if (single) return [...partsV, single, { label: "Total package", value: fmtMoney(t.totalPrice, "VND"), sub: `for ${paxText}`, total: true }];
-    const totalV: PriceRow = { label: "Total package", value: `${fmtMoney(t.pricePerPax, "VND")} / person`, sub: `${fmtMoney(t.totalPrice, "VND")} for ${paxText}`, total: true };
-    return partsV.length > 1 ? [...partsV, totalV] : [totalV];
+  const { per, child, guests: g, clientTotal } = t;
+  if (!per.total) return [];
+  const row = (label: string, v: number): PriceRow => ({ label, value: v > 0 ? `${fmtMoney(v, per.currency)} / person` : "Free" });
+  const each = (label: string, v: number): PriceRow[] => (v > 0 ? [row(label, v)] : []);
+  const who = payersEn(g);
+  const group: PriceRow = { label: "Total package", value: fmtMoney(clientTotal, per.currency), sub: `for ${who}`, total: true };
+  if (hasChildRate(g)) {
+    // Mỗi phần 1 dòng người lớn + 1 dòng trẻ em; vé máy bay trẻ em bằng người lớn thì 1 dòng chung. Chỉ có land thì khỏi nhắc tên phần
+    const only = !per.overseas && !per.flight;
+    const pair = (label: string, adult: number, kid: number) => (adult > 0 ? [row(`${only ? "Adult" : `${label} – adult`} × ${g.adults}`, adult), { ...row(only ? childLabel(g.children, q) : `${label} – child (${childAgeEn(q)}) × ${g.children}`, kid), instead: true }] : []);
+    return [
+      ...pair(PRICE_LINE_CATEGORY_EN.LAND_VN, per.land, child.land), ...pair(PRICE_LINE_CATEGORY_EN.LAND_INTL, per.overseas, child.overseas),
+      ...(g.childAirPct < 100 ? pair(PRICE_LINE_CATEGORY_EN.FLIGHT, per.flight, child.flight) : each(PRICE_LINE_CATEGORY_EN.FLIGHT, per.flight)), ...(single ? [single] : []), group,
+    ];
   }
-  const perUsd = (vnd: number) => toUsd(vnd / pax, q.usdRate, q.rounding);
-  const flight = t.price.FLIGHT > 0 ? perUsd(t.price.FLIGHT) : 0;
-  const overseas = t.price.OVERSEAS > 0 ? perUsd(t.price.OVERSEAS) : 0;
-  const land = Math.max(0, q.pricePerPaxUsd - flight - overseas);
-  const parts: PriceRow[] = [];
-  if (land > 0) parts.push({ label: PRICE_LINE_CATEGORY_EN.LAND_VN, value: `${fmtMoney(land, "USD")} / person` });
-  if (overseas > 0) parts.push({ label: PRICE_LINE_CATEGORY_EN.LAND_INTL, value: `${fmtMoney(overseas, "USD")} / person` });
-  if (flight > 0) parts.push({ label: PRICE_LINE_CATEGORY_EN.FLIGHT, value: `${fmtMoney(flight, "USD")} / person` });
-  if (single) return [...parts, single, { label: "Total package", value: fmtMoney(t.totalUsd, "USD"), sub: `for ${paxText}`, total: true }];
-  const total: PriceRow = { label: "Total package", value: `${fmtMoney(q.pricePerPaxUsd, "USD")} / person`, sub: `${fmtMoney(t.totalUsd, "USD")} for ${paxText}`, total: true };
+  const parts = [...each(PRICE_LINE_CATEGORY_EN.LAND_VN, per.land), ...each(PRICE_LINE_CATEGORY_EN.LAND_INTL, per.overseas), ...each(PRICE_LINE_CATEGORY_EN.FLIGHT, per.flight)];
+  if (single) return [...parts, single, group];
+  const total: PriceRow = { label: "Total package", value: `${fmtMoney(per.total, per.currency)} / person`, sub: `${fmtMoney(clientTotal, per.currency)} for ${who}`, total: true };
   return parts.length > 1 ? [...parts, total] : [total];
 }
