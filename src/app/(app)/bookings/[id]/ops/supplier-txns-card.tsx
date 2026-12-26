@@ -11,7 +11,7 @@ import type { Booking, User } from "@/lib/domain/types";
 import { money } from "@/lib/format";
 import { canManageFinance, canVoidTxn, canWithdrawRequest } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
-import { PAY_REQ_KIND_LABEL, PAY_REQ_STATUS_LABEL, type PaymentRequest, type PaymentRequestLine } from "@/lib/domain/payment-request";
+import { isOpenRequest, PAY_REQ_KIND_LABEL, PAY_REQ_STATUS_LABEL, type PaymentRequest, type PaymentRequestLine } from "@/lib/domain/payment-request";
 import { bookingUrl } from "@/lib/trip-nav";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
@@ -41,7 +41,9 @@ export function SupplierTxnsCard({ d, b, user, canPay, funds, today, className, 
     .filter((t) => !t.voidedAt && t.bookingId === b.id && (t.kind === "SUPPLIER_PAY" || t.kind === "SUPPLIER_REFUND" || t.kind.startsWith("GUIDE_") || (t.kind === "CUSTOMER_IN" && t.resourceId)))
     .sort((a, c) => c.date.localeCompare(a.date));
   const guides = bookingGuideIds(b.id, d).map((id) => ({ id, st: guideSettle(id, b.id, d) }));
-  const suggest = new Map(guides.map((g) => [g.id, g.st.suggest]));
+  // Gợi ý tạm ứng trừ cả phần đang đề nghị, không thì bấm lần nữa là ứng hai lần
+  const asked = (id: string) => (payReqs?.requests ?? []).filter((r) => r.kind === "ADVANCE" && r.resourceId === id && isOpenRequest(r)).reduce((t, r) => t + (payReqs?.lines ?? []).filter((l) => l.requestId === r.id && l.bookingId === b.id).reduce((n, l) => n + l.amount, 0), 0);
+  const suggest = new Map(guides.map((g) => [g.id, Math.max(0, g.st.suggest - asked(g.id))]));
   const recent = new Date(Date.now() - 30 * 86400e3).toISOString();
   const myLines = (payReqs?.lines ?? []).filter((l) => l.bookingId === b.id);
   const reqs = (payReqs?.requests ?? [])

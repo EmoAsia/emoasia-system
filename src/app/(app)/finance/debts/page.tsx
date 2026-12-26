@@ -13,6 +13,8 @@ import { allBookingViews } from "@/lib/data/repo";
 import { receivables } from "@/lib/domain/cashflow";
 import { guideAdvances, guideCover, isUnsettled } from "@/lib/domain/finance/guide";
 import { fundOptionsOf } from "@/lib/data/funds";
+import { payRequestsData } from "@/lib/data/payment-requests";
+import { isOpenRequest } from "@/lib/domain/payment-request";
 import { bookingUrl } from "@/lib/trip-nav";
 import { SupplierRefundList } from "../../_trip/supplier-refunds";
 import { agingBySupplier } from "@/lib/domain/supplier-alerts";
@@ -33,8 +35,10 @@ export default async function DebtsPage() {
   const supById = new Map(d.suppliers.map((x) => [x.id, x]));
   const ap = agingBySupplier(outstandingBySupplier(d.services, d.supplierPayments, d.bookings, (id) => supById.get(id), guideCover(d)), today);
   const over = supplierOverpaid(d.services, d.supplierPayments, d.bookings.filter((b) => canSeeBooking(user, b)));
-  // Khách trả thừa: tiền phải trả lại (hoặc trừ vào phát sinh)
-  const owedBack = views.filter((v) => v.finance.receivable < -0.5).sort((a, b) => a.finance.receivable - b.finance.receivable);
+  // Tiền phải trả lại khách: trả thừa, hoặc booking huỷ còn giữ quá phí huỷ. Đang có đề nghị hoàn thì vẫn hiện tới khi đã chi
+  const pr = await payRequestsData(), asking = new Set(pr.requests.filter((r) => r.kind === "REFUND" && isOpenRequest(r)).map((r) => r.id));
+  const askedBack = new Set(pr.lines.filter((l) => asking.has(l.requestId)).map((l) => l.bookingId));
+  const owedBack = views.map((v) => ({ booking: v.booking, amount: v.finance.overpaid + v.finance.refundDue })).filter((x) => x.amount > 0.5).sort((a, b) => b.amount - a.amount);
   const apTot = ap.reduce((t, r) => ({ notDue: t.notDue + r.notDue, d1_30: t.d1_30 + r.d1_30, d31_60: t.d31_60 + r.d31_60, d60: t.d60 + r.d60, total: t.total + r.total }), { notDue: 0, d1_30: 0, d31_60: 0, d60: 0, total: 0 });
   const res = new Map(d.resources.map((r) => [r.id, r.name]));
   const guides = guideAdvances(d.finTxns).filter(isUnsettled).sort((a, b) => Math.abs(b.outstanding) - Math.abs(a.outstanding));
@@ -46,7 +50,7 @@ export default async function DebtsPage() {
       <PageBody>
         <FinanceNav tabs={tabs} active="debts" />
         <div className="grid gap-4 sm:grid-cols-3">
-          <StatCard label="Khách còn nợ" value={moneyShort(ar.total)} hint={<>{ar.rows.length} booking{owedBack.length > 0 && <> · phải trả lại khách {moneyShort(-owedBack.reduce((t, v) => t + v.finance.receivable, 0))}</>}</>} />
+          <StatCard label="Khách còn nợ" value={moneyShort(ar.total)} hint={<>{ar.rows.length} booking{owedBack.length > 0 && <> · phải trả lại khách {moneyShort(owedBack.reduce((t, x) => t + x.amount, 0))}</>}</>} />
           <StatCard label="Còn nợ NCC" value={moneyShort(apTot.total)} hint={<>Quá hạn {moneyShort(apTot.d1_30 + apTot.d31_60 + apTot.d60)}{over.length > 0 && <> · NCC phải hoàn {moneyShort(over.reduce((t, x) => t + x.over, 0))}</>}</>} tone={apTot.d1_30 + apTot.d31_60 + apTot.d60 > 0 ? "warn" : undefined} />
           <StatCard label="Guide đang giữ" value={moneyShort(held)} hint={<>{guides.length} chuyến chưa quyết toán{owedGuide > 0.5 && <> · công ty nợ guide {moneyShort(owedGuide)}</>}</>} tone={guides.length ? "warn" : undefined} />
         </div>
@@ -57,12 +61,12 @@ export default async function DebtsPage() {
         </section>
 
         {owedBack.length > 0 && (
-          <Section title="Phải trả lại khách" count={`${owedBack.length} booking`} info="Khách trả nhiều hơn giá bán. Hoàn tiền hoặc trừ vào phát sinh ở booking › Thu.">
+          <Section title="Phải trả lại khách" count={`${owedBack.length} booking`} info="Khách trả thừa, hoặc booking đã huỷ mà số đã thu nhiều hơn phí huỷ. Hoàn tiền ở booking › Thu.">
             <ListBox>
               {owedBack.map((v) => (
                 <Link key={v.booking.id} href={bookingUrl(v.booking, "payments")} className="flex items-center justify-between gap-3 border-t px-4 py-2.5 text-sm first:border-t-0 hover:bg-muted/40">
-                  <span className="min-w-0"><span className="font-medium">{v.booking.customerName}</span> <span className="font-mono text-xs text-muted-foreground">{v.booking.bookingNo}</span></span>
-                  <span className="font-medium text-amber-700 tabular-nums">{money(-v.finance.receivable)}</span>
+                  <span className="min-w-0"><span className="font-medium">{v.booking.customerName}</span> <span className="font-mono text-xs text-muted-foreground">{v.booking.bookingNo}</span>{v.booking.status === "CANCELLED" && <span className="text-xs text-muted-foreground"> · đã huỷ</span>}{askedBack.has(v.booking.id) && <span className="text-xs text-amber-700"> · đang đề nghị hoàn</span>}</span>
+                  <span className="font-medium text-amber-700 tabular-nums">{money(v.amount)}</span>
                 </Link>
               ))}
             </ListBox>
