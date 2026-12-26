@@ -60,7 +60,7 @@ import { PanelSlot } from "@/components/side-panel";
 import { payRequestsData } from "@/lib/data/payment-requests";
 import { PAY_REQ_STATUS_LABEL, requestedByService, serviceRequestState } from "@/lib/domain/payment-request";
 import { FORM_FIELDS, otherService, type FormField, type PendingDetail } from "@/lib/domain/booking-form";
-import { hotelRooms, requestQuantityText } from "@/lib/domain/ops";
+import { extraDetail, hotelRooms, requestQuantityText } from "@/lib/domain/ops";
 import type { OpsService } from "@/lib/domain/types";
 import { ResolveAllCancelButton, ResolveCancelButton, ResolveChangeButton, SupplierNoteButton } from "./pending-client";
 import { CANCEL_REASON_LABEL } from "@/lib/domain/booking-state";
@@ -130,7 +130,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const programDays = acceptedQuote ? d.quoteDays.filter((x) => x.quoteId === acceptedQuote.id).sort((a, c) => a.dayNo - c.dayNo) : [];
   const newerQuote = acceptedQuote ? quotesOfOwner(d.quotes, { bookingId: b.id }).filter((q) => q.revision > acceptedQuote.revision && q.status !== "DRAFT" && q.status !== "DECLINED").at(-1) : undefined;
   const travellers = d.travellers.filter((t) => t.bookingId === b.id);
-  const logs = d.opsLogs.filter((l) => l.bookingId === b.id).sort((a, x) => (a.date < x.date ? 1 : -1));
+  const logs = d.opsLogs.filter((l) => l.bookingId === b.id && l.manual).sort((a, x) => (a.date < x.date ? 1 : -1));
   const paidBySvc = new Map<string, number>();
   for (const p of d.supplierPayments) paidBySvc.set(p.opsServiceId, (paidBySvc.get(p.opsServiceId) ?? 0) + p.amount);
   const program = d.documents.filter((x) => x.bookingId === b.id && x.kind === "PROGRAM").at(-1);
@@ -241,7 +241,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
       name: (
         <>
           <div className="font-medium">{s.description}</div>
-          <div className="text-xs text-muted-foreground">{[s.region, s.detail].filter(Boolean).join(" · ")} {/* nút thêm ghi chú nằm cùng dòng này */}
+          <div className="text-xs text-muted-foreground">{[s.region, extraDetail(s)].filter(Boolean).join(" · ")} {/* nút thêm ghi chú nằm cùng dòng này */}
             <NoteCell {...ref} value={s.note} editable={editable} />
           </div>
         </>

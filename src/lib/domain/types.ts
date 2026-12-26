@@ -365,6 +365,9 @@ export interface OpsLog {
   date: ISODate;
   content: string;
   byId?: ID;
+  /** Người viết (Operation notes); còn lại là app tự ghi → Activity log (db/0191) */
+  manual?: boolean;
+  createdAt?: string;
 }
 
 /** Khách hàng (gộp trùng theo SĐT 9 số cuối / email) */

@@ -75,7 +75,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
   const sendOk = step.kind === "send_to_ops" && editBk;
   // Đang đi: ngày thứ mấy của chuyến
   const tripDay = today >= b.startDate && today <= b.endDate && b.status !== "CANCELLED" ? { n: diffDays(b.startDate, today) + 1, of: diffDays(b.startDate, b.endDate) + 1 } : undefined;
-  const noteCount = d.internalNotes.filter((n) => n.bookingId === b.id).length + d.opsLogs.filter((l) => l.bookingId === b.id).length;
+  const noteCount = d.internalNotes.filter((n) => n.bookingId === b.id).length + d.opsLogs.filter((l) => l.bookingId === b.id && l.manual).length;
   // Đầu trang chỉ 1 trạng thái: gộp trạng thái booking + điều hành (+ số dịch vụ đã xác nhận / ngày thứ mấy)
   const svc = serviceHealth(d.services.filter((s) => s.bookingId === b.id), b);
   const dep = depositState(f);

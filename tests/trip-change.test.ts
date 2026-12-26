@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultInvoiceLines, type CustomerInvoice } from "@/lib/domain/invoice";
 import { outOfTour, serviceHealth } from "@/lib/domain/ops";
-import { impactText, paxQuantity, planTripChange, programMismatch, programStart, shiftDelta, tripDatesError, type TripBasis, type TripRows } from "@/lib/domain/trip-change";
+import { impactText, paxQuantity, planTripChange, programMismatch, programStart, shiftDelta, tripDatesError, untold, type TripBasis, type TripRows } from "@/lib/domain/trip-change";
 import { tripDays } from "@/lib/domain/trip-days";
 import type { OpsService } from "@/lib/domain/types";
 
@@ -169,4 +169,11 @@ describe("chương trình chính", () => {
     // Đặt nhầm bản của ngày khác hẳn → theo ngày đến
     expect(programStart(Q({ startDate: "2027-06-01" }), b)).toBe("2027-03-09");
   });
+});
+
+it("lưu xong chỉ nhắc điều hộp thoại chưa kịp báo", () => {
+  const lines = [{ text: "Dời 8 dịch vụ +30 ngày" }, { text: "RV1 vẫn tính cho 3 khách", warn: true }];
+  expect(untold(lines, "Dời 8 dịch vụ +30 ngày\r\nRV1 vẫn tính cho 3 khách")).toEqual([]);
+  expect(untold(lines, "Dời 8 dịch vụ +30 ngày")).toEqual(["RV1 vẫn tính cho 3 khách"]);
+  expect(untold(lines, null)).toHaveLength(2);
 });

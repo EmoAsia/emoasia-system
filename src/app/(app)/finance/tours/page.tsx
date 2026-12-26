@@ -68,7 +68,7 @@ export default async function ToursProfitPage({ searchParams }: { searchParams: 
                       <TableCell className="text-right tabular-nums">{money(r.revenue)}</TableCell>
                       <TableCell className="text-right tabular-nums">{money(r.cost)}</TableCell>
                       <TableCell className={cn("text-right font-medium tabular-nums", r.profit < 0 && "text-rose-700")}>{money(r.profit)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{r.marginPct === null ? "—" : `${r.marginPct.toFixed(1)}%`}</TableCell>
+                      <TableCell className="text-right tabular-nums">{r.marginPct === null ? "—" : pct(r.marginPct)}</TableCell>
                       <TableCell className="text-right tabular-nums">{money(r.supplierPaid)}{r.supplierDue > 0.5 && <div className="text-xs text-amber-700">còn nợ {money(r.supplierDue)}</div>}{r.supplierOver > 0.5 && <div className="text-xs text-rose-700">trả thừa {money(r.supplierOver)}</div>}</TableCell>
                       <TableCell className="pr-4">{r.closed ? <ToneBadge t="green">Đã chốt</ToneBadge> : <ToneBadge t="amber">Tạm tính</ToneBadge>}{r.booking.opsStatus === "NOT_SENT" && r.booking.status !== "CANCELLED" && <div className="mt-0.5 text-xs text-rose-700">Chưa gửi điều hành</div>}</TableCell>
                     </TableRow>

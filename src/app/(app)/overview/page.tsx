@@ -135,8 +135,8 @@ function SourceCard({ rows, month, money: seeMoney }: { rows: SourceRow[]; month
   const cells = (r: Omit<SourceRow, "source">) => (
     <>
       <TableCell className="text-right tabular-nums">{r.received}</TableCell>
-      <TableCell className="text-right tabular-nums">{r.junk || "—"}</TableCell>
-      <TableCell className="text-right tabular-nums">{r.quoted}</TableCell>
+      <TableCell className="hidden text-right tabular-nums sm:table-cell">{r.junk || "—"}</TableCell>
+      <TableCell className="hidden text-right tabular-nums sm:table-cell">{r.quoted}</TableCell>
       <TableCell className="text-right tabular-nums">{r.won}</TableCell>
       <TableCell className={cn("text-right tabular-nums", !seeMoney && "pr-6")}>{pct(r.winRate)}</TableCell>
       {seeMoney && <TableCell className="pr-6 text-right tabular-nums">{r.revenue ? moneyShort(r.revenue) : "—"}</TableCell>}
@@ -151,8 +151,8 @@ function SourceCard({ rows, month, money: seeMoney }: { rows: SourceRow[]; month
             <TableRow>
               <TableHead className="px-6">Nguồn</TableHead>
               <TableHead className="text-right">Request</TableHead>
-              <TableHead className="text-right">Trùng / spam</TableHead>
-              <TableHead className="text-right">Đã báo giá</TableHead>
+              <TableHead className="hidden text-right sm:table-cell">Trùng / spam</TableHead>
+              <TableHead className="hidden text-right sm:table-cell">Đã báo giá</TableHead>
               <TableHead className="text-right">Chốt</TableHead>
               <TableHead className={cn("text-right", !seeMoney && "pr-6")}>Tỷ lệ chốt</TableHead>
               {seeMoney && <TableHead className="pr-6 text-right">Doanh thu</TableHead>}
@@ -195,7 +195,7 @@ function MonthsCard({ rows, current, month, link }: { rows: MonthRow[]; current:
             <TableRow>
               <TableHead className="px-6">Tháng</TableHead>
               <TableHead className="text-right">Tour</TableHead>
-              <TableHead className="text-right">Khách</TableHead>
+              <TableHead className="hidden text-right sm:table-cell">Khách</TableHead>
               <TableHead className="hidden w-[24%] md:table-cell"><span className="sr-only">Biểu đồ doanh thu</span></TableHead>
               <TableHead className="text-right">Doanh thu</TableHead>
               <TableHead className="text-right">Chưa gửi điều hành</TableHead>
@@ -211,7 +211,7 @@ function MonthsCard({ rows, current, month, link }: { rows: MonthRow[]; current:
                   {r.month === current && <span className="text-xs text-muted-foreground"> · nay</span>}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{r.tours || "—"}</TableCell>
-                <TableCell className="text-right tabular-nums">{r.pax || "—"}</TableCell>
+                <TableCell className="hidden text-right tabular-nums sm:table-cell">{r.pax || "—"}</TableCell>
                 <TableCell className="hidden md:table-cell" aria-hidden>
                   <div className={cn("h-2 rounded", r.month > current ? "bg-primary/40" : "bg-primary/80")} style={{ width: `${(r.revenue / max) * 100}%` }} />
                 </TableCell>

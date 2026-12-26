@@ -395,6 +395,7 @@ export async function ProgramView({ d, q, today, preview, names, url }: {
               <ConfirmBox
                 token={preview ? undefined : q.shareToken}
                 state={state}
+                startDate={q.startDate}
                 confirmedAt={q.customerConfirmedAt}
                 confirmedName={q.customerConfirmName}
                 bookingNo={b?.bookingNo}

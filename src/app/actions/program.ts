@@ -15,6 +15,7 @@ import { notifyOps } from "@/lib/data/trip-notify";
 
 // Khách đọc các câu lỗi ở file này → tiếng Anh
 const LINK_GONE = "This link is no longer available. Please contact your travel consultant.";
+const DATES_CHANGED = "The travel dates have just been updated. Please reload this page and check the new dates before confirming.";
 const CLOSED: Record<Exclude<ProgramState, "OPEN" | "RECONFIRM" | "CONFIRMED" | "BOOKED">, string> = {
   CANCELLED: "This trip has been cancelled. Please contact your travel consultant.",
   REPLACED: "A newer version of this itinerary is available. Please open the latest version.",
@@ -29,6 +30,8 @@ const Confirm = z.object({
   token: Token,
   name: z.string().trim().min(2, "Please enter your name").max(120, "Your name is too long"),
   note: z.string().trim().max(2000, "Your message is too long").optional(),
+  /** Ngày đến khách đang thấy (trống = chương trình chưa ghi ngày) */
+  startDate: z.string().max(10).optional(),
 });
 const Ask = z.object({ token: Token, message: z.string().trim().min(2, "Please write your message").max(2000, "Your message is too long") });
 
@@ -55,7 +58,7 @@ async function contactToday(tx: Query, id: string, { state }: LockedRequest) {
  * Khách bấm "Confirm this trip" trên link chương trình (không cần đăng nhập, dùng mã link).
  * Chỉ ghi nhận ý định của khách + báo cho sales; booking vẫn do sales chốt (nhận cọc).
  */
-export async function confirmProgram(input: { token: string; name: string; note?: string }): Promise<{ ok?: boolean; error?: string }> {
+export async function confirmProgram(input: { token: string; name: string; note?: string; startDate?: string }): Promise<{ ok?: boolean; error?: string }> {
   const p = Confirm.safeParse(input);
   if (!p.success) return { error: p.error.issues[0]?.message ?? "Invalid request" };
   const x = await load(p.data.token);
@@ -63,15 +66,18 @@ export async function confirmProgram(input: { token: string; name: string; note?
   const { q, r, b, state } = x;
   if (state === "CONFIRMED" || state === "BOOKED") return { ok: true };
   if (!canConfirmProgram(state)) return { error: CLOSED[state as keyof typeof CLOSED] };
-  await (await sql()).tx(async (tx) => {
+  // Sales vừa dời ngày mà trang khách đang mở vẫn ghi ngày cũ: không ghi nhận nhầm là khách đồng ý ngày mới
+  const seen = p.data.startDate;
+  if (seen !== undefined && seen !== (q.startDate ?? "")) return { error: DATES_CHANGED };
+  const stale = await (await sql()).tx(async (tx) => {
     // Bấm 2 lần / mở 2 tab: chỉ lần đầu được ghi và báo sales
     // Khoá request trước báo giá — cùng thứ tự với Tạo booking, không thì hai bên chờ nhau
     const cur = r && !r.bookingId ? await lockRequest(tx, r.id) : undefined;
     const won = await tx(
-      "UPDATE app.quote SET customer_confirmed_at = now(), customer_confirm_name = $2, customer_confirm_note = $3 WHERE id = $1 AND customer_confirmed_at IS NULL RETURNING id",
-      [q.id, p.data.name, p.data.note || null],
+      "UPDATE app.quote SET customer_confirmed_at = now(), customer_confirm_name = $2, customer_confirm_note = $3 WHERE id = $1 AND customer_confirmed_at IS NULL AND ($4::date IS NULL OR start_date = $4) RETURNING id",
+      [q.id, p.data.name, p.data.note || null, seen || null],
     );
-    if (!won.length) return;
+    if (!won.length) return !!seen && !(await tx("SELECT 1 FROM app.quote WHERE id = $1 AND start_date = $2", [q.id, seen])).length;
     const noteId = p.data.note ? await customerNote(tx, { r, b }, `Khách xác nhận RV${q.revision}: ${p.data.note}`) : undefined;
     if (q.bookingId && b) {
       // Chương trình của booking: báo sales phụ trách + điều hành (sales đặt làm revision chính nếu dùng bản này)
@@ -89,6 +95,7 @@ export async function confirmProgram(input: { token: string; name: string; note?
     await insertRow(tx, "audit_log", { entity: "request", entityId: q.requestId, action: "quote.confirmed", detail: { revision: q.revision, name: p.data.name, note: p.data.note } });
     if (r?.salesId) await insertRow(tx, "notification", { userId: r.salesId, kind: "QUOTE_CONFIRMED", requestId: q.requestId, quoteId: q.id, noteId });
   });
+  if (stale) return { error: DATES_CHANGED };
   revalidatePath("/", "layout");
   return { ok: true };
 }
