@@ -325,7 +325,7 @@ export async function addPayment(id: string, _: FormState, form: FormData): Prom
   };
   const sent = sentBefore(d.finTxns, v.opId, { ...txn, bookingId: b.id });
   if (sent) return sent;
-  const odd = customerPayWarning(txn, rowsOf(d.finTxns, "bookingId", b.id).filter((x) => !x.voidedAt), computeView(d, b).finance, b.status === "CANCELLED");
+  const odd = customerPayWarning(txn, rowsOf(d.finTxns, "bookingId", b.id).filter((x) => !x.voidedAt), computeView(d, b).finance);
   if (odd && !confirmed(v.confirm, odd)) return { fieldErrors: { confirm: odd } };
   const res = await txOrError(await sql(), async (t) => {
     await recordTxn(t, {

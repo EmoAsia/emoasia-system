@@ -16,19 +16,12 @@ export function customerPayWarning(
   t: Money & Pick<FinTxn, "kind" | "date">,
   /** Tiền khách của booking, chưa huỷ (kể cả khoản chờ xác nhận) */
   others: (Money & Pick<FinTxn, "kind" | "date" | "needsConfirm">)[],
-  f: Pick<BookingFinance, "receivable" | "price" | "overpaid" | "refundDue">,
-  cancelled = false,
+  f: Pick<BookingFinance, "receivable" | "price">,
 ): string | undefined {
   const same = others.find((x) => x.kind === t.kind && x.currency === t.currency && Math.abs(diffDays(x.date, t.date)) <= SAME_DAYS && (t.currency === "USD" ? x.originalAmount === t.originalAmount : x.amount === t.amount));
   if (same) return `Đã có khoản ${txnMoney(same)} ngày ${fmtDate(same.date)}${same.needsConfirm ? ", đang chờ xác nhận" : ""}. Có thể ghi trùng.`;
   if (t.kind === "CUSTOMER_IN" && t.amount > f.receivable * 1.5 && t.amount - f.receivable > priceTolerance(f.price))
     return f.receivable > 0 ? `Khách chỉ còn phải trả ${n(f.receivable, "VND")}, khoản này ${n(t.amount, "VND")}.` : `Booking đã thu đủ, khoản này ${n(t.amount, "VND")}.`;
-  // Hoàn nhiều hơn phần trả thừa: invoice không đổi nên link khách quay lại "còn phải trả" đúng số vừa hoàn
-  const room = cancelled ? f.refundDue : f.overpaid;
-  if (t.kind === "CUSTOMER_REFUND" && t.amount - room > priceTolerance(f.price))
-    return cancelled
-      ? `Chỉ còn phải hoàn khách ${n(room, "VND")}, khoản này ${n(t.amount, "VND")}.`
-      : `Khách ${room > 0 ? `chỉ trả thừa ${n(room, "VND")}` : "không trả thừa"}: hoàn xong invoice ghi khách còn phải trả ${n(t.amount - room, "VND")}. Nếu là giảm giá / bớt dịch vụ, thêm khoản Giảm trừ vào invoice trước.`;
   return undefined;
 }
 

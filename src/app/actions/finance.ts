@@ -110,7 +110,7 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
     case "CUSTOMER_REFUND":
       if (!bk) return { fieldErrors: { bookingCode: "Nhập số booking" } };
       {
-        const odd = customerPayWarning({ kind: v.kind, date: v.date, amount, currency: v.currency, originalAmount: v.currency === "USD" ? v.amount : undefined }, rowsOf(d.finTxns, "bookingId", bk.id).filter((x) => !x.voidedAt), computeView(d, bk).finance, bk.status === "CANCELLED");
+        const odd = customerPayWarning({ kind: v.kind, date: v.date, amount, currency: v.currency, originalAmount: v.currency === "USD" ? v.amount : undefined }, rowsOf(d.finTxns, "bookingId", bk.id).filter((x) => !x.voidedAt), computeView(d, bk).finance);
         if (odd && !confirmed(v.confirm, odd)) return { fieldErrors: { confirm: odd } };
       }
       break;
