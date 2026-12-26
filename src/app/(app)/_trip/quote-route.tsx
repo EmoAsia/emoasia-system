@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { pricesInBooking, sellingPrice, sellingPriceRaw } from "@/lib/domain/finance";
 import { notFound } from "next/navigation";
-import { dbWithCatalog } from "@/lib/data/repo";
+import { dbWithCatalog, withQuotes } from "@/lib/data/repo";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import { slimPrices, slimProduct, supplierStars } from "@/lib/domain/catalog-slim";
 import { packRows } from "@/lib/pack-rows";
@@ -48,15 +48,20 @@ export async function bookingQuoteRoute(id: string, rv: string) {
 /** Trang soạn 1 bản, nằm trong chuyến đi (thanh chuyến đi bản gọn + dải chọn RV) */
 async function QuoteView({ owner, rv }: { owner: { requestId: string } | { bookingId: string }; rv: string }) {
   const user = await requireUser();
-  const d = await dbWithCatalog();
-  if (!quotesEnabled(d.settings)) notFound();
+  const d0 = await dbWithCatalog();
+  if (!quotesEnabled(d0.settings)) notFound();
   const own: QuoteOwnerRef = owner;
-  const { r, b } = quoteTrip(d, own);
+  const { r, b } = quoteTrip(d0, own);
   const inBooking = !!own.bookingId;
   if (inBooking ? !b || !canViewBookingQuotes(user, b) : !r || !canViewQuotes(user, r, b)) notFound();
-  const quotes = quotesOfOwner(d.quotes, own);
+  const quotes = quotesOfOwner(d0.quotes, own);
   const q = quotes.find((x) => String(x.revision) === rv);
   if (!q) notFound();
+  // Booking: so với bản khách đã xác nhận › bản chính › bản đã gửi mới nhất
+  const mainRv = inBooking ? d0.quotes.find((x) => x.id === b!.acceptedQuoteId) : undefined;
+  const sentRvs = inBooking ? quotes.filter((x) => x.id !== q.id && x.status !== "DRAFT" && x.status !== "DECLINED").sort((a, z) => z.revision - a.revision) : [];
+  const base = sentRvs.find((x) => x.customerConfirmedAt) ?? (mainRv && mainRv.id !== q.id ? mainRv : undefined) ?? sentRvs[0];
+  const d = await withQuotes(d0, [q.id, base?.id]);
   const url = (n: number) => (inBooking ? bookingQuoteUrl(b!, n) : leadQuoteUrl(r!, n));
   // Bản của booking: sales phụ trách / quản lý; bản của request: chỉ khi chưa chốt (sau đó là lịch sử)
   const canEdit = inBooking ? canEditBookingQuotes(user, b!) : canEditQuotes(user, r!) && !r!.bookingId;
@@ -104,11 +109,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   // Booking: so với bản đã gửi điều hành (Tính giá) + bản khách đã xác nhận / đã gửi (Chương trình)
   let bookingCtx: BookingCtx | undefined;
   if (inBooking) {
-    const main = d.quotes.find((x) => x.id === b!.acceptedQuoteId);
-    const others = quotes.filter((x) => x.id !== q.id && x.status !== "DRAFT" && x.status !== "DECLINED");
-    const base = others.filter((x) => x.customerConfirmedAt).sort((a, z) => z.revision - a.revision)[0]
-      ?? (main && main.id !== q.id ? main : undefined)
-      ?? others.sort((a, z) => z.revision - a.revision)[0];
+    const main = mainRv;
     bookingCtx = {
       bookingNo: b!.bookingNo,
       isMain,

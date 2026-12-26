@@ -17,6 +17,7 @@ import * as OP from "@/app/actions/ops-pending";
 import * as PC from "@/app/actions/payment-confirm";
 import * as RF from "@/app/actions/refunds";
 import * as PG from "@/app/actions/program";
+import * as QT from "@/app/actions/quotes";
 import * as RW from "@/app/actions/request-work";
 import * as RQ from "@/app/actions/requests";
 import { insertRow } from "@/lib/data/rows";
@@ -156,6 +157,13 @@ describe("cùng lúc", () => {
     const rs = await actAs(U.acc.id, () => Promise.all([go(), go(), go()]));
     expect(rs.filter((r) => !r.error)).toHaveLength(1);
     expect(await q("SELECT 1 FROM app.fin_txn WHERE booking_id = $1 AND kind = 'EXPENSE'", [b])).toHaveLength(1);
+  });
+
+  it("nhiều người cùng tạo báo giá: mỗi người một RV, số liền nhau", async () => {
+    const r = await insert("request", { customerName: "Ms. Revision", receivedAt: "2026-12-01", status: "CONTACTED", salesId: U.admin.id, pax: 2, days: 3 });
+    const rs = await actAs(U.admin.id, () => Promise.all([1, 2, 3, 4].map(() => run(QT.createQuote({ requestId: r })))));
+    expect(rs.filter((x) => x?.error)).toEqual([]);
+    expect((await q<{ n: number }>("SELECT revision AS n FROM app.quote WHERE request_id = $1 ORDER BY 1", [r])).map((x) => Number(x.n))).toEqual([1, 2, 3, 4]);
   });
 
   it("chốt một request thành booking 5 lần cùng lúc: một booking", async () => {

@@ -321,7 +321,7 @@ export function RecordIncomeButton({ bookings, methods, today, funds, canConfirm
                 <button type="button" className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-muted" onClick={() => { setB(x); setPickOpen(false); }}>
                   <span className="min-w-0">
                     <span className="font-mono text-xs">{x.no}</span> <span className="font-medium">{x.customer}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{x.code ? `${x.code} · ` : ""}đi {fmtDate(x.start)}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{x.code ? `${x.code} · ` : ""}đến {fmtDate(x.start)}</span>
                   </span>
                   <span className={cn("shrink-0 text-right text-xs tabular-nums", x.receivable > 0 ? "text-amber-700" : "text-muted-foreground")}>
                     {x.receivable > 0 ? `còn ${money(x.receivable)}` : "đã thu đủ"}

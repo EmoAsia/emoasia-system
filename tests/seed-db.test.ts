@@ -3,11 +3,12 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 /** Dữ liệu mẫu sau khi nạp vào DB: đủ ca của các tính năng 12/2026, số liệu khớp nhau */
 vi.mock("server-only", () => ({}));
 vi.setConfig({ testTimeout: 60_000 });
-import { catalogData, db } from "@/lib/data/repo";
+import { catalogData } from "@/lib/data/repo";
 import { seedDatabase } from "@/lib/data/seed-db";
 import { sql } from "@/lib/data/sql";
 import { catalogCostInfo, effectivePrice, hasPriceClash } from "@/lib/domain/catalog";
 import { todayISO } from "@/lib/domain/dates";
+import { dbq } from "./db-quotes";
 
 const q = async <T = Record<string, unknown>,>(t: string, p?: unknown[]) => (await sql()).query<T>(t, p);
 const n = async (t: string) => Number((await q<{ n: string }>(`SELECT count(*) AS n FROM ${t}`))[0].n);
@@ -40,7 +41,7 @@ describe("dữ liệu mẫu trong DB", () => {
   });
 
   it("báo giá nháp: giá đúng bằng giá danh mục đang tính, có dòng dùng giá cũ", async () => {
-    const d = await db(), c = await catalogData();
+    const d = await dbq(), c = await catalogData();
     const drafts = d.quotes.filter((x) => x.status === "DRAFT" && x.startDate);
     expect(drafts.length).toBeGreaterThan(0);
     const olds: number[] = [];

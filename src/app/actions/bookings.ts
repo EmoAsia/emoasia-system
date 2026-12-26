@@ -16,7 +16,7 @@ import { GUIDE_PAYEE_CATEGORIES, IMPORT_COST_DESCRIPTION, guideIdOf, isImportCos
 import { describeBookingChanges } from "@/lib/domain/resources";
 import { dropFromRequests, payRequestsData } from "@/lib/data/payment-requests";
 import { requestedByService } from "@/lib/domain/payment-request";
-import { audit, computeView, db, dbWithCatalog, getBooking } from "@/lib/data/repo";
+import { audit, computeView, db, dbWithCatalog, getBooking, withQuotes } from "@/lib/data/repo";
 import { fromRow, insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { recordTxn, sentBefore } from "@/lib/data/fin-txn";
 import { claimForOnlyInvoice } from "@/lib/data/customer-pay";
@@ -256,7 +256,7 @@ export async function sendToOps(id: string, ownerId: string): Promise<FormState>
   const d = await dbWithCatalog();
   const owner = d.users.find((u) => u.id === ownerId);
   if (!owner || !isOpsTeam(owner)) return { error: "Chọn 1 người trong team Ops" };
-  const fill = mainQuoteServices(d, b, await citiesData());
+  const fill = mainQuoteServices(await withQuotes(d, [b.acceptedQuoteId]), b, await citiesData());
   const sent = await txOrError(await sql(), async (t) => {
     const [x] = await t<{ ops_status: string; status: string }>("SELECT ops_status, status FROM app.booking WHERE id = $1 FOR UPDATE", [b.id]);
     if (x?.ops_status !== "NOT_SENT" || x.status === "CANCELLED") throw new PayError("Booking vừa được người khác gửi hoặc huỷ, tải lại trang");

@@ -112,7 +112,7 @@ describe("kế hoạch import", () => {
 
   it("lỗi: trùng code, ngày hỏng", () => {
     expect(plan.issues.filter((i) => i.level === "error").map((i) => i.message)).toEqual(
-      expect.arrayContaining([expect.stringContaining("Trùng code"), expect.stringContaining("Ngày đến/đi không đọc được")]),
+      expect.arrayContaining([expect.stringContaining("Trùng code"), expect.stringContaining("Ngày đến / về không đọc được")]),
     );
     expect(plan.bookings).toHaveLength(2);
   });

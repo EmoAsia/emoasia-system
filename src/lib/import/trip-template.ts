@@ -636,7 +636,7 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
       const end = (read.vals.endDate as string | undefined) ?? prev?.endDate;
       if (start && end && end < start) { c.err(`end_date ${end} trước start_date ${start}`); bookingKnown.set(k, { id: prev?.id }); continue; }
       const closed = (read.vals.closedAt as string | undefined) ?? prev?.closedAt;
-      if (closed && end && closed > end) c.warn(`Ngày chốt ${closed} sau ngày kết thúc ${end} — có thể gõ nhầm năm`);
+      if (closed && end && closed > end) c.warn(`Ngày chốt ${closed} sau ngày về ${end} — có thể gõ nhầm năm`);
       const fields: FieldChange[] = [];
       let values: Vals = read.vals;
       if (prev) {

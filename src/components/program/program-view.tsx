@@ -1,5 +1,5 @@
 import { BedDouble, Mail, MessageCircle } from "lucide-react";
-import type { CoreDB as DB } from "@/lib/data/repo";
+import { quoteParts, type CoreDB as DB } from "@/lib/data/repo";
 import { addDays, diffDays } from "@/lib/domain/dates";
 import { BLOCK_KIND_EN, isExpired, parseDayImages, quoteValidUntil, richBlocks, richInline, stays, vnDay, type BlockKind } from "@/lib/domain/program";
 import { itineraryLink, type Quote } from "@/lib/domain/quote";
@@ -74,14 +74,12 @@ function splitPrice(rows: PriceRow[], tierCount: number, pax: number): Pick<Pric
  * thanh navy mỏng, tiêu đề + dải route, Day by day dạng timeline, cột phải cố định có khối giá nhiều cỡ nhóm.
  * Toàn bộ nội dung tiếng Anh; không có dữ liệu cá nhân ngoài tên khách.
  */
-export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: string; preview?: boolean }) {
+export async function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: string; preview?: boolean }) {
   const { r, b } = quoteTrip(d, q);
   const salesUser = d.users.find((u) => u.id === (b?.salesId ?? r?.salesId));
   // Bỏ ghi chú nội bộ trong ngoặc khỏi tên hiển thị cho khách, vd "(đối tác)"
   const sales = salesUser ? { ...salesUser, name: salesUser.name.replace(/\s*\(.*?\)\s*/g, " ").trim() } : undefined;
-  const days = d.quoteDays.filter((x) => x.quoteId === q.id).sort((a, c) => a.dayNo - c.dayNo);
-  const lines = d.quoteLines.filter((x) => x.quoteId === q.id);
-  const blocks = d.quoteBlocks.filter((x) => x.quoteId === q.id);
+  const { quoteDays: days, quoteLines: lines, quoteBlocks: blocks } = await quoteParts([q.id]);
   const pax = q.adults + q.children;
   const start = q.startDate;
   const end = start ? addDays(start, days.length - 1) : undefined;

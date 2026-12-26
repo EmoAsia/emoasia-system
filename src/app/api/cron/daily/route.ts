@@ -10,6 +10,6 @@ export async function GET(req: NextRequest) {
   if (!secret || !safeEqualHex(sha256(req.headers.get("authorization") ?? ""), sha256(`Bearer ${secret}`))) {
     return NextResponse.json({ ok: false }, { status: 401 });
   }
-  await runDailyJobs();
-  return NextResponse.json({ ok: true });
+  const { failed } = await runDailyJobs();
+  return NextResponse.json({ ok: failed.length === 0, failed }, { status: failed.length ? 500 : 200 });
 }

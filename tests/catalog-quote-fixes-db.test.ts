@@ -19,6 +19,7 @@ import { opsServicesFromQuote } from "@/lib/domain/quote-ops";
 import { insertDayTour, type TourLine } from "@/lib/domain/tour";
 import { exportSimpleRows, expandSimple } from "@/lib/import/catalog-simple";
 import { actAs } from "@/lib/session";
+import { dbq } from "./db-quotes";
 
 let admin = "";
 const q = async <T = Record<string, unknown>,>(t: string, p?: unknown[]) => (await sql()).query<T>(t, p);
@@ -167,7 +168,7 @@ describe("xuất → nhập lại danh mục", () => {
 
 describe("báo giá", () => {
   it("bản danh mục chép từ bản giá tay: tổng tính lại theo dịch vụ, không giữ giá tay", async () => {
-    const d = await db();
+    const d = await dbq();
     const src = d.quotes.find((x) => x.bookingId && (x.pricingMode ?? "CATALOG") === "CATALOG" && d.quoteLines.some((l) => l.quoteId === x.id && l.unitCost > 0))!;
     const own = { bookingId: src.bookingId };
     const newest = async () => (await db()).quotes.filter((x) => x.bookingId === src.bookingId).sort((a, b) => b.revision - a.revision)[0];
@@ -175,7 +176,7 @@ describe("báo giá", () => {
     const m = await create(src.id, "MANUAL");
     await q("UPDATE app.quote SET total_price = 99900000, price_per_pax = 25000000, price_per_pax_usd = 999 WHERE id = $1", [m.id]);
     const c = await create(m.id, "CATALOG");
-    const t = quoteTotals(c, (await db()).quoteLines.filter((l) => l.quoteId === c.id));
+    const t = quoteTotals(c, (await dbq()).quoteLines.filter((l) => l.quoteId === c.id));
     expect(c.pricePerPaxUsd).not.toBe(999);
     expect([c.totalCost, c.totalPrice, c.pricePerPaxUsd]).toEqual([t.totalCost, t.totalPrice, t.pricePerPaxUsd]);
     void saveQuote;
@@ -199,7 +200,7 @@ describe("báo giá", () => {
 describe("lưu báo giá cùng lúc", () => {
   const draft = async () => { const d = await db(); return d.quotes.find((x) => x.status === "DRAFT" && (x.pricingMode ?? "CATALOG") === "CATALOG")!; };
   const input = async (title: string) => {
-    const x = await draft(), d = await db();
+    const x = await draft(), d = await dbq();
     return { ...x, title, startDate: x.startDate ?? "", note: x.note ?? "", days: d.quoteDays.filter((y) => y.quoteId === x.id), lines: d.quoteLines.filter((y) => y.quoteId === x.id) } as never;
   };
 

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { cleanDayImages } from "@/lib/domain/program";
-import { audit, dbWithCatalog } from "@/lib/data/repo";
+import { audit, dbWithCatalog, quoteParts } from "@/lib/data/repo";
 import { quoteTrip } from "@/lib/domain/quote-owner";
 import { QUOTES_DISABLED, quotesOn } from "@/lib/data/features";
 import { insertMany, insertRow, updateRow } from "@/lib/data/rows";
@@ -182,9 +182,7 @@ export async function saveQuoteAsTour(quoteId: string, name: string) {
   const { r, b } = quoteTrip(d, qt);
   if (qt.bookingId ? !b || !canEditBookingQuotes(g.user, b) : !r || !canEditQuotes(g.user, r)) return { error: "Bạn không có quyền với báo giá này" };
   const title = name.trim().slice(0, 300) || qt.title || "Tour mới";
-  const days = d.quoteDays.filter((x) => x.quoteId === quoteId);
-  const lines = d.quoteLines.filter((x) => x.quoteId === quoteId);
-  const blocks = d.quoteBlocks.filter((x) => x.quoteId === quoteId);
+  const { quoteDays: days, quoteLines: lines, quoteBlocks: blocks } = await quoteParts([qt.id]);
   const ctx = autoCtx(qt, days.length, lines, d.settings.vehicleRules);
   // Các miền mà dịch vụ danh mục đi qua
   const regions = regionsOfLines(lines, (pid) => d.products.find((p) => p.id === pid)?.region);

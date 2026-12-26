@@ -128,7 +128,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
       />
       <PageBody>
         {view === "board" ? <BoardView user={user} rows={rows} today={today} s={sp.s ?? ""} salesOptions={salesOptions} /> : (
-        <RequestsTable packed={packRows(rows)} today={today} meId={user.id} salesOptions={salesOptions} sources={d.settings.requestSources} showSales={can(user, "request.view_all")} showQuotes={showQuotes} canMessage={canMessageCustomer(user)} assignSales={can(user, "request.assign") ? salesOptions : undefined} />
+        <RequestsTable packed={packRows(rows)} today={today} meId={user.id} salesOptions={salesOptions} sources={d.settings.requestSources} showSales={can(user, "request.view_all")} showAds={user.role === "MARKETING"} showQuotes={showQuotes} canMessage={canMessageCustomer(user)} assignSales={can(user, "request.assign") ? salesOptions : undefined} />
         )}
       </PageBody>
     </>

@@ -22,7 +22,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Contact } from "@/components/contact";
 import { otherTripsOf } from "@/lib/data/customers";
-import { computeView, db } from "@/lib/data/repo";
+import { computeView, db, withQuotes } from "@/lib/data/repo";
 import { CANCEL_REASON_LABEL } from "@/lib/domain/booking-state";
 import { addDays, diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
@@ -142,7 +142,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
   const quotes = quotesOfOwner(d.quotes, b ? { bookingId: b.id } : { requestId: r.id });
   const quotesOn = quotesEnabled(d.settings);
   /** RV đã gửi / đã chốt (request chưa có booking) — nguồn giá ở "Tạo booking", bản đầu chọn sẵn */
-  const bookable = quotesOn && !r.bookingId ? quotesForBooking(d, r.id, today, quoteId) : [];
+  const bookable = quotesOn && !r.bookingId ? quotesForBooking(await withQuotes(d, d.quotes.filter((x) => x.requestId === r.id && !x.bookingId && x.status !== "DRAFT").map((x) => x.id)), r.id, today, quoteId) : [];
   const showQuotes = quotesOn && canViewQuotes(user, r, bk);
   // Bản đã gửi mới nhất (ưu tiên bản khách đã xác nhận) để chốt booking
   // Sau khi chốt chỉ tạo / sửa chương trình ở trang booking

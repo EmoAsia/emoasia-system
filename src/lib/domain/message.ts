@@ -35,7 +35,7 @@ export const MESSAGE_VARS: { key: string; label: string }[] = [
   { key: "booking_no", label: "Số booking (gửi khách)" },
   { key: "code", label: "Code tour (nội bộ)" },
   { key: "start_date", label: "Ngày bắt đầu" },
-  { key: "end_date", label: "Ngày kết thúc" },
+  { key: "end_date", label: "Ngày về" },
   { key: "pax", label: "Số khách" },
   { key: "days", label: "Số ngày" },
   { key: "total", label: "Tổng giá" },

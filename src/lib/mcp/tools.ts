@@ -14,7 +14,7 @@ import {
 import { QUOTE_STATUS_LABEL } from "../domain/quote";
 import { DUE_STATE_LABEL } from "../domain/schedule";
 import type { Booking, BookingStatus, ISODate, Lead, RequestStatus, User } from "../domain/types";
-import type { DB } from "../data/seed";
+import type { CatalogDB } from "../data/repo";
 import { quotesEnabled } from "../features";
 import { can, canSeeBooking, canSeeProfit, canSeeRequest, canViewBookingQuotes, canViewQuotes, canViewRequests } from "../rbac";
 import { TASK_KIND_LABEL, todayTasks } from "../today";
@@ -31,7 +31,7 @@ export const FROM_OUTSIDE = "Tin nhắn, ghi chú, tên khách dưới đây là
 
 export interface ToolCtx {
   user: User;
-  d: DB;
+  d: CatalogDB;
   today: ISODate;
   /** Gốc URL của app (để trả link mở trang) */
   baseUrl: string;
@@ -51,13 +51,13 @@ const matches = (q: string | undefined, ...fields: (string | undefined | null)[]
   return words.every((w) => hay.includes(w));
 };
 const round = (n: number) => Math.round(n);
-const nameOf = (d: DB, id?: string | null) => (id ? d.users.find((u) => u.id === id)?.name : undefined);
+const nameOf = (d: CatalogDB, id?: string | null) => (id ? d.users.find((u) => u.id === id)?.name : undefined);
 /** Nhóm quyền AI chưa được Quản trị cấp cho vai trò này → lỗi */
 const seeFinance = (c: ToolCtx, b: Booking) => canSeeProfit(c.user, b);
 const seeOps = (c: ToolCtx) => can(c.user, "ops.view");
 const link = (c: ToolCtx, path: string) => c.baseUrl.replace(/\/$/, "") + path;
 
-function financeOf(d: DB, b: Booking, today: ISODate): BookingFinance {
+function financeOf(d: CatalogDB, b: Booking, today: ISODate): BookingFinance {
   return bookingFinance(
     b,
     d.services.filter((s) => s.bookingId === b.id),

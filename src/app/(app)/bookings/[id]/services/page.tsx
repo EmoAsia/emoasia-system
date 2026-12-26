@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { citiesData } from "@/lib/data/cities";
 import { formState, loadBookingForm } from "@/lib/data/booking-form";
-import { db, getBooking, usersMap } from "@/lib/data/repo";
+import { db, getBooking, quoteParts, usersMap } from "@/lib/data/repo";
 import { markTripRead } from "@/lib/data/notifications";
 import { diffForm, diffSummary, type FormDiffRow, type FormField, type FormSnap } from "@/lib/domain/booking-form";
 import { addDays, diffDays, fmtDate } from "@/lib/domain/dates";
@@ -59,7 +59,7 @@ export default async function BookingFormPage({ params, searchParams }: { params
   const acceptedQuote = b.acceptedQuoteId ? d.quotes.find((q) => q.id === b.acceptedQuoteId) : undefined;
   // Ngày của chương trình → ngày thứ mấy của tour (khách đến sớm / muộn mà giữ dịch vụ thì hai số lệch nhau)
   const programOffset = diffDays(b.startDate, programStart(acceptedQuote, b));
-  const programDays = acceptedQuote ? d.quoteDays.filter((x) => x.quoteId === acceptedQuote.id).map((x) => ({ ...x, dayNo: x.dayNo + programOffset })).sort((a, c) => a.dayNo - c.dayNo) : [];
+  const programDays = acceptedQuote ? (await quoteParts([acceptedQuote.id])).quoteDays.map((x) => ({ ...x, dayNo: x.dayNo + programOffset })).sort((a, c) => a.dayNo - c.dayNo) : [];
   const tourDays = diffDays(b.startDate, b.endDate) + 1;
 
   return (
