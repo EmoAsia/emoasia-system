@@ -370,7 +370,7 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
           {q && !q.manual && paxNow > 0 && (paxNow !== quotePax || (!!start && start !== q.startDate)) && (
             <p className="rounded-lg bg-muted px-3 py-2 text-sm sm:col-span-2">
               Dịch vụ, số phòng, loại xe và giá vốn sẽ tính lại cho <b>{paxNow} khách</b>{start && start !== q.startDate && <>, ngày đến <b>{fmtDate(start)}</b></>}.
-              {!!q.handCosts && ` ${q.handCosts} dòng giá vốn sửa tay / tự nhập giữ nguyên giá — kiểm lại ở Booking form.`}
+              {!!q.handCosts && ` ${q.handCosts} dòng giá vốn sửa tay / tự nhập giữ nguyên giá, kiểm lại ở Tính giá của booking.`}
             </p>
           )}
           <TourCodeField code={code} label="Code tour *" error={e.code} />
