@@ -37,7 +37,7 @@ export function SendQuoteDialog({
   const [pending, start] = useTransition();
   return (
     <Dialog open={open} onOpenChange={(o) => !pending && onOpenChange(o)}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Gửi RV{revision} cho khách</DialogTitle>
         </DialogHeader>

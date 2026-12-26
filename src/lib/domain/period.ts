@@ -52,15 +52,6 @@ export function inPeriod(date: string | null | undefined, range: [string, string
   return d >= range[0] && d <= range[1];
 }
 
-/** Số dòng theo hôm nay / 7 ngày qua / tháng này — cho hàng đếm nhanh */
-export function periodCounts<T>(rows: T[], date: (r: T) => string | null | undefined, today: string, dir: PeriodDir = "past") {
-  const count = (k: PeriodKey) => {
-    const r = periodRange(k, today, dir);
-    return rows.filter((x) => inPeriod(date(x), r)).length;
-  };
-  return { today: count("today"), week: count("7d"), month: count("month") };
-}
-
 /** Tháng "YYYY-MM" dời n tháng */
 export function shiftMonth(month: string, n: number): string {
   return monthStart(`${month}-01`, n).slice(0, 7);

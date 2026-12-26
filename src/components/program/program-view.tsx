@@ -1,14 +1,16 @@
 import { BedDouble, Mail, MessageCircle } from "lucide-react";
 import type { CoreDB as DB } from "@/lib/data/repo";
-import { addDays, diffDays } from "@/lib/domain/dates";
-import { BLOCK_KIND_EN, isExpired, parseDayImages, quoteValidUntil, richBlocks, richInline, stays, vnDay, type BlockKind } from "@/lib/domain/program";
+import { addDays, diffDays, vnDay } from "@/lib/domain/dates";
+import { BLOCK_KIND_EN, parseDayImages, richBlocks, richInline, sleepsLastNight, stays, type BlockKind } from "@/lib/domain/program";
+import { excludedList, includedFromLines, includedList, isWholeList } from "@/lib/domain/included";
+import { canConfirmProgram, programStatus } from "@/lib/domain/program-state";
+import { serviceNameEn } from "@/lib/domain/service-name";
 import { itineraryLink, type Quote } from "@/lib/domain/quote";
 import { LAND_INCL_OVERSEAS, cleanTiers, programPriceTable } from "@/lib/domain/quote-tiers";
 import { catalogCurrency, fmtMoney, singleRow, singleUnit, type PriceRow } from "@/lib/domain/quote-price";
-import { messageVars, waDigits } from "@/lib/domain/message";
-import { lineDays } from "@/lib/domain/tick-grid";
+import { messageVars, whatsappLink } from "@/lib/domain/message";
+import { sleepNights } from "@/lib/domain/tick-grid";
 import { cn } from "@/lib/utils";
-import { newerQuote, quoteTrip } from "@/lib/domain/quote-owner";
 import { ConfirmBox, PrintButton, TierTable, type TierRow } from "./program-client";
 
 const en = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...o }).format(new Date(`${iso}T00:00:00Z`));
@@ -17,7 +19,6 @@ const dShort = (iso: string) => en(iso, { day: "numeric", month: "short" });
 const dFull = (iso: string) => en(iso, { day: "numeric", month: "short", year: "numeric" });
 const usd = (n: number) => `${Math.round(n).toLocaleString("en-US")} USD`;
 const vnd = (n: number) => `${Math.round(n).toLocaleString("en-US")} VND`;
-const waLink = (phone: string) => `https://wa.me/${waDigits(phone, "VN")}`;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const perPerson = (v: string) => v.replace(/\s*\/\s*person$/, "");
 const MEALS: [string, string][] = [["B", "Breakfast"], ["L", "Lunch"], ["D", "Dinner"]];
@@ -27,6 +28,7 @@ export function programTitle(q: Quote, code?: string) {
 }
 
 function dateRange(start: string, end: string) {
+  if (start === end) return dFull(start);
   const [s, e] = [new Date(`${start}T00:00:00Z`), new Date(`${end}T00:00:00Z`)];
   if (s.getUTCFullYear() !== e.getUTCFullYear()) return `${dFull(start)} – ${dFull(end)}`;
   if (s.getUTCMonth() !== e.getUTCMonth()) return `${dShort(start)} – ${dFull(end)}`;
@@ -74,8 +76,17 @@ function splitPrice(rows: PriceRow[], tierCount: number, pax: number): Pick<Pric
  * thanh navy mỏng, tiêu đề + dải route, Day by day dạng timeline, cột phải cố định có khối giá nhiều cỡ nhóm.
  * Toàn bộ nội dung tiếng Anh; không có dữ liệu cá nhân ngoài tên khách.
  */
-export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: string; preview?: boolean }) {
-  const { r, b } = quoteTrip(d, q);
+export function ProgramView({ d, q, today, preview, names, url }: {
+  d: DB;
+  q: Quote;
+  today: string;
+  preview?: boolean;
+  /** Tên tiếng Anh ở danh mục theo id dịch vụ (`serviceNamesEn`) */
+  names: Map<string, string>;
+  /** Địa chỉ link này — in ở đầu bản PDF */
+  url?: string;
+}) {
+  const { state, r, b, validUntil, newer } = programStatus(d, q, today);
   const salesUser = d.users.find((u) => u.id === (b?.salesId ?? r?.salesId));
   // Bỏ ghi chú nội bộ trong ngoặc khỏi tên hiển thị cho khách, vd "(đối tác)"
   const sales = salesUser ? { ...salesUser, name: salesUser.name.replace(/\s*\(.*?\)\s*/g, " ").trim() } : undefined;
@@ -85,16 +96,18 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
   const pax = q.adults + q.children;
   const start = q.startDate;
   const end = start ? addDays(start, days.length - 1) : undefined;
-  const nights = Math.max(0, days.length - 1);
-  const stay = stays(days, start);
-  const validUntil = quoteValidUntil(q.validUntil, q.sentAt, d.settings.quoteValidDays ?? 14);
-  const expired = isExpired(validUntil, today);
-  const newer = newerQuote(d, q);
+  const lateStay = sleepsLastNight(days.length, lines);
+  const nights = Math.max(0, days.length - (lateStay ? 0 : 1));
+  const stay = stays(days, start, lateStay);
+  const expired = state === "EXPIRED";
   const whatsapp = sales?.whatsapp || d.settings.companyWhatsapp;
   const email = sales?.email ?? d.settings.companyEmail;
   const depositPct = q.depositPercent ?? d.settings.depositPercent ?? 30;
-  const hotelsOn = (dayNo: number) =>
-    [...new Set(lines.filter((l) => (l.category === "HOTEL" || l.category === "CRUISE") && lineDays(l, days.length).includes(dayNo)).map((l) => l.name))];
+  const nameEn = (id: string) => names.get(id);
+  const hotelsOn = (dayNo: number) => [...new Set(lines.filter((l) => sleepNights(l, days.length).includes(dayNo)).map((l) => {
+    const n = serviceNameEn(l, l.productId ? nameEn(l.productId) : undefined);
+    return n.option ? `${n.name} – ${n.option}` : n.name;
+  }))];
   const byKind = (k: BlockKind) => blocks.filter((x) => x.kind === k).sort((a, c) => a.sort - c.sort);
   const manual = q.pricingMode === "MANUAL";
   const hasFlight = manual ? (q.priceLines ?? []).some((l) => l.category === "FLIGHT" && l.price > 0) : lines.some((l) => l.category === "FLIGHT");
@@ -103,8 +116,10 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
   const introVars = messageVars({ customer: customerName, sales: sales?.name, bookingNo: b?.bookingNo, startDate: start, endDate: end, pax, days: days.length, validUntil, revision: q.revision });
   const intro = q.introEn?.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k: string) => introVars[k.toLowerCase()] ?? "");
   const link = itineraryLink(q);
-  const included = byKind("INCLUDED");
-  const excluded = byKind("EXCLUDED");
+  // Bao gồm suy từ dịch vụ; Không bao gồm bỏ mục đã có trong giá (tips, e-visa, bảo hiểm)
+  const included = includedList(byKind("INCLUDED"), includedFromLines(q.pricingMode === "MANUAL" ? [] : lines, days, nameEn));
+  const excluded = excludedList(byKind("EXCLUDED"), included.flatMap((x) => (x.autoKey ? [x.autoKey] : [])));
+  const incRows = [["INCLUDED", included.flatMap((x) => blockRows(x))], ["EXCLUDED", excluded.flatMap((x) => blockRows(x))]] as const;
   const beforeGo = [...byKind("BEFORE_YOU_GO"), ...byKind("POLICY")];
 
   // ---- Giá ----
@@ -127,29 +142,23 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
         : `Deposit ${depositPct}% to confirm · balance on arrival`,
       hasFlight ? (manual ? "Airfares are subject to change until the deposit is made." : "Flights as listed are included.") : "International flights are not included.",
     ],
-    valid: validUntil
+    // Đã đồng ý / đã đặt thì hạn giữ giá không còn ý nghĩa với khách
+    valid: validUntil && (state === "OPEN" || expired)
       ? expired
-        ? { text: `Price expired on ${dFull(validUntil)} — please ask us to re-confirm`, expired: true }
+        ? { text: `Price expired on ${dFull(validUntil)}`, expired: true }
         : { text: `Price held until ${dShort(validUntil)}${daysLeft === 0 ? " · last day" : daysLeft !== undefined ? ` · ${plural(-daysLeft, "day")} left` : ""}`, expired: false }
       : undefined,
   };
 
   // ---- Xác nhận ----
-  const cancelled = b?.status === "CANCELLED";
-  const confirmedAt = cancelled ? undefined : q.customerConfirmedAt;
-  // Ngày tour đổi sau khi khách xác nhận: chương trình đã sang ngày mới, khách xác nhận lại ngay trên link cũ
-  const reconfirm = !cancelled && !!q.datesChangedAt && !q.customerConfirmedAt && !newer;
-  const disabledReason =
-    reconfirm ? undefined
-    : cancelled ? "This trip has been cancelled — please contact your travel consultant if you have any questions."
-    : q.status === "ACCEPTED" && !q.customerConfirmedAt ? "✓ This itinerary is booked — thank you! Your travel consultant will keep you updated."
-    : newer ? "A newer version of this itinerary is available — please review and confirm the latest version."
-    : expired ? "This quotation has expired — please contact us to re-confirm prices before confirming."
-    : q.status !== "SENT" && q.status !== "ACCEPTED" ? "This version is not available for confirmation — please contact your travel consultant."
-    : undefined;
-  const canConfirm = !confirmedAt && !disabledReason;
+  const canConfirm = canConfirmProgram(state);
+  const agreed = state === "CONFIRMED" || state === "BOOKED";
+  const ctaLabel = canConfirm ? "Confirm this trip" : expired ? "Ask for an updated price" : undefined;
   const initials = (sales?.name ?? "EmoAsia").split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
-  const mailHref = email ? `mailto:${email}?subject=${encodeURIComponent(`${q.title ?? "My trip"} - RV${q.revision}`)}` : undefined;
+  const mailHref = email ? `mailto:${email}?subject=${encodeURIComponent([q.title ?? "My trip", b?.bookingNo ?? `RV${q.revision}`].join(" - "))}` : undefined;
+  // Tin WhatsApp ghi sẵn đang nói về chương trình nào
+  const waHref = whatsapp ? whatsappLink(whatsapp, `Hi${sales ? ` ${sales.name.split(/\s+/).at(-1)}` : ""}, I have a question about my trip "${q.title || "Vietnam itinerary"}" (${[b?.bookingNo, `RV${q.revision}`, start && dFull(start)].filter(Boolean).join(", ")}): `, "VN") : undefined;
+  const company = d.settings;
 
   const navLink = "rounded-md px-2.5 py-1.5 text-inverse-muted hover:bg-inverse-accent hover:text-gold";
   const btnOutline = "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border bg-card px-3 text-sm font-medium hover:bg-muted";
@@ -175,21 +184,19 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
             </nav>
             <span className="flex-1" />
             <PrintButton label="PDF" className="hidden h-8 items-center gap-1.5 rounded-lg border border-inverse-border px-3 text-sm font-medium hover:bg-inverse-accent sm:inline-flex" />
-            {canConfirm && (
-              <a href="#confirm" className="inline-flex h-8 items-center rounded-lg bg-gold px-3 text-sm font-medium text-inverse hover:opacity-90">
-                Confirm this trip
-              </a>
+            {ctaLabel && (
+              <a href="#confirm" className="inline-flex h-8 items-center rounded-lg bg-gold px-3 text-sm font-medium text-inverse hover:opacity-90">{ctaLabel}</a>
             )}
-            {confirmedAt && <span className="inline-flex h-8 items-center rounded-lg bg-inverse-accent px-3 text-sm font-medium text-gold">✓ Confirmed</span>}
+            {agreed && <span className="inline-flex h-8 items-center rounded-lg bg-inverse-accent px-3 text-sm font-medium text-gold">✓ {state === "BOOKED" ? "Booked" : "Confirmed"}</span>}
           </div>
         </div>
-        {cancelled && <div className="bg-rose-50 px-4 py-2 text-center text-sm font-medium text-rose-800">This booking has been cancelled. Please contact your travel consultant if you have any questions.</div>}
-        {reconfirm && start && end && (
+        {state === "CANCELLED" && <div className="bg-rose-50 px-4 py-2 text-center text-sm font-medium text-rose-800">This booking has been cancelled. Please contact your travel consultant if you have any questions.</div>}
+        {state === "RECONFIRM" && start && end && (
           <div className="bg-gold px-4 py-2 text-center text-sm text-inverse">
             Your travel dates are now <b>{dateRange(start, end)}</b>. <a className="font-semibold underline" href="#confirm">Please review and confirm</a>
           </div>
         )}
-        {newer && !cancelled && (
+        {newer && state === "REPLACED" && (
           <div className="bg-gold px-4 py-2 text-center text-sm text-inverse">
             This version (RV{q.revision}) has been updated.{" "}
             {newer.shareToken ? <a className="font-semibold underline" href={`/p/${newer.shareToken}`}>See the latest version (RV{newer.revision}) →</a> : "Please ask your travel consultant for the latest version."}
@@ -199,6 +206,17 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
 
       <div id="top" className="mx-auto grid max-w-[1180px] items-start gap-8 px-4 pt-5 pb-28 sm:px-7 sm:pt-7 lg:grid-cols-[minmax(0,1fr)_320px] lg:pb-14 print:block print:p-0">
         <main className="min-w-0">
+          {/* Đầu trang công ty — chỉ ở bản in (thanh navy không in) */}
+          <div className="mb-5 hidden items-start justify-between gap-6 border-b-2 border-gold pb-3 text-xs print:flex">
+            <div className="flex items-center gap-2.5">
+              <span className="grid size-9 place-items-center rounded-lg bg-inverse text-base font-semibold text-gold">E</span>
+              <div>
+                <div className="text-base font-semibold">EmoAsia Travel</div>
+                <div className="text-muted-foreground">{[company.companyWebsite, company.companyEmail, company.companyPhone].filter(Boolean).join(" · ")}</div>
+              </div>
+            </div>
+            {url && <div className="max-w-[45%] text-right text-muted-foreground">Online version<br /><a href={url} className="break-all">{url}</a></div>}
+          </div>
           {/* Tiêu đề */}
           <header className="avoid-break">
             <p className="text-xs text-muted-foreground">
@@ -218,13 +236,23 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
           </header>
 
           {/* Dải route: nơi nghỉ đêm theo thứ tự */}
-          {stay.length > 0 && (
-            <div className="avoid-break mt-5 flex flex-col rounded-xl border bg-card px-3.5 py-2 sm:flex-row sm:items-start sm:px-5 sm:py-4">
+          {stay.length > MAX_ROW_STAYS && (
+            <ol className="avoid-break mt-5 grid gap-x-6 rounded-xl border bg-card px-3.5 py-2 sm:grid-cols-2 sm:px-5 sm:py-3 md:grid-cols-3 print:grid-cols-3">
+              {stay.map((s, i) => (
+                <li key={`${s.place}-${s.fromDay}`} className="flex items-baseline gap-2.5 py-1.5">
+                  <span className="grid size-5 shrink-0 place-items-center self-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground tabular-nums">{i + 1}</span>
+                  <span className="min-w-0"><b className="text-[13.5px] font-semibold">{s.place}</b> <span className="text-xs whitespace-nowrap text-muted-foreground">{plural(s.nights, "night")}{s.checkIn && <> · {dShort(s.checkIn)}</>}</span></span>
+                </li>
+              ))}
+            </ol>
+          )}
+          {stay.length > 0 && stay.length <= MAX_ROW_STAYS && (
+            <div className="avoid-break mt-5 flex flex-col rounded-xl border bg-card px-3.5 py-2 md:flex-row md:items-start md:px-5 md:py-4 print:flex-row print:items-start print:px-5 print:py-4">
               {stay.map((s, i) => (
                 <div key={`${s.place}-${s.fromDay}`} className="contents">
-                  {i > 0 && <div aria-hidden className="mt-[5px] hidden h-0.5 min-w-6 flex-1 bg-[repeating-linear-gradient(90deg,var(--gold)_0_5px,transparent_5px_10px)] sm:block" />}
-                  <div className={cn("grid grid-cols-[16px_1fr_auto] items-center gap-2.5 py-1.5 sm:flex sm:min-w-[86px] sm:flex-col sm:gap-0 sm:py-0 sm:text-center", i > 0 && "border-t sm:border-0")}>
-                    <span className={cn("size-2.5 rounded-full sm:mb-1.5", i === 0 || i === stay.length - 1 ? "border-2 border-primary bg-card" : "bg-primary")} />
+                  {i > 0 && <div aria-hidden className="mt-[5px] hidden h-0.5 min-w-6 flex-1 bg-[repeating-linear-gradient(90deg,var(--gold)_0_5px,transparent_5px_10px)] md:block print:block" />}
+                  <div className={cn("grid grid-cols-[16px_1fr_auto] items-center gap-2.5 py-1.5 md:flex md:min-w-[86px] md:flex-col md:gap-0 md:py-0 md:text-center print:flex print:min-w-[86px] print:flex-col print:gap-0 print:py-0 print:text-center", i > 0 && "border-t md:border-0 print:border-0")}>
+                    <span className={cn("size-2.5 rounded-full md:mb-1.5 print:mb-1.5", i === 0 || i === stay.length - 1 ? "border-2 border-primary bg-card" : "bg-primary")} />
                     <b className="text-[13.5px] font-semibold">{s.place}</b>
                     <span className="text-xs text-muted-foreground">
                       {plural(s.nights, "night")}{s.checkIn && <> · {dShort(s.checkIn)}</>}
@@ -264,7 +292,8 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
                   const meals = new Set((day.meals ?? "").split("/").filter(Boolean));
                   const mealText = MEALS.filter(([k]) => meals.has(k)).map(([, l]) => l).join(" · ");
                   const hotels = hotelsOn(day.dayNo);
-                  const overnight = hotels.length ? hotels.join(" · ") : day.overnight;
+                  const overnight = hotels.length ? hotels.join(" · ") : idx < days.length - 1 ? day.overnight : undefined;
+                  const hasText = !!day.title || text.length > 0;
                   return (
                     <li key={day.dayNo} className="avoid-break relative grid grid-cols-[36px_1fr] gap-2.5 pb-3.5 sm:grid-cols-[44px_1fr] sm:gap-3.5">
                       {idx < days.length - 1 && <span aria-hidden className="absolute top-9 bottom-0 left-[17px] w-px bg-border sm:top-11 sm:left-[21px]" />}
@@ -291,20 +320,16 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
                               <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-amber-700">{mealText}</span>
                             </div>
                           )}
-                          {text.map((b, i) => b.kind === "ul" ? (
-                            <ul key={i} className="mt-1 list-disc space-y-0.5 pl-5 leading-relaxed text-foreground/85">{b.items.map((it, j) => <li key={j}><Rich text={it} /></li>)}</ul>
-                          ) : (
-                            <p key={i} className="mt-1 leading-relaxed text-foreground/85"><Rich text={(b as { text: string }).text} /></p>
-                          ))}
+                          <div className="text-foreground/85"><RichText blocks={text} /></div>
                           {tips.map((t, i) => (
                             <div key={i} className="mt-2.5 rounded-md border-l-[3px] border-gold bg-muted px-3 py-1.5 text-[13px]">
                               <b>Good to know ·</b> <Rich text={t} />
                             </div>
                           ))}
-                          {(overnight || !meals.size) && (
+                          {(overnight || (!meals.size && hasText)) && (
                             <div className="mt-2.5 flex flex-col gap-0.5 text-[12.5px] text-muted-foreground sm:flex-row sm:gap-4">
                               {overnight && <span className="inline-flex items-center gap-1.5"><BedDouble className="size-3.5" />{overnight}</span>}
-                              {!meals.size && <span>Meals at own expense</span>}
+                              {!meals.size && hasText && <span>Meals at own expense</span>}
                             </div>
                           )}
                         </div>
@@ -321,15 +346,15 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
             <section id="included" className="avoid-break scroll-mt-20">
               <h2 className="mt-8 mb-3 text-[17px] font-semibold">What&apos;s included</h2>
               <div className="grid gap-3 sm:grid-cols-2 print:grid-cols-2">
-                {([["INCLUDED", included], ["EXCLUDED", excluded]] as const).map(([k, list]) =>
+                {incRows.map(([k, list]) =>
                   list.length ? (
                     <div key={k} className="rounded-xl border bg-card px-[18px] py-3.5">
                       <h3 className="mb-1.5 text-sm font-semibold">{k === "INCLUDED" ? "Included" : BLOCK_KIND_EN[k]}</h3>
                       <ul className="text-[13.5px]">
-                        {list.map((x) => (
-                          <li key={x.id ?? x.title} className="flex gap-2 py-1">
+                        {list.map((x, i) => (
+                          <li key={i} className="flex gap-2 py-1">
                             <span className={cn("w-3.5 shrink-0 font-bold", k === "INCLUDED" ? "text-emerald-700" : "text-destructive")}>{k === "INCLUDED" ? "✓" : "✕"}</span>
-                            <span><b className="font-medium">{x.title}</b>{x.bodyEn && <span className="text-foreground/75"> — {x.bodyEn}</span>}</span>
+                            <span className="min-w-0">{x.title && <b className="font-medium">{x.title}</b>}{x.text && <span className={cn(x.title && "text-foreground/75")}>{x.title && " — "}<Rich text={x.text} /></span>}</span>
                           </li>
                         ))}
                       </ul>
@@ -351,7 +376,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
                       {x.title}
                       <span aria-hidden className="text-muted-foreground transition-transform group-open:rotate-90 print:hidden">›</span>
                     </summary>
-                    <p className="px-[18px] pb-3 text-[13.5px] leading-relaxed whitespace-pre-line text-foreground/80">{x.bodyEn}</p>
+                    <div className="px-[18px] pb-3 text-[13.5px] text-foreground/80"><RichText text={x.bodyEn} /></div>
                   </details>
                 ))}
               </div>
@@ -359,10 +384,13 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
           )}
 
           {/* Liên hệ — chỉ ở bản in */}
-          <p className="mt-8 hidden text-sm print:block">
-            {sales && <><b>{sales.name}</b> · Your travel consultant · </>}
-            {[whatsapp && `WhatsApp ${whatsapp}`, email, d.settings.companyWebsite].filter(Boolean).join(" · ")}
-          </p>
+          <div className="avoid-break mt-8 hidden border-t pt-3 text-sm print:block">
+            <p>
+              {sales && <><b>{sales.name}</b> · Your travel consultant · </>}
+              {[whatsapp && `WhatsApp ${whatsapp}`, email].filter(Boolean).join(" · ")}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">{[company.companyName ?? "EmoAsia Travel", company.companyAddress, company.companyBranch].filter(Boolean).join(" · ")}</p>
+          </div>
         </main>
 
         {/* Cột phải: giá · xác nhận · người tư vấn (mobile: nằm cuối trang) */}
@@ -372,9 +400,10 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
             <div className={cn(showPrice && "mt-3.5")}>
               <ConfirmBox
                 token={preview ? undefined : q.shareToken}
-                confirmedAt={confirmedAt}
+                state={state}
+                confirmedAt={q.customerConfirmedAt}
                 confirmedName={q.customerConfirmName}
-                disabledReason={disabledReason}
+                bookingNo={b?.bookingNo}
               />
             </div>
             <div className="mt-3.5 flex items-center gap-2.5 border-t pt-3.5">
@@ -385,8 +414,8 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
               </div>
             </div>
             <div className="mt-2.5 flex gap-1.5">
-              {whatsapp && (
-                <a href={waLink(whatsapp)} target="_blank" rel="noreferrer" className={cn(btnOutline, "h-8 flex-1 text-[13px]")}>
+              {waHref && (
+                <a href={waHref} target="_blank" rel="noreferrer" className={cn(btnOutline, "h-8 flex-1 text-[13px]")}>
                   <MessageCircle className="size-3.5" /> WhatsApp
                 </a>
               )}
@@ -418,13 +447,13 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
             <div className="truncate text-sm font-semibold">{q.title || "Your Vietnam journey"}</div>
           )}
         </div>
-        {whatsapp && (
-          <a href={waLink(whatsapp)} target="_blank" rel="noreferrer" className={cn(btnOutline, "h-10")}>WhatsApp</a>
+        {waHref && (
+          <a href={waHref} target="_blank" rel="noreferrer" className={cn(btnOutline, "h-10")}>WhatsApp</a>
         )}
-        {canConfirm ? (
-          <a href="#confirm" className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">Confirm</a>
-        ) : confirmedAt ? (
-          <span className="inline-flex h-10 items-center rounded-lg bg-emerald-50 px-3 text-sm font-medium text-emerald-700">✓ Confirmed</span>
+        {ctaLabel ? (
+          <a href="#confirm" className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">{canConfirm ? "Confirm" : "Update price"}</a>
+        ) : agreed ? (
+          <span className="inline-flex h-10 items-center rounded-lg bg-emerald-50 px-3 text-sm font-medium text-emerald-700">✓ {state === "BOOKED" ? "Booked" : "Confirmed"}</span>
         ) : null}
       </div>
     </div>
@@ -474,6 +503,26 @@ function PriceBlock({ price, printAll }: { price: PriceData; printAll?: boolean 
       </div>
     </div>
   );
+}
+
+/** Nhiều chặng nghỉ hơn mức này thì xếp lưới (một hàng ngang sẽ tràn khung) */
+const MAX_ROW_STAYS = 5;
+
+/** 1 đoạn Bao gồm / Không bao gồm → các dòng ✓ / ✕: đoạn nhiều dòng thành nhiều mục, tiêu đề trùng tên khối thì bỏ */
+function blockRows(x: { title: string; bodyEn: string }): { title?: string; text?: string }[] {
+  const lines = x.bodyEn.split("\n").map((s) => s.replace(/^\s*[-•✓✕*]\s+/, "").trim()).filter(Boolean);
+  if (lines.length <= 1) return [{ title: x.title, text: lines[0] }];
+  const heading = isWholeList({ kind: "INCLUDED", title: x.title }) || /^(not included|excluded|exclusions?)$/i.test(x.title.trim());
+  return [...(heading || !x.title ? [] : [{ title: x.title }]), ...lines.map((text) => ({ text }))];
+}
+
+/** Đoạn văn + danh sách gạch đầu dòng */
+function RichText({ text, blocks }: { text?: string; blocks?: ReturnType<typeof richBlocks> }) {
+  return <>{(blocks ?? richBlocks(text)).map((b, i) => b.kind === "ul" ? (
+    <ul key={i} className="mt-1 list-disc space-y-0.5 pl-5 leading-relaxed">{b.items.map((it, j) => <li key={j}><Rich text={it} /></li>)}</ul>
+  ) : (
+    <p key={i} className="mt-1 leading-relaxed"><Rich text={b.text} /></p>
+  ))}</>;
 }
 
 /** **đậm** / *nghiêng* trong nội dung ngày */

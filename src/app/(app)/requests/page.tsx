@@ -81,7 +81,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
       quoteId: qb?.quoteId ?? "",
       quoteRev: qMain?.revision ?? 0,
       quoteUsd: qMain && qMain.status !== "DRAFT" ? qMain.pricePerPaxUsd || 0 : 0,
-      quoteSentAt: (qMain?.sentAt && vnDay(qMain.sentAt)) ?? r.quoteSentAt ?? "",
+      quoteSentAt: qMain?.sentAt ? vnDay(qMain.sentAt) : r.quoteSentAt ?? "",
       quoteViews: qMain?.viewCount ?? 0,
       quoteShared: !!qMain?.shareToken,
       quoteDraftRev: qDraft?.revision ?? 0,

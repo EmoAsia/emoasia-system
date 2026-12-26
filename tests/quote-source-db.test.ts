@@ -39,7 +39,7 @@ describe("tạo báo giá từ nguồn đã chọn", () => {
     if ("error" in p) throw new Error(p.error);
     const x = (await create({ kind: "other", id: srcId })) as Awaited<ReturnType<typeof db>>["quotes"][number];
     expect(x).toMatchObject({ requestId: target, revision: 1, status: "DRAFT", adults: 6, children: 0, rooms: 3, startDate: "2027-05-10" });
-    expect([x.note ?? null, x.introEn ?? null, x.paxTiers, x.shareToken ?? null]).toEqual([null, null, [], null]);
+    expect([x.note ?? null, x.introEn ?? null, x.paxTiers, x.shareToken ?? null]).toEqual([null, "Welcome", [], null]);
     const d = await db();
     expect(d.quoteDays.filter((y) => y.quoteId === x.id)).toHaveLength(d.quoteDays.filter((y) => y.quoteId === srcId).length);
     expect(d.quoteLines.filter((y) => y.quoteId === x.id)).toHaveLength(p.services);

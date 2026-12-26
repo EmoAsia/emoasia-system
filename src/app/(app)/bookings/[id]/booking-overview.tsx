@@ -20,7 +20,7 @@ import { quotesEnabled } from "@/lib/features";
 import type { BookingFinance } from "@/lib/domain/finance";
 import { CANCEL_REASON_LABEL } from "@/lib/domain/booking-state";
 import { money, pct } from "@/lib/format";
-import { canEditBookingSales, canEditRequest, canRecordPayment, canSeeProfit, canViewBookingQuotes, canViewCustomers } from "@/lib/rbac";
+import { canEditBookingSales, canRecordPayment, canSeeProfit, canViewBookingQuotes, canViewCustomers } from "@/lib/rbac";
 import { bookingQuoteUrl, bookingUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
 import { TripOverviewDays, TripParts } from "./trip-parts";
@@ -46,7 +46,6 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
   const showProfit = canSeeProfit(user, b);
   const payOk = canRecordPayment(user, b);
   const editBk = canEditBookingSales(user, b);
-  const editReq = r ? canEditRequest(user, r) : false;
   const customer = r?.customerId ? d.customers.find((x) => x.id === r.customerId) : undefined;
   const others = otherTripsOf(d, customer?.id, r?.id);
   const returning = returningLabel(others);
@@ -145,7 +144,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
             title={<span className="flex items-center gap-2">Khách {returning && <Pill tone={returning.tone}>{returning.text}</Pill>}</span>}
             action={
               <>
-                {editReq && r && (
+                {editBk && r && (
                   <ChangeCustomerDialog requestId={r.id} current={customer ? { id: customer.id, name: customer.name, otherTrips: others.requests } : undefined} hasBooking />
                 )}
                 {customer && canViewCustomers(user) && <Button asChild variant="ghost" size="sm"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button>}
@@ -156,6 +155,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
               ["Phone", <Contact key="p" kind="phone" value={b.phone ?? r?.phone} />],
               ["Email", <Contact key="e" kind="email" value={b.email ?? r?.email} />],
               ["Quốc tịch", b.nationality ?? customer?.nationality ?? r?.nationality ?? "—"],
+              ...(customer?.note ? [["Ghi chú khách", <span key="cn" className="whitespace-pre-line text-amber-700">{customer.note}</span>] as Row] : []),
               ["Sales", <>{users.get(b.salesId)?.name ?? "—"}{b.supportSalesId && <span className="text-muted-foreground"> + {users.get(b.supportSalesId)?.name}</span>}</>],
               ["Điều hành", b.opsOwnerId ? users.get(b.opsOwnerId)?.name : <span className="text-muted-foreground">{b.opsStatus === "NOT_SENT" ? "Chưa gửi" : "Chưa gán"}</span>],
             ]} />

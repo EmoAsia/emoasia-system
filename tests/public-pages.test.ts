@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { firstName, renderTemplate, whatsappLink } from "@/lib/domain/message";
 import { textToHtml } from "@/lib/domain/email";
-import { includedFromLines, plainText, quoteValidUntil, richInline } from "@/lib/domain/program";
+import { includedFromLines } from "@/lib/domain/included";
+import { plainText, quoteValidUntil, richInline } from "@/lib/domain/program";
 import { programChanges } from "@/lib/domain/program-diff";
 import { isLinkPreviewBot } from "@/lib/domain/preview-bot";
 import { programPriceTable } from "@/lib/domain/quote-tiers";
@@ -21,7 +22,7 @@ describe("trang và tin gửi khách", () => {
   });
   it("Bao gồm: 2 hạng phòng cùng đêm chỉ tính số đêm 1 lần", () => {
     const h = (dayNo: number, name: string, times: number) => ({ dayNo, category: "HOTEL" as const, name, unit: "ROOM_NIGHT" as const, times, quantity: 1 });
-    expect(includedFromLines([h(1, "Lotus Hotel – Deluxe", 2), h(1, "Lotus Hotel – Family", 2), h(3, "River Lodge – Deluxe", 1)], [])[0].bodyEn).toBe("3 nights at Lotus Hotel, River Lodge");
+    expect(includedFromLines([h(1, "Lotus Hotel – Deluxe", 2), h(1, "Lotus Hotel – Family", 2), h(3, "River Lodge – Deluxe", 1)], [])[0].bodyEn).toBe("2 nights at Lotus Hotel, 1 night at River Lodge");
   });
   it("tên gọi của cặp vợ chồng không ra “&” / “and”", () => {
     expect(firstName("Mr & Mrs Smith")).toBe("Smith");

@@ -172,7 +172,7 @@ export function todayTasks({ user, today, requests, bookings, finance, quotes = 
       const q = quotes
         .filter((x) => x.requestId === r.id && (x.status === "SENT" || x.status === "ACCEPTED"))
         .sort((a, b) => b.revision - a.revision)[0];
-      const sent = q?.sentAt && vnDay(q.sentAt);
+      const sent = q?.sentAt ? vnDay(q.sentAt) : undefined;
       tasks.push({
         key: `fu-${r.id}`, kind: "follow_up", urgency: n < 0 ? 0 : 1, due: r.nextFollowUpAt, href: requestUrl(r, "follow-up"),
         title: label(r.customerName, r.code),

@@ -7,6 +7,7 @@ import { insertRow } from "@/lib/data/rows";
 import { sql, type Query } from "@/lib/data/sql";
 import { tripTarget } from "@/lib/data/trip-target";
 import { todayISO } from "@/lib/domain/dates";
+import { unfilledVars } from "@/lib/domain/message";
 import { MAX_RECIPIENTS, emailFooter, parseEmailList, withFooter } from "@/lib/domain/email";
 import type { User } from "@/lib/domain/types";
 import { canSendFrom, emailConfig } from "@/lib/email/config";
@@ -76,6 +77,8 @@ export async function sendTripEmail(input: Draft & { requestId?: string; booking
   if (!canMessageCustomer(user) || !t.canOpen(user)) return { error: "Bạn không có quyền" };
   const p = await prepare(user, input);
   if ("error" in p) return { error: p.error };
+  const blank = unfilledVars(`${p.subject}\n${p.body}`);
+  if (blank.length) return { error: `Tin còn chỗ trống: ${blank.join(", ")}` };
   const text = withFooter(p.body, p.footer);
   const res = await deliverEmail({ from: { name: user.name, email: user.email }, to: p.to, cc: p.cc, subject: p.subject, text });
   const tpl = input.templateId ? (await db()).messageTemplates.find((x) => x.id === input.templateId) : undefined;

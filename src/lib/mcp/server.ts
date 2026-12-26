@@ -9,7 +9,7 @@ import { addFollowUp, addInternalNote, createRequest, type Tx } from "./write-to
 import { ACTION_NAMES, describeAction } from "./action-specs";
 import { LIST_KINDS, listItems, quoteForEdit, searchCatalog, tourForEdit, type ListKind } from "./edit-data";
 import type { City } from "../domain/city";
-import type { TourDay, TourLine, TourProduct } from "../domain/tour";
+import type { TourBlock, TourDay, TourLine, TourProduct } from "../domain/tour";
 import { LEAD_FILTERS, getChat, listLeads, type ChatLoaders } from "./chat-tools";
 
 /**
@@ -32,7 +32,7 @@ const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: fal
 export interface McpLoaders {
   cities: () => Promise<City[]>;
   tours: () => Promise<TourProduct[]>;
-  tour: (id: string) => Promise<{ tour: TourProduct; days: TourDay[]; lines: TourLine[]; blocks: { kind: string; title: string; bodyEn: string; sort?: number }[] } | undefined>;
+  tour: (id: string) => Promise<{ tour: TourProduct; days: TourDay[]; lines: TourLine[]; blocks: TourBlock[] } | undefined>;
 }
 
 export interface McpServerOpts {

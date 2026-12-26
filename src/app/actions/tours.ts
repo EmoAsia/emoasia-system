@@ -12,15 +12,15 @@ import { sql } from "@/lib/data/sql";
 import { citiesData, dayCity } from "@/lib/data/cities";
 import { toursData } from "@/lib/data/tours";
 import { PRODUCT_CATEGORIES, REGIONS, UNITS } from "@/lib/domain/catalog";
-import { BLOCK_KINDS } from "@/lib/domain/program";
+import { blockRow, blocksForQuote, sleepsLastNight } from "@/lib/domain/program";
+import { ProgramBlockSchema } from "@/lib/domain/program-input";
 import { autoCtx } from "@/lib/domain/quote-auto";
-import { normRegions, regionsOfLines, tourLinesFromQuote } from "@/lib/domain/tour";
+import { NEW_TOUR_NAME, normRegions, regionsOfLines, tourLinesFromQuote, tourMissing } from "@/lib/domain/tour";
 import { canEditBookingQuotes, canEditQuotes, canManageTours } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
 const STALE = "Tour vừa được người khác lưu. Tải lại trang để xem bản mới nhất.";
 const touch = () => revalidatePath("/", "layout");
-const httpUrl = z.string().trim().max(1000).refine((v) => v === "" || /^https:\/\//i.test(v), "Link ảnh phải bắt đầu bằng https://");
 
 const LineSchema = z.object({
   dayNo: z.number().int().min(1).max(60).nullable().optional(),
@@ -46,20 +46,14 @@ const DaySchema = z.object({
   descriptionEn: z.string().max(10_000).optional(),
   imageUrl: z.string().max(4000).optional(),
 });
-const BlockSchema = z.object({
-  kind: z.enum(BLOCK_KINDS),
-  title: z.string().trim().min(1).max(200),
-  bodyEn: z.string().trim().min(1).max(10_000),
-  sort: z.number().int().min(0).max(10_000),
-});
 const SaveSchema = z.object({
   updatedAt: z.string(),
   code: z.string().trim().max(50).optional(),
-  name: z.string().trim().min(1, "Nhập tên tour").max(300),
+  /** Trống (đang xoá để gõ lại) → giữ tên cũ */
+  name: z.string().trim().max(300),
   durationDays: z.number().min(0.5).max(60).refine((v) => Number.isInteger(v * 2), "Số ngày là số nguyên hoặc ½"),
   regions: z.array(z.enum(REGIONS)).max(REGIONS.length).optional(),
   introEn: z.string().max(5000).optional(),
-  coverImageUrl: httpUrl.optional(),
   note: z.string().max(5000).optional(),
   active: z.boolean(),
   seasonNote: z.string().trim().max(300).optional(),
@@ -68,7 +62,7 @@ const SaveSchema = z.object({
   pricesChecked: z.boolean().optional(),
   days: z.array(DaySchema).min(1).max(60),
   lines: z.array(LineSchema).max(500),
-  blocks: z.array(BlockSchema).max(100),
+  blocks: z.array(ProgramBlockSchema).max(100),
 });
 export type SaveTourInput = z.input<typeof SaveSchema>;
 
@@ -79,17 +73,17 @@ async function guard() {
   return { user };
 }
 
-/** Tạo tour trống rồi mở trang sửa */
+/** Tạo tour trống rồi mở trang sửa; chưa hiện cho sales tới khi bấm Đưa vào dùng */
 export async function createTour() {
   const g = await guard();
   if ("error" in g) return g;
   const d = await dbWithCatalog();
   const s = await sql();
   const id = await s.tx(async (q) => {
-    const nid = await insertRow(q, "tour_product", { name: "Tour mới", durationDays: 1, active: true, createdById: g.user.id });
+    const nid = await insertRow(q, "tour_product", { name: NEW_TOUR_NAME, durationDays: 1, active: false, createdById: g.user.id });
     await insertRow(q, "tour_product_day", { tourProductId: nid, dayNo: 1 });
-    // Chép sẵn các đoạn mặc định của thư viện (Bao gồm / Không bao gồm / Chuẩn bị / Chính sách) như báo giá mới
-    await insertMany(q, "tour_product_block", d.contentBlocks.filter((b) => b.isDefault && b.active).map((b) => ({ tourProductId: nid, kind: b.kind, title: b.title, bodyEn: b.bodyEn, sort: b.sort })));
+    // Chép sẵn các đoạn mặc định của thư viện (Không bao gồm / Chuẩn bị / Chính sách) như báo giá mới; Bao gồm tự suy từ dịch vụ
+    await insertMany(q, "tour_product_block", blocksForQuote([], d.contentBlocks).map((b) => ({ ...b, tourProductId: nid })));
     return nid;
   });
   await audit(g.user.id, "tour_product", id, "create", {});
@@ -99,15 +93,17 @@ export async function createTour() {
 
 /** Lưu toàn bộ tour. Chặn lưu đè khi người khác vừa lưu. */
 /** quiet: tự lưu khi đang soạn — không làm mới trang */
-export async function saveTour(id: string, input: SaveTourInput, opts?: { quiet?: boolean }): Promise<{ error?: string; ok?: boolean; updatedAt?: string }> {
+export async function saveTour(id: string, input: SaveTourInput, opts?: { quiet?: boolean }): Promise<{ error?: string; stale?: boolean; ok?: boolean; updatedAt?: string }> {
   const g = await guard();
   if ("error" in g) return g;
   const p = SaveSchema.safeParse(input);
   if (!p.success) return { error: p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ" };
   const t = (await toursData()).tours.find((x) => x.id === id);
   if (!t) return { error: "Không tìm thấy tour" };
-  if (p.data.updatedAt !== t.updatedAt) return { error: STALE };
-  const v = p.data;
+  if (p.data.updatedAt !== t.updatedAt) return { error: STALE, stale: true };
+  const v = { ...p.data, name: p.data.name || t.name };
+  const missing = v.active && !t.active ? tourMissing(v) : [];
+  if (missing.length) return { error: `Chưa đưa vào dùng được, còn thiếu: ${missing.join(", ")}` };
   const code = v.code || null;
   if (code && (await toursData()).tours.some((x) => x.id !== id && x.code?.toLowerCase() === code.toLowerCase())) return { error: `Mã "${code}" đã dùng cho tour khác` };
   const dayNos = new Set(v.days.map((x) => x.dayNo));
@@ -117,12 +113,13 @@ export async function saveTour(id: string, input: SaveTourInput, opts?: { quiet?
   const cityById = new Map((await citiesData()).map((c) => [c.id, c]));
   const s = await sql();
   const now = new Date().toISOString();
+  const lastDay = Math.max(...dayNos), lateStay = sleepsLastNight(lastDay, v.lines.map((l) => ({ ...l, times: l.times ?? 1 })));
   const saved = await s.tx(async (q) => {
     // Kiểm lại mốc khi đã khoá dòng: hai người lưu cùng lúc thì cả hai đều qua được lần kiểm ở trên
     const [cur] = await q<{ u: string }>(`SELECT to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS u FROM app.tour_product WHERE id = $1 FOR UPDATE`, [id]);
     if (cur?.u !== v.updatedAt) return false;
     await updateRow(q, "tour_product", id, {
-      code, name: v.name, durationDays: v.durationDays, regions: normRegions(v.regions), introEn: v.introEn || null, coverImageUrl: v.coverImageUrl || null,
+      code, name: v.name, durationDays: v.durationDays, regions: normRegions(v.regions), introEn: v.introEn || null,
       note: v.note || null, active: v.active, updatedAt: now,
       seasonNote: v.seasonNote === undefined ? undefined : v.seasonNote || null, tags: v.tags === undefined ? undefined : v.tags || null,
       ...(v.pricesChecked ? { priceCheckedAt: now } : {}),
@@ -131,21 +128,39 @@ export async function saveTour(id: string, input: SaveTourInput, opts?: { quiet?
     await q("DELETE FROM app.tour_product_line WHERE tour_product_id = $1", [id]);
     await q("DELETE FROM app.tour_product_block WHERE tour_product_id = $1", [id]);
     await insertMany(q, "tour_product_day", v.days.map((x) => ({
-      ...x, tourProductId: id, title: x.title || null, meals: x.meals || null, ...dayCity(x, cityById),
+      ...x, tourProductId: id, title: x.title || null, meals: x.meals || null, ...dayCity(x, cityById, x.dayNo === lastDay && !lateStay),
       descriptionEn: x.descriptionEn || null, imageUrl: cleanDayImages(x.imageUrl),
     })));
     await insertMany(q, "tour_product_line", v.lines.map((x, i) => ({
       ...x, sort: i, tourProductId: id, dayNo: x.dayNo && dayNos.has(x.dayNo) ? x.dayNo : null,
       productId: x.productId && productIds.has(x.productId) ? x.productId : null, quantity: x.quantity ?? null, times: x.times ?? null, perPax: x.perPax ?? null, km: x.km ?? null, note: x.note || null,
     })));
-    await insertMany(q, "tour_product_block", v.blocks.map((b, i) => ({ ...b, sort: i, tourProductId: id })));
+    await insertMany(q, "tour_product_block", v.blocks.map((b, i) => ({ ...blockRow(b, i), tourProductId: id })));
     return true;
   });
-  if (!saved) return { error: STALE };
+  if (!saved) return { error: STALE, stale: true };
   await audit(g.user.id, "tour_product", id, "update", { name: v.name, active: v.active });
   if (!opts?.quiet) touch();
   const fresh = await s.query<{ u: string }>(`SELECT to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS u FROM app.tour_product WHERE id = $1`, [id]);
   return { ok: true, updatedAt: fresh[0]?.u };
+}
+
+/** Xoá hẳn tour chưa request / báo giá nào dùng (tour đã dùng thì chỉ ngưng dùng, để còn tra lại nguồn) */
+export async function deleteTour(id: string): Promise<{ error: string }> {
+  const g = await guard();
+  if ("error" in g) return { error: g.error! };
+  const res = await (await sql()).tx(async (q) => {
+    const [t] = await q<{ name: string }>("SELECT name FROM app.tour_product WHERE id = $1 FOR UPDATE", [id]);
+    if (!t) return { error: "Không tìm thấy tour" };
+    const [u] = await q<{ r: number; q: number }>("SELECT (SELECT count(*)::int FROM app.request WHERE tour_product_id = $1) AS r, (SELECT count(*)::int FROM app.quote WHERE source_tour_product_id = $1) AS q", [id]);
+    if (Number(u.r) + Number(u.q) > 0) return { error: `Tour đang được ${u.r} request, ${u.q} báo giá dùng — chỉ ngưng dùng được` };
+    await q("DELETE FROM app.tour_product WHERE id = $1", [id]);
+    return { name: t.name };
+  });
+  if ("error" in res) return { error: res.error! };
+  await audit(g.user.id, "tour_product", id, "delete", { name: res.name });
+  touch();
+  redirect("/tours");
 }
 
 /** Chép tour (để làm biến thể) */
@@ -158,7 +173,7 @@ export async function duplicateTour(id: string) {
   const s = await sql();
   const nid = await s.tx(async (q) => {
     const { id: _i, createdAt: _c, updatedAt: _u, code: _code, createdById: _b, ...rest } = t;
-    const n = await insertRow(q, "tour_product", { ...rest, name: `${t.name} (bản sao)`, createdById: g.user.id });
+    const n = await insertRow(q, "tour_product", { ...rest, name: `${t.name} (bản sao)`, active: false, createdById: g.user.id });
     await insertMany(q, "tour_product_day", all.days.filter((x) => x.tourProductId === id).map(({ id: _x, tourProductId: _t, ...x }) => ({ ...x, tourProductId: n })));
     await insertMany(q, "tour_product_line", all.lines.filter((x) => x.tourProductId === id).map(({ id: _x, tourProductId: _t, ...x }) => ({ ...x, tourProductId: n, dayNo: x.dayNo ?? null, productId: x.productId ?? null, quantity: x.quantity ?? null, times: x.times ?? null, perPax: x.perPax ?? null, km: x.km ?? null })));
     await insertMany(q, "tour_product_block", all.blocks.filter((x) => x.tourProductId === id).map(({ id: _x, tourProductId: _t, ...x }) => ({ ...x, tourProductId: n })));
@@ -191,8 +206,8 @@ export async function saveQuoteAsTour(quoteId: string, name: string) {
   const s = await sql();
   const nid = await s.tx(async (q) => {
     const n = await insertRow(q, "tour_product", {
-      name: title, durationDays: Math.max(1, days.length), regions, introEn: qt.introEn || null, coverImageUrl: qt.coverImageUrl || null,
-      active: true, createdById: g.user.id,
+      name: title, durationDays: Math.max(1, days.length), regions, introEn: qt.introEn || null,
+      active: false, createdById: g.user.id,
     });
     // Bản itinerary link ngoài có thể chưa có ngày nào
     if (days.length) await insertMany(q, "tour_product_day", days.map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, tourProductId: n })));

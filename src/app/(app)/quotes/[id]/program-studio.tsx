@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { GripVertical, Minimize2, Plus, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InfoTip } from "@/components/info-tip";
+import { escExitsFull, isTyping } from "@/lib/full-screen-keys";
 import { cn } from "@/lib/utils";
 import { dayDate, type QuoteDay, type QuoteLine } from "@/lib/domain/quote";
 import type { ProductCategory } from "@/lib/domain/catalog";
@@ -45,7 +46,7 @@ export const dayFlag = (d: Pick<QuoteDay, "title" | "descriptionEn">) =>
  */
 export function ProgramStudio({
   days, startDate, lines, cov, selected, onSelect, renderDay, common, commonSummary, dayActions, onAddDay, onMoveDay, cityName, full, onFull, tourMode,
-  title, pricingTab, onPricing, onEditPricing, onSend, sendLabel, changes, commonChanged, changeBanner, baseLabel, compareHref, onPushOps, serviceTag, opsHref, headerExtra, extraSide, renderDayCompact, noServices,
+  title, pricingTab, onPricing, onEditPricing, onSend, sendLabel, changes, commonChanged, changeBanner, baseLabel, compareHref, onPushOps, serviceTag, opsHref, headerExtra, extraSide, renderDayCompact, noServices, saveState,
 }: {
   days: QuoteDay[];
   startDate?: string;
@@ -99,6 +100,8 @@ export function ProgramStudio({
   renderDayCompact?: (d: QuoteDay) => React.ReactNode;
   /** Bản giá tay: không có dịch vụ danh mục → không có cột DV / gợi ý theo dịch vụ */
   noServices?: boolean;
+  /** Toàn màn hình che thanh trên → trạng thái tự lưu hiện ở đây */
+  saveState?: React.ReactNode;
 }) {
   const n = days.length;
   const sel: StudioSel = selected === "common" ? "common" : Math.min(Math.max(1, selected), n);
@@ -124,10 +127,8 @@ export function ProgramStudio({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (full && e.key === "Escape") onFull(false);
-      const t = e.target as HTMLElement | null;
-      const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
-      if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "f" || e.key === "F")) onFull(!full);
+      if (full && escExitsFull(e)) onFull(false);
+      if (!isTyping(e.target) && !e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "f" || e.key === "F")) onFull(!full);
       // Alt + ↑ / ↓: chuyển ngày
       if (e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
         e.preventDefault();
@@ -185,7 +186,7 @@ export function ProgramStudio({
                 <span className="min-w-0 flex-1">
                   <span className={cn("block truncate text-sm font-semibold", !d.title && "font-normal text-muted-foreground italic")}>{d.title || "Chưa có tiêu đề"}</span>
                   <span className="block truncate text-[11px] text-muted-foreground">
-                    {[date ? `${date.slice(8, 10)}/${date.slice(5, 7)}` : null, (d.destCityIds ?? []).map((c) => cityName(c)).filter(Boolean).join(", ") || null, d.dayNo < n ? `đêm ${d.cityId ? cityName(d.cityId) ?? "—" : "—"}` : "về"].filter(Boolean).join(" · ")}
+                    {[date ? `${date.slice(8, 10)}/${date.slice(5, 7)}` : null, (d.destCityIds ?? []).map((c) => cityName(c)).filter(Boolean).join(", ") || null, d.dayNo < n ? `đêm ${d.cityId ? cityName(d.cityId) ?? "—" : "—"}` : n > 1 ? "về" : null].filter(Boolean).join(" · ")}
                   </span>
                 </span>
                 {(() => {
@@ -368,7 +369,7 @@ export function ProgramStudio({
             className={cn(card, "scroll-mt-40 space-y-3 p-4", sel === d.dayNo && "ring-1 ring-primary/40")}>
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-md bg-primary px-2 py-0.5 text-sm font-bold text-primary-foreground">Ngày {d.dayNo}</span>
-              <span className="text-sm text-muted-foreground">{dt ? `${DOW_FULL[new Date(`${dt}T00:00:00`).getDay()]} ${dt.slice(8, 10)}/${dt.slice(5, 7)}` : tourMode ? "không có ngày tháng" : ""}</span>
+              <span className="text-sm text-muted-foreground">{dt ? `${DOW_FULL[new Date(`${dt}T00:00:00`).getDay()]} ${dt.slice(8, 10)}/${dt.slice(5, 7)}` : ""}</span>
               {c && <span className={cn("rounded px-1.5 text-[10px] font-semibold", c.kind === "new" ? "bg-sky-100 text-sky-900" : c.kind === "changed" ? "border border-amber-500 bg-amber-50 text-amber-900" : "border border-rose-400 bg-rose-50 text-rose-800")}>{c.kind === "new" ? "mới" : c.kind === "changed" ? "đổi" : `bỏ ${c.removed.length}`}</span>}
               {gapsOf(d.dayNo).length > 0 && <span className="rounded bg-amber-100 px-1.5 text-[10px] font-medium text-amber-900">thiếu {gapsOf(d.dayNo).map((g) => SECTION_SHORT[g.key]).join(", ")}</span>}
               <span className="flex-1" />
@@ -401,6 +402,7 @@ export function ProgramStudio({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-background px-4 py-2">
           <Button variant="outline" size="sm" onClick={() => onFull(false)}><Minimize2 /> Thu nhỏ <kbd className="ml-1 rounded border px-1 text-[10px]">Esc</kbd></Button>
           {title && <span className="font-semibold">{title}</span>}
+          {saveState}
           {baseLabel && <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">{baseLabel}</span>}
           <div role="tablist" aria-label="Chương trình & Tính giá" className="flex rounded-lg bg-muted p-0.5 text-sm">
             <button type="button" role="tab" aria-selected className="rounded-md bg-card px-3 py-1 font-semibold shadow-sm">Chương trình <span className="text-xs font-normal text-muted-foreground">{done}/{n}</span></button>

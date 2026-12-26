@@ -13,7 +13,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { insertLink, mailtoLink, renderTemplate, whatsappLink, type MessageTemplate } from "@/lib/domain/message";
+import { insertLink, mailtoLink, renderTemplate, unfilledVars, whatsappLink, type MessageTemplate } from "@/lib/domain/message";
 import { cn } from "@/lib/utils";
 
 /** Mất kết nối giữa chừng: thư có thể đã đi — nhắc xem lại trước khi gửi lần nữa */
@@ -69,12 +69,13 @@ export function MessageComposer({
     setSubject(t?.subject ? renderTemplate(t.subject, vars) : "");
     setBody(t ? fill(t) : "");
   };
-  const missing = [...`${subject}\n${body}`.matchAll(/\[([a-z_]+)\]/g)].map((m) => m[1]);
+  const missing = unfilledVars(`${subject}\n${body}`);
   const needLink = !!link && !body.includes(link);
 
   const sendEmail = async () => {
     if (!body.trim()) return toast.error("Tin trống");
     if (!subject.trim()) return toast.error("Nhập tiêu đề");
+    if (missing.length) return toast.error(`Tin còn chỗ trống: ${missing.join(", ")}`);
     setBusy(true);
     const r = await sendTripEmail({ ...target, templateId: tplId || undefined, to, cc, subject, body }).catch(() => ({ error: SEND_UNKNOWN }) as Awaited<ReturnType<typeof sendTripEmail>>);
     setBusy(false);
@@ -86,6 +87,7 @@ export function MessageComposer({
 
   const send = async (channel: "WHATSAPP" | "EMAIL" | "COPY") => {
     if (!body.trim()) return toast.error("Tin trống");
+    if (missing.length && !confirm(`Tin còn chỗ trống: ${missing.join(", ")}. Vẫn tiếp tục?`)) return;
     if (channel === "WHATSAPP") window.open(whatsappLink(phone, body), "_blank", "noopener");
     if (channel === "EMAIL") window.location.href = mailtoLink(email, subject, body);
     if (channel === "COPY") {
@@ -150,7 +152,7 @@ export function MessageComposer({
         <Textarea id="msg-body" value={body} onChange={(e) => setBody(e.target.value)} rows={12} className="font-[inherit] text-sm" />
         {needLink && <p className="text-xs text-amber-700 dark:text-amber-300">Tin chưa có link chương trình.</p>}
         {missing.length > 0 && (
-          <p className="text-xs text-amber-700 dark:text-amber-300">Chưa có dữ liệu cho: {[...new Set(missing)].join(", ")} — sửa trực tiếp trước khi gửi.</p>
+          <p className="text-xs text-amber-700 dark:text-amber-300">Còn chỗ trống: {missing.join(", ")}. Điền vào chỗ có dấu [ ] trước khi gửi.</p>
         )}
       </div>
       <DialogFooter className="gap-2 sm:justify-between">

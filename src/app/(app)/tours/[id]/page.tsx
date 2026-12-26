@@ -49,7 +49,7 @@ export default async function TourPage({ params }: { params: Promise<{ id: strin
     id: t.tour.id, requestId: "", revision: 0, status: "DRAFT", title: t.tour.name, startDate: start, adults: PREVIEW_PAX, children: 0, rooms: 1,
     ...defaultMargins(PREVIEW_PAX, d.settings), usdRate: d.settings.usdRate, note: t.tour.note,
     totalCost: 0, totalPrice: 0, pricePerPax: 0, pricePerPaxUsd: 0, createdAt: t.tour.createdAt ?? "", updatedAt: t.tour.updatedAt ?? "",
-    introEn: t.tour.introEn, coverImageUrl: t.tour.coverImageUrl, pricingMode: "CATALOG", currency: "USD",
+    introEn: t.tour.introEn, pricingMode: "CATALOG", currency: "USD",
   };
   const days = Array.from({ length: nDays }, (_, i) => t.days.find((x) => x.dayNo === i + 1) ?? { dayNo: i + 1 });
   const editable = canManageTours(user);
@@ -75,7 +75,7 @@ export default async function TourPage({ params }: { params: Promise<{ id: strin
           quote={quote}
           initialDays={days}
           initialLines={lines}
-          initialBlocks={t.blocks.map((b) => ({ kind: b.kind, title: b.title, bodyEn: b.bodyEn, sort: b.sort }))}
+          initialBlocks={t.blocks}
           library={d.contentBlocks}
           products={packRows(editorProducts)}
           prices={packRows(slimPrices(d.productPrices, addDays(todayISO(), -31), new Set(editorProducts.map((p) => p.id))))}
