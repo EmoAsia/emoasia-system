@@ -23,7 +23,8 @@ import { customerPayWarning, txnMoney } from "@/lib/domain/pay-check";
 import { rowsOf } from "@/lib/data/core-cache";
 import { assertPayable, PayError, servicesWithMoney, txOrError } from "@/lib/data/pay-guard";
 import { sql } from "@/lib/data/sql";
-import { contactConflictNotice, tripProfilePatch } from "@/lib/domain/customer";
+import { conflictNotice } from "@/lib/data/customers";
+import { tripProfilePatch } from "@/lib/domain/customer";
 import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { BOOKING_CURRENCIES } from "@/lib/domain/types";
 import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
@@ -41,7 +42,7 @@ import { samePerson } from "@/lib/domain/traveller-paste";
 import { citiesData } from "@/lib/data/cities";
 import { requireUser } from "@/lib/session";
 
-export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; notice?: string };
+export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; notice?: string; noticeHref?: string };
 
 const opt = z.string().trim().optional().transform((v) => (v ? v : undefined));
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày");
@@ -239,7 +240,8 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
   if (impact.datesChanged || impact.paxTo !== undefined) await notifySales(await q(), { ...b, salesId: mainId }, user, say(lines));
   touch(b.id);
   const drift = changedKeys.includes("fxRate") && v.currency === "USD" ? fxDriftText(v.fxRate, d.settings.usdRate) : undefined;
-  return { ok: true, notice: [contactConflictNotice(conflicts), ...lines.map((x) => x.text), drift].filter(Boolean).join(". ") || undefined };
+  const clash = conflictNotice(user, d, conflicts);
+  return { ok: true, notice: [clash.notice, ...lines.map((x) => x.text), drift].filter(Boolean).join(". ") || undefined, noticeHref: clash.noticeHref };
 }
 
 /** Sales gửi điều hành → khoá code & giá (D11, mục 5.1); bắt buộc chọn 1 người team Ops phụ trách và báo cho người đó */

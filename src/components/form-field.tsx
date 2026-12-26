@@ -21,7 +21,7 @@ export function Field({
   children: React.ReactNode;
 }) {
   return (
-    <div className={cn("space-y-1.5", className)}>
+    <div className={cn("space-y-1.5", className)} data-invalid={error ? "" : undefined}>
       {info ? (
         <div className="flex items-center"><Label htmlFor={htmlFor}>{label}</Label><InfoTip>{info}</InfoTip></div>
       ) : (

@@ -4,7 +4,9 @@ import { ArrowRight, Banknote, Calculator, FileText, Folder, Map as MapIcon, Rec
 import { InfoTip } from "@/components/info-tip";
 import { Meter, Pill, Section } from "@/components/lean";
 import { Button } from "@/components/ui/button";
+import { otherTripsOf } from "@/lib/data/customers";
 import { computeView, db } from "@/lib/data/repo";
+import { returningLabel } from "@/lib/domain/customer";
 import { paymentForm } from "@/lib/data/customer-pay";
 import { bookingMoney } from "@/lib/booking-money";
 import { diffDays, fmtDate, fmtMonth } from "@/lib/domain/dates";
@@ -46,7 +48,8 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
   const editBk = canEditBookingSales(user, b);
   const editReq = r ? canEditRequest(user, r) : false;
   const customer = r?.customerId ? d.customers.find((x) => x.id === r.customerId) : undefined;
-  const otherTrips = customer ? d.requests.filter((x) => x.customerId === customer.id && x.id !== r?.id).length : 0;
+  const others = otherTripsOf(d, customer?.id, r?.id);
+  const returning = returningLabel(others);
 
   // Invoice & đợt thanh toán
   const invoices = d.customerInvoices.filter((x) => x.bookingId === b.id && x.status !== "VOID");
@@ -139,11 +142,11 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
         {/* Khách · Chuyến đi */}
         <div className="grid gap-x-10 gap-y-7 pt-1 @2xl:grid-cols-2">
           <Section
-            title={<span className="flex items-center gap-2">Khách {otherTrips > 0 && <Pill tone="green" title={`${otherTrips} chuyến khác`}>Khách quay lại</Pill>}</span>}
+            title={<span className="flex items-center gap-2">Khách {returning && <Pill tone={returning.tone}>{returning.text}</Pill>}</span>}
             action={
               <>
                 {editReq && r && (
-                  <ChangeCustomerDialog requestId={r.id} current={customer ? { id: customer.id, name: customer.name, otherTrips } : undefined} hasBooking />
+                  <ChangeCustomerDialog requestId={r.id} current={customer ? { id: customer.id, name: customer.name, otherTrips: others.requests } : undefined} hasBooking />
                 )}
                 {customer && canViewCustomers(user) && <Button asChild variant="ghost" size="sm"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button>}
               </>

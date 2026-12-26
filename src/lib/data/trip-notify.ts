@@ -131,3 +131,24 @@ export async function notifyUsers(q: Query, to: string[], actorId: string | unde
 export async function notifyRoles(q: Query, roles: Role[], actorId: string | undefined, text: string, link: string) {
   await notifyUsers(q, (await q<{ id: string }>("SELECT id FROM app.app_user WHERE active AND role = ANY($1)", [roles])).map((r) => r.id), actorId, text, link);
 }
+
+/**
+ * Khách đang được sales khác theo mà vẫn tạo thêm request: không chặn, chỉ báo Sales Manager (chưa có ai vai trò này thì Quản lý) để phân xử.
+ * `openTrips`: chuyến còn chạy của khách, trừ chuyến vừa tạo.
+ */
+export async function notifySharedCustomer(
+  q: Query,
+  actor: Pick<User, "id" | "name">,
+  salesId: string | null | undefined,
+  r: { id: string; customerName: string },
+  openTrips: { salesId?: string; sales?: string }[],
+) {
+  const others = [...new Set(openTrips.filter((t) => t.salesId && t.salesId !== salesId).map((t) => t.sales ?? "sales khác"))];
+  if (!others.length) return;
+  const people = await q<{ id: string; role: string }>("SELECT id, role FROM app.app_user WHERE active AND role IN ('SALES_MANAGER', 'MANAGER')");
+  const managers = people.some((u) => u.role === "SALES_MANAGER") ? people.filter((u) => u.role === "SALES_MANAGER") : people;
+  for (const u of managers) {
+    if (u.id === actor.id) continue;
+    await insertRow(q, "notification", { userId: u.id, actorId: actor.id, kind: "LEAD_ASSIGNED", requestId: r.id, text: `${actor.name} tạo request cho khách đang do ${others.join(", ")} theo: ${r.customerName}` });
+  }
+}

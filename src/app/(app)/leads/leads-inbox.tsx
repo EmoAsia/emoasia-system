@@ -1,32 +1,37 @@
 "use client";
 
-import { InfoTip } from "@/components/info-tip";
-import { NationalitySelect } from "@/components/nationality-select";
-import { CustomerPicker, type CustomerPick } from "@/components/customer-picker";
-import { TravelDatesFields } from "@/components/travel-dates-fields";
-import { TourCodeField, useTourCode } from "@/components/tour-code-field";
-import { TourPackageField, type TourOption } from "../requests/tour-package-field";
-import { lookupCustomer } from "@/app/actions/requests";
 import { paxOf } from "@/lib/domain/pax-range";
-import { useEffect, useId, useMemo, useState, useTransition } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
-  ArrowLeft, ChevronDown, ExternalLink, Inbox, Link2, MessageCircle, MessagesSquare, PartyPopper, Phone, RotateCcw, Search, SquarePen, UserRound, X,
+  AlertTriangle, ArrowLeft, ChevronDown, ExternalLink, Inbox, Link2, ListChecks, MessageCircle, MessagesSquare, PartyPopper, Phone, Plus, RotateCcw, Search, SquarePen, UserRound, X,
 } from "lucide-react";
-import { createLeadFromChat, linkChatToRequest, setChatIgnored } from "@/app/actions/leads";
+import { askPancakeMapping, createLeadFromChat, linkChatToRequest, setChatIgnored, startNewTrip } from "@/app/actions/leads";
+import { toastNotice } from "@/components/action-dialog";
 import { ChatThread, type ChatTemplateOption } from "@/components/chat-thread";
+import { CustomerField, useCustomerForm } from "@/components/customer-form";
 import { Field, NativeSelect } from "@/components/form-field";
+import { InfoTip } from "@/components/info-tip";
+import { SelectionBar, chipCls } from "@/components/lean";
+import { NationalitySelect } from "@/components/nationality-select";
 import { ToneBadge } from "@/components/status-badge";
+import { TourCodeField, useTourCode } from "@/components/tour-code-field";
+import { TravelDatesFields } from "@/components/travel-dates-fields";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { useFocusError } from "@/components/use-focus-error";
+import type { CustomerMatch } from "@/lib/data/customers";
+import { IGNORE_REASON_LABEL, type IgnoreReason } from "@/lib/inbox";
 import type { ChatConversationView } from "@/lib/integrations/chat";
 import type { ChatLeadStatus } from "@/lib/integrations/leads";
 import type { ChatTag } from "@/lib/integrations/tags";
 import { cn } from "@/lib/utils";
+import { TourPackageField, type TourOption } from "../requests/tour-package-field";
 
 type StatusFilter = "NEW" | "DONE" | "IGNORED" | "ALL";
 
@@ -38,8 +43,11 @@ export interface InboxItem {
   tone: string;
   time: string;
   snippet: string;
-  /** Tin cuối là của khách (chưa ai trả lời) */
+  /** Khách nhắn cuối, chưa ai trả lời */
   awaiting: boolean;
+  /** Khách cũ hỏi lại sau khi chuyến trước đã đóng */
+  returning: boolean;
+  ignoredReason?: string;
   type: string;
   status: ChatLeadStatus;
   requestCode?: string;
@@ -50,7 +58,6 @@ export interface InboxItem {
   fromAd: boolean;
   /** Tag trên Pancake */
   tags: ChatTag[];
-  search: string;
 }
 
 export interface LeadDetail {
@@ -73,15 +80,17 @@ export interface LeadDetail {
   /** Tag chương trình, vd. 7D6N - NC (điền sẵn ô Ref package) + số ngày của tag */
   tagRef?: string;
   tagDays?: number;
+  /** Ngày khách mở đầu đợt trao đổi này */
   receivedAt: string;
+  today: string;
   customerNotes: string;
-  match?: {
-    name: string;
-    kind: "LEAD" | "CUSTOMER";
-    booked: number;
-    requests: { id: string; code: string; name: string; status: string; date?: string; href: string }[];
-  };
-  linked?: { href: string; chatHref: string; code: string; name: string; status: string; salesName?: string };
+  /** Khách trùng SĐT / email với hội thoại */
+  match?: CustomerMatch;
+  /** Hội thoại khác của cùng người trên trang này (vừa comment vừa inbox) */
+  samePerson?: { free: string[]; linked?: { requestId: string; code: string; sales?: string; linkable: boolean } };
+  /** Chuyến đang gắn; hội thoại Mới mà có chuyến = khách quay lại */
+  linked?: { href: string; chatHref: string; code: string; name: string; status: string; salesName?: string; lost: boolean };
+  ignoredReason?: string;
   /** Người được gán trên Pancake */
   assignees: string[];
   /** Sales chọn sẵn: người được gán trên Pancake đã ghép với người dùng thuộc team Sales */
@@ -117,18 +126,28 @@ const STATUS_LABEL: Record<StatusFilter, string> = { NEW: "Mới", DONE: "Đã x
 const TYPE_LABEL: Record<string, string> = { ALL: "Tất cả", INBOX: "Inbox", COMMENT: "Comment" };
 
 export function LeadsInbox({
-  items, detail, selectedId, hasChannel, status, type, counts, filterHrefs, closeHref, sales, sources, selfOnly = false, pulse, tours,
+  items, detail, selectedId, hasChannel, silent, isAdmin, notMapped, status, type, q, waiting, reasons, counts, filterHrefs, closeHref, sales, sources, selfOnly = false, pulse, tours,
 }: {
   items: InboxItem[];
   detail?: LeadDetail;
   selectedId?: string;
   hasChannel: boolean;
+  /** Trang Pancake không nhận được tin bất thường lâu */
+  silent: { name: string; since?: string }[];
+  isAdmin: boolean;
+  /** Sales chưa được ghép với nhân viên Pancake → không thấy hội thoại được gán */
+  notMapped: boolean;
   status: StatusFilter;
   type: string;
+  /** Từ khoá đang tìm (tìm ở server, trong mọi trạng thái) */
+  q: string;
+  /** Đang lọc khách chờ trả lời quá 2 giờ */
+  waiting: boolean;
+  /** "Rác 12", "Hỏi vu vơ 5"… trong 30 ngày (tab Bỏ qua) */
+  reasons: string[];
   counts: Record<StatusFilter, number>;
-  /** Hội thoại mới hôm nay · chưa xử lý, khách chờ quá 2 giờ */
-  pulse?: { newToday: number; waiting: number };
-  filterHrefs: { status: Record<StatusFilter, string>; type: Record<string, string> };
+  pulse: { newToday: number; waiting: number };
+  filterHrefs: { status: Record<StatusFilter, string>; type: Record<string, string>; wait: string; search: string; more?: string };
   closeHref: string;
   sales: SalesOpt[];
   sources: string[];
@@ -138,12 +157,23 @@ export function LeadsInbox({
   tours?: TourOption[];
 }) {
   const router = useRouter();
-  const [q, setQ] = useState("");
   const [panelOpen, setPanelOpen] = useState(false);
-  const shown = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    return t ? items.filter((i) => i.search.includes(t)) : items;
-  }, [items, q]);
+  // Chọn nhiều hội thoại Mới để bỏ qua một lượt
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const canPick = useMemo(() => items.filter((i) => i.status === "NEW").map((i) => i.id), [items]);
+  const chosen = canPick.filter((id) => picked.has(id));
+  const stopPicking = () => { setPicking(false); setPicked(new Set()); };
+  const [ignoring, startIgnore] = useTransition();
+  const ignoreMany = (reason: IgnoreReason) =>
+    startIgnore(async () => {
+      const ids = chosen;
+      const r = await setChatIgnored(ids, true, reason);
+      if (r.error) return void toast.error(r.error);
+      toast(`Đã bỏ qua ${r.count} hội thoại`, { action: { label: "Hoàn tác", onClick: () => void setChatIgnored(ids, false).then(() => router.refresh()) } });
+      stopPicking();
+    });
+  const allView = !q && !waiting;
 
   // Phím tắt: J / K chuyển hội thoại (khi không gõ chữ)
   useEffect(() => {
@@ -170,31 +200,38 @@ export function LeadsInbox({
       {/* ---------- Cột 1: danh sách hội thoại ---------- */}
       <aside aria-label="Danh sách hội thoại" className={cn("min-h-0 flex-col border-r bg-card", selected ? "hidden md:flex" : "flex")}>
         <div className="space-y-2 border-b p-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm tên, SĐT, nội dung…" aria-label="Tìm hội thoại" className="pl-8" />
+          <div className="flex gap-1">
+            <SearchBox q={q} base={filterHrefs.search} />
+            {canPick.length > 1 && (
+              <Button type="button" size="icon" variant={picking ? "secondary" : "ghost"} aria-pressed={picking} aria-label="Chọn nhiều hội thoại" title="Chọn nhiều hội thoại" onClick={() => (picking ? stopPicking() : setPicking(true))}>
+                <ListChecks />
+              </Button>
+            )}
           </div>
           <nav aria-label="Lọc theo trạng thái" className="grid grid-cols-4 gap-0.5 rounded-lg bg-muted p-0.5 text-xs">
-            {(Object.keys(STATUS_LABEL) as StatusFilter[]).map((s) => (
-              <Link
-                key={s}
-                href={filterHrefs.status[s]}
-                scroll={false}
-                aria-current={status === s ? "page" : undefined}
-                className={cn("rounded-md px-1 py-1 text-center whitespace-nowrap", status === s ? "bg-card font-medium shadow-sm" : "text-muted-foreground hover:text-foreground")}
-              >
-                {STATUS_LABEL[s]} <span className="tabular-nums">{counts[s]}</span>
-              </Link>
-            ))}
+            {(Object.keys(STATUS_LABEL) as StatusFilter[]).map((s) => {
+              const on = allView && status === s;
+              return (
+                <Link
+                  key={s}
+                  href={filterHrefs.status[s]}
+                  scroll={false}
+                  aria-current={on ? "page" : undefined}
+                  className={cn("rounded-md px-1 py-1 text-center whitespace-nowrap", on ? "bg-card font-medium shadow-sm" : "text-muted-foreground hover:text-foreground")}
+                >
+                  {STATUS_LABEL[s]} <span className="tabular-nums">{counts[s]}</span>
+                </Link>
+              );
+            })}
           </nav>
-          {pulse && (
-            <p className="flex flex-wrap gap-x-3 px-1 text-xs text-muted-foreground">
-              <span>Hôm nay <b className="text-foreground tabular-nums">{pulse.newToday}</b> hội thoại mới</span>
-              <Link href={filterHrefs.status.NEW} scroll={false} className={cn("hover:underline", pulse.waiting > 0 && "font-medium text-amber-700 dark:text-amber-300")}>
-                {pulse.waiting} chờ trả lời quá 2 giờ
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-1 text-xs text-muted-foreground">
+            {(pulse.waiting > 0 || waiting) && (
+              <Link href={filterHrefs.wait} scroll={false} aria-pressed={waiting} className={cn(chipCls(waiting, true), "h-7 text-xs")}>
+                Chờ trả lời quá 2 giờ <b>{pulse.waiting}</b>{waiting && <X className="size-3" />}
               </Link>
-            </p>
-          )}
+            )}
+            <span>Khách mới hôm nay <b className="text-foreground tabular-nums">{pulse.newToday}</b></span>
+          </div>
           <nav aria-label="Lọc theo loại" className="flex gap-3 px-1 text-xs">
             {Object.keys(TYPE_LABEL).map((t) => (
               <Link
@@ -208,66 +245,79 @@ export function LeadsInbox({
               </Link>
             ))}
           </nav>
+          {status === "IGNORED" && allView && reasons.length > 0 && <p className="px-1 text-xs text-muted-foreground">30 ngày qua: {reasons.join(" · ")}</p>}
         </div>
+        {silent.map((c) => (
+          <div key={c.name} role="alert" className="flex items-start gap-2 border-b bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+            <span>
+              Không nhận được tin từ <b>{c.name}</b>{c.since && <> (lần cuối {c.since})</>}. Xem tin mới trên Pancake.{" "}
+              {isAdmin ? <Link href="/admin/integrations" className="font-medium underline">Kiểm tra webhook</Link> : "Quản trị kiểm tra webhook ở Tích hợp."}
+            </span>
+          </div>
+        ))}
+        {picking && (
+          <label className="flex cursor-pointer items-center gap-3 border-b px-3 py-2 text-xs font-medium">
+            <input type="checkbox" className="size-4" checked={chosen.length > 0 && chosen.length === canPick.length} onChange={(e) => setPicked(new Set(e.target.checked ? canPick : []))} />
+            Tất cả hội thoại Mới đang hiện ({canPick.length})
+          </label>
+        )}
         <ul className="min-h-0 flex-1 overflow-y-auto">
-          {shown.map((i) => (
+          {items.map((i) => (
             <li key={i.id}>
-              <Link
-                href={i.href}
-                scroll={false}
-                aria-current={i.id === selectedId ? "true" : undefined}
-                className={cn(
-                  "flex gap-3 border-b px-3 py-2.5 transition-colors hover:bg-muted/60",
-                  i.id === selectedId && "bg-primary/10 hover:bg-primary/10",
-                )}
-              >
-                <span className={cn("relative mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold", i.tone)}>
-                  {i.initials}
-                  {i.type === "COMMENT" && (
-                    <span className="absolute -right-0.5 -bottom-0.5 rounded-full bg-card p-0.5" title="Comment">
-                      <MessageCircle className="size-3 text-amber-700" />
-                    </span>
-                  )}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-baseline justify-between gap-2">
-                    <span className={cn("truncate text-sm", i.awaiting && i.status === "NEW" ? "font-semibold" : "font-medium")}>{i.name}</span>
-                    <span className="shrink-0 text-[11px] text-muted-foreground">{i.time}</span>
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <span className={cn("line-clamp-1 flex-1 text-xs", i.awaiting && i.status === "NEW" ? "text-foreground" : "text-muted-foreground")}>{i.snippet}</span>
-                    {i.awaiting && i.status === "NEW" && <span className="size-2 shrink-0 rounded-full bg-primary" aria-label="Chờ trả lời" />}
-                  </span>
-                  {(i.status !== "NEW" || i.hasContact || i.assignee || i.fromAd || i.tags.length > 0) && (
-                    <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                      {i.status === "LEAD" && <ToneBadge t="green" className="h-4 px-1.5 text-[10px]">Request {i.requestCode}</ToneBadge>}
-                      {i.status === "LINKED" && <ToneBadge t="violet" className="h-4 px-1.5 text-[10px]">Gắn {i.requestCode}</ToneBadge>}
-                      {i.status === "IGNORED" && <ToneBadge t="gray" className="h-4 px-1.5 text-[10px]">Đã bỏ qua</ToneBadge>}
-                      {i.fromAd && <ToneBadge t="blue" className="h-4 px-1.5 text-[10px]">Ads</ToneBadge>}
-                      {i.tags.map((t) => <TagChip key={t.id} t={t} />)}
-                      {i.hasContact && <span className="inline-flex items-center gap-0.5"><Phone className="size-3" /> có liên hệ</span>}
-                      {i.assignee && <span className="inline-flex min-w-0 items-center gap-0.5" title="Người được gán trên Pancake"><UserRound className="size-3 shrink-0" /> <span className="truncate">{i.assignee}</span></span>}
-                    </span>
-                  )}
-                </span>
-              </Link>
+              {picking ? (
+                <label className={cn(ROW, i.status === "NEW" ? "cursor-pointer" : "opacity-50", picked.has(i.id) && "bg-primary/10")}>
+                  <input
+                    type="checkbox"
+                    className="mt-3 size-4 shrink-0"
+                    aria-label={`Chọn ${i.name}`}
+                    disabled={i.status !== "NEW"}
+                    checked={picked.has(i.id)}
+                    onChange={(e) => setPicked((s) => { const n = new Set(s); if (e.target.checked) n.add(i.id); else n.delete(i.id); return n; })}
+                  />
+                  <RowBody i={i} />
+                </label>
+              ) : (
+                <Link href={i.href} scroll={false} aria-current={i.id === selectedId ? "true" : undefined} className={cn(ROW, i.id === selectedId && "bg-primary/10 hover:bg-primary/10")}>
+                  <RowBody i={i} />
+                </Link>
+              )}
             </li>
           ))}
-          {shown.length === 0 && (
+          {items.length === 0 && (
             <li className="flex flex-col items-center gap-2 px-6 py-12 text-center text-sm text-muted-foreground">
               {q ? (
                 <>Không thấy hội thoại khớp “{q}”.</>
-              ) : status === "NEW" && hasChannel ? (
+              ) : notMapped ? (
+                <NotMapped />
+              ) : waiting ? (
+                <>Không còn khách nào chờ quá 2 giờ.</>
+              ) : status === "NEW" && hasChannel && !silent.length && (!selfOnly || counts.ALL > 0) ? (
                 <>
                   <PartyPopper className="size-6 text-primary" />
                   Không còn tin mới cần xử lý.
                 </>
+              ) : selfOnly && counts.ALL === 0 ? (
+                <>Chưa có hội thoại nào được gán cho bạn trên Pancake.</>
               ) : (
                 <>Không có hội thoại nào.</>
               )}
             </li>
           )}
+          {filterHrefs.more && (
+            <li className="p-3 text-center">
+              <Button asChild size="sm" variant="outline"><Link href={filterHrefs.more} scroll={false}>Xem thêm</Link></Button>
+            </li>
+          )}
+          {notMapped && items.length > 0 && !q && <li className="flex flex-col items-center gap-2 px-6 py-4 text-center text-xs text-muted-foreground"><NotMapped /></li>}
         </ul>
+        {picking && chosen.length > 0 && (
+          <div className="border-t p-2">
+            <SelectionBar count={chosen.length} onClear={() => setPicked(new Set())} className="static mt-0">
+              <IgnoreMenu disabled={ignoring} onPick={ignoreMany} trigger={<Button type="button" size="sm" variant="secondary" disabled={ignoring}><X /> Bỏ qua</Button>} />
+            </SelectionBar>
+          </div>
+        )}
       </aside>
 
       {/* ---------- Cột 2: chat ---------- */}
@@ -324,7 +374,7 @@ export function LeadsInbox({
       </aside>
       {detail && (
         <Sheet open={panelOpen} onOpenChange={setPanelOpen}>
-          <SheetContent side="right" className="w-full gap-0 p-0 sm:max-w-md xl:hidden" onOpenAutoFocus={(e) => e.preventDefault()}>
+          <SheetContent side="right" className="gap-0 p-0 xl:hidden" onOpenAutoFocus={(e) => e.preventDefault()}>
             <SheetHeader className="sr-only">
               <SheetTitle>Xử lý hội thoại</SheetTitle>
               <SheetDescription>Tạo request, gắn vào request có sẵn hoặc bỏ qua</SheetDescription>
@@ -337,6 +387,107 @@ export function LeadsInbox({
   );
 }
 
+const ROW = "flex gap-3 border-b px-3 py-2.5 transition-colors hover:bg-muted/60";
+
+/** Nội dung 1 dòng hội thoại */
+function RowBody({ i }: { i: InboxItem }) {
+  return (
+    <>
+      <span className={cn("relative mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold", i.tone)}>
+        {i.initials}
+        {i.type === "COMMENT" && (
+          <span className="absolute -right-0.5 -bottom-0.5 rounded-full bg-card p-0.5" title="Comment">
+            <MessageCircle className="size-3 text-amber-700" />
+          </span>
+        )}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline justify-between gap-2">
+          <span className={cn("truncate text-sm", i.awaiting ? "font-semibold" : "font-medium")}>{i.name}</span>
+          <span className="shrink-0 text-[11px] text-muted-foreground">{i.time}</span>
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className={cn("line-clamp-1 flex-1 text-xs", i.awaiting ? "text-foreground" : "text-muted-foreground")}>{i.snippet}</span>
+          {i.awaiting && <span className="size-2 shrink-0 rounded-full bg-primary" role="img" aria-label="Chờ trả lời" title="Chờ trả lời" />}
+        </span>
+        {(i.status !== "NEW" || i.returning || i.hasContact || i.assignee || i.fromAd || i.tags.length > 0) && (
+          <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+            {i.returning && <ToneBadge t="amber" className="h-4 px-1.5 text-[10px]">Khách quay lại</ToneBadge>}
+            {i.status === "LEAD" && <ToneBadge t="green" className="h-4 px-1.5 text-[10px]">Request {i.requestCode}</ToneBadge>}
+            {i.status === "LINKED" && <ToneBadge t="violet" className="h-4 px-1.5 text-[10px]">Gắn {i.requestCode}</ToneBadge>}
+            {i.status === "IGNORED" && <ToneBadge t="gray" className="h-4 px-1.5 text-[10px]">{i.ignoredReason ?? "Đã bỏ qua"}</ToneBadge>}
+            {i.fromAd && <ToneBadge t="blue" className="h-4 px-1.5 text-[10px]">Ads</ToneBadge>}
+            {i.tags.map((t) => <TagChip key={t.id} t={t} />)}
+            {i.hasContact && <span className="inline-flex items-center gap-0.5"><Phone className="size-3" /> có liên hệ</span>}
+            {i.assignee && <span className="inline-flex min-w-0 items-center gap-0.5" title="Người được gán trên Pancake"><UserRound className="size-3 shrink-0" /> <span className="truncate">{i.assignee}</span></span>}
+          </span>
+        )}
+      </span>
+    </>
+  );
+}
+
+/** Ô tìm: tìm ở server (mọi hội thoại, mọi trạng thái) sau khi ngừng gõ */
+function SearchBox({ q, base }: { q: string; base: string }) {
+  const router = useRouter();
+  const [text, setText] = useState(q);
+  const [pending, start] = useTransition();
+  const sent = useRef(q);
+  // Địa chỉ đổi từ nơi khác (bấm tab, nút back) → ô tìm đi theo; kết quả của chính mình thì giữ chữ đang gõ
+  useEffect(() => {
+    if (q !== sent.current) { sent.current = q; setText(q); }
+  }, [q]);
+  useEffect(() => {
+    const v = text.trim();
+    if (v === sent.current) return;
+    const t = setTimeout(() => {
+      sent.current = v;
+      const [path, qs] = base.split("?");
+      const p = new URLSearchParams(qs);
+      if (v) p.set("q", v);
+      start(() => router.replace(p.size ? `${path}?${p}` : path, { scroll: false }));
+    }, 350);
+    return () => clearTimeout(t);
+  }, [text, base, router]);
+  return (
+    <div className="relative min-w-0 flex-1">
+      <Search className={cn("pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground", pending && "animate-pulse")} />
+      <Input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Tìm tên, SĐT, nội dung…" aria-label="Tìm hội thoại" className="pl-8" />
+    </div>
+  );
+}
+
+/** Sales chưa được ghép với nhân viên Pancake: không phải hết việc, mà là không thấy việc */
+function NotMapped() {
+  const [sent, setSent] = useState(false);
+  const [pending, start] = useTransition();
+  return (
+    <>
+      Tài khoản chưa ghép với nhân viên Pancake nên không thấy hội thoại được gán.
+      <Button type="button" size="sm" variant="outline" disabled={pending || sent} onClick={() => start(async () => {
+        const r = await askPancakeMapping();
+        if (r.error) return void toast.error(r.error);
+        setSent(true);
+        toast.success("Đã báo Quản trị");
+      })}>
+        {sent ? "Đã báo Quản trị" : "Báo Quản trị"}
+      </Button>
+    </>
+  );
+}
+
+/** Bỏ qua kèm lý do — 1 lần chạm */
+function IgnoreMenu({ trigger, onPick, disabled }: { trigger: React.ReactNode; onPick: (r: IgnoreReason) => void; disabled?: boolean }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild disabled={disabled}>{trigger}</DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {(Object.keys(IGNORE_REASON_LABEL) as IgnoreReason[]).map((r) => <DropdownMenuItem key={r} onSelect={() => onPick(r)}>{IGNORE_REASON_LABEL[r]}</DropdownMenuItem>)}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 /* ================= Panel xử lý ================= */
 
 function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sales: SalesOpt[]; sources: string[]; selfOnly: boolean; tours?: TourOption[] }) {
@@ -345,32 +496,17 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
   const id = (s: string) => `${uid}-${s}`;
   const [pending, start] = useTransition();
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const formRef = useRef<HTMLFormElement>(null);
+  useFocusError(formRef, errors);
   const [error, setError] = useState<string>();
-  const [phone, setPhone] = useState(d.phone);
-  const [email, setEmail] = useState(d.email);
-  const [name, setName] = useState(d.customerName);
+  const cus = useCustomerForm({ name: d.customerName, phone: d.phone, email: d.email, match: d.match });
+  const { name, setName, phone, setPhone, email, setEmail, nat, check } = cus;
   const [travelStart, setTravelStart] = useState("");
   const [days, setDays] = useState("");
   const [pax, setPax] = useState("");
   const [salesId, setSalesId] = useState(selfOnly ? (sales[0]?.id ?? "") : (d.suggestedSalesId ?? ""));
-  const [pick, setPick] = useState<CustomerPick>({ kind: "none" });
-  const [nat, setNat] = useState({ key: 0, value: "" });
-  const [returning, setReturning] = useState<{ name: string; trips: number } | null>(null);
-  /** Rời ô SĐT / email: tra khách cũ (khi chưa chọn khách) */
-  const check = async (ph = phone, em = email) => setReturning(pick.kind === "none" && (ph.trim() || em.trim()) ? await lookupCustomer(ph, em) : null);
+  const [withPerson, setWithPerson] = useState(true);
   const code = useTourCode({ name, sales: sales.find((x) => x.id === salesId), start: travelStart, days: Number(days) || 0, pax: paxOf(pax) });
-  /** Chọn khách có sẵn → điền theo hồ sơ (ô hồ sơ trống thì giữ thông tin lấy từ chat) */
-  const pickCustomer = (v: CustomerPick) => {
-    setPick(v);
-    setReturning(null);
-    if (v.kind === "existing") {
-      const c = v.customer;
-      setName(c.name);
-      if (c.phone) setPhone(c.phone);
-      if (c.email) setEmail(c.email);
-      setNat((n) => ({ key: n.key + 1, value: c.nationality }));
-    } else if (v.kind === "new" && v.name) setName(v.name);
-  };
   const [linkOpen, setLinkOpen] = useState(false);
   const [ref, setRef] = useState("");
   const open = d.status === "NEW" || d.status === "IGNORED";
@@ -382,14 +518,14 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
       setError(undefined);
       const res = await createLeadFromChat(d.id, {}, fd);
       if (res.fieldErrors) return setErrors(res.fieldErrors);
-      if (res.error) return setError(res.error);
       setErrors({});
+      if (res.error) return setError(res.error);
       const salesName = sales.find((s) => s.id === fd.get("salesId"))?.name;
       toast.success(`Đã tạo request cho ${fd.get("customerName")}`, {
         description: salesName && !selfOnly ? `Đã giao ${salesName} — sales nhận được thông báo` : undefined,
         action: res.requestId ? { label: "Mở", onClick: () => router.push(`/requests/${res.requestId}`) } : undefined,
       });
-      if (res.notice) toast.warning(res.notice);
+      toastNotice(res);
       goNext();
     });
   const link = (value: string, label?: string) =>
@@ -397,12 +533,12 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
       setError(undefined);
       const res = await linkChatToRequest(d.id, value);
       if (res.error) return setError(res.error);
-      toast.success(`Đã gắn vào request ${label ?? value}`);
+      toast.success(`Đã gắn vào request ${label ?? value}`, { description: res.reopened ? "Request đang Không chốt → mở lại, follow-up hôm nay" : undefined });
       goNext();
     });
-  const ignore = () =>
+  const ignore = (reason?: IgnoreReason) =>
     start(async () => {
-      const res = await setChatIgnored(d.id, true);
+      const res = await setChatIgnored(d.id, true, reason);
       if (res.error) return setError(res.error);
       toast(`Đã bỏ qua hội thoại với ${d.customerName || "khách"}`, {
         action: {
@@ -422,6 +558,12 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
       toast.success("Đã khôi phục — hội thoại về mục Mới");
       router.refresh();
     });
+  const newTrip = () =>
+    start(async () => {
+      const res = await startNewTrip(d.id);
+      if (res.error) return setError(res.error);
+      router.refresh();
+    });
 
   // Nguồn + Ads ID: khách đến từ quảng cáo thì hiện ngay (đã điền sẵn), không thì nằm trong "Thêm chi tiết"
   const sourceFields = (
@@ -439,12 +581,18 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
     </>
   );
 
+  const received = (
+    <Field label="Ngày nhận" htmlFor={id("received")} error={errors.receivedAt} info="Ngày khách mở đầu đợt trao đổi này">
+      <Input id={id("received")} name="receivedAt" type="date" defaultValue={d.receivedAt} />
+    </Field>
+  );
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="border-b py-3 pr-12 pl-4 xl:pr-4">
         <div className="flex items-center justify-between gap-2">
           <h2 className="truncate font-semibold">{d.customerName || "Khách chưa rõ tên"}</h2>
-          <StatusBadge s={d.status} />
+          <StatusBadge s={d.status} returning={!!d.linked} />
         </div>
         <p className="text-xs text-muted-foreground">
           {d.channelName} · {d.type === "COMMENT" ? "Comment" : "Inbox"}
@@ -472,13 +620,19 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
               <div className="flex flex-wrap gap-2 pt-1">
                 <Button asChild size="sm"><Link href={d.linked.href}>Mở request</Link></Button>
                 <Button asChild size="sm" variant="outline"><Link href={d.linked.chatHref}>Chat trong chuyến đi</Link></Button>
-                <InfoTip>Khách nhắn thêm trong hội thoại này thì tin tự vào mục Chat của chuyến đi.</InfoTip>
+                <InfoTip>Khách nhắn thêm trong hội thoại này thì tin tự vào mục Chat của chuyến đi, sales phụ trách nhận thông báo.</InfoTip>
               </div>
             </div>
           )}
+          {error && <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
+          <div className="flex items-center">
+            <Button type="button" size="sm" variant="outline" onClick={newTrip} disabled={pending}><Plus /> Chuyến mới</Button>
+            <InfoTip>Khách hỏi thêm một chuyến khác: hội thoại về mục Mới để tạo request mới, chuyến hiện tại giữ đoạn chat tới lúc này.</InfoTip>
+          </div>
         </div>
       ) : (
         <form
+          ref={formRef}
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={(e) => {
             e.preventDefault();
@@ -488,36 +642,41 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
           <div className="flex-1 space-y-3 overflow-y-auto p-4">
             {d.status === "IGNORED" && (
               <div className="flex items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2 text-xs">
-                <span>Đã bỏ qua{d.handledBy && <> bởi {d.handledBy}</>} {d.handledAt}</span>
+                <span>Đã bỏ qua{d.ignoredReason && ` · ${d.ignoredReason}`}{d.handledBy && <> bởi {d.handledBy}</>} {d.handledAt}</span>
                 <Button type="button" size="sm" variant="outline" onClick={restore} disabled={pending}><RotateCcw /> Khôi phục</Button>
               </div>
             )}
-            {d.match && (
-              <div className="space-y-2 rounded-lg border border-violet-200 bg-violet-50 p-3 text-sm text-violet-900 dark:border-violet-900 dark:bg-violet-950/30 dark:text-violet-200">
+            {d.status === "NEW" && d.linked && (
+              <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-500/10 dark:text-amber-100">
                 <p>
-                  Trùng SĐT / email với {d.match.kind === "CUSTOMER" ? <b>khách hàng</b> : <b>lead</b>} <b>{d.match.name}</b>
-                  {d.match.kind === "CUSTOMER" && <> (đã đặt {d.match.booked} chuyến)</>}.
+                  Khách quay lại. Chuyến trước: <Link href={d.linked.href} className="font-mono font-medium hover:underline">{d.linked.code || d.linked.name}</Link> · {d.linked.status}
+                  {d.linked.salesName && <> · {d.linked.salesName}</>}
                 </p>
-                <ul className="space-y-1">
-                  {d.match.requests.map((r) => (
-                    <li key={r.id} className="flex items-center justify-between gap-2 rounded-md bg-background/70 px-2 py-1 text-xs dark:bg-background/20">
-                      <Link href={r.href} className="min-w-0 truncate hover:underline">
-                        <span className="font-mono">{r.code || r.name}</span> · {r.status}
-                      </Link>
-                      <Button type="button" size="sm" variant="outline" className="h-7 shrink-0" disabled={pending} onClick={() => link(r.id, r.code || r.name)}>
-                        <Link2 /> Gắn
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-                <p className="text-xs">Cùng chuyến → bấm <b>Gắn</b>. Chuyến mới → tạo request bên dưới (sẽ vào hồ sơ của người này).</p>
+                {d.linked.lost && (
+                  <Button type="button" size="sm" variant="outline" className="h-7 bg-card" disabled={pending} onClick={() => link(d.linked!.href, d.linked!.code || d.linked!.name)}>
+                    <RotateCcw /> Mở lại request cũ
+                  </Button>
+                )}
+              </div>
+            )}
+            {d.samePerson?.linked && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-violet-200 bg-violet-50 p-3 text-sm text-violet-900 dark:border-violet-900 dark:bg-violet-950/30 dark:text-violet-200">
+                <span>Cùng người với chat đã gắn request <b className="font-mono">{d.samePerson.linked.code}</b>{d.samePerson.linked.sales && ` · ${d.samePerson.linked.sales}`}</span>
+                {d.samePerson.linked.linkable && (
+                  <Button type="button" size="sm" variant="outline" className="h-7 bg-card" disabled={pending} onClick={() => link(d.samePerson!.linked!.requestId, d.samePerson!.linked!.code)}><Link2 /> Gắn</Button>
+                )}
               </div>
             )}
             {error && <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
 
-            <Field label="Khách hàng" htmlFor={id("customer")} className="min-w-0" info="Chọn khách có sẵn: request gắn vào hồ sơ đó, thông tin sửa bên dưới cập nhật hồ sơ. Không chọn: tự ghép theo SĐT / email, không thấy thì tạo khách mới.">
-              <CustomerPicker id={id("customer")} value={pick} onChange={pickCustomer} newHint="tạo hồ sơ khách khi tạo request" />
-            </Field>
+            <CustomerField id={id("customer")} form={cus} what="request" error={errors.customerId} onLink={(t) => link(t.requestId, t.label)} linking={pending} />
+            {!!d.samePerson?.free.length && (
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-0.5 size-4" checked={withPerson} onChange={(e) => setWithPerson(e.target.checked)} />
+                <span>Gắn luôn {d.samePerson.free.length} hội thoại khác của người này ({[...new Set(d.samePerson.free)].map((t) => TYPE_LABEL[t]?.toLowerCase() ?? t).join(", ")})</span>
+              </label>
+            )}
+            <input type="hidden" name="samePerson" value={withPerson ? "1" : "0"} />
             <Field label="Tên khách *" htmlFor={id("name")} error={errors.customerName}>
               <Input id={id("name")} name="customerName" value={name} onChange={(e) => setName(e.target.value)} />
             </Field>
@@ -539,12 +698,6 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
               <Input id={id("email")} name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} onBlur={() => check()} />
               <Suggest values={d.emails} current={email} onPick={(v) => { setEmail(v); check(phone, v); }} />
             </Field>
-            {/* SĐT / email như hội thoại thì khung "Trùng SĐT / email" ở trên đã báo */}
-            {returning && pick.kind === "none" && !(d.match && phone.trim() === d.phone.trim() && email.trim() === d.email.trim()) && (
-              <div className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-900 dark:bg-violet-950/30 dark:text-violet-200">
-                Khách cũ: <b>{returning.name}</b> — đã có {returning.trips} chuyến. Request mới sẽ được gắn vào hồ sơ khách này.
-              </div>
-            )}
             <Field label="Quốc tịch" htmlFor={id("nat")} error={errors.nationality}>
               <NationalitySelect key={nat.key} id={id("nat")} defaultValue={nat.value} />
             </Field>
@@ -564,15 +717,14 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
               <Textarea id={id("cnotes")} name="customerNotes" rows={4} defaultValue={d.customerNotes} />
             </Field>
             {d.adId && sourceFields}
+            {d.receivedAt !== d.today && received}
             <details className="group rounded-lg border px-3 py-2">
               <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-medium">
                 Thêm chi tiết <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
               </summary>
               <div className="mt-3 space-y-3">
                 {!d.adId && sourceFields}
-                <Field label="Ngày nhận" htmlFor={id("received")} error={errors.receivedAt}>
-                  <Input id={id("received")} name="receivedAt" type="date" defaultValue={d.receivedAt} />
-                </Field>
+                {d.receivedAt === d.today && received}
                 <Field label="Ghi chú nội bộ" htmlFor={id("lnotes")}>
                   <Textarea id={id("lnotes")} name="note" rows={2} placeholder="Lưu thành ghi chú nội bộ đầu tiên của request" />
                 </Field>
@@ -581,6 +733,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
           </div>
 
           <div className="space-y-2 border-t bg-card p-3">
+            {Object.keys(errors).length > 0 && <p role="alert" className="text-xs text-destructive">{Object.values(errors).join(" · ")}</p>}
             <Button type="submit" className="w-full" disabled={pending}>
               {pending ? "Đang xử lý…" : selfOnly ? "Tạo request" : "Tạo request & giao sales"}
             </Button>
@@ -608,11 +761,11 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
                 <Button type="button" variant="outline" className="flex-1" onClick={() => setLinkOpen(true)}>
                   <Link2 /> Gắn request
                 </Button>
-                {d.status === "NEW" && (
-                  <Button type="button" variant="ghost" className="flex-1 text-muted-foreground" disabled={pending} onClick={ignore}>
-                    <X /> Bỏ qua
-                  </Button>
-                )}
+                {d.status === "NEW" && (d.linked ? (
+                  <Button type="button" variant="ghost" className="flex-1 text-muted-foreground" disabled={pending} title="Không phải chuyến mới: chat trở về chuyến trước" onClick={() => ignore()}><X /> Bỏ qua</Button>
+                ) : (
+                  <IgnoreMenu disabled={pending} onPick={ignore} trigger={<Button type="button" variant="ghost" className="flex-1 text-muted-foreground"><X /> Bỏ qua <ChevronDown className="size-3.5" /></Button>} />
+                ))}
               </div>
             )}
             {d.pancakeUrl && (
@@ -654,9 +807,9 @@ function Suggest({ values, current, onPick }: { values: string[]; current: strin
   );
 }
 
-function StatusBadge({ s }: { s: ChatLeadStatus }) {
+function StatusBadge({ s, returning }: { s: ChatLeadStatus; returning: boolean }) {
   if (s === "LEAD") return <ToneBadge t="green">Đã tạo request</ToneBadge>;
   if (s === "LINKED") return <ToneBadge t="violet">Đã gắn request</ToneBadge>;
   if (s === "IGNORED") return <ToneBadge t="gray">Đã bỏ qua</ToneBadge>;
-  return <ToneBadge t="blue">Mới</ToneBadge>;
+  return returning ? <ToneBadge t="amber">Khách quay lại</ToneBadge> : <ToneBadge t="blue">Mới</ToneBadge>;
 }

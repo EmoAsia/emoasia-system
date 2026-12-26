@@ -56,7 +56,7 @@ function UserPicker({ s, users }: { s: PancakeStaffRow; users: { id: string; nam
   );
 }
 
-export function PancakeStaffPanel({ staff, unknownIds, users }: { staff: PancakeStaffRow[]; unknownIds: number; users: { id: string; name: string }[] }) {
+export function PancakeStaffPanel({ staff, unknownIds, users, missing }: { staff: PancakeStaffRow[]; unknownIds: number; users: { id: string; name: string }[]; /** Sales chưa ghép với nhân viên Pancake nào */ missing: string[] }) {
   const unmapped = staff.filter((s) => !s.userId && !s.disabled && s.assigned > 0).length;
   return (
     <div className="space-y-3 text-sm">
@@ -65,6 +65,7 @@ export function PancakeStaffPanel({ staff, unknownIds, users }: { staff: Pancake
         <p className="text-amber-700 dark:text-amber-400">{unknownIds} người được gán hội thoại chưa có trong danh sách — bấm Tải nhân viên từ Pancake.</p>
       )}
       {unmapped > 0 && <p className="text-amber-700 dark:text-amber-400">{unmapped} nhân viên đang được gán hội thoại nhưng chưa ghép với người dùng app.</p>}
+      {staff.length > 0 && missing.length > 0 && <p className="text-amber-700 dark:text-amber-400">Sales chưa ghép, không thấy hội thoại được gán: {missing.join(", ")}.</p>}
       {staff.length > 0 && (
         <ul className="divide-y rounded-lg border">
           {staff.map((s) => (

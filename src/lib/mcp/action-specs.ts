@@ -319,7 +319,7 @@ export const ACTION_SPECS = {
   link_chat: { group: "Chat & mẫu tin", desc: "Gắn hội thoại Pancake vào request.", args: [arg("conversationId", "id hội thoại"), requestId] },
   move_chat: { group: "Chat & mẫu tin", desc: "Chuyển hội thoại sang request khác (mã hoặc link request).", args: [arg("conversationId", "id hội thoại"), arg("requestRef", "mã / link request")] },
   import_chat_to_request: { group: "Chat & mẫu tin", desc: "Gắn hội thoại vào request bằng link / id Pancake.", args: [requestId, arg("input", "link hoặc id hội thoại Pancake")] },
-  set_chat_ignored: { group: "Chat & mẫu tin", desc: "Bỏ qua / bỏ bỏ qua hội thoại ở Pancake chat.", args: [arg("conversationId", "id hội thoại"), arg("ignored", "true / false", { type: "boolean" })] },
+  set_chat_ignored: { group: "Chat & mẫu tin", desc: "Bỏ qua / khôi phục hội thoại ở Pancake Leads.", args: [arg("conversationId", "id hội thoại"), arg("ignored", "true / false", { type: "boolean" }), opt("reason", "lý do bỏ qua: SPAM (rác, khách nhắn thêm cũng không hiện lại) | IDLE (hỏi vu vơ) | NO_SERVICE (ngoài dịch vụ) | DUPLICATE (trùng) | JOB (tuyển dụng)")] },
   sync_chat_history: { group: "Chat & mẫu tin", desc: "Tải lại lịch sử hội thoại từ Pancake.", args: [arg("conversationId", "id hội thoại")] },
   save_template: {
     group: "Chat & mẫu tin", desc: "Thêm / sửa mẫu tin nhắn gửi khách.", args: [opt("templateId", "id mẫu để sửa")], fields: TEMPLATE_FIELDS,
