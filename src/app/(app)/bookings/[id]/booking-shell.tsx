@@ -52,7 +52,8 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
   const editBk = canEditBookingSales(user, b);
   const issues = checkTourCode(b.code, { start: b.startDate, days: diffDays(b.startDate, b.endDate) + 1, pax: b.adults + b.children });
   const bar = await tripBarProps(user, b, "overview");
-  const nextDue = f.dues.find((x) => x.state !== "PAID");
+  // Đợt khách đã báo trả, chờ Kế toán xác nhận thì không nhắc khách nữa
+  const nextDue = f.dues.find((x) => x.state !== "PAID" && !x.waiting);
   const templates = d.messageTemplates.filter((t) => t.active);
   // Điều hành / marketing không liên hệ khách
   const canMessage = canMessageCustomer(user);

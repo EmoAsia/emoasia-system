@@ -16,7 +16,7 @@ import { assertPayable, txOrError } from "@/lib/data/pay-guard";
 import { claimForOnlyInvoice } from "@/lib/data/customer-pay";
 import { rowsOf } from "@/lib/data/core-cache";
 import { audit, computeView, db } from "@/lib/data/repo";
-import { customerPayWarning } from "@/lib/domain/pay-check";
+import { confirmed, customerPayWarning } from "@/lib/domain/pay-check";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { notifyUnverifiedPay, unverifiedBankSuppliers } from "@/lib/data/supplier-pay-guard";
@@ -107,9 +107,9 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
     case "CUSTOMER_REFUND":
       if (!bk) return { fieldErrors: { bookingCode: "Nhập số booking" } };
       if (v.date > todayISO()) return { fieldErrors: { date: "Ngày trả không sau hôm nay" } };
-      if (v.confirm !== "on") {
+      {
         const odd = customerPayWarning({ kind: v.kind, date: v.date, amount, currency: v.currency, originalAmount: v.currency === "USD" ? v.amount : undefined }, rowsOf(d.finTxns, "bookingId", bk.id).filter((x) => !x.voidedAt), computeView(d, bk).finance);
-        if (odd) return { fieldErrors: { confirm: odd } };
+        if (odd && !confirmed(v.confirm, odd)) return { fieldErrors: { confirm: odd } };
       }
       break;
     case "SUPPLIER_PAY": {

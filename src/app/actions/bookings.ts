@@ -19,7 +19,7 @@ import { fromRow, insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { recordTxn, sentBefore } from "@/lib/data/fin-txn";
 import { claimForOnlyInvoice } from "@/lib/data/customer-pay";
 import { fundError } from "@/lib/data/funds";
-import { customerPayWarning, txnMoney } from "@/lib/domain/pay-check";
+import { confirmed, customerPayWarning, txnMoney } from "@/lib/domain/pay-check";
 import { rowsOf } from "@/lib/data/core-cache";
 import { assertPayable, PayError, servicesWithMoney, txOrError } from "@/lib/data/pay-guard";
 import { sql } from "@/lib/data/sql";
@@ -316,7 +316,7 @@ export async function addPayment(id: string, _: FormState, form: FormData): Prom
   const sent = sentBefore(d.finTxns, v.opId, { ...txn, bookingId: b.id });
   if (sent) return sent;
   const odd = customerPayWarning(txn, rowsOf(d.finTxns, "bookingId", b.id).filter((x) => !x.voidedAt), computeView(d, b).finance);
-  if (odd && v.confirm !== "on") return { fieldErrors: { confirm: odd } };
+  if (odd && !confirmed(v.confirm, odd)) return { fieldErrors: { confirm: odd } };
   const res = await txOrError(await sql(), async (t) => {
     await recordTxn(t, {
       ...txn,
