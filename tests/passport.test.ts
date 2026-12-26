@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { driveFolderId, folderHasRef, looksPassport, matchTraveller, mrzDigit, parseMrz, reviewPassport, type RawPassport } from "@/lib/domain/passport";
+import { driveFolderId, folderHasRef, looksPassport, matchTraveller, mrzDigit, parseMrz, reviewPassport, tourRefs, type RawPassport } from "@/lib/domain/passport";
 
 const T = "2026-12-26";
 // Hộ chiếu mẫu của ICAO 9303 (Utopia), không phải người thật
@@ -67,6 +67,12 @@ describe("ghép khách, thư mục Drive", () => {
     expect(folderHasRef("EA26-01423", refs)).toBe(false);
     expect(folderHasRef("1081226-S5-ALICE-6D-7P", refs)).toBe(false);
     expect(folderHasRef("bất kỳ", [""])).toBe(false);
+  });
+  it("chỉ nhận theo code tour, không theo số booking", () => {
+    const b = { id: "1", code: "081226-S5-ALICE-6D-7P", bookingNo: "EA26-0142" }, other = { id: "2", code: "090127-S2-BOB-5D-2P", bookingNo: "EA27-0001" };
+    const t = tourRefs(b, [b, other]);
+    expect(t.refs).toEqual([b.code]);
+    expect([t.isOther(`${other.code} hộ chiếu`), t.isOther(other.bookingNo), t.isOther(b.code)]).toEqual([true, false, false]);
   });
   it("link thư mục, tên nhắc hộ chiếu", () => {
     expect(driveFolderId("https://drive.google.com/drive/u/0/folders/1AbC_def-GHIjklmn?usp=sharing")).toBe("1AbC_def-GHIjklmn");

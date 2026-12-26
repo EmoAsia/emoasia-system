@@ -37,7 +37,7 @@ async function list(q: string, corpora?: string): Promise<DriveFile[]> {
 const info = async (id: string) =>
   (await (await get(`${API}/${encodeURIComponent(id)}?${new URLSearchParams({ supportsAllDrives: "true", fields: "id,name,mimeType,size,parents,thumbnailLink" })}`)).json()) as DriveFile;
 
-/** Tour đang mở: `refs` = code tour + số booking của nó; `isOther` = tên thư mục mang code của booking khác */
+/** Tour đang mở: `refs` = code tour của nó; `isOther` = tên thư mục mang code của booking khác */
 export interface TourRef { refs: string[]; isOther: (folderName: string) => boolean }
 
 /**
@@ -59,7 +59,7 @@ async function placeOf(f: DriveFile, tour: TourRef, linkId?: string): Promise<"t
   return linked ? "link" : undefined;
 }
 
-/** Thư mục có tên chứa code tour hoặc số booking */
+/** Thư mục có tên chứa code tour */
 export async function findTourFolders(refs: string[]): Promise<DriveFile[]> {
   const names = refs.map((r) => `name contains '${r.trim().replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`).join(" or ");
   return (await list(`mimeType = '${FOLDER}' and trashed = false and (${names})`, "allDrives")).filter((f) => folderHasRef(f.name, refs));

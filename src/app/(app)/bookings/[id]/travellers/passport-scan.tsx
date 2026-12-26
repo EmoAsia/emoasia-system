@@ -220,7 +220,7 @@ function PassportCard({ r, it, existing, startDate, edit, clash }: { r: Row; it?
   );
 }
 
-/** Thư mục Drive của tour: app tìm theo code tour / số booking, không thấy thì dán link */
+/** Thư mục Drive của tour: app tìm theo code tour, không thấy thì dán link */
 function DriveBox({ bookingId, onPick }: { bookingId: string; onPick: (files: { id: string; name: string; folderId: string }[]) => void }) {
   const [pending, start] = useRun();
   const [link, setLink] = useState("");
