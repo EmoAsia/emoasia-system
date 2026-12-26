@@ -3,6 +3,8 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { bearerToken, verifyApiToken } from "@/lib/auth/api-token";
 import { audit, db, dbWithCatalog } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
+import { emailConfig } from "@/lib/email/config";
+import { deliverEmail } from "@/lib/email/send";
 import { todayISO } from "@/lib/domain/dates";
 import type { Role, Settings } from "@/lib/domain/types";
 import { mcpEnabled } from "@/lib/features";
@@ -63,6 +65,7 @@ export async function POST(req: Request) {
     runAction: access.write ? (c, input) => runAction(c.user.id, c.d, baseUrl, input) : undefined,
     loaders: { cities: citiesData, tours: async () => (await toursData()).tours, tour: tourDetail },
     chat: { leads: listChatLeads, counts: countChatLeads, conversations: chatConversations, assignedTo: isMyChat },
+    mail: { config: () => emailConfig(), deliver: deliverEmail },
     afterWrite: () => revalidatePath("/", "layout") });
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);
