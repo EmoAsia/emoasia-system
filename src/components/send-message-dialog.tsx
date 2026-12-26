@@ -5,6 +5,7 @@ import { Copy, Link2, Mail, MessageCircle, MessageSquareText } from "lucide-reac
 import { toast } from "sonner";
 import { sendTripEmail } from "@/app/actions/email";
 import { logMessage } from "@/app/actions/messages";
+import { createBookingLink } from "@/app/actions/ops-docs";
 import { useEmailCaps } from "@/components/email-context";
 import { Button } from "@/components/ui/button";
 import {
@@ -72,6 +73,15 @@ export function MessageComposer({
   };
   const missing = unfilledVars(`${subject}\n${body}`);
   const needLink = !!link && !body.includes(link);
+  // Mẫu có link xác nhận cuối mà booking chưa bật link → bật ngay tại đây
+  const needVoucher = !!target.bookingId && body.includes("[voucher_link]");
+  const addVoucher = async () => {
+    setBusy(true);
+    const r = await createBookingLink(target.bookingId!, "voucher").catch(() => ({ error: "Mất kết nối, thử lại" }));
+    setBusy(false);
+    if (!("token" in r) || !r.token) return void toast.error(("error" in r && r.error) || "Không tạo được link");
+    setBody((x) => x.replaceAll("[voucher_link]", `${window.location.origin}/v/${r.token}`));
+  };
 
   const sendEmail = async () => {
     if (!body.trim()) return toast.error("Tin trống");
@@ -144,6 +154,7 @@ export function MessageComposer({
       <div className="grid gap-1.5">
         <div className="flex items-center gap-2">
           <Label htmlFor="msg-body">Nội dung</Label>
+          {needVoucher && <Button type="button" variant="outline" size="sm" className="ml-auto h-7" disabled={busy} onClick={addVoucher}><Link2 /> Tạo link xác nhận cuối</Button>}
           {needLink && (
             <Button type="button" variant="outline" size="sm" className="ml-auto h-7" onClick={() => setBody((b) => insertLink(b, link!))}>
               <Link2 /> Chèn link

@@ -92,10 +92,10 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
 
   return (
     <SidePanelFrame sections={panel} initial={parsePanelPref((await cookies()).get(PANEL_COOKIE)?.value)}>
-      <PageHeader
-        title={b.customerName}
-        crumbs={[{ href: "/bookings", label: "Bookings" }]}
-      />
+      {/* Bản in của từng mục có tiêu đề riêng */}
+      <div className="contents print:hidden">
+        <PageHeader title={b.customerName} crumbs={[{ href: "/bookings", label: "Bookings" }]} />
+      </div>
       <PageBody>
         <AutoRefresh watch={`trip:${b.id}${r ? `,${r.id}` : ""}`} />
         <TripBar

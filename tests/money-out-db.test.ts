@@ -105,7 +105,7 @@ describe("sửa dịch vụ đã trả tiền / đang đề nghị", () => {
     const b = await booking(), x = await service(b, 10 * M), y = await service(b, 2 * M);
     await as(U.acc, () => pay(b, x, 3 * M));
     S.user = U.ops;
-    expect(await BK.patchServices(b, [x, y], { status: "CANCELLED" })).toMatchObject({ count: 1, paidSkipped: [expect.stringContaining("DV")] });
+    expect(await BK.patchServices(b, [x, y], { status: "CANCELLED" })).toMatchObject({ count: 1, skipped: [expect.stringMatching(/DV.*đã trả tiền/)] });
     expect(await BK.patchServices(b, [x], { status: "CANCELLED", cancelFee: M })).toMatchObject({ count: 1, refund: 2 * M });
     const f = (await view(b)).finance;
     expect([f.cost, f.supplierPaid, f.supplierDue, f.supplierOver]).toEqual([M, 3 * M, 0, 2 * M]);

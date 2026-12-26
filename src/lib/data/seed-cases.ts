@@ -344,6 +344,9 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     usd(b, inv.id, T(-23), deposit, "DEPOSIT", "Wise", "Wise");
     const cruise = services.find((s) => s.status === "ON_HOLD")!;
     Object.assign(cruise, { holdUntil: T(0), depositDue: T(-1), supplierNote: "Giữ 1 cabin tới hôm nay, cần cọc 50%" });
+    // Nhà xe đã báo lái, đã gọi lại khách sạn chốt lịch
+    Object.assign(services.find((s) => s.category === "TRANSPORT")!, { startTime: "10:30", driverInfo: "Anh Ví Dụ 0900 000 321 · 30A-000.01", reconfirmedAt: at(T(-1)) });
+    Object.assign(services.find((s) => s.category === "HOTEL" && s.status === "BOOKED")!, { reconfirmedAt: at(T(-1)) });
     paySupplier(services.filter((s) => s.category === "HOTEL" && s.status === "BOOKED"), T(-10), "TK công ty VND", 0.3, { note: "Cọc 30%", createdById: U.ops1.id });
     assign(b, guides[0].id, drivers[0].id);
     db.opsLogs.push({ id: id("log"), bookingId: b.id, date: T(-1), content: "Nhắc NCC xác nhận guide + vé cáp treo, khách bay sau 2 ngày", byId: U.ops1.id });
@@ -351,7 +354,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   }
   // C6. Đang đi tour hôm nay — guide được tạm ứng, sẽ thu hộ phần còn lại
   {
-    const { b } = mkTrip({ name: "Ms. Emily Davis", nationality: "United States", phone: "+1 212 555 0175", email: "emily.davis@example.com", sales: U.sales3, ops: U.ops2, source: "Website", received: -50, closed: -40, start: -2, adults: 3, plan: CENTRAL_5, margin: 0.23, status: "ACTIVE", opsStatus: "IN_PROGRESS" });
+    const { b } = mkTrip({ name: "Ms. Emily Davis", nationality: "United States", phone: "+1 212 555 0175", email: "emily.davis@example.com", sales: U.sales3, ops: U.ops2, source: "Website", received: -50, closed: -40, start: -3, adults: 3, plan: CENTRAL_5, margin: 0.23, status: "ACTIVE", opsStatus: "IN_PROGRESS" });
     const { inv, deposit } = mkInvoice(b, T(-40));
     usd(b, inv.id, T(-38), deposit, "DEPOSIT", "OnePay", "OnePay");
     assign(b, centralGuide.id, centralDriver.id);
