@@ -12,7 +12,7 @@ import { confirmCustomerPayments } from "@/app/actions/payment-confirm";
 import { GET } from "@/app/api/finance/txns/route";
 import { GET as report } from "@/app/api/finance/report/route";
 import { tourRows } from "@/app/(app)/finance/_lib/tour-rows";
-import { receivables } from "@/lib/domain/cashflow";
+import { openReceivables } from "@/lib/domain/cashflow";
 import { guideCover } from "@/lib/domain/finance/guide";
 import { outstandingBySupplier } from "@/lib/domain/supplier-ledger";
 import { fundBook, ledgerView, parseLedgerFilter } from "@/lib/data/finance-ledger";
@@ -124,7 +124,7 @@ describe("Excel", () => {
     const book = async (qs: string) => { const res = await report({ nextUrl: new URL(`http://x/api/finance/report?${qs}`) } as never); if (res.status !== 200) return res.status; const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await res.arrayBuffer()); return wb; };
     const total = (wb: ExcelJS.Workbook, sheet: string, col: string) => { const ws = wb.getWorksheet(sheet)!, k = (ws.getRow(1).values as string[]).indexOf(col); return (ws.getRow(ws.rowCount).getCell(k).value as { result: number }).result; };
     const d = await db(), debts = await book("t=debts") as ExcelJS.Workbook;
-    expect(total(debts, "Khách còn nợ", "Còn phải thu")).toBeCloseTo((await allBookingViews(today)).flatMap((v) => receivables(v.finance.dues, today)).reduce((t, x) => t + x.amount, 0), 0);
+    expect(total(debts, "Khách còn nợ", "Còn phải thu")).toBeCloseTo(openReceivables(await allBookingViews(today), today).reduce((t, x) => t + x.amount, 0), 0);
     expect(total(debts, "Còn nợ NCC", "Còn nợ")).toBeCloseTo(outstandingBySupplier(d.services, d.supplierPayments, d.bookings, undefined, guideCover(d)).reduce((t, g) => t + g.total, 0), 0);
     const m = today.slice(0, 7), rows = (await tourRows(acc, today, { m })).rows;
     expect(rows.length).toBeGreaterThan(0);

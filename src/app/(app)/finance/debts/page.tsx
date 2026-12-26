@@ -1,4 +1,3 @@
-import { isSale } from "@/lib/domain/booking-state";
 import Link from "next/link";
 import { Download } from "lucide-react";
 import { FinanceNav } from "../_lib/finance-nav";
@@ -12,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { allBookingViews } from "@/lib/data/repo";
-import { receivables } from "@/lib/domain/cashflow";
+import { openReceivables } from "@/lib/domain/cashflow";
 import { guideAdvances, guideCover, isUnsettled } from "@/lib/domain/finance/guide";
 import { fundOptionsOf } from "@/lib/data/funds";
 import { payRequestsData } from "@/lib/data/payment-requests";
@@ -33,7 +32,7 @@ export default async function DebtsPage() {
   const views = (await allBookingViews(today)).filter((v) => canSeeBooking(user, v.booking));
   const users = new Map(d.users.map((u) => [u.id, u]));
   const bookings = new Map(d.bookings.map((b) => [b.id, b]));
-  const ar = arRowsOf(views.filter((v) => isSale(v.booking)).flatMap((v) => receivables(v.finance.dues, today)));
+  const ar = arRowsOf(openReceivables(views, today));
   const supById = new Map(d.suppliers.map((x) => [x.id, x]));
   const ap = agingBySupplier(outstandingBySupplier(d.services, d.supplierPayments, d.bookings, (id) => supById.get(id), guideCover(d)), today);
   const over = supplierOverpaid(d.services, d.supplierPayments, d.bookings.filter((b) => canSeeBooking(user, b)));

@@ -1,6 +1,7 @@
+import { isSale } from "./booking-state";
 import { addDays, diffDays } from "./dates";
 import type { ArDue } from "./receivable";
-import type { ISODate } from "./types";
+import type { Booking, ISODate } from "./types";
 
 /**
  * Báo cáo tài chính cho quản lý:
@@ -45,6 +46,10 @@ export function receivables(dues: ArDue[], today: ISODate): Receivable[] {
       return { bookingId: d.bookingId, label: d.label, dueDate: d.dueDate, amount: d.remaining, waiting: d.waiting, daysOverdue, bucket: agingBucket(daysOverdue) };
     });
 }
+
+/** Khoản phải thu của nhiều booking (Tổng quan tài chính, Công nợ, file Excel): bỏ booking đang giữ chỗ, khách chưa chốt thì chưa nợ */
+export const openReceivables = (views: { booking: Pick<Booking, "status" | "holdUntil">; finance: { dues: ArDue[] } }[], today: ISODate): Receivable[] =>
+  views.filter((v) => isSale(v.booking)).flatMap((v) => receivables(v.finance.dues, today));
 
 export interface CashWeek {
   start: ISODate;
