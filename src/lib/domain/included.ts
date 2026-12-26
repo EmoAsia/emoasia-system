@@ -66,6 +66,23 @@ export const isDerivedIncluded = (b: Pick<QuoteBlock, "kind" | "title" | "autoKe
 /** Đoạn "Included" viết tay cả danh sách (tour mẫu cũ) → dùng nguyên danh sách đó, không kèm dòng tự sinh */
 export const isWholeList = (b: Pick<QuoteBlock, "kind" | "title" | "autoKey">) => b.kind === "INCLUDED" && !b.autoKey && /^(what(['’]?s| is) )?included?s?$/i.test(b.title.trim());
 
+/** Từ khách tìm khi đọc danh sách viết tay, theo nhóm dịch vụ có giá trị lớn */
+const LIST_WORDS: Record<string, RegExp> = {
+  HOTEL: /hotel|accommodation|\bnights?\b|rooms?\b|homestay|resort/i,
+  CRUISE: /cruise|\bboat|junk/i,
+  FLIGHT: /flight|airfare|air ticket/i,
+  TRANSPORT: /transfer|transport|vehicle|\bcar\b|\bvan\b/i,
+  GUIDE: /guide/i,
+  MEALS: /meal|breakfast|lunch|dinner/i,
+};
+/** Danh sách "Included" viết tay (chép từ tour) mà dịch vụ đã bán chưa được nhắc tới, vd thêm khách sạn / vé bay sau khi chép */
+export function unlistedServices(blocks: Row[], auto: AutoIncluded[]): string[] {
+  const own = blocks.filter((b) => b.kind === "INCLUDED" && !b.autoKey);
+  if (!own.some(isWholeList)) return [];
+  const text = own.map((b) => `${b.title} ${b.bodyEn}`).join("\n");
+  return auto.filter((a) => LIST_WORDS[a.key] && !LIST_WORDS[a.key].test(text)).map((a) => a.title);
+}
+
 export type IncludedItem<B> = { title: string; bodyEn: string; autoKey?: string; /** Sales đã sửa chữ dòng tự sinh */ edited?: boolean; /** Dịch vụ đổi sau khi sales sửa chữ */ outdated?: boolean; block?: B };
 
 /** Danh sách Bao gồm khách thấy: dòng tự sinh (kèm phần sales sửa / ẩn) rồi tới đoạn tự thêm */

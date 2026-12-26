@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { excludedList, includedFromLines, includedList } from "@/lib/domain/included";
+import { excludedList, includedFromLines, includedList, unlistedServices } from "@/lib/domain/included";
 import { blockMissing, blocksForQuote, sleepsLastNight, stays, type BlockKind } from "@/lib/domain/program";
 import { needsNameEn, serviceNameEn } from "@/lib/domain/service-name";
 import type { ProductCategory, Unit } from "@/lib/domain/catalog";
@@ -9,6 +9,13 @@ const line = (category: ProductCategory, name: string, o: { dayNo?: number | nul
 const block = (kind: BlockKind, title: string, bodyEn: string, o: { autoKey?: string; autoText?: string; hidden?: boolean } = {}) => ({ kind, title, bodyEn, sort: 0, ...o });
 
 describe("Bao gồm suy từ dịch vụ", () => {
+  it("danh sách viết tay chép từ tour: thêm khách sạn, vé bay mà chưa nhắc thì báo; nhắc rồi hoặc không viết tay cả danh sách thì thôi", () => {
+    const auto = includedFromLines([line("HOTEL", "Lotus Hotel – Deluxe"), line("FLIGHT", "Hanoi – Da Nang"), line("TRANSPORT", "Xe")], []);
+    const list = block("INCLUDED", "Included", "Private airport transfers\nSmall-group day tours with lunch");
+    expect(unlistedServices([list], auto)).toEqual(["Accommodation", "Flights"]);
+    expect(unlistedServices([{ ...list, bodyEn: `${list.bodyEn}\n3 nights in 4* hotels\nDomestic flights` }], auto)).toEqual([]);
+    expect(unlistedServices([block("INCLUDED", "SIM card", "4G data")], auto)).toEqual([]);
+  });
   it("gom khách sạn theo đêm, bữa theo chương trình, nhóm dịch vụ", () => {
     const r = includedFromLines(
       [

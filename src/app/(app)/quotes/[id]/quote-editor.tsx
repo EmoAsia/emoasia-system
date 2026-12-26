@@ -36,7 +36,7 @@ import {
 } from "@/lib/domain/tour";
 import { programChanges, replaceName } from "@/lib/domain/program-diff";
 import { BLOCK_KINDS, BLOCK_KIND_LABEL, blockMissing, blockRow, blocksForQuote, suggestDescription, type BlockKind, type ContentBlock, type QuoteBlock } from "@/lib/domain/program";
-import { excludedList, includedFromLines, includedList, isDerivedIncluded, isWholeList, type AutoIncluded, type IncludedItem } from "@/lib/domain/included";
+import { excludedList, includedFromLines, includedList, isDerivedIncluded, isWholeList, unlistedServices, type AutoIncluded, type IncludedItem } from "@/lib/domain/included";
 import { needsNameEn, serviceNameEn } from "@/lib/domain/service-name";
 import { SaveState, StashBar } from "./save-state";
 import { ToneBadge } from "@/components/status-badge";
@@ -894,7 +894,7 @@ export function QuoteEditor({
   const toPricing = (text: string): QuoteWarn => fixable({ text, go: "pricing" });
   const sendWarns: QuoteWarn[] = [
     ...tripWarn, ...daysWarn,
-    ...(tourMode ? [] : programNotes({ days, builder: h.itinerarySource !== "LINK", title: h.title, blocks, included: incItems, incomplete })).map(fixable),
+    ...(tourMode ? [] : programNotes({ days, builder: h.itinerarySource !== "LINK", title: h.title, blocks, included: incItems, unlisted: unlistedServices(blocks, autoInc), incomplete })).map(fixable),
     ...(introTour ? [fixable({ text: `Lời mở đầu chép nguyên từ tour ${tourDayCount(introTour.tour.durationDays)} ngày, chương trình có ${days.length} ngày`, go: "common" })] : []),
     ...viNames.slice(0, 3).map((l): QuoteWarn => ({ text: `“${l.name}” chưa có tên tiếng Anh, khách thấy “${serviceNameEn(l).name}”`, href: l.productId && catalogEdit?.all ? `/catalog/${l.productId}` : undefined })),
     ...(viNames.length > 3 ? [`${viNames.length - 3} dịch vụ khác chưa có tên tiếng Anh`] : []),

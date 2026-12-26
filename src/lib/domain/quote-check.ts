@@ -73,6 +73,8 @@ export function programNotes(p: {
   title?: string;
   blocks: Pick<QuoteBlock, "kind" | "title" | "bodyEn">[];
   included: { title: string; outdated?: boolean }[];
+  /** Nhóm dịch vụ danh sách Bao gồm viết tay chưa nhắc (`unlistedServices`) */
+  unlisted?: string[];
   incomplete: number;
 }): SendNote[] {
   const out: SendNote[] = [];
@@ -81,6 +83,7 @@ export function programNotes(p: {
   if (!p.title?.trim()) out.push({ text: "Chưa có tên tour", go: "common" });
   if (p.incomplete) out.push({ text: `${p.incomplete} đoạn thiếu nội dung chưa lưu, khách không thấy`, go: "common" });
   if (!p.included.length) out.push({ text: "Bao gồm chưa có mục nào", go: "common" });
+  if (p.unlisted?.length) out.push({ text: `Bao gồm viết tay chưa nhắc dịch vụ đã tính: ${p.unlisted.join(", ")}`, go: "common" });
   const old = p.included.filter((x) => x.outdated).map((x) => x.title);
   if (old.length) out.push({ text: `Bao gồm sửa tay trước khi dịch vụ đổi: ${old.join(", ")}`, go: "common" });
   if (!p.blocks.some((b) => b.kind === "POLICY" && /cancel/i.test(`${b.title} ${b.bodyEn}`))) out.push({ text: "Chưa có chính sách huỷ", go: "common" });
