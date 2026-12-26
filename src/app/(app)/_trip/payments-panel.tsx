@@ -149,8 +149,8 @@ export async function PaymentsPanel({
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>Invoice & đợt thanh toán<InfoTip>Mỗi invoice cho 1 người trả hoặc 1 phần dịch vụ; tiền khách trả khớp lần lượt vào các đợt. Đợt sắp đến hạn / quá hạn có ở Dashboard và Công nợ.</InfoTip></CardTitle>
-          {canPay && !off && <CardAction><NewInvoiceButton bookingId={b.id} currency={b.currency ?? "VND"} more={active.length > 0} /></CardAction>}
+          <CardTitle>Invoice & đợt thanh toán<InfoTip>Mỗi invoice cho 1 người trả hoặc 1 phần dịch vụ; tiền khách trả khớp lần lượt vào các đợt. Đợt sắp đến hạn / quá hạn có ở Dashboard và Công nợ. Tạo thêm invoice: gồm phần giá bán chưa có trong invoice nào, đã đủ thì là phát sinh ngoài giá bán; tách theo người trả thì sửa invoice đang có còn phần của người thứ nhất rồi tạo thêm.</InfoTip></CardTitle>
+          {canPay && !off && <CardAction><NewInvoiceButton bookingId={b.id} currency={b.currency ?? "VND"} /></CardAction>}
         </CardHeader>
         <CardContent className="space-y-4">
           {active.length === 0 && (
