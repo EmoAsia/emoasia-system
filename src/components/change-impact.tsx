@@ -48,6 +48,7 @@ export function ChangeImpact({ load }: { load: (form: FormData) => Promise<Chang
             Dời dịch vụ, chương trình theo ngày đến
           </label>
         )}
+        <input type="hidden" name="told" value={lines.map((x) => x.text).join("\n")} />
         {choice !== undefined && <input type="hidden" name="shift" value={choice ? "1" : "0"} />}
         <ul className="space-y-1">
           {lines.map((x) => (

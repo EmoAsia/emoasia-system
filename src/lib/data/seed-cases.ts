@@ -357,7 +357,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     Object.assign(services.find((s) => s.category === "HOTEL" && s.status === "BOOKED")!, { reconfirmedAt: at(T(-1)) });
     paySupplier(services.filter((s) => s.category === "HOTEL" && s.status === "BOOKED"), T(-10), "TK công ty VND", 0.3, { note: "Cọc 30%", createdById: U.ops1.id });
     assign(b, guides[0].id, drivers[0].id);
-    db.opsLogs.push({ id: id("log"), bookingId: b.id, date: T(-1), content: "Nhắc NCC xác nhận guide + vé cáp treo, khách bay sau 2 ngày", byId: U.ops1.id });
+    db.opsLogs.push({ id: id("log"), bookingId: b.id, date: T(-1), content: "Nhắc NCC xác nhận guide + vé cáp treo, khách bay sau 2 ngày", byId: U.ops1.id, manual: true });
     db.internalNotes.push({ id: id("note"), bookingId: b.id, requestId: b.requestId, authorId: U.ops1.id, body: "Du thuyền đang giữ chỗ tới hôm nay — sales nhắc khách chốt phòng giúp", createdAt: at(T(-1), "03:00") });
   }
   // C6. Đang đi tour hôm nay — guide được tạm ứng, sẽ thu hộ phần còn lại
@@ -376,7 +376,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     paySupplier(services.slice(0, 4), T(-12), "TK công ty VND");
     paySupplier(services.slice(4, 6), T(-7), "TK công ty VND", 0.5, { note: "Cọc 50%" });
     assign(b, guides[1].id, drivers[1].id);
-    db.opsLogs.push({ id: id("log"), bookingId: b.id, date: T(-4), content: "Tour kết thúc, khách hài lòng. Còn chờ khách chuyển balance.", byId: U.ops1.id });
+    db.opsLogs.push({ id: id("log"), bookingId: b.id, date: T(-4), content: "Tour kết thúc, khách hài lòng. Còn chờ khách chuyển balance.", byId: U.ops1.id, manual: true });
   }
   // C8. Kết thúc ~3 tuần trước — thu đủ (guide thu hộ balance + nộp lại), trả NCC đủ (trả gộp), phát sinh, chờ chốt
   const batch = id("batch");
@@ -416,7 +416,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     const keep = Math.round(dep.amount * 0.4);
     pay(b, { invoiceId: inv.id, date: T(-3), currency: "USD", originalAmount: Math.round(deposit * 0.6), fxRate: rate, amount: dep.amount - keep, kind: "REFUND", method: "Wise", note: "Hoàn 60% cọc" });
     Object.assign(b, { cancelReason: "HEALTH", cancelNote: "Khách nhập viện", cancelFee: keep, cancelledAt: T(-6), cancelledById: b.salesId });
-    db.opsLogs.push({ id: id("log"), bookingId: b.id, date: T(-5), content: "Khách huỷ tour — đã báo huỷ toàn bộ NCC, khách sạn thu phí huỷ 1 đêm", byId: U.ops2.id });
+    db.opsLogs.push({ id: id("log"), bookingId: b.id, date: T(-5), content: "Khách huỷ tour — đã báo huỷ toàn bộ NCC, khách sạn thu phí huỷ 1 đêm", byId: U.ops2.id, manual: true });
   }
   // C11. Đoàn B2B 20 khách — 2 sales (chính + hỗ trợ), invoice VND, cần VAT
   {

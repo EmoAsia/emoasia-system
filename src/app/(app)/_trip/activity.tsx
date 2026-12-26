@@ -6,7 +6,7 @@ import { NoteComposer } from "@/components/internal-notes-client";
 import { NoteBody } from "@/components/note-body";
 import { Card, CardContent } from "@/components/ui/card";
 import { auditFor, db, type AuditEntry } from "@/lib/data/repo";
-import { fmtDate, todayISO } from "@/lib/domain/dates";
+import { fmtDate, todayISO, vnDay } from "@/lib/domain/dates";
 import { DOCUMENT_KIND_LABEL, PAYMENT_KIND_LABEL, REQUEST_STATUS_LABEL, ROLE_LABEL } from "@/lib/domain/labels";
 import { CANCEL_REASON_LABEL } from "@/lib/domain/booking-state";
 import { lostText } from "@/lib/domain/lost";
@@ -61,7 +61,7 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, place }: {
     .filter((u) => u.id !== user.id && canSeeTrip(u, r, b ?? bk))
     .map((u) => ({ id: u.id, name: u.name, role: ROLE_LABEL[u.role] }));
 
-  // human: chữ người viết (ghi chú, nhật ký điều hành, nội dung follow-up) → tab Ghi chú; còn lại → tab Nhật ký
+  // human: chữ người viết (ghi chú, Operation notes, nội dung follow-up) → tab Internal notes; còn lại, gồm việc điều hành app tự ghi → tab Activity log
   type Ev = { at: string; kind: ActivityKind; who?: string; /** Khách nhắn từ link chương trình */ guest?: boolean; title: React.ReactNode; body?: React.ReactNode; mine?: boolean; note?: boolean; human?: boolean; more?: Ev[] };
   const evs: Ev[] = [];
   const day = (s: string) => `${s}T00:00:00.000Z`;
@@ -77,7 +77,10 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, place }: {
   payments.forEach((p) =>
     evs.push({ at: day(p.date), kind: "payment", title: <>{PAYMENT_KIND_LABEL[p.kind]}: <b>{money(p.amount)}đ</b>{p.currency === "USD" && <> ({p.originalAmount} USD)</>}{p.method && <> · {p.method}</>}</> }),
   );
-  if (b) d.opsLogs.filter((l) => l.bookingId === b.id).forEach((l) => evs.push({ at: day(l.date), kind: "ops", who: l.byId, title: "Nhật ký điều hành", body: l.content, human: true }));
+  const opsLogs = b ? d.opsLogs.filter((l) => l.bookingId === b.id) : [];
+  opsLogs.forEach((l) => evs.push({ at: l.createdAt && vnDay(l.createdAt) === l.date ? l.createdAt : day(l.date), kind: "ops", who: l.byId, ...(l.manual ? { title: "Operation note", body: l.content, human: true } : { title: l.content }) }));
+  /** Việc đã có dòng nhật ký điều hành kể đủ hơn (cùng người, cùng lúc) → không ghi thêm dòng thứ hai */
+  const told = (a: AuditEntry) => a.entity === "booking" && ALSO_OPS_LOG.has(a.action) && opsLogs.some((l) => !l.manual && l.byId === a.userId && !!l.createdAt && Math.abs(Date.parse(l.createdAt) - Date.parse(a.createdAt)) < 5000);
   const CH = { WHATSAPP: "WhatsApp", EMAIL: "email", COPY: "tin (sao chép)" } as const;
   d.messageLogs
     .filter((m) => (b ? m.bookingId === b.id : !!r && m.requestId === r.id && !m.bookingId))
@@ -102,6 +105,7 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, place }: {
     });
   notes.forEach((n) => evs.push({ at: n.createdAt, kind: "note", who: n.authorId, title: "", body: n.body, mine: n.authorId === user.id, guest: !n.authorId, note: true, human: true }));
   audit.forEach((a) => {
+    if (told(a)) return;
     const t = auditText(a, { currency: booking?.currency, showPrice: user.role !== "MARKETING", users });
     if (t) evs.push({ at: a.createdAt, kind: a.entity === "payment" || a.entity === "payment_due" || a.action.startsWith("invoice.") ? "payment" : a.entity === "ops_service" ? "ops" : "system", who: a.userId, title: t });
   });
@@ -121,7 +125,7 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, place }: {
           logCount={logEv.length}
           extra={
             <>
-              <InfoTip><Lock className="size-3" /> Chỉ nhân viên thấy. Internal notes: chữ người viết (ghi chú nội bộ, nhật ký điều hành, nội dung follow-up) — không sửa, không xoá được. Activity log: thay đổi hệ thống tự ghi; thay đổi liền nhau của cùng người trong 30 phút gộp 1 dòng.</InfoTip>
+              <InfoTip><Lock className="size-3" /> Chỉ nhân viên thấy. Internal notes: chữ người viết (ghi chú nội bộ, Operation notes, nội dung follow-up) — không sửa, không xoá được. Activity log: thay đổi hệ thống tự ghi; thay đổi liền nhau của cùng người trong 30 phút gộp 1 dòng.</InfoTip>
               {b && r && <Link href={leadUrl(r)} className="text-xs text-primary hover:underline">Trước khi chốt <ArrowRight className="inline size-3" /></Link>}
             </>
           }
@@ -213,6 +217,9 @@ function groupLog<T extends { at: string; kind: string; who?: string; more?: T[]
   }
   return out;
 }
+
+/** Thao tác trên booking ghi cả audit lẫn nhật ký điều hành */
+const ALSO_OPS_LOG = new Set(["update", "send_to_ops", "ops_completed", "ops_reopened", "cancel", "restore"]);
 
 /** Ô của request / booking trong nhật ký "Sửa: …" */
 const FIELD_LABEL: Record<string, string> = {

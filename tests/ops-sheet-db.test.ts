@@ -13,6 +13,7 @@ import * as P from "@/app/actions/ops-pending";
 import { db, getBooking } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
 import { addDays, todayISO } from "@/lib/domain/dates";
+import { askedKey } from "@/lib/domain/ops";
 import { selectableSupplier } from "@/lib/domain/suppliers";
 import { actAs } from "@/lib/session";
 
@@ -138,6 +139,20 @@ describe("NCC trả lời trong lúc điều hành đang sửa", () => {
     expect((await svcs(b)).map((x) => [x.st, x.br, x.note])).toEqual([["BOOKED", "KS-998877", "tầng cao"]]);
     expect((await as(opsU, () => B.saveService(b, s.id, {}, fd({ ...form, status: "ON_HOLD" })))).error).toMatch(/NCC vừa trả lời/);
     expect((await patch(b, s.id, { status: "WAITLIST", statusWas: "REQUESTED" })).error).toMatch(/NCC vừa trả lời/);
+  });
+  it("NCC xác nhận từ trang mở sẵn trước lúc dời ngày: không nhận, tải lại xem ngày mới thì nhận", async () => {
+    const b = await mk(); await add(b); await send(b);
+    const [s] = await svcs(b);
+    await patch(b, s.id, { payee: supA });
+    const token = (await as(opsU, () => O.createSupplierRequest(b, supA))).link!.split("/s/")[1];
+    const sees = async () => askedKey((await db()).services.find((x) => x.id === s.id)!);
+    const seen = await sees();
+    await q("UPDATE app.ops_service SET date = date + 30, check_out = check_out + 30, status = 'PENDING' WHERE id = $1", [s.id]);
+    expect((await O.supplierRespond({ token, serviceId: s.id, reply: "CONFIRM", bookingRef: "OLD", seen })).error).toMatch(/vừa đổi/);
+    expect((await svcs(b)).map((x) => [x.st, x.br])).toEqual([["PENDING", null]]);
+    expect((await O.supplierConfirmAll({ token, bookingRef: "OLD", seen: { [s.id]: seen } })).error).toMatch(/vừa đổi/);
+    expect(await O.supplierConfirmAll({ token, bookingRef: "NEW", seen: { [s.id]: await sees() } })).toEqual({ ok: true, count: 1 });
+    expect((await svcs(b)).map((x) => [x.st, x.br])).toEqual([["BOOKED", "NEW"]]);
   });
   it("dòng Cần đổi / Cần huỷ: không gửi lại yêu cầu mang số cũ, NCC không xác nhận được qua link cũ", async () => {
     const b = await mk(); await add(b); await send(b);

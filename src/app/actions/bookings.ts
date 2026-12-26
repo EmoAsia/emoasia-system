@@ -11,7 +11,7 @@ import { sendFormVersion } from "@/lib/data/booking-form";
 import { mainQuoteServices } from "@/lib/data/quote-copy";
 import { assignGuideOf, moveGuideAssignment, type GuideRow } from "@/lib/data/guide-assign";
 import { applyTripChange, previewTripChange } from "@/lib/data/trip-change";
-import { impactText, tripDatesError, type ImpactLine, type TripImpact } from "@/lib/domain/trip-change";
+import { impactText, tripDatesError, untold, type ImpactLine, type TripImpact } from "@/lib/domain/trip-change";
 import { resolvePayee, samePayee, stillOperating } from "@/lib/data/ops-sheet";
 import { IMPORT_COST_DESCRIPTION, guideIdOf, isImportCostLine, missingPayee, needsSupplier } from "@/lib/domain/suppliers";
 import { describeBookingChanges } from "@/lib/domain/resources";
@@ -256,7 +256,7 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
   touch(b.id);
   const drift = changedKeys.includes("fxRate") && v.currency === "USD" ? fxDriftText(v.fxRate, d.settings.usdRate) : undefined;
   const clash = conflictNotice(user, d, conflicts);
-  return { ok: true, notice: [clash.notice, ...lines.map((x) => x.text), drift].filter(Boolean).join(". ") || undefined, noticeHref: clash.noticeHref };
+  return { ok: true, notice: [clash.notice, ...untold(lines, form.get("told")), drift].filter(Boolean).join(". ") || undefined, noticeHref: clash.noticeHref };
 }
 
 /** Sales gửi điều hành → khoá code & giá (D11, mục 5.1); bắt buộc chọn 1 người team Ops phụ trách và báo cho người đó */
@@ -918,7 +918,7 @@ export async function addOpsLog(bookingId: string, _: FormState, form: FormData)
   const content = String(form.get("content") ?? "").trim();
   if (!content) return { fieldErrors: { content: "Nhập nội dung" } };
   const query = await q();
-  await insertRow(query, "ops_log", { bookingId, date: todayISO(), content, byId: user.id });
+  await insertRow(query, "ops_log", { bookingId, date: todayISO(), content, byId: user.id, manual: true });
   // Sales ghi (chuyển yêu cầu của khách) → báo điều hành; điều hành ghi thì không báo (dùng @tên ở Hoạt động nếu cần)
   if (!canEditOps(user)) await notifyOps(query, b, user, `${user.name} ghi nhật ký điều hành: ${content.slice(0, 200)}`, { log: false });
   touch(b.id);

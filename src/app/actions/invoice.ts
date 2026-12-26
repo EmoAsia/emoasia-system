@@ -11,7 +11,8 @@ import { sql, type Query } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
 import { DOC_MODES, INVOICE_CURRENCIES, INVOICE_GROUPS, defaultInstallments, invoiceRate, keepPaidInstallments, linesFromBooking, uninvoiced, type CustomerInvoice, type DocMode } from "@/lib/domain/invoice";
 import { bookingInvoiceCalcs } from "@/lib/invoice-view";
-import type { Booking, User } from "@/lib/domain/types";
+import type { Booking, Payment, User } from "@/lib/domain/types";
+import { waitingPayments } from "@/lib/domain/finance/txn";
 import { insertDefaultInvoice, invoiceDefaults } from "@/lib/invoice-create";
 import { canRecordPayment, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -163,8 +164,8 @@ export async function syncInvoiceWithBooking(id: string): Promise<{ ok?: boolean
   const d = await db();
   const lines = linesFromBooking(inv, b, invoiceDefaults(d.settings, d.quotes.find((x) => x.id === b.acceptedQuoteId)).split);
   if (!lines.length) return { error: "Booking chưa có giá bán" };
-  const { calc } = bookingInvoiceCalcs(b, d.customerInvoices, d.payments, todayISO()).find((x) => x.inv.id === id)!;
-  const installments = keepPaidInstallments(inv.installments.length ? inv.installments : defaultInstallments(inv.issuedDate, b.startDate), calc);
+  const calcOf = (payments: Payment[]) => bookingInvoiceCalcs(b, d.customerInvoices, payments, todayISO()).find((x) => x.inv.id === id)!.calc;
+  const installments = keepPaidInstallments(inv.installments.length ? inv.installments : defaultInstallments(inv.issuedDate, b.startDate), calcOf(d.payments), calcOf([...d.payments, ...waitingPayments(d.finTxns.filter((t) => t.bookingId === b.id))]));
   const res = await txOrError(await sql(), async (q) => {
     await lockInvoice(q, id, inv.updatedAt);
     await updateRow(q, "customer_invoice", id, { lines: JSON.stringify(lines), installments: JSON.stringify(installments), fxRate: invoiceRate(inv, b), updatedAt: new Date() });

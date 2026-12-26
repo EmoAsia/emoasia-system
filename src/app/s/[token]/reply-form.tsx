@@ -22,7 +22,7 @@ const savedBy = () => { try { return localStorage.getItem(BY_KEY) ?? ""; } catch
 const keepBy = (v: string) => { try { if (v.trim()) localStorage.setItem(BY_KEY, v.trim()); } catch { /* chế độ ẩn danh */ } };
 
 /** Nhiều dịch vụ cùng xác nhận bằng 1 mã */
-export function ConfirmAll({ token, count }: { token: string; count: number }) {
+export function ConfirmAll({ token, count, seen }: { token: string; count: number; seen: Record<string, string> }) {
   const [ref, setRef] = useState("");
   const [by, setBy] = useState("");
   const [state, setState] = useState<{ pending?: boolean; error?: string }>({});
@@ -33,7 +33,7 @@ export function ConfirmAll({ token, count }: { token: string; count: number }) {
         e.preventDefault();
         setState({ pending: true });
         keepBy(by);
-        const r = await supplierConfirmAll({ token, bookingRef: ref, by }).catch(() => LOST);
+        const r = await supplierConfirmAll({ token, bookingRef: ref, by, seen }).catch(() => LOST);
         setState({ error: r.error });
       }}
     >
@@ -51,7 +51,7 @@ export function ConfirmAll({ token, count }: { token: string; count: number }) {
  * `booked`: đã xác nhận rồi, chỉ còn bổ sung mã / lái xe / ghi chú; đổi ý thì gọi điều hành (có thể đã trả tiền).
  * `answered`: đã trả lời (giữ chỗ, chờ, hết chỗ) → bấm Sửa trả lời mới hiện lại các nút.
  */
-export function ReplyForm({ token, serviceId, defaultRef, booked, answered, today, driver: driver0 }: { token: string; serviceId: string; defaultRef?: string; booked?: boolean; answered?: boolean; today: string; /** Dòng xe: lái xe đang có */ driver?: string }) {
+export function ReplyForm({ token, serviceId, seen, defaultRef, booked, answered, today, driver: driver0 }: { token: string; serviceId: string; /** Nội dung dịch vụ lúc mở trang (`askedKey`) */ seen: string; defaultRef?: string; booked?: boolean; answered?: boolean; today: string; /** Dòng xe: lái xe đang có */ driver?: string }) {
   const [edit, setEdit] = useState(!answered);
   const [driver, setDriver] = useState(driver0 ?? "");
   const [reply, setReply] = useState<SupplierReply | null>(null);
@@ -79,7 +79,7 @@ export function ReplyForm({ token, serviceId, defaultRef, booked, answered, toda
             e.preventDefault();
             setState({ pending: true });
             keepBy(by);
-            const r = await supplierRespond({ token, serviceId, reply, bookingRef: ref, holdUntil: hold, note, by, driverInfo: driver }).catch(() => LOST);
+            const r = await supplierRespond({ token, serviceId, seen, reply, bookingRef: ref, holdUntil: hold, note, by, driverInfo: driver }).catch(() => LOST);
             setState(r.ok ? { done: OPTIONS.find((o) => o[0] === reply)![1] } : { error: r.error });
           }}
         >
