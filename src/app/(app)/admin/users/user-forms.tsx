@@ -61,6 +61,7 @@ export function UserDialog({ u }: { u?: User }) {
       {(e) => (
         <>
           <Field label="Họ tên *" htmlFor="name" error={e.name}><Input id="name" name="name" defaultValue={u?.name} /></Field>
+          <Field label="Tên gửi khách" htmlFor="nickname" info="Nick name khách thấy ở chương trình, voucher, tin nhắn và email. Để trống thì dùng họ tên."><Input id="nickname" name="nickname" defaultValue={u?.nickname} /></Field>
           <Field label="Email *" htmlFor="email" error={e.email}><Input id="email" name="email" type="email" defaultValue={u?.email} /></Field>
           <Field label="Vai trò" htmlFor="role" error={e.role}>
             <NativeSelect id="role" name="role" defaultValue={u?.role ?? "USER"}>

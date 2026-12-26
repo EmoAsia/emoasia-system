@@ -7,6 +7,7 @@ import { addDays, fmtDate, todayISO, vnDay } from "@/lib/domain/dates";
 import { slimPrices, slimProduct, supplierStars } from "@/lib/domain/catalog-slim";
 import { packRows } from "@/lib/pack-rows";
 import { messageVars, needsBooking } from "@/lib/domain/message";
+import { clientName } from "@/lib/domain/user-name";
 import { quoteValidUntil } from "@/lib/domain/program";
 import { BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import { quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote-owner";
@@ -85,7 +86,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
         templates: d.messageTemplates.filter((t) => t.active && (b || !needsBooking(t))),
         vars: messageVars({
           customer: customerName,
-          sales: owner2?.name,
+          sales: owner2 && clientName(owner2),
           bookingNo: b?.bookingNo,
           startDate: q.startDate,
           pax: headCount(q),

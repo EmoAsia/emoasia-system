@@ -16,6 +16,7 @@ import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { AutoRefresh } from "@/components/live";
 import { SendMessageDialog } from "@/components/send-message-dialog";
 import { messageVars, needsBooking } from "@/lib/domain/message";
+import { clientName } from "@/lib/domain/user-name";
 import { markTripRead } from "@/lib/data/notifications";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { CustomerKindBadge, FollowUpAlert, ToneBadge } from "@/components/status-badge";
@@ -116,9 +117,10 @@ export async function TripView({ id, section, scope, content, quoteId }: {
   const dues = view?.finance.dues ?? [];
   const nextDue = dues.find((x) => x.state !== "PAID" && !x.waiting);
   const overdue = dues.find((x) => x.state === "OVERDUE" && !x.waiting);
+  const salesUser = users.get(b?.salesId ?? r.salesId ?? "");
   const msgVars = messageVars({
     customer: b?.customerName ?? r.customerName,
-    sales: users.get(b?.salesId ?? r.salesId ?? "")?.name,
+    sales: salesUser && clientName(salesUser),
     bookingNo: b?.bookingNo,
     startDate: b?.startDate ?? r.travelStart,
     endDate: b?.endDate,
