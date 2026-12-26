@@ -6,7 +6,7 @@ import { isOutsideVisitor } from "@/lib/data/program-views";
 import { db } from "@/lib/data/repo";
 import { paxNote } from "@/lib/domain/guests";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
-import { askedKey, awaitsSupplier, needsPassport, requestExtras, serviceQtyText } from "@/lib/domain/ops";
+import { askedKey, awaitsSupplier, extraDetail, needsPassport, requestExtras, serviceQtyText } from "@/lib/domain/ops";
 import type { OpsService } from "@/lib/domain/types";
 import { ConfirmAll, ReplyForm } from "./reply-form";
 
@@ -56,7 +56,7 @@ export default async function SupplierRequestPage({ params }: { params: Promise<
               <h2 className="font-medium">{s.description}</h2>
               <p className="text-sm text-muted-foreground">
                 {s.startTime && <b className="font-medium text-foreground">{s.startTime} </b>}{fmtDate(s.date)}{s.checkOut && <> → {fmtDate(s.checkOut)}</>}
-                {s.detail && <> · {s.detail}</>} · {serviceQtyText(s)}
+                {extraDetail(s) && <> · {s.detail}</>} · {serviceQtyText(s)}
               </p>
               {requestExtras(s, trip).map((x) => <p key={x} className="text-sm text-muted-foreground">{x}</p>)}
               {s.note && <p className="text-sm">Ghi chú: {s.note}</p>}

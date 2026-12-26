@@ -60,7 +60,7 @@ import { PanelSlot } from "@/components/side-panel";
 import { payRequestsData } from "@/lib/data/payment-requests";
 import { PAY_REQ_STATUS_LABEL, requestedByService, serviceRequestState } from "@/lib/domain/payment-request";
 import { FORM_FIELDS, otherService, type FormField, type PendingDetail } from "@/lib/domain/booking-form";
-import { hotelRooms, requestQuantityText } from "@/lib/domain/ops";
+import { extraDetail, hotelRooms, requestQuantityText } from "@/lib/domain/ops";
 import type { OpsService } from "@/lib/domain/types";
 import { ResolveAllCancelButton, ResolveCancelButton, ResolveChangeButton, SupplierNoteButton } from "./pending-client";
 import { CANCEL_REASON_LABEL } from "@/lib/domain/booking-state";
@@ -241,7 +241,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
       name: (
         <>
           <div className="font-medium">{s.description}</div>
-          <div className="text-xs text-muted-foreground">{[s.region, s.detail].filter(Boolean).join(" · ")} {/* nút thêm ghi chú nằm cùng dòng này */}
+          <div className="text-xs text-muted-foreground">{[s.region, extraDetail(s)].filter(Boolean).join(" · ")} {/* nút thêm ghi chú nằm cùng dòng này */}
             <NoteCell {...ref} value={s.note} editable={editable} />
           </div>
         </>

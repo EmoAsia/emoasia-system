@@ -97,7 +97,7 @@ export function requestExtras(s: RequestLine, trip: { flights?: Flight[]; servic
 
 const requestLineText = (s: RequestLine) => {
   const when = [s.startTime, s.checkOut ? `${vnDate(s.date)} → ${vnDate(s.checkOut)}` : vnDate(s.date)].filter(Boolean).join(" ");
-  return `${s.description}${s.detail ? ` – ${s.detail}` : ""}${when ? ` · ${when}` : ""}${s.quantity ? ` · ${serviceQtyText(s)}` : ""}${s.note ? ` · ${s.note}` : ""}`;
+  return `${s.description}${extraDetail(s) ? ` – ${s.detail}` : ""}${when ? ` · ${when}` : ""}${s.quantity ? ` · ${serviceQtyText(s)}` : ""}${s.note ? ` · ${s.note}` : ""}`;
 };
 const signOff = (operator?: { name: string; phone?: string }) => `Cảm ơn anh/chị!${operator ? `\n${operator.name} – EmoAsia Travel${operator.phone ? ` · ${operator.phone}` : ""}` : ""}`;
 
@@ -182,6 +182,8 @@ export interface CheckItem {
   detail?: string;
 }
 
+/** Chi tiết (loại xe, ngôn ngữ…) chưa nằm trong tên dịch vụ: "Đón sân bay · 16 chỗ" không ghi "16 chỗ" lần nữa */
+export const extraDetail = (s: { description: string; detail?: string | null }) => (s.detail?.trim() && !s.description.toLowerCase().includes(s.detail.trim().toLowerCase()) ? s.detail : undefined);
 /** Dòng của một yêu cầu đang chờ NCC trả lời; Chưa đặt = đã hỏi / đã đặt rồi dời ngày, phải trả lời lại theo ngày mới */
 export const awaitsSupplier = (s: Pick<OpsService, "status" | "pendingAction">) => (s.status === "REQUESTED" || s.status === "PENDING") && !s.pendingAction;
 /** Nội dung NCC đang thấy ở dòng dịch vụ (ngày, giờ, số lượng, tên). Trả lời từ trang mở sẵn mà nội dung đã đổi thì không nhận — NCC xác nhận ngày cũ mà app ghi vào ngày mới */
