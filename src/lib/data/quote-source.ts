@@ -26,8 +26,8 @@ export function newQuoteInfo(own: QuoteOwnerRef, r?: Lead, b?: Booking) {
 /** Ngày đến, số khách đang ghi ở request / booking (`undefined` = chưa ghi) */
 export function tripNow(own: QuoteOwnerRef, r?: Lead, b?: Booking): TripNow {
   return b && own.bookingId
-    ? { startDate: b.startDate, pax: b.adults + b.children, adults: b.adults, children: b.children }
-    : { startDate: r?.travelStart, pax: r?.pax, paxMax: r?.paxMax };
+    ? { startDate: b.startDate, pax: b.adults + b.children, adults: b.adults, children: b.children, days: diffDays(b.startDate, b.endDate) + 1 }
+    : { startDate: r?.travelStart, pax: r?.pax, paxMax: r?.paxMax, days: r?.days };
 }
 
 type PriceData = Pick<DB, "products" | "productPrices" | "settings">;

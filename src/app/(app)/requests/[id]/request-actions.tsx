@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { addDays, diffDays, fmtDate } from "@/lib/domain/dates";
+import { pricesInBooking, sellingPriceRaw } from "@/lib/domain/finance/price";
 import { paxOf, paxText } from "@/lib/domain/pax-range";
 import { stateAfter } from "@/lib/domain/request-list";
 import { TourCodeField, suggestTourCode, useTourCode, type CodeSales } from "@/components/tour-code-field";
@@ -232,13 +233,15 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
   const fromQuote = quotes[0];
   const [sourceId, setSourceId] = useState<string | undefined>(fromQuote?.id);
   const q = quotes.find((x) => x.id === sourceId);
-  // Tiền tệ giá bán: theo tiền tệ đã báo khách (không có báo giá: USD); giá báo giá (VND) quy theo tỷ giá đang nhập
+  // Tiền tệ giá bán: theo tiền tệ đã báo khách (không có báo giá: USD). Đã báo USD thì giữ đúng số USD đó, tỷ giá nhập ở đây chỉ để ra VND
   const [currency, setCurrency] = useState<BookingCurrency>(fromQuote?.currency ?? "USD");
   const [fx, setFx] = useState(String(fromQuote?.usdRate || usdRate));
-  const conv = (vnd: number, cur = currency, rate = fx) => (cur === "USD" ? Math.round(vnd / (Number(rate) || 1)) : vnd);
-  const [vn, setVn] = useState(q ? String(conv(q.landTourVN)) : "");
-  const [intl, setIntl] = useState(q ? String(conv(q.landTourIntl)) : "");
-  const [air, setAir] = useState(q ? String(conv(q.airfare)) : "");
+  const priced = (o: { landTourVN: number; landTourIntl: number; airfare: number }, cur = currency, rate = fx, src = q) =>
+    pricesInBooking({ currency: cur, fxRate: Number(rate) || 1 }, { ...o, currency: src?.currency, usdRate: src?.usdRate });
+  const first = q && priced(q);
+  const [vn, setVn] = useState(first ? String(first.landTourVN) : "");
+  const [intl, setIntl] = useState(first ? String(first.landTourIntl) : "");
+  const [air, setAir] = useState(first ? String(first.airfare) : "");
   const total = (Number(vn) || 0) + (Number(intl) || 0) + (Number(air) || 0);
   const [adults, setAdults] = useState(String(fromQuote?.adults ?? r.pax ?? 2));
   const [children, setChildren] = useState(String(fromQuote?.children ?? 0));
@@ -257,11 +260,11 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
   const quotePax = q ? q.adults + q.children : 0;
   const options = optionsOf(q);
   const match = q ? options.find((o) => o.pax === paxNow) : undefined;
-  const matchApplied = match && Number(vn) === conv(match.landTourVN) && Number(intl) === conv(match.landTourIntl) && Number(air) === conv(match.airfare);
-  const applyTier = (o: (typeof options)[number], cur = currency, rate = fx) => {
-    setVn(String(conv(o.landTourVN, cur, rate)));
-    setIntl(String(conv(o.landTourIntl, cur, rate)));
-    setAir(String(conv(o.airfare, cur, rate)));
+  const matchPrice = match && priced(match);
+  const matchApplied = matchPrice && Number(vn) === matchPrice.landTourVN && Number(intl) === matchPrice.landTourIntl && Number(air) === matchPrice.airfare;
+  const applyTier = (o: (typeof options)[number], cur = currency, rate = fx, src = q) => {
+    const p = priced(o, cur, rate, src);
+    setVn(String(p.landTourVN)); setIntl(String(p.landTourIntl)); setAir(String(p.airfare));
   };
   /** Đổi nguồn: RV khác → lấy lại giá, ngày, số khách, tiền tệ theo RV đó; tự nhập → chỉ xoá giá */
   const pick = (x?: QuoteForBooking) => {
@@ -273,10 +276,10 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
     const rate = String(x.usdRate || usdRate);
     setCurrency(x.currency);
     setFx(rate);
-    applyTier(optionsOf(x)[0], x.currency, rate);
+    applyTier(optionsOf(x)[0], x.currency, rate, x);
   };
   const convert = usePriceConvert();
-  // Đổi tiền tệ → quy lại giá: đang lấy theo báo giá thì tính từ giá gốc VND, tự nhập thì quy số trong ô. Đổi tỷ giá chỉ quy lại giá của báo giá
+  // Đổi tiền tệ → quy lại giá: đang lấy theo báo giá thì tính từ giá báo giá, tự nhập thì quy số trong ô. Đổi tỷ giá chỉ quy lại giá của báo giá VND
   const base = q ? (matchApplied && match ? match : options[0]) : undefined;
   const onCurrency = (c: BookingCurrency) => {
     setCurrency(c);
@@ -352,7 +355,7 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
             !matchApplied && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm sm:col-span-2">
                 <span>
-                  Báo giá có giá cho nhóm <b>{match.pax} khách</b>: tổng {moneyCur(conv(match.landTourVN + match.landTourIntl + match.airfare), currency)}
+                  Báo giá có giá cho nhóm <b>{match.pax} khách</b>: tổng {moneyCur(sellingPriceRaw(priced(match)), currency)}
                 </span>
                 <Button type="button" size="sm" variant="outline" onClick={() => applyTier(match)}>Dùng giá nhóm {match.pax} khách</Button>
               </div>

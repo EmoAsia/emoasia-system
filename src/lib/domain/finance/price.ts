@@ -12,9 +12,14 @@ export const bookingToVnd = (b: BookingMoney, n: number) => Math.round((n || 0) 
 /** Quy số VND (vd. giá từ báo giá) ra tiền tệ booking — USD làm tròn đô */
 export const vndToBooking = (b: BookingMoney, vnd: number) => (b.currency === "USD" ? Math.round((vnd || 0) / (b.fxRate || 1)) : Math.round(vnd || 0));
 
-/** Giá từ báo giá (VND) → theo tiền tệ booking (để ghi vào booking / so với giá bán) */
-export function pricesInBooking<P extends { landTourVN: number; landTourIntl: number; airfare: number }>(b: BookingMoney, p: P) {
-  return { landTourVN: vndToBooking(b, p.landTourVN), landTourIntl: vndToBooking(b, p.landTourIntl), airfare: vndToBooking(b, p.airfare) };
+/**
+ * Giá từ báo giá (VND) → theo tiền tệ booking (để ghi vào booking / so với giá bán).
+ * Đã báo khách bằng USD và booking tính USD: giữ đúng số USD đã báo (quy theo tỷ giá báo giá) — tỷ giá booking chỉ để tính ra VND,
+ * không thì sửa tỷ giá là đổi luôn giá khách đã đồng ý.
+ */
+export function pricesInBooking<P extends { landTourVN: number; landTourIntl: number; airfare: number; currency?: "USD" | "VND"; usdRate?: number }>(b: BookingMoney, p: P) {
+  const m = b.currency === "USD" && p.currency === "USD" && p.usdRate ? { currency: b.currency, fxRate: p.usdRate } : b;
+  return { landTourVN: vndToBooking(m, p.landTourVN), landTourIntl: vndToBooking(m, p.landTourIntl), airfare: vndToBooking(m, p.airfare) };
 }
 
 /** Giá bán theo tiền tệ booking (chưa quy đổi) */
