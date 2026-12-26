@@ -14,7 +14,6 @@ import { canRequestServices, canSeeBooking } from "@/lib/rbac";
 import { bookingUrl } from "@/lib/trip-nav";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { InfoTip } from "@/components/info-tip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { FormItemDialog, FormNoteBox, FormRowMenu, SendUpdateButton, type ItemDialogProps } from "./services-client";
 import { Pill } from "@/components/lean";

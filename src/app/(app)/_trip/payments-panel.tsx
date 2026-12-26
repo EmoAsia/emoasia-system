@@ -19,12 +19,16 @@ import { PAYMENT_KIND_LABEL } from "@/lib/domain/labels";
 import type { Booking, User } from "@/lib/domain/types";
 import { money } from "@/lib/format";
 import { bookingInvoiceCalcs, invoiceDocData } from "@/lib/invoice-view";
-import { canVoidTxn } from "@/lib/rbac";
+import { canManageFinance, canVoidTxn } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
+import { payRequestsData } from "@/lib/data/payment-requests";
+import { isOpenRequest, PAY_REQ_STATUS_LABEL } from "@/lib/domain/payment-request";
 import { AddPaymentDialog } from "../bookings/[id]/booking-actions";
+import { WithdrawRequestButton } from "../bookings/[id]/ops/pending-client";
 import { AssignInvoiceSelect } from "../bookings/[id]/assign-invoice";
 import { NewInvoiceButton } from "../bookings/[id]/invoices/invoice-client";
 import { VoidTxnButton } from "../finance/_lib/finance-client";
+import { RefundAction } from "./refund-action";
 import { SyncInvoiceButton } from "./sync-invoice";
 import { DUE_TONE, installmentBadge, invoiceBadge } from "@/lib/invoice-labels";
 
@@ -32,7 +36,7 @@ import { DUE_TONE, installmentBadge, invoiceBadge } from "@/lib/invoice-labels";
  * Tài chính › Thu của booking: số tổng → tiền khách đã trả (kể cả khoản sales ghi đang chờ Kế toán) → các invoice
  * (đợt thanh toán + trạng thái, ghi tiền từ đợt). Lịch thu (nhắc trên Hôm nay, công nợ) sinh từ các đợt trong invoice.
  */
-export function PaymentsPanel({
+export async function PaymentsPanel({
   d, user, b, finance, today, canPay,
 }: {
   d: DB;
@@ -58,6 +62,12 @@ export function PaymentsPanel({
   // Trạng thái từng đợt theo công nợ chung (đợt chờ xác nhận, số lẻ…), không tính lại ở đây
   const dueOf = new Map(finance.dues.map((x) => [x.id, x]));
   const form = paymentForm(d, user, b, finance, today);
+  // Đề nghị hoàn tiền khách: đang chờ kế toán, hoặc bị từ chối 30 ngày gần đây
+  const pr = await payRequestsData();
+  const recent = new Date(Date.now() - 30 * 86400e3).toISOString();
+  const refundIds = new Set(pr.lines.filter((l) => l.bookingId === b.id).map((l) => l.requestId));
+  const refunds = pr.requests.filter((r) => r.kind === "REFUND" && refundIds.has(r.id) && (isOpenRequest(r) || (r.status === "REJECTED" && (r.rejectedAt ?? "") >= recent)));
+  const guideName = (id?: string) => d.resources.find((r) => r.id === id)?.name;
 
   return (
     <div className="@container space-y-4">
@@ -77,9 +87,30 @@ export function PaymentsPanel({
         <CardHeader>
           <CardTitle>Tiền khách đã trả</CardTitle>
           {!finance.ended && finance.holding > 0 && <CardDescription>Còn giữ của khách {money(finance.holding)}đ</CardDescription>}
-          {canPay && <CardAction><AddPaymentDialog {...form} trigger={<Button variant="outline" size="sm">{off ? "+ Ghi hoàn tiền" : "+ Ghi thanh toán"}</Button>} /></CardAction>}
+          {canPay && (
+            <CardAction className="flex flex-wrap justify-end gap-2">
+              {finance.paid > 0.5 && <RefundAction d={d} user={user} b={b} f={finance} today={today} />}
+              {!off && <AddPaymentDialog {...form} trigger={<Button variant="outline" size="sm">+ Ghi thanh toán</Button>} />}
+            </CardAction>
+          )}
         </CardHeader>
         <CardContent>
+          {refunds.length > 0 && (
+            <ul className="mb-3 divide-y rounded-lg bg-muted/50 px-3 text-sm">
+              {refunds.map((r) => (
+                <li key={r.id} className="flex items-center justify-between gap-2 py-2">
+                  <div className="min-w-0">
+                    <div className="font-medium">Đề nghị hoàn tiền <span className={cn("text-xs font-normal", r.status === "REJECTED" ? "text-rose-700" : "text-amber-700")}>{PAY_REQ_STATUS_LABEL[r.status]}</span></div>
+                    <div className="truncate text-xs text-muted-foreground">{[r.status === "REJECTED" && r.rejectReason, r.currency === "USD" && r.originalAmount && fmtInv("USD", r.originalAmount), r.note, r.payeeInfo].filter(Boolean).join(" · ")}</div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <span className="text-rose-700 tabular-nums">−{money(r.amount)}</span>
+                    {r.status === "PENDING" && (r.requestedById === user.id || canManageFinance(user)) && <WithdrawRequestButton id={r.id} label={`hoàn tiền ${money(r.amount)}`} />}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
           {txns.length === 0 && <p className="text-sm text-muted-foreground">Chưa có thanh toán.</p>}
           {unassigned > 0 && (
             <p className="mb-1 flex items-start gap-1.5 text-xs text-amber-700"><TriangleAlert className="mt-0.5 size-3.5 shrink-0" /> {unassigned} khoản chưa gán invoice: invoice của khách chưa trừ khoản này.</p>
@@ -98,7 +129,7 @@ export function PaymentsPanel({
                         ? <AssignInvoiceSelect txnId={t.id} value={active.some((x) => x.inv.id === t.invoiceId) ? t.invoiceId : undefined} invoices={form.invoices} label={`${kind} ${money(t.amount)}`} />
                         : <span className="font-mono text-xs font-normal text-muted-foreground">{active.find((x) => x.inv.id === t.invoiceId)?.inv.invoiceNo}</span>)}
                     </div>
-                    <div className="truncate text-xs text-muted-foreground">{[t.currency === "USD" && t.originalAmount && `${fmtInv("USD", t.originalAmount)} × ${money(t.fxRate)}`, t.method, t.note].filter(Boolean).join(" · ")}</div>
+                    <div className="truncate text-xs text-muted-foreground">{[t.currency === "USD" && t.originalAmount && `${fmtInv("USD", t.originalAmount)} × ${money(t.fxRate)}`, !refund && t.resourceId && `Guide ${guideName(t.resourceId)} thu hộ`, t.method, t.note].filter(Boolean).join(" · ")}</div>
                     {waiting && (t.flagNote
                       ? <div className="text-xs text-rose-700">Kế toán chưa thấy tiền: {t.flagNote}</div>
                       : <div className="text-xs text-amber-700">Đã báo trả, chờ kế toán xác nhận</div>)}

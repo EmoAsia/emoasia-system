@@ -1,10 +1,12 @@
 import "server-only";
 import type { PaymentFormProps } from "@/app/(app)/bookings/[id]/booking-actions";
+import type { RefundFormProps } from "@/app/(app)/_trip/refund-dialog";
 import type { IncomingRow, PickBooking } from "@/app/(app)/cash/income-client";
 import { bookingRate, inBookingCurrency, type BookingFinance } from "../domain/finance";
+import { bookingGuideIds } from "../domain/finance/guide";
 import { isAwaitingConfirm, waitingPayments } from "../domain/finance/txn";
 import { priceTolerance } from "../domain/invoice";
-import { PAYMENT_KIND_LABEL } from "../domain/labels";
+import { PAYMENT_KIND_LABEL, TXN_KIND_LABEL } from "../domain/labels";
 import type { Booking, ID, User } from "../domain/types";
 import { canManageFinance, canRecordPayment } from "../rbac";
 import { rowsOf } from "./core-cache";
@@ -23,12 +25,24 @@ export function paymentForm(d: CoreDB, user: User, b: Booking, f: BookingFinance
     today,
     invoices: invoices.map((x) => ({ id: x.id, label: [x.invoiceNo, x.title, x.billTo?.name].filter(Boolean).join(" · ") })),
     funds: canManageFinance(user) ? fundOptionsOf(d) : undefined,
-    // Booking đã huỷ: chỉ còn hoàn tiền khách
-    preset: b.status === "CANCELLED"
-      ? { kind: "REFUND", currency: b.currency ?? "VND", amount: Math.round((f.refundDue / bookingRate(b)) * 100) / 100 || undefined, invoiceId: invoices[0]?.id, note: "Hoàn tiền huỷ tour" }
-      : due
+    guides: bookingGuideIds(b.id, d).map((id) => ({ id, name: d.resources.find((r) => r.id === id)!.name })),
+    preset: due
       ? { kind: due.part, currency: due.currency, amount: due.owed, invoiceId: due.invoiceId, note: due.invoiceId ? due.label : undefined }
       : { kind: "BALANCE", currency: invoices.length === 1 ? invoices[0].currency : b.currency ?? "VND" },
+  };
+}
+
+/**
+ * Dữ liệu form Hoàn tiền khách: điền sẵn phần phải hoàn (booking huỷ: đã thu − phí huỷ; đang chạy: khách trả thừa),
+ * trừ `asked` = VND đang có đề nghị hoàn
+ */
+export function refundForm(d: CoreDB, user: User, b: Booking, f: BookingFinance, today: string, asked = 0): RefundFormProps {
+  const { methods, invoices, funds } = paymentForm(d, user, b, f, today);
+  const off = b.status === "CANCELLED", usd = b.currency === "USD", rate = bookingRate(b);
+  const spare = Math.max(0, (off ? f.refundDue : f.overpaid) - asked);
+  return {
+    bookingId: b.id, methods, invoices, funds, today, requestOnly: !canManageFinance(user), currency: b.currency ?? "VND",
+    usdRate: usd ? rate : d.settings.usdRate, amount: (usd ? Math.round((spare / rate) * 100) / 100 : Math.round(spare)) || undefined, note: off ? "Hoàn tiền huỷ tour" : undefined, cancelled: off,
   };
 }
 
@@ -42,11 +56,15 @@ export async function claimForOnlyInvoice(q: Query, bookingId: ID) {
   );
 }
 
-/** Khoản tiền khách đã báo, chờ Kế toán xác nhận (Thu chi) — cũ nhất lên đầu */
+/** Tiền vào do sales / điều hành báo (tiền khách, NCC hoàn, guide hoàn ứng), chờ Kế toán xác nhận (Thu chi) — cũ nhất lên đầu */
 export function incomingRows(d: CoreDB, today: string): IncomingRow[] {
   const bookings = new Map(d.bookings.map((b) => [b.id, b]));
   const users = new Map(d.users.map((u) => [u.id, u.name]));
   const invNo = new Map(d.customerInvoices.map((i) => [i.id, i.invoiceNo]));
+  const guides = new Map(d.resources.map((r) => [r.id, r.name]));
+  const services = new Map(d.services.map((s) => [s.id, s]));
+  // Tiền NCC hoàn nhưng giữ lại trừ kỳ sau: nằm ở quỹ trả trước của NCC, không vào quỹ công ty
+  const keptAt = new Map(d.finAccounts.filter((a) => a.supplierId).map((a) => [a.id, a.name]));
   // Các khoản đang chờ cộng lại vượt số khách còn phải trả → thường là ghi trùng (Kế toán đã tự ghi, sales báo hai lần)
   const overOf = new Map<ID, number>();
   const over = (b: Booking) => {
@@ -60,15 +78,21 @@ export function incomingRows(d: CoreDB, today: string): IncomingRow[] {
     return n;
   };
   return d.finTxns
-    .filter((t) => isAwaitingConfirm(t) && t.bookingId && (t.kind === "CUSTOMER_IN" || t.kind === "CUSTOMER_REFUND"))
+    .filter((t) => isAwaitingConfirm(t) && t.bookingId)
     .map((t) => {
       const b = bookings.get(t.bookingId!);
+      const fromCustomer = t.kind === "CUSTOMER_IN";
+      const guide = t.resourceId ? guides.get(t.resourceId) : undefined, sv = t.opsServiceId ? services.get(t.opsServiceId) : undefined;
+      const kept = t.accountId ? keptAt.get(t.accountId) : undefined;
       return {
-        id: t.id, bookingId: t.bookingId!, bookingNo: b?.bookingNo ?? "—", customer: b?.customerName ?? "", date: t.date, amount: t.amount, currency: t.currency,
-        value: t.currency === "USD" ? t.originalAmount ?? 0 : t.amount, fxRate: t.fxRate, refund: t.kind === "CUSTOMER_REFUND",
-        kind: t.kind === "CUSTOMER_REFUND" ? PAYMENT_KIND_LABEL.REFUND : t.payKind ? PAYMENT_KIND_LABEL[t.payKind] : "Thanh toán",
+        id: t.id, href: `/bookings/${t.bookingId}/${fromCustomer ? "payments" : "costs"}`, bookingId: t.bookingId!, bookingNo: b?.bookingNo ?? "—", customer: b?.customerName ?? "", date: t.date, amount: t.amount, currency: t.currency,
+        value: t.currency === "USD" ? t.originalAmount ?? 0 : t.amount, fxRate: t.fxRate, fromCustomer,
+        kind: !fromCustomer ? TXN_KIND_LABEL[t.kind] : t.payKind ? PAYMENT_KIND_LABEL[t.payKind] : "Thanh toán",
+        detail: fromCustomer ? guide && `Guide ${guide} thu hộ` : guide ?? (sv && [sv.supplierName, sv.description].filter(Boolean).join(" · ")),
+        // Guide thu hộ: tiền còn ở guide, vào quỹ khi quyết toán
+        heldBy: kept ?? (fromCustomer && guide ? `Guide ${guide}` : undefined),
         invoice: t.invoiceId ? invNo.get(t.invoiceId) : undefined, method: t.method, by: t.createdById ? users.get(t.createdById) : undefined,
-        accountId: t.accountId, flag: t.flagNote, note: t.note, over: b && t.kind === "CUSTOMER_IN" && !t.flagNote ? over(b) : 0,
+        accountId: t.accountId, flag: t.flagNote, note: t.note, over: b && fromCustomer && !t.flagNote ? over(b) : 0,
       };
     })
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -80,8 +104,8 @@ export async function incomeForm(d: CoreDB, user: User, today: string) {
   const views = (await allBookingViews(today)).filter((v) => v.booking.status !== "CANCELLED" && canRecordPayment(user, v.booking));
   const bookings: PickBooking[] = views
     .map(({ booking: b, finance: f }) => {
-      const { id, invoices, preset, usdRate } = paymentForm(d, user, b, f, today);
-      return { id, invoices, preset, usdRate, no: b.bookingNo, code: b.code ?? undefined, customer: b.customerName, start: b.startDate, receivable: f.receivable, waiting: waiting.filter((x) => x.bookingId === b.id) };
+      const { id, invoices, preset, usdRate, guides } = paymentForm(d, user, b, f, today);
+      return { id, invoices, preset, usdRate, guides, no: b.bookingNo, code: b.code ?? undefined, customer: b.customerName, start: b.startDate, receivable: f.receivable, waiting: waiting.filter((x) => x.bookingId === b.id && x.fromCustomer) };
     })
     .sort((a, b) => Number(b.receivable > 0) - Number(a.receivable > 0) || a.start.localeCompare(b.start));
   return { bookings, methods: d.settings.paymentMethods, today, funds: canManageFinance(user) ? fundOptionsOf(d) : undefined, canConfirm: canManageFinance(user) };

@@ -178,7 +178,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
           title={<span className="flex items-center gap-2">Khách {returning ? <Pill tone={returning.tone}>{returning.text}</Pill> : <Pill>Khách mới</Pill>}</span>}
           action={
             <>
-              {editReq && (!bk || canEditBookingSales(user, bk)) && (
+              {(bk ? canEditBookingSales(user, bk) : editReq) && (
                 <ChangeCustomerDialog
                   requestId={r.id}
                   current={customer ? { id: customer.id, name: customer.name, otherTrips: others.requests } : undefined}
@@ -193,6 +193,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
             ["Phone", <Contact key="p" kind="phone" value={r.phone} />],
             ["Email", <Contact key="e" kind="email" value={r.email} />],
             ["Quốc tịch", customer?.nationality ?? r.nationality ?? "—"],
+            ...(customer?.note ? [["Ghi chú khách", <span key="cn" className="whitespace-pre-line text-amber-700">{customer.note}</span>] as [string, React.ReactNode]] : []),
           ]} />
         </Section>
         <Section title="Nhu cầu">
@@ -387,7 +388,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
             {b && view && (
               <>
                 <TabsContent value="payments">
-                  <PaymentsPanel d={d} user={user} b={b} finance={view.finance} today={today} canPay={payOk} />
+                  <PaymentsPanel d={d} b={b} user={user} finance={view.finance} today={today} canPay={payOk} />
                 </TabsContent>
                 {activeTab === "costs" && (
                   <TabsContent value="costs">

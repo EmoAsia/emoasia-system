@@ -20,13 +20,14 @@ import { quotesEnabled } from "@/lib/features";
 import type { BookingFinance } from "@/lib/domain/finance";
 import { CANCEL_REASON_LABEL } from "@/lib/domain/booking-state";
 import { money, pct } from "@/lib/format";
-import { canEditBookingSales, canEditRequest, canRecordPayment, canSeeProfit, canViewBookingQuotes, canViewCustomers } from "@/lib/rbac";
+import { canEditBookingSales, canRecordPayment, canSeeProfit, canViewBookingQuotes, canViewCustomers } from "@/lib/rbac";
 import { bookingQuoteUrl, bookingUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
 import { TripOverviewDays, TripParts } from "./trip-parts";
 import { PriceDriftBanner } from "../../_trip/price-drift";
 import { ProgramMismatchBanner } from "../../_trip/program-mismatch";
 import { AddDocumentForm, ChangeCustomerDialog } from "../../requests/[id]/request-actions";
+import { RefundAction } from "../../_trip/refund-action";
 import { AddPaymentDialog } from "./booking-actions";
 
 const DOC_ICON: Record<DocumentKind, typeof FileText> = { PRICING: Calculator, PROGRAM: MapIcon, INVOICE: Receipt, FOLDER: Folder, OTHER: FileText };
@@ -46,7 +47,6 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
   const showProfit = canSeeProfit(user, b);
   const payOk = canRecordPayment(user, b);
   const editBk = canEditBookingSales(user, b);
-  const editReq = r ? canEditRequest(user, r) : false;
   const customer = r?.customerId ? d.customers.find((x) => x.id === r.customerId) : undefined;
   const others = otherTripsOf(d, customer?.id, r?.id);
   const returning = returningLabel(others);
@@ -84,7 +84,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
         {/* Khối tiền */}
         {b.status === "CANCELLED" ? <CancelledMoney b={b} f={f} showProfit={showProfit} by={users.get(b.cancelledById ?? "")?.name} openCancel={d.services.filter((s) => s.bookingId === b.id && s.pendingAction === "CANCEL" && s.status !== "CANCELLED").length}
           refund={payOk && f.refundDue > 0 && (
-            <AddPaymentDialog {...paymentForm(d, user, b, f, today)} trigger={<Button size="sm" className="ml-auto max-sm:w-full"><Banknote /> Ghi hoàn tiền</Button>} />
+            <RefundAction d={d} user={user} b={b} f={f} today={today} whenDue trigger={<Button size="sm" className="ml-auto max-sm:w-full"><Banknote /> Hoàn tiền</Button>} />
           )} /> : (
         <div className="rounded-xl border bg-card px-4 py-3.5 sm:px-5">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -108,6 +108,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
             {payOk && f.receivable > 0 && (
               <AddPaymentDialog {...paymentForm(d, user, b, f, today)} trigger={<Button size="sm" className="ml-auto max-sm:w-full"><Banknote /> Ghi tiền về</Button>} />
             )}
+            {payOk && f.overpaid > 0 && <RefundAction d={d} user={user} b={b} f={f} today={today} whenDue trigger={<Button size="sm" variant="outline" className="ml-auto max-sm:w-full"><Banknote /> Hoàn tiền</Button>} />}
           </div>
           <Meter
             className="mt-3"
@@ -145,7 +146,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
             title={<span className="flex items-center gap-2">Khách {returning && <Pill tone={returning.tone}>{returning.text}</Pill>}</span>}
             action={
               <>
-                {editReq && r && (
+                {editBk && r && (
                   <ChangeCustomerDialog requestId={r.id} current={customer ? { id: customer.id, name: customer.name, otherTrips: others.requests } : undefined} hasBooking />
                 )}
                 {customer && canViewCustomers(user) && <Button asChild variant="ghost" size="sm"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button>}
@@ -156,6 +157,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
               ["Phone", <Contact key="p" kind="phone" value={b.phone ?? r?.phone} />],
               ["Email", <Contact key="e" kind="email" value={b.email ?? r?.email} />],
               ["Quốc tịch", b.nationality ?? customer?.nationality ?? r?.nationality ?? "—"],
+              ...(customer?.note ? [["Ghi chú khách", <span key="cn" className="whitespace-pre-line text-amber-700">{customer.note}</span>] as Row] : []),
               ["Sales", <>{users.get(b.salesId)?.name ?? "—"}{b.supportSalesId && <span className="text-muted-foreground"> + {users.get(b.supportSalesId)?.name}</span>}</>],
               ["Điều hành", b.opsOwnerId ? users.get(b.opsOwnerId)?.name : <span className="text-muted-foreground">{b.opsStatus === "NOT_SENT" ? "Chưa gửi" : "Chưa gán"}</span>],
             ]} />
