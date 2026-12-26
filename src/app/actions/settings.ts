@@ -43,6 +43,7 @@ function fe(e: z.ZodError) {
 const UserSchema = z
   .object({
     name: z.string().trim().min(2, "Nhập tên"),
+    nickname: opt,
     email: z.string().trim().toLowerCase().email("Email không hợp lệ"),
     role: z.enum(ROLES),
     salesCode: opt,
@@ -71,6 +72,7 @@ export async function saveUser(userId: string | null, _: FormState, form: FormDa
   if (d.users.some((u) => u.email.toLowerCase() === v.email && u.id !== userId)) return { fieldErrors: { email: "Email đã tồn tại" } };
   const data = {
     name: v.name,
+    nickname: v.nickname,
     email: v.email,
     role: v.role,
     salesCode: v.salesCode,
@@ -95,7 +97,7 @@ export async function saveUser(userId: string | null, _: FormState, form: FormDa
     // Đổi tỷ lệ: booking đã chốt giữ tỷ lệ cũ, mặc định áp từ booking chốt ngày mai
     const rates = { solo: data.rateSolo, main: data.ratePairMain, support: data.ratePairSub }, was = { solo: u.rateSolo, main: u.ratePairMain, support: u.ratePairSub };
     const from = rates.solo !== was.solo || rates.main !== was.main || rates.support !== was.support ? v.ratesFrom || addDays(todayISO(), 1) : undefined;
-    await updateRow(query, "app_user", u.id, { ...nullify(data, ["salesCode", "codeTag", "whatsapp"]), ...(from ? { rateHistory: JSON.stringify(changeRates(u, rates, from)) } : {}) });
+    await updateRow(query, "app_user", u.id, { ...nullify(data, ["nickname", "salesCode", "codeTag", "whatsapp"]), ...(from ? { rateHistory: JSON.stringify(changeRates(u, rates, from)) } : {}) });
     await audit(me.id, "app_user", u.id, "update", { role: data.role, teams: data.teams, active: data.active, loginMethods: data.loginMethods, ...(from ? { rates: { from: was, to: rates, closedFrom: from } } : {}) });
     if (!data.active) {
       // khoá → mất quyền ngay

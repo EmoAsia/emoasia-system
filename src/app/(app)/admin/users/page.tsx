@@ -55,7 +55,7 @@ export default async function AdminUsersPage() {
               <TableBody>
                 {d.users.map((u) => (
                   <TableRow key={u.id} className={u.active ? undefined : "opacity-50"}>
-                    <TableCell className="px-6"><div className="font-medium">{u.name}</div><div className="text-xs text-muted-foreground">{u.email}</div></TableCell>
+                    <TableCell className="px-6"><div className="font-medium">{u.name}{u.nickname && <span className="font-normal text-muted-foreground"> · {u.nickname}</span>}</div><div className="text-xs text-muted-foreground">{u.email}</div></TableCell>
                     <TableCell>
                       {ROLE_LABEL[u.role]}
                       {u.teams?.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{u.teams.map((t) => <ToneBadge key={t} t={t === "OPS" ? "amber" : "gray"}>{TEAM_LABEL[t]}</ToneBadge>)}</div>}

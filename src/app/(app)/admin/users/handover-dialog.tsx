@@ -36,6 +36,7 @@ export function HandoverDialog({ u, retired, work, staff, sales }: {
         <>
           <input type="hidden" name="email" value={u.email} />
           <Field label="Họ tên người mới *" htmlFor="newName" error={e.newName}><Input id="newName" name="newName" autoComplete="off" /></Field>
+          <Field label="Tên gửi khách" htmlFor="ho-nickname"><Input id="ho-nickname" name="nickname" autoComplete="off" /></Field>
           <Field label="WhatsApp người mới" htmlFor="ho-whatsapp"><Input id="ho-whatsapp" name="whatsapp" placeholder="+84 9xx xxx xxx" /></Field>
           {u.salesCode && (
             <Field label={`Mã sales mới của ${u.name} *`} htmlFor="oldCode" error={e.oldCode} info={`Người mới nhận mã ${u.salesCode}. Khi import file cũ, dòng của người cũ phải ghi mã này.`}>

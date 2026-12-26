@@ -84,6 +84,7 @@
 - **Khách trùng**: ba form tạo request / booking / lead dùng chung `useCustomerForm` + `CustomerField`, server `resolveCustomer(…, customerChoice(form))`. Sửa / gộp / xoá hồ sơ ở `actions/customers.ts`. So SĐT dùng `samePhone` / `customerHasPhone`, không so thẳng `phoneKey` (chỉ là khoá tra 7 số cuối).
 - **Gắn chat vào request** ở mọi nơi qua `attachChat` (`chat-writes.ts`, gọi `lockPersonChats` trước); quyền xử lý hội thoại chỉ kiểm bằng `mayHandleChat`.
 - **Link tới chuyến** theo quyền người xem: `tripUrl(r, b, seesBooking)`; `requestUrl` luôn ra booking khi đã chốt nên người không xem được booking sẽ gặp 404.
+- **Tên nhân viên khách thấy** (chương trình, voucher, `{{sales}}` trong tin mẫu, email gửi khách) đọc qua `clientName` / `greetingName` (`src/lib/domain/user-name.ts`): `app_user.nickname`, trống thì họ tên. Màn nội bộ, tin cho NCC / guide dùng `name`.
 
 ## Nhân sự, lương
 

@@ -27,6 +27,8 @@ export interface User {
   id: ID;
   email: string;
   name: string;
+  /** Tên gửi khách (nick name); đọc qua `clientName` */
+  nickname?: string;
   role: Role;
   teams: Team[];
   /** Mã sales trong sheet cũ: sales_5, sales_ani */
