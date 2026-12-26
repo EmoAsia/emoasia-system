@@ -111,7 +111,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
   const fus = d.followUps.filter((f) => f.requestId === r.id);
   const docs = b ? d.documents.filter((x) => x.bookingId === b.id) : d.documents.filter((x) => x.requestId === r.id && !x.bookingId);
   const dues = view?.finance.dues ?? [];
-  const nextDue = dues.find((x) => x.state !== "PAID");
+  const nextDue = dues.find((x) => x.state !== "PAID" && !x.waiting);
   const overdue = dues.find((x) => x.state === "OVERDUE" && !x.waiting);
   const msgVars = messageVars({
     customer: b?.customerName ?? r.customerName,
@@ -123,7 +123,8 @@ export async function TripView({ id, section, scope, content, quoteId }: {
     pax: b ? b.adults + b.children : paxText(r) || undefined,
     days: b ? diffDays(b.startDate, b.endDate) + 1 : r.days,
     total: view?.finance.price,
-    paid: view?.finance.paid,
+    paid: view?.finance.credited,
+    balance: view?.finance.receivable,
     nextDue: nextDue ? { amount: nextDue.remaining, dueDate: nextDue.dueDate } : undefined,
     currency: b?.currency,
     fxRate: b?.fxRate,
