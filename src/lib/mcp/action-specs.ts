@@ -97,12 +97,12 @@ const FLIGHT_FIELDS = [
 ];
 const SERVICE_FIELDS = [
   req("category", undefined, { values: SERVICE_CATEGORIES }), req("description"), f("supplierName"), f("supplierId", "id NCC, hoặc guide:<id guide> (list_items kind=resources) khi guide làm / mua hộ"), f("productId", "id dịch vụ danh mục"),
-  f("region", "bỏ trống = app tự suy theo dịch vụ / NCC", { auto: true }), f("date", DATE), f("checkOut", DATE), f("detail"), req("status", "không dùng CANCELLED", { values: SERVICE_STATUSES }), f("bookingRef"), f("contactInfo"),
+  f("region", "bỏ trống = app tự suy theo dịch vụ / NCC", { auto: true }), f("date", DATE), f("checkOut", DATE), f("startTime", "giờ đón / bắt đầu, HH:MM"), f("detail"), req("status", "không dùng CANCELLED", { values: SERVICE_STATUSES }), f("bookingRef"), f("contactInfo"), f("driverInfo", "dòng xe: lái xe, SĐT, biển số"),
   f("unitPrice", "đơn giá vốn"), f("quantity", "bỏ trống = 1; khách sạn: số phòng × số đêm (hoặc gửi units = số phòng)", { auto: true }), f("units", "khách sạn: số phòng, app nhân số đêm"), f("selfBooked", "khách tự đặt: không NCC, không tính tiền", { flag: true, marker: "selfBookedField" }), f("vat", undefined, { values: VAT_OPTIONS }), f("note"), f("holdUntil", DATE), f("depositDue", DATE),
   f("replaceImportCost", "thay giá vốn import cũ", { flag: true }),
 ];
 const SERVICE_REQUEST_FIELDS = [
-  req("category", undefined, { values: SERVICE_REQUEST_CATEGORIES }), req("description"), f("region"), f("date", DATE), f("checkOut", DATE),
+  req("category", undefined, { values: SERVICE_REQUEST_CATEGORIES }), req("description"), f("region"), f("date", DATE), f("checkOut", DATE), f("startTime", "giờ đón / bắt đầu, HH:MM"),
   f("detail"), f("note"), f("units", "khách sạn: số phòng; tour ghép / vé: số khách; xe: số xe; guide: số ngày (bỏ trống = 1)", { auto: true }),
 ];
 const PRODUCT_FIELDS = [
@@ -218,7 +218,7 @@ export const ACTION_SPECS = {
   },
   add_ops_log: { group: "Điều hành", desc: "Ghi nhật ký điều hành.", args: [bookingId], fields: [req("content")] },
   set_ops_owner: { group: "Điều hành", desc: "Đổi người điều hành phụ trách.", args: [bookingId, arg("ownerId", "id người team Ops")] },
-  complete_ops: { group: "Điều hành", desc: "Hoàn tất tour (tour đã kết thúc): chốt doanh thu / chi phí, khoá phiếu điều tour. Điều hành phụ trách, Ops Manager, Quản lý.", args: [bookingId] },
+  complete_ops: { group: "Điều hành", desc: "Hoàn tất tour (tour đã kết thúc): chốt doanh thu / chi phí, khoá phiếu điều tour. Điều hành phụ trách, Ops Manager, Quản lý. Còn dịch vụ giá 0 thì báo lỗi: hỏi lại người dùng, đúng là miễn phí / đã gồm mới gửi zeroOk.", args: [bookingId, opt("zeroOk", "true: đã xác nhận các dịch vụ giá 0 là miễn phí / đã gồm", { type: "boolean" })] },
   reopen_ops: { group: "Điều hành", desc: "Mở lại tour đã hoàn tất (điều hành phụ trách, Ops Manager, Quản lý), bắt buộc lý do.", args: [bookingId], fields: [req("reason")] },
   set_final_confirmation: { group: "Điều hành", desc: "Đánh dấu đã / chưa gửi xác nhận cuối cho khách.", args: [bookingId, arg("sent", "true / false", { type: "boolean" })] },
   create_supplier_request: {

@@ -507,7 +507,7 @@ function blockRows(x: { title: string; bodyEn: string }): { title?: string; text
 }
 
 /** Đoạn văn + danh sách gạch đầu dòng */
-function RichText({ text, blocks }: { text?: string; blocks?: ReturnType<typeof richBlocks> }) {
+export function RichText({ text, blocks }: { text?: string; blocks?: ReturnType<typeof richBlocks> }) {
   return <>{(blocks ?? richBlocks(text)).map((b, i) => b.kind === "ul" ? (
     <ul key={i} className="mt-1 list-disc space-y-0.5 pl-5 leading-relaxed">{b.items.map((it, j) => <li key={j}><Rich text={it} /></li>)}</ul>
   ) : (

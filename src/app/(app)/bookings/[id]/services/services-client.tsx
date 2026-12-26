@@ -18,7 +18,7 @@ import { REQUEST_UNIT, SERVICE_REQUEST_CATEGORIES, hotelNights, requestUnits } f
 import type { ServiceCategory } from "@/lib/domain/types";
 import type { FormSnap } from "@/lib/domain/booking-form";
 
-type Item = Pick<FormSnap, "id" | "category" | "region" | "description" | "date" | "checkOut" | "quantity" | "detail" | "note">;
+type Item = Pick<FormSnap, "id" | "category" | "region" | "description" | "date" | "checkOut" | "startTime" | "quantity" | "detail" | "note">;
 
 type ReqCategory = (typeof SERVICE_REQUEST_CATEGORIES)[number];
 
@@ -88,7 +88,10 @@ function RequestFields({ e, s, start, end, regions, pax }: { e: Record<string, s
           {cat === "HOTEL" ? (
             <Field label="Check-out" htmlFor="checkOut" error={e.checkOut}><Input id="checkOut" name="checkOut" type="date" min={start} value={checkOut} onChange={(ev) => setCheckOut(ev.target.value)} /></Field>
           ) : (
-            <input type="hidden" name="checkOut" value="" />
+            <>
+              <input type="hidden" name="checkOut" value="" />
+              <Field label="Giờ" htmlFor="startTime" error={e.startTime}><Input id="startTime" name="startTime" inputMode="numeric" autoComplete="off" placeholder="08:30" defaultValue={s?.startTime} /></Field>
+            </>
           )}
           <Field
             label={unit.label}

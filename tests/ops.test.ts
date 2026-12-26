@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   addMonths, allServicesBooked, departureChecklist, describeGuestInfoChanges, groupBySupplier, handoffChecklist, holdExpiring, isOpenService,
-  passportExpiring, supplierRequestMessage,
+  nightGaps, passportExpiring, reconfirmReset, roomMismatch, supplierChangeMessage, supplierRequestMessage, timeText,
 } from "@/lib/domain/ops";
 import { canCompleteOps } from "@/lib/domain/finance";
+import type { Flight } from "@/lib/domain/flights";
 import type { OpsService } from "@/lib/domain/types";
 
 const S = (p: Partial<OpsService>): OpsService => ({ id: "s", bookingId: "b", category: "HOTEL", description: "KS", status: "PENDING", unitPrice: 0, quantity: 1, ...p }) as OpsService;
@@ -43,7 +44,7 @@ describe("điều hành với nhà cung cấp", () => {
     const c = departureChecklist({
       booking: { adults: 2, children: 0, startDate: "2027-03-10", endDate: "2027-03-14" },
       travellers: [{ name: "A", passportNo: "P1" }],
-      flights: [{ direction: "ARRIVAL" }],
+      flights: [{ direction: "ARRIVAL", depDate: "2027-03-10", arrDate: "2027-03-10" }],
       services: [S({ status: "BOOKED", description: "Lan Ha cruise" }), S({ status: "ON_HOLD", holdUntil: "2027-03-06" })],
       paid: 100,
       today,
@@ -90,5 +91,56 @@ describe("bàn giao sales → điều hành", () => {
     expect(describeGuestInfoChanges({ flightsInfo: "VN1", visaInfo: null, dietary: "Chay" }, { flightsInfo: "VN1 ", visaInfo: "E-visa", dietary: undefined })).toEqual(["Ghi chú visa: E-visa", "Ăn uống: (xoá)"]);
     expect(describeGuestInfoChanges({ otherNotes: "" }, { otherNotes: "Sinh nhật ngày 3" })).toEqual(["Lưu ý khác: Sinh nhật ngày 3"]);
     expect(describeGuestInfoChanges({ flightsInfo: "A" }, { flightsInfo: "A" })).toEqual([]);
+  });
+});
+
+describe("giờ, chỗ nghỉ, tin gửi NCC", () => {
+  it("giờ gõ tự do", () => {
+    expect(["8h30", "8:30", "0830", "8", "2pm", "12am", "23.05"].map(timeText)).toEqual(["08:30", "08:30", "08:30", "08:00", "14:00", "00:00", "23:05"]);
+    expect(["25:00", "sáng", "8h75"].map(timeText)).toEqual([null, null, null]);
+    expect(timeText("  ")).toBeUndefined();
+  });
+  it("đêm thiếu chỗ nghỉ: khách sạn, khách tự đặt, tàu đêm đều tính là có", () => {
+    const b = { startDate: "2027-03-10", endDate: "2027-03-14" };
+    const h = (date: string, checkOut: string, x: Partial<OpsService> = {}) => S({ date, checkOut, ...x });
+    expect(nightGaps([h("2027-03-10", "2027-03-11"), h("2027-03-12", "2027-03-14")], b)).toEqual(["2027-03-11"]);
+    expect(nightGaps([h("2027-03-10", "2027-03-11"), S({ category: "FLIGHT", description: "Tàu đêm Hà Nội – Lào Cai", date: "2027-03-11" }), h("2027-03-12", "2027-03-14", { selfBooked: true })], b)).toEqual([]);
+    expect(nightGaps([h("2027-03-10", "2027-03-14", { pendingAction: "CANCEL" }), S({ category: "MEAL" })], b)).toHaveLength(4);
+    // Chưa đủ dữ liệu để kết luận
+    expect(nightGaps([h("2027-03-10", "2027-03-11"), S({ category: "HOTEL" })], b)).toEqual([]);
+    expect(nightGaps([], b)).toEqual([]);
+    // Khách tự lo chỗ ở, công ty chỉ làm xe + guide
+    expect(nightGaps([S({ category: "TRANSPORT", date: "2027-03-10" })], b)).toEqual([]);
+  });
+  it("số phòng đặt lệch Rooming (cộng cả 2 hạng phòng cùng đêm)", () => {
+    const t = [{ room: "R1" }, { room: "R1" }, { room: "R2" }];
+    const h = (q: number) => S({ date: "2027-03-10", checkOut: "2027-03-12", quantity: q });
+    expect(roomMismatch([h(2), h(2)], t, 3)).toBeUndefined();
+    expect(roomMismatch([h(6)], t, 3)).toBe("đêm 10/03 đặt 3 phòng, Rooming 2 phòng");
+    expect(roomMismatch([h(6)], [{ room: "R1" }, {}], 3)).toBeUndefined();
+  });
+  const booking = { code: "X1", customerName: "Ms. Alice", adults: 2, children: 0 };
+  it("xe đón sân bay có giờ, chuyến bay, khách sạn; khách sạn có chia phòng", () => {
+    const hotel = S({ id: "h", supplierName: "Hoa Sen Hotel", date: "2027-03-10", checkOut: "2027-03-12", quantity: 2 });
+    const car = S({ id: "c", category: "TRANSPORT", description: "Đón sân bay Nội Bài", detail: "xe 7 chỗ", date: "2027-03-10", startTime: "17:00", quantity: 1 });
+    const flight = { id: "f", bookingId: "b", direction: "ARRIVAL", flightNo: "VN780", depAirport: "SGN", arrAirport: "HAN", depDate: "2027-03-10", depTime: "14:30", arrDate: "2027-03-10", arrTime: "16:35", travellerIds: [], bookedBy: "CUSTOMER" } as Flight;
+    const travellers = [{ id: "1", name: "Alice", room: "R1 DBL" }, { id: "2", name: "Tom", room: "R1 DBL" }] as never[];
+    const t = supplierRequestMessage({ booking, services: [car, hotel], travellers, trip: { flights: [flight], services: [hotel, car], travellers } });
+    expect(t).toContain("1. Đón sân bay Nội Bài – xe 7 chỗ · 17:00 10/03/2027 · 1 xe\n   Chuyến bay: VN780 · SGN 14:30 → HAN 16:35 · 10/03/2027\n   Khách ở: Hoa Sen Hotel");
+    expect(t).toContain("1 phòng × 2 đêm\n   Chia phòng: R1 DBL (2 khách)");
+  });
+  it("tin đổi / huỷ kèm mã đặt chỗ và phần cũ → mới", () => {
+    const s = S({ description: "Hotel A", bookingRef: "HS-777", pendingAction: "CHANGE", date: "2027-03-10", checkOut: "2027-03-12", quantity: 4, note: "nội bộ" });
+    const t = supplierChangeMessage({ booking, service: s, changes: ["Số lượng: 2 phòng × 2 đêm → 3 phòng × 2 đêm"] });
+    expect(t).toMatch(/xin ĐỔI dịch vụ.*mã đặt chỗ HS-777/);
+    expect(t).toContain("→ 3 phòng × 2 đêm");
+    expect(t).not.toContain("nội bộ");
+    expect(supplierChangeMessage({ booking, service: { ...s, pendingAction: "CANCEL" }, changes: [] })).toMatch(/xin HUỶ/);
+  });
+  it("chốt lại NCC mất khi đổi ngày / số lượng, giữ khi chỉ sửa ghi chú", () => {
+    const s = S({ reconfirmedAt: "2027-03-08T01:00:00Z", date: "2027-03-10", quantity: 2 });
+    expect(reconfirmReset(s, { note: "x", quantity: 2 })).toEqual({});
+    expect(reconfirmReset(s, { date: "2027-03-11" })).toEqual({ reconfirmedAt: null });
+    expect(reconfirmReset(S({}), { date: "2027-03-11" })).toEqual({});
   });
 });

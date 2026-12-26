@@ -32,8 +32,10 @@ export function pickSupplierIn(form: HTMLFormElement | null | undefined, s: { id
  * Gửi trong form: `supplierId` (hồ sơ) + `supplierName` (chữ hiển thị — tên gõ tay nếu chưa chọn).
  */
 export function SupplierPicker({
-  id = "supplierName", options, types = [], defaultId, defaultName, canCreate, error, onPick,
+  id = "supplierName", options, types = [], defaultId, defaultName, canCreate, error, onPick, autoFocus,
 }: {
+  /** Mở ra là gõ tìm được ngay (chữ cũ được bôi đen) */
+  autoFocus?: boolean;
   id?: string;
   options: SupplierOption[];
   /** Loại NCC hợp với dịch vụ — xếp lên đầu, loại mặc định khi tạo nhanh */
@@ -123,7 +125,8 @@ export function SupplierPicker({
         aria-controls={`${id}-list`}
         aria-invalid={!!error || undefined}
         placeholder={list.some((s) => s.id.startsWith(GUIDE_PREFIX)) ? "Tìm NCC hoặc guide…" : "Tìm tên / mã NCC…"}
-        onFocus={() => setOpen(true)}
+        autoFocus={autoFocus}
+        onFocus={(e) => { setOpen(true); if (autoFocus) e.target.select(); }}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onChange={(e) => {
           setQ(e.target.value);

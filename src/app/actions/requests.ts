@@ -18,7 +18,7 @@ import { sql, type Query } from "@/lib/data/sql";
 import { writeNewRequest } from "@/lib/data/trip-writes";
 import { deleteFollowUpEntry, lockRequest, newBatch, saveState, writeFollowUp } from "@/lib/data/request-state";
 import { notifyBookingSales, notifyOps, notifyRequestAssigned, notifySales, notifySharedCustomer } from "@/lib/data/trip-notify";
-import { closedAtError } from "@/lib/domain/booking-state";
+import { closedAtError, defaultCutOff } from "@/lib/domain/booking-state";
 import { buildTourCode, codeEq, salesTag } from "@/lib/domain/code";
 import { customerPatch, searchCustomers, tripProfilePatch, withoutContactConflicts } from "@/lib/domain/customer";
 import {
@@ -469,6 +469,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
       // Lời nhắn khách gửi kèm lúc xác nhận (ăn chay, loại giường…) → Lưu ý khác: điều hành, phiếu guide đều thấy
       otherNotes: quote?.customerConfirmNote ? `Khách nhắn: ${quote.customerConfirmNote}` : undefined,
       email: r.email,
+      cutOffDate: defaultCutOff(v.startDate, todayISO(), settings.serviceCutoffDays),
       status: "ACTIVE",
       opsStatus: "NOT_SENT",
     });
