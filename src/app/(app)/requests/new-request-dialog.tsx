@@ -3,6 +3,8 @@
 import { TourPackageField, type TourOption } from "./tour-package-field";
 import { NationalitySelect } from "@/components/nationality-select";
 import { useActionState, useState, type ReactNode } from "react";
+import { keepValues } from "@/components/action-dialog";
+import { paxOf } from "@/lib/domain/pax-range";
 import { CustomerPicker, type CustomerOption, type CustomerPick } from "@/components/customer-picker";
 import { MessageSquare, Plus, X } from "lucide-react";
 import { toast } from "sonner";
@@ -109,7 +111,7 @@ export function NewRequestDialog({
   const e = state.fieldErrors ?? {};
 
   const s = canAssign ? sales.find((x) => x.id === salesId) : me;
-  const code = useTourCode({ name, sales: s, start, days: Number(days) || 0, pax: Number(pax) || 0 });
+  const code = useTourCode({ name, sales: s, start, days: Number(days) || 0, pax: paxOf(pax) });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -127,7 +129,7 @@ export function NewRequestDialog({
           <DialogTitle>Request mới</DialogTitle>
           <DialogDescription>Code tour được gợi ý tự động, có thể sửa.</DialogDescription>
         </DialogHeader>
-        <form action={action} className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
+        <form onSubmit={keepValues(action)} className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
           {hasChat && (
             <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-sm sm:col-span-2">
               <MessageSquare className="size-4 text-muted-foreground" />
@@ -228,7 +230,7 @@ export function NewRequestDialog({
             <Input id="receivedAt" name="receivedAt" type="date" value={receivedAt} onChange={(ev) => setReceivedAt(ev.target.value)} />
           </Field>
           <Field label="Số khách" htmlFor="pax" error={e.pax}>
-            <Input id="pax" name="pax" inputMode="numeric" value={pax} onChange={(ev) => setPax(ev.target.value)} />
+            <Input id="pax" name="pax" value={pax} placeholder="2 hoặc 4-6" onChange={(ev) => setPax(ev.target.value)} />
           </Field>
           <TravelDatesFields className="sm:col-span-2" start={start} setStart={setStart} days={days} setDays={setDays} errors={e} />
           {tours ? (

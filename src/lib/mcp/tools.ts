@@ -1,3 +1,4 @@
+import { lostText } from "../domain/lost";
 import { CANCEL_REASON_LABEL, DEPOSIT_STATE_LABEL, depositState } from "../domain/booking-state";
 import { receivables } from "../domain/cashflow";
 import { findBookingByRef, findRequestByRef } from "../domain/code";
@@ -107,6 +108,7 @@ const requestSummary = (c: ToolCtx, r: Lead) => ({
   receivedAt: r.receivedAt,
   travel: r.travelStart ?? r.travelDateText ?? null,
   pax: r.pax ?? null,
+  ...(r.paxMax ? { paxMax: r.paxMax } : {}),
   days: r.days ?? null,
   nationality: (r.customerId ? c.d.customers.find((x) => x.id === r.customerId)?.nationality : undefined) ?? r.nationality ?? null,
   source: r.source ?? null,
@@ -159,7 +161,7 @@ export function getRequest(c: ToolCtx, key: string) {
     refPackage: r.refPackage ?? null,
     customerNotes: r.customerNotes ?? null,
     quoteSentAt: r.quoteSentAt ?? null,
-    lostReason: r.lostReason ?? null,
+    lostReason: r.status === "LOST" ? lostText(r) || null : null,
     followUps: followUps.slice(0, 10).map((f) => ({ date: f.date, by: nameOf(c.d, f.byId) ?? null, feedback: f.feedback })),
     followUpCount: followUps.length,
     internalNotes: notes.slice(0, 10).map((x) => ({ at: x.createdAt, by: nameOf(c.d, x.authorId) ?? null, body: x.body })),

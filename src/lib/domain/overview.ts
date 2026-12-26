@@ -1,3 +1,4 @@
+import { isJunk } from "./lost";
 import { isWon } from "./request-list";
 import type { RequestStatus } from "./types";
 
@@ -16,6 +17,8 @@ interface RequestLike {
   id: string;
   status: RequestStatus;
   receivedAt: string;
+  quoteSentAt?: string;
+  lostCode?: string;
   /** Đã chốt nhưng booking huỷ (`markCancelled`) */
   bookingCancelled?: boolean;
 }
@@ -51,28 +54,38 @@ export interface Funnel {
   /** Đã chốt rồi booking huỷ — không tính vào chốt */
   cancelled: number;
   open: number;
+  /** Không chốt vì trùng / spam (nằm trong `lost`) — không phải cơ hội bán nên bỏ khỏi mẫu số các tỷ lệ */
+  junk: number;
+  /** % chốt trên request thật (nhận − trùng / spam); null khi chưa có */
+  winRate: number | null;
 }
 
 /**
- * Phễu của các request nhận trong tháng: đã liên hệ (khác Mới) → đã báo giá (trạng thái sau báo giá
- * hoặc có báo giá đã gửi) → chốt / mất. Tỷ lệ chốt = chốt / nhận, cùng một nhóm request.
+ * Phễu của các request nhận trong tháng: đã liên hệ (khác Mới) → đã báo giá (có ngày gửi / bản đã gửi; "Đang follow up" chưa đủ)
+ * → chốt / không chốt. Tỷ lệ chốt = chốt / nhận (trừ trùng, spam), cùng một nhóm request.
  */
 export function requestFunnel(requests: RequestLike[], month: string, quotedIds: Set<string> = new Set()): Funnel {
   const reqs = requests.filter((r) => r.receivedAt.startsWith(month));
-  const quoted = (r: RequestLike) => ["QUOTED", "FOLLOW_UP", "WON"].includes(r.status) || quotedIds.has(r.id);
+  const quoted = (r: RequestLike) => r.status === "QUOTED" || r.status === "WON" || !!r.quoteSentAt || quotedIds.has(r.id);
+  const junk = reqs.filter(isJunk).length;
   const won = reqs.filter(isWon).length;
   const lost = reqs.filter((r) => r.status === "LOST").length;
   const cancelled = reqs.filter((r) => r.status === "WON").length - won;
   return {
     received: reqs.length,
-    contacted: reqs.filter((r) => r.status !== "NEW").length,
+    contacted: reqs.filter((r) => r.status !== "NEW" && !isJunk(r)).length,
     quoted: reqs.filter(quoted).length,
     won,
     lost,
     cancelled,
     open: reqs.length - won - lost - cancelled,
+    junk,
+    winRate: winRate(won, reqs.length - junk),
   };
 }
+
+/** % chốt; null khi mẫu số = 0 */
+export const winRate = (won: number, real: number): number | null => (real > 0 ? (won / real) * 100 : null);
 
 /** % thay đổi so với kỳ trước; null khi kỳ trước = 0 */
 export function changePct(cur: number, prev: number): number | null {
