@@ -52,7 +52,7 @@ async function request(sv: string, amount: number) {
   S.user = U.acc;
   return r.id!;
 }
-const pay = (b: string, sv: string, amount: number, extra = {}) => BK.paySupplier(b, sv, {}, fd({ date: D, amount, confirmUnverified: "on", ...extra }));
+const pay = (b: string, sv: string, amount: number, extra = {}) => BK.paySupplier(b, sv, {}, fd({ date: D, amount, accountId: F, confirmUnverified: "on", ...extra }));
 
 beforeAll(async () => {
   await db();
@@ -74,7 +74,7 @@ describe("không trả NCC hai lần", () => {
     const b = await booking(), sv = await service(b, 10 * M);
     const id = await request(sv, 10 * M);
     await PR.markOrdered([id]);
-    expect(await OD.paySupplierBatch({ date: D, items: [{ serviceId: sv, amount: 10 * M }], confirmUnverified: true })).toMatchObject({ ok: true });
+    expect(await OD.paySupplierBatch({ date: D, items: [{ serviceId: sv, amount: 10 * M }], accountId: F, confirmUnverified: true })).toMatchObject({ ok: true });
     expect((await PR.markPaid([id], { date: D, accountId: F })).error).toContain("đã trả đủ");
     expect(await paid(sv)).toBe(10 * M);
     expect((await q("SELECT status FROM app.payment_request WHERE id=$1", [id]))[0].status).toBe("ORDERED");
@@ -105,7 +105,7 @@ describe("không trả NCC hai lần", () => {
 
     await Promise.all([pay(b, e, 10 * M), pay(b, e, 10 * M)]);
     expect(await paid(e)).toBe(10 * M);
-    const batch = () => OD.paySupplierBatch({ date: D, items: [{ serviceId: g, amount: 10 * M }], confirmUnverified: true });
+    const batch = () => OD.paySupplierBatch({ date: D, items: [{ serviceId: g, amount: 10 * M }], accountId: F, confirmUnverified: true });
     await Promise.all([batch(), batch()]);
     expect(await paid(g)).toBe(10 * M);
 
@@ -128,7 +128,7 @@ describe("không trả NCC hai lần", () => {
     const b = await booking(), sv = await service(b, 10 * M);
     S.user = U.ops;
     expect((await pay(b, sv, M)).error).toContain("Đề nghị thanh toán");
-    expect(await OD.paySupplierBatch({ date: D, items: [{ serviceId: sv, amount: M }], confirmUnverified: true })).toHaveProperty("error");
+    expect(await OD.paySupplierBatch({ date: D, items: [{ serviceId: sv, amount: M }], accountId: F, confirmUnverified: true })).toHaveProperty("error");
     expect(await paid(sv)).toBe(0);
   });
 });

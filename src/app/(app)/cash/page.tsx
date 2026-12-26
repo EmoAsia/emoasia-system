@@ -35,11 +35,11 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
   const d = await db();
   const bookings = new Map(d.bookings.map((b) => [b.id, b]));
   const users = new Map(d.users.map((u) => [u.id, u.name]));
-  const incoming = incomingRows(d);
   const [{ requests, lines }, ex] = await Promise.all([payRequestsData(), supplierExtras()]);
   const services = new Map(d.services.map((x) => [x.id, x]));
   const resources = new Map(d.resources.map((x) => [x.id, x]));
   const today = todayISO();
+  const incoming = incomingRows(d, today);
   const doneFrom = new Date(Date.now() - 60 * 86400e3).toISOString().slice(0, 10);
   const reqRows: RequestRow[] = requests.map((r) => {
     const ls = lines.filter((l) => l.requestId === r.id);

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { audit, db, getBooking } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { recordTxn } from "@/lib/data/fin-txn";
+import { fundError } from "@/lib/data/funds";
 import { assertPayable, txOrError } from "@/lib/data/pay-guard";
 import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
@@ -81,7 +82,8 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
   if (!p.success) return { error: p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ" };
   const d = await db();
   const method = p.data.method;
-  if (p.data.accountId && !d.finAccounts.some((x) => x.id === p.data.accountId && x.active)) return { error: "Quỹ không hợp lệ" };
+  const noFund = fundError(d, p.data.accountId || undefined);
+  if (noFund) return { error: noFund };
   const paid = new Map<string, number>();
   for (const x of d.supplierPayments) paid.set(x.opsServiceId, (paid.get(x.opsServiceId) ?? 0) + x.amount);
   for (const it of p.data.items) {

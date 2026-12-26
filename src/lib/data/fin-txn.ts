@@ -1,8 +1,10 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type { FinTxn } from "../domain/finance/types";
+import { fmtDate } from "../domain/dates";
 import { insertRow } from "./rows";
 import { DEFAULT_USD_RATE } from "../domain/finance/types";
+import { PayError } from "./pay-guard";
 import type { Query } from "./sql";
 
 /**
@@ -34,11 +36,27 @@ export function txnError(t: TxnInput): string | undefined {
   }
 }
 
+/**
+ * Form ghi tiền gửi kèm `opId` (ActionDialog `once`) = id giao dịch sẽ ghi. Mất mạng sau khi server đã ghi, người dùng bấm Lưu lại:
+ * thấy id đã có thì không ghi lần nữa. Trả undefined = chưa ghi, làm tiếp.
+ */
+export function sentBefore(txns: FinTxn[], opId: string | undefined, t: Pick<FinTxn, "kind" | "date" | "amount" | "bookingId">): { ok: true } | { error: string } | undefined {
+  const x = opId ? txns.find((y) => y.id === opId) : undefined;
+  if (!x) return undefined;
+  if (!x.voidedAt && x.kind === t.kind && x.bookingId === t.bookingId && x.date === t.date && Math.abs(x.amount - t.amount) < 0.5) return { ok: true };
+  return { error: `Lần bấm Lưu trước đã ghi${x.bookingId === t.bookingId ? ` ${x.amount.toLocaleString("vi-VN")}đ ngày ${fmtDate(x.date)}` : ""}. Đóng form, kiểm lại khoản đã ghi rồi mở form mới nếu cần ghi thêm` };
+}
+
 /** Ghi một giao dịch (trong transaction của action). Trả về id. */
 export async function recordTxn(q: Query, t: TxnInput): Promise<string> {
   const err = txnError(t);
   if (err) throw new Error(err);
   const id = t.id ?? randomUUID();
+  if (t.id) {
+    // Cùng một form gửi hai lần gần như cùng lúc: người sau chờ rồi thấy đã ghi
+    await q("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [id]);
+    if ((await q("SELECT 1 FROM app.fin_txn WHERE id = $1", [id])).length) throw new PayError("Khoản này vừa được ghi — tải lại trang để xem");
+  }
   // Tiền VND vào / ra quỹ USD: chốt tỉ giá lúc ghi — không thì số dư quỹ USD tự đổi mỗi khi sửa tỉ giá ở Thông số
   if (!t.fxRate && (t.currency ?? "VND") === "VND" && (t.accountId || t.toAccountId)) {
     const [r] = await q<{ rate: number | null }>(
