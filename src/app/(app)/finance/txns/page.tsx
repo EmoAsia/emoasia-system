@@ -4,6 +4,7 @@ import { FinanceNav } from "../_lib/finance-nav";
 import { financePage } from "../_lib/context";
 import { EditTxnDialog, LedgerBulk, LedgerTick, SetFundSelect, TxnDialog, VoidTxnButton } from "../_lib/finance-client";
 import { suggestFund } from "@/components/fund-select";
+import { fundOptionsOf } from "@/lib/data/funds";
 import { InfoTip } from "@/components/info-tip";
 import { NativeSelect } from "@/components/form-field";
 import { ListBox } from "@/components/lean";
