@@ -48,13 +48,14 @@ const REQUESTED_SQL = `SELECT l.ops_service_id AS id, sum(l.amount) AS n FROM ap
   WHERE l.ops_service_id = ANY($1::uuid[]) AND r.status IN ('PENDING', 'ORDERED') GROUP BY 1`;
 const sums = async (q: Query, text: string, ids: string[]) => new Map((await q<{ id: string; n: number }>(text, [ids])).map((r) => [r.id, Number(r.n)]));
 
-/** Tiền guide đang giữ của 1 booking (âm = công ty còn nợ guide). `withRequested`: cộng tạm ứng đang đề nghị */
+/** Tiền guide đang giữ của 1 booking (âm = công ty còn nợ guide). `withRequested`: cộng tạm ứng đang đề nghị và tiền khách guide thu hộ chờ Kế toán xác nhận (tiền đã ở tay guide) */
 export async function guideHeld(q: Query, bookingId: string, resourceId: string, opts: { withRequested?: boolean } = {}): Promise<number> {
   const [r] = await q<{ held: number; req: number }>(
     `SELECT (SELECT coalesce(sum(CASE WHEN kind IN ('GUIDE_ADVANCE', 'CUSTOMER_IN') THEN amount ELSE -amount END), 0) FROM app.fin_txn
               WHERE booking_id = $1 AND resource_id = $2 AND kind IN ('GUIDE_ADVANCE', 'CUSTOMER_IN', 'GUIDE_SPEND', 'GUIDE_RETURN') AND voided_at IS NULL AND NOT needs_confirm) AS held,
             (SELECT coalesce(sum(l.amount), 0) FROM app.payment_request_line l JOIN app.payment_request p ON p.id = l.request_id
-              WHERE l.booking_id = $1 AND p.resource_id = $2 AND p.kind IN ('ADVANCE', 'SETTLE') AND p.status IN ('PENDING', 'ORDERED')) AS req`,
+              WHERE l.booking_id = $1 AND p.resource_id = $2 AND p.kind IN ('ADVANCE', 'SETTLE') AND p.status IN ('PENDING', 'ORDERED'))
+            + (SELECT coalesce(sum(amount), 0) FROM app.fin_txn WHERE booking_id = $1 AND resource_id = $2 AND kind = 'CUSTOMER_IN' AND needs_confirm AND flag_note IS NULL AND voided_at IS NULL) AS req`,
     [bookingId, resourceId],
   );
   return Number(r.held) + (opts.withRequested ? Number(r.req) : 0);
@@ -132,7 +133,7 @@ async function assertNotHeldByGuide(q: Query, want: Map<string, number>, withReq
     const paid = await sums(q, PAID_SQL, ids), requested = withRequested ? await sums(q, REQUESTED_SQL, ids) : new Map<string, number>();
     const open = lines.reduce((t, l) => t + Math.max(0, Number(l.amount) - (paid.get(l.id) ?? 0) - (requested.get(l.id) ?? 0)), 0);
     const paying = ids.reduce((t, id) => t + (want.get(id) ?? 0), 0);
-    if (paying > 0.5 && paying > open - held + 0.5) throw new PayError(`${g.guide} đang giữ ${vnd(held)} của tour này${withRequested ? " (gồm tạm ứng đang đề nghị)" : ""} — trừ vào khoản này ở Quyết toán guide`);
+    if (paying > 0.5 && paying > open - held + 0.5) throw new PayError(`${g.guide} đang giữ ${vnd(held)} của tour này${withRequested ? " (gồm tạm ứng đang đề nghị, thu hộ chờ xác nhận)" : ""} — trừ vào khoản này ở Quyết toán guide`);
   }
 }
 
