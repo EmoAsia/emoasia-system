@@ -1,5 +1,5 @@
 import type {
-  BookingStatus, DocumentKind, OpsStatus, PaymentKind, RequestStatus, Role, ServiceCategory, ServiceStatus, Team,
+  BookingStatus, DocumentKind, OpsStatus, PaymentKind, ProfitRate, RequestStatus, Role, ServiceCategory, ServiceStatus, Team,
 } from "./types";
 
 export const ROLE_LABEL: Record<Role, string> = {
@@ -114,3 +114,5 @@ export const PL_GROUP_LABEL: Record<import("./finance/types").PlGroup, string> =
   OTHER: "Khác",
   NON_PL: "Không tính lãi lỗ",
 };
+
+export const PROFIT_RATE_LABEL: Record<ProfitRate, string> = { RECEIVED: "Theo VND thực nhận", BOOKING: "Theo tỷ giá booking" };

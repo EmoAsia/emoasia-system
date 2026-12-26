@@ -121,13 +121,13 @@ describe("huỷ booking", () => {
     expect((await st(s)).pa).toBe("CANCEL");
   });
 
-  it("USD: phí huỷ và phần hoàn tính theo USD khách trả, chênh tỷ giá không thành khoản nợ", async () => {
+  it("USD: phí huỷ và phần hoàn tính theo USD khách trả, chênh tỷ giá không thành khoản nợ, vào lãi theo phần giữ lại", async () => {
     const b = await mk({ currency: "USD", fx_rate: 25_000, land_tour_vn: 1000 });
     await pay(U.acc, b, 300, "DEPOSIT", { currency: "USD", fxRate: "25400" });
     await cancel(b, 300);
-    expect((await view(b)).finance).toMatchObject({ revenue: 7_500_000, refundDue: 0 });
+    expect((await view(b)).finance).toMatchObject({ revenue: 7_620_000, refundDue: 0 });
     await cancel(b, 100);
-    expect((await view(b)).finance).toMatchObject({ revenue: 2_500_000, refundDue: 5_000_000 });
+    expect((await view(b)).finance).toMatchObject({ revenue: 2_540_000, refundDue: 5_000_000 });
   });
 
   it("đề nghị thanh toán: chờ lập lệnh thì rút (đề nghị gộp chỉ gỡ khoản của booking huỷ), đã lập lệnh thì báo Kế toán", async () => {

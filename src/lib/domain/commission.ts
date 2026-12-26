@@ -1,6 +1,7 @@
 import { isSale } from "./booking-state";
 import { monthOf } from "./dates";
 import { bookingToVnd, type BookingFinance } from "./finance";
+import { isSettled } from "./finance/settle";
 import type { Booking, ID, KpiTier, User } from "./types";
 
 export type CommissionState = "ESTIMATED" | "FINAL" | "NONE";
@@ -9,6 +10,8 @@ export interface BookingCommission {
   /** Tháng nhận hoa hồng = tháng tour kết thúc (D5) */
   month: string;
   state: CommissionState;
+  /** Kế toán đã quyết toán tour — bảng lương nhắc tour chưa quyết toán, không chặn */
+  settled?: boolean;
   /** Chưa nhập chi phí nào: chưa tính được lợi nhuận, để 0 thay vì lấy cả giá bán làm lãi */
   noCost?: boolean;
   profit: number;
@@ -42,6 +45,7 @@ export function bookingCommission(
       month,
       // Hoàn tất trước ngày về: số đã khoá, nhưng tới hết tour mới tính là chốt (D5)
       state: fin.ended ? "FINAL" : "ESTIMATED",
+      ...(isSettled(b) ? { settled: true } : {}),
       profit: s.profit,
       main: { userId: b.salesId, rate: s.mainRate, amount: s.mainAmount },
       support: b.supportSalesId ? { userId: b.supportSalesId, rate: s.supportRate, amount: s.supportAmount } : undefined,

@@ -212,7 +212,10 @@ export interface Booking {
   /** Chương trình chính là file ngoài: link ở Tài liệu (document_link) */
   programDocId?: ID;
   // --- Hoàn tất tour ---
-  /** Số liệu chụp lúc Hoàn tất tour (opsStatus = COMPLETED) */
+  /** Kế toán đã quyết toán (chỉ khi opsStatus = COMPLETED — hỏi qua `isSettled`) */
+  settledAt?: string;
+  settledById?: ID;
+  /** Số liệu chụp lúc Hoàn tất tour (opsStatus = COMPLETED), chụp lại lúc Quyết toán */
   closeSnapshot?: CloseSnapshot;
   /** Số hoá đơn VAT đầu ra (chỉ ghi số, không tính thuế) */
   vatInvoiceNo?: string;
@@ -225,12 +228,14 @@ export interface Booking {
   invoiceEmail?: string;
 }
 
-/** Số liệu chụp lúc Hoàn tất tour */
+/** Số liệu chụp lúc Hoàn tất tour / Quyết toán */
 export interface CloseSnapshot {
   closedAt: string;
   revenue: number;
   cost: number;
   profit: number;
+  /** Chênh tỷ giá nằm trong `revenue` */
+  fx?: number;
   /** Tiền khách đã trả / đã trả NCC lúc chốt (để so) */
   paid: number;
   supplierPaid: number;
@@ -406,6 +411,9 @@ export interface KpiTier {
   bonusPercent: number;
 }
 
+export const PROFIT_RATES = ["RECEIVED", "BOOKING"] as const;
+export type ProfitRate = (typeof PROFIT_RATES)[number];
+
 export interface Settings {
   usdRate: number;
   /** Ngưỡng cảnh báo margin cao khi chưa điều xong (%) */
@@ -421,6 +429,8 @@ export interface Settings {
   fundHolders?: string[];
   /** % land tour gợi ý cho đợt cọc khi tạo lịch thanh toán (mặc định 30) */
   depositPercent?: number;
+  /** Lãi tour + hoa hồng: RECEIVED (mặc định) = theo VND thực nhận, gồm chênh tỷ giá đã thực hiện; BOOKING = cả tour theo tỷ giá booking */
+  profitRate?: ProfitRate;
   /** Trẻ em 4–9 tuổi trả bao nhiêu % giá land người lớn ở báo giá mới (mặc định 50) */
   childPct?: number;
   /** Thông tin công ty hiện trên chương trình gửi khách */

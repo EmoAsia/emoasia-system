@@ -14,6 +14,8 @@ import { requestedByService, serviceRequestState } from "@/lib/domain/payment-re
 import { marginToCheck, opsGroup } from "@/lib/domain/booking-list";
 import { kpiGoal, kpiRevenue, kpiTier, visibleCommission } from "@/lib/domain/commission";
 import { bySales, mySalesFigures, opsFigures, overdueDues, salesFigures, type SalesFigures, type SalesRow } from "@/lib/domain/dashboard";
+import { inTourReport } from "@/lib/domain/finance/reports";
+import { awaitsSettle } from "@/lib/domain/finance/settle";
 import { cashOnHand, isAwaitingConfirm } from "@/lib/domain/finance/txn";
 import { guideAdvances, guideCover, isUnsettled } from "@/lib/domain/finance/guide";
 import { followUpDue, followUpState } from "@/lib/domain/follow-up";
@@ -141,6 +143,7 @@ export default async function HomePage() {
           fund: finOn ? cashOnHand(d.finAccounts, d.finTxns, d.settings.usdRate) : null,
           week: left(due.week), late: left(due.overdue),
           guides: { n: guides.length, held: guides.reduce((t, g) => t + Math.max(0, g.outstanding), 0) },
+          settle: finOn ? views.filter((v) => awaitsSettle(v.booking) && inTourReport(v.booking, v.finance, today)).length : 0,
         };
       })()
     : null;
@@ -182,6 +185,7 @@ export default async function HomePage() {
         <Metric href={`/operations/payables?v=${cash.week > 0 || !cash.late ? "week" : "late"}`} label="Trả NCC 7 ngày tới" value={moneyShort(cash.week)} tone={cash.late > 0 ? "bad" : undefined} hint={cash.late > 0 ? <span className="text-rose-700">quá hạn {moneyShort(cash.late)}</span> : undefined} />
         <Metric href={list("/bookings", { quick: "overdue" })} label="Khách nợ quá hạn" value={cash.overdue.count} unit="booking" tone={cash.overdue.count ? "bad" : undefined} hint={cash.overdue.count ? moneyShort(cash.overdue.amount) : undefined} />
         {cash.guides.n > 0 && <Metric href="/finance/debts" label="Guide chưa quyết toán" value={cash.guides.n} unit="chuyến" hint={`đang giữ ${moneyShort(cash.guides.held)}`} />}
+        {cash.settle > 0 && <Metric href="/finance/tours?st=wait" label="Tour chờ quyết toán" value={cash.settle} unit="tour" />}
       </MetricRow>
     </Section>
   );

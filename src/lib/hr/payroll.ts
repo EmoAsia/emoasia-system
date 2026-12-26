@@ -162,6 +162,8 @@ export interface CommissionInput {
   month: string;
   /** FINAL = Hoàn tất tour và đã kết thúc; NONE = đã huỷ */
   state: "ESTIMATED" | "FINAL" | "NONE";
+  /** Kế toán đã quyết toán tour */
+  settled?: boolean;
   main: { userId: string; amount: number };
   support?: { userId: string; amount: number };
 }

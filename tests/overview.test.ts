@@ -16,7 +16,7 @@ describe("overview", () => {
       v({ opsStatus: "NOT_SENT" }, 70, 70),
       v({ opsStatus: "NOT_SENT", endDate: "2026-12-01" }, 30, 5), // đã về mà quên gửi: vẫn tính
       v({ status: "CANCELLED", closedAt: "2026-12-05", endDate: "2027-03-01", cancelledAt: "2026-12-10" }, 999, 7, 15),
-      v({ opsStatus: "COMPLETED", closeSnapshot: { revenue: 40, cost: 30 } }, 40, 99),
+      v({ opsStatus: "COMPLETED", closeSnapshot: { revenue: 40, cost: 30 } }, 40, 10),
     ], "2026-12", "2026-12-15");
     expect(f).toEqual({ closedCount: 1, revenueClosed: 100, endingCount: 4, revenueEnding: 50 + 30 + 15 + 40, profitEnding: 10 + 5 + 7 + 10, estimated: 3 });
   });

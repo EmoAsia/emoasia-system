@@ -129,12 +129,12 @@ export function CompleteOpsButton({ bookingId, blocker, warning, ended = true, s
   );
 }
 
-export function ReopenDialog({ bookingId }: { bookingId: string }) {
+export function ReopenDialog({ bookingId, settled }: { bookingId: string; /** Kế toán đã quyết toán */ settled?: boolean }) {
   return (
     <ActionDialog
       trigger={<Button variant="outline" size="sm"><RotateCcw /> Mở lại</Button>}
       title="Mở lại tour đã hoàn tất"
-      description="Giá bán / chi phí mở khoá, hoa hồng đã chốt (nếu có) quay về Tạm tính; Quản lý, sales và điều hành được báo."
+      description={`Giá bán / chi phí mở khoá, hoa hồng đã chốt (nếu có) quay về Tạm tính; Quản lý, sales và điều hành được báo.${settled ? " Kế toán đã quyết toán tour này: hoàn tất lại rồi phải quyết toán lại." : ""}`}
       action={reopenOps.bind(null, bookingId)}
       submitLabel="Mở lại"
       successMessage="Đã mở lại"
