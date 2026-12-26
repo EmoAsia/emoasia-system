@@ -183,7 +183,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         .map(({ s, left }) => ({
           serviceId: s.id, description: s.description, date: s.date, left, supplierKey: payeeKey(s)!,
           supplierName: s.supplierName ?? d.suppliers.find((x) => x.id === s.supplierId)?.name ?? "NCC",
-          bankUnverified: !!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? []), dueDate: supplierDueDate(d.suppliers.find((x) => x.id === s.supplierId), s.date ?? b.startDate, s.depositDue),
+          bankUnverified: !!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? []), dueDate: supplierDueDate(d.suppliers.find((x) => x.id === s.supplierId), s.date ?? b.startDate, s.depositDue), depositPct: d.suppliers.find((x) => x.id === s.supplierId)?.depositPct,
         }))
     : [];
   // Ngày điền sẵn khi thêm dịch vụ: khách sạn nối tiếp ngày trả phòng cuối, loại khác theo dòng cuối cùng loại; không vượt ngày về

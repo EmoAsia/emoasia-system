@@ -118,3 +118,17 @@ describe("NCC trả lời qua link", () => {
     expect([x.d, !!x.r]).toEqual(["Sơn 0900", true]);
   });
 });
+
+it("đề nghị thanh toán nhiều NCC gửi một lần: mỗi NCC một đề nghị; một NCC sai thì không gửi NCC nào", async () => {
+  const { createPaymentRequests } = await import("@/app/actions/payment-requests");
+  const [x] = await q<{ id: string }>("INSERT INTO app.supplier (name, code, types, category) VALUES ('NCC Hai', 'DOC-2', ARRAY['TICKET'], 'TICKET') RETURNING id");
+  const a = await sv({ category: "HOTEL", description: "Phòng", supplier_id: sup.id, supplier_name: sup.name, unit_price: 1_000_000 });
+  const c = await sv({ category: "TICKET", description: "Vé", supplier_id: x.id, supplier_name: "NCC Hai", unit_price: 200_000 });
+  const n = async () => (await q("SELECT 1 FROM app.payment_request r JOIN app.payment_request_line l ON l.request_id = r.id WHERE l.booking_id = $1", [b])).length;
+  const send = (ticket: number) => actAs(admin, () => createPaymentRequests([{ items: [{ serviceId: a, amount: 300_000 }], kind: "DEPOSIT" }, { items: [{ serviceId: c, amount: ticket }], kind: "FULL" }]));
+  expect((await send(999_999)).error).toMatch(/chỉ còn/);
+  expect(await n()).toBe(0);
+  expect((await send(200_000)).ids).toHaveLength(2);
+  expect(await q("SELECT supplier_name AS s, kind AS k, amount::int AS a FROM app.payment_request WHERE id IN (SELECT request_id FROM app.payment_request_line WHERE booking_id = $1) ORDER BY amount", [b])).toEqual([{ s: "NCC Hai", k: "FULL", a: 200_000 }, { s: sup.name, k: "DEPOSIT", a: 300_000 }]);
+  expect((await send(1)).error).toBeTruthy();
+});

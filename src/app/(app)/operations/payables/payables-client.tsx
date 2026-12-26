@@ -24,6 +24,8 @@ import { cn } from "@/lib/utils";
 export interface PayItem {
   /** Ops: chỉ trả được khoản của booking mình phụ trách */
   canPay?: boolean;
+  /** Điều hành phụ trách — ghi ở dòng không tick được */
+  owner?: string;
   serviceId: string;
   bookingId: string;
   code: string;
@@ -46,6 +48,8 @@ export interface PayGroup {
   phone?: string;
   bank?: string;
   terms?: string;
+  /** % cọc ở hồ sơ NCC */
+  depositPct?: number;
   total: number;
   /** TK trả tiền chưa xác minh → chặn mềm khi ghi (D22 GĐ4) */
   bankUnverified?: boolean;
@@ -198,6 +202,11 @@ function GroupRequest({ g, today, canPay }: { g: PayGroup; today: string; canPay
   const [pending, start] = useTransition();
   useEffect(() => { if (g.bankUnverified) toast.warning(`TK ngân hàng của ${g.name} chưa xác minh — kế toán sẽ kiểm tra trước khi chi`, { id: `bank-${g.key}` }); }, [g.bankUnverified, g.key, g.name]);
   const total = Object.values(sel).reduce((t, x) => t + (x || 0), 0);
+  // Cọc: điền sẵn % ở hồ sơ NCC (chưa có thì 50%), làm tròn nghìn
+  const pickKind = (k: "DEPOSIT" | "FULL") => {
+    setKind(k);
+    setSel((s) => Object.fromEntries(usable.filter((i) => i.serviceId in s).map((i) => [i.serviceId, k === "DEPOSIT" ? Math.min(left(i), Math.round((left(i) * (g.depositPct || 50)) / 100 / 1000) * 1000) : left(i)])));
+  };
   return (
     <CardContent className="space-y-3 border-t px-0 pb-4">
       {(g.phone || g.bank) && <p className="px-4 pt-3 text-xs text-muted-foreground">{g.phone && <>SĐT: {g.phone}</>}{g.bank && <> · TK: {g.bank}</>}</p>}
@@ -216,6 +225,7 @@ function GroupRequest({ g, today, canPay }: { g: PayGroup; today: string; canPay
                   <td className="py-1.5">
                     <Link href={`/bookings/${i.bookingId}/ops`} className="font-mono text-xs hover:underline">{i.code}</Link> <span className="text-xs text-muted-foreground">{i.customer}</span>
                     <div>{i.description}{i.date && <span className="text-xs text-muted-foreground"> · {fmtDate(i.date)}</span>}</div>
+                    {i.canPay === false && <div className="text-xs text-muted-foreground">{i.owner ? `${i.owner} phụ trách` : "Chưa phân công điều hành"}</div>}
                     {g.guideId && <Link href={`/bookings/${i.bookingId}/costs/guide/${g.guideId}`} className="text-xs text-primary hover:underline">Quyết toán guide</Link>}
                   </td>
                   <td className={cn("whitespace-nowrap", i.dueDate && i.dueDate < today && "font-medium text-rose-700")}>{fmtDate(i.dueDate)}</td>
@@ -235,8 +245,8 @@ function GroupRequest({ g, today, canPay }: { g: PayGroup; today: string; canPay
         <div className="flex flex-wrap items-end gap-3 px-4">
           <div className="grid gap-1">
             <Label htmlFor={`k-${g.key}`}>Loại</Label>
-            <select id={`k-${g.key}`} value={kind} onChange={(e) => setKind(e.target.value as "DEPOSIT" | "FULL")} className="h-8 rounded-md border bg-card px-2 text-sm">
-              <option value="FULL">Trả đủ</option><option value="DEPOSIT">Cọc</option>
+            <select id={`k-${g.key}`} value={kind} onChange={(e) => pickKind(e.target.value as "DEPOSIT" | "FULL")} className="h-8 rounded-md border bg-card px-2 text-sm">
+              <option value="FULL">Trả đủ</option><option value="DEPOSIT">Cọc{g.depositPct ? ` ${g.depositPct}%` : ""}</option>
             </select>
           </div>
           <div className="grid gap-1"><Label htmlFor={`h-${g.key}`}>Hạn thanh toán</Label><Input id={`h-${g.key}`} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="h-8" /></div>
