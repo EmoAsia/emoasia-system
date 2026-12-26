@@ -612,7 +612,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     const c = bookingCommission(b, f, users), day = b.opsCompletedAt ?? b.endDate;
     b.commissionSnapshot = commissionSnapshotOf(c, day);
     b.closeSnapshot = closeSnapshotOf(f, at(day));
-    // Kế toán quyết toán khoảng một tuần sau khi hoàn tất: tour mới xong còn chờ
-    if (day < T(-7)) { b.settledAt = at(addDays(day, 6)); b.settledById = U.accountant.id; }
+    // Kế toán quyết toán dần: tour hoàn tất trong 30 ngày gần đây còn chờ
+    if (day < T(-30)) { b.settledAt = at(addDays(day, 6)); b.settledById = U.accountant.id; }
   }
 }
