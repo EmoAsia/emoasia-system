@@ -2,6 +2,7 @@ import Link from "next/link";
 import { MonthPicker } from "@/components/month-picker";
 import { OpsStatusBadge } from "@/components/status-badge";
 import { diffDays } from "@/lib/domain/dates";
+import { parseMonth } from "@/lib/domain/period";
 import { cn } from "@/lib/utils";
 import { CutOffDate } from "./cut-off-date";
 import type { BookingRow } from "./bookings-table";
@@ -17,7 +18,7 @@ const BAR = {
 /** Bookings · view Calendar: lịch tháng, mỗi tour một thanh (trước là trang Lịch tour) */
 export function BookingsCalendar({ rows, today, month: picked, filters }: { rows: BookingRow[]; today: string; month?: string; filters: React.ReactNode }) {
   const current = today.slice(0, 7);
-  const month = picked && /^\d{4}-(0[1-9]|1[0-2])$/.test(picked) ? picked : current;
+  const month = parseMonth(picked, current);
   const [y, m] = month.split("-").map(Number);
   const nDays = new Date(y, m, 0).getDate();
   const first = `${month}-01`;

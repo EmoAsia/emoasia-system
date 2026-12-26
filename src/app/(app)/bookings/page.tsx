@@ -8,6 +8,7 @@ import { can, canSeeBooking, canSeeProfit, isOpsTeam, isSalesTeam } from "@/lib/
 import { requireUser } from "@/lib/session";
 import { BOOKING_COLUMNS, bookingColumn, payPart } from "@/lib/domain/booking-list";
 import { depositState } from "@/lib/domain/booking-state";
+import { seenCommission } from "@/lib/domain/commission";
 import { bookingToVnd, sellingPriceRaw } from "@/lib/domain/finance";
 import { BookingsTable, type BookingRow } from "./bookings-table";
 import { NewBookingDialog } from "./new-booking-dialog";
@@ -35,6 +36,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
   for (const sv of d0.services) if (sv.status !== "CANCELLED") svcTotal.set(sv.bookingId, (svcTotal.get(sv.bookingId) ?? 0) + 1);
   const paysBy = new Map<string, typeof d0.payments>();
   for (const x of d0.payments) paysBy.set(x.bookingId, [...(paysBy.get(x.bookingId) ?? []), x]);
+  const seeAllCommission = can(user, "commission.view_all");
   const rows: BookingRow[] = (await allBookingViews(today))
     .filter((v) => canSeeBooking(user, v.booking))
     .map(({ booking: b, finance: f, commission: c }) => {
@@ -88,11 +90,9 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         depositDue: f.dues[0]?.dueDate ?? "",
         servicesTotal: svcTotal.get(b.id) ?? 0,
         servicesPending: f.pendingServices,
-        supplierDue: f.supplierDue,
         deposit: payPart(showProfit ? paysBy.get(b.id) ?? [] : [], "DEPOSIT"),
         balance: payPart(showProfit ? paysBy.get(b.id) ?? [] : [], "BALANCE"),
-        // Hoa hồng = sales chính + sales hỗ trợ (ẩn khi không được xem lợi nhuận)
-        commission: showProfit && c.state !== "NONE" ? c.main.amount + (c.support?.amount ?? 0) : null,
+        commission: seenCommission(c, user.id, seeAllCommission).total,
         commissionMonth: c.month,
         commissionState: c.state,
       };
@@ -153,6 +153,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
           today={today}
           showSales={showSales}
           showFinance={showFinance}
+          showCommission={seeAllCommission || user.role === "SALES"}
           assignOps={can(user, "ops.edit_all") ? (await db()).users.filter((u) => u.active && isOpsTeam(u)).map((u) => ({ value: u.id, label: u.name })) : undefined}
         />}
       </PageBody>

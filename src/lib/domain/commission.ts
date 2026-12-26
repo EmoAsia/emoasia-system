@@ -56,6 +56,17 @@ export function bookingCommission(
   };
 }
 
+/**
+ * Phần hoa hồng người xem được thấy (DESIGN.md mục 3): `all` (quyền commission.view_all) thấy cả sales chính và hỗ trợ,
+ * không thì chỉ phần của mình. `total` null = không có phần nào.
+ */
+export function seenCommission(c: BookingCommission, userId: ID, all = false): { main?: number; support?: number; total: number | null } {
+  if (c.state === "NONE") return { total: null };
+  const part = (x?: { userId: ID; amount: number }) => (x && (all || x.userId === userId) ? x.amount : undefined);
+  const main = part(c.main), support = part(c.support);
+  return { main, support, total: main === undefined && support === undefined ? null : (main ?? 0) + (support ?? 0) };
+}
+
 /** Doanh thu KPI của 1 booking (VND): giá bán land tour (VN + quốc tế), KHÔNG tính vé máy bay; đã huỷ = 0 */
 const kpiAmount = (b: Booking): number => (b.status === "CANCELLED" ? 0 : bookingToVnd(b, (b.landTourVN || 0) + (b.landTourIntl || 0)));
 
@@ -87,6 +98,13 @@ export function kpiTier(revenue: number, tiers: KpiTier[]): KpiResult {
   const next = sorted.find((t) => t.minRevenue > revenue) ?? null;
   const bonus = tier ? tier.bonus + (revenue * tier.bonusPercent) / 100 : 0;
   return { tier, bonus, next };
+}
+
+/** Mốc kế tiếp của doanh thu KPI: bậc thưởng hoặc chỉ tiêu riêng (`target`), mốc nào gần hơn; null = đã qua mọi mốc */
+export function kpiGoal(revenue: number, tiers: KpiTier[], target = 0): { label: string; amount: number } | null {
+  return [...tiers.map((t) => ({ label: t.name, amount: t.minRevenue })), { label: "chỉ tiêu", amount: target }]
+    .filter((g) => g.amount > revenue)
+    .sort((a, b) => a.amount - b.amount)[0] ?? null;
 }
 
 /** 14 bậc theo sheet "KPI & Bonus" */

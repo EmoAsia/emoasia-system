@@ -18,10 +18,11 @@ import { bookingInvoiceCalcs } from "@/lib/invoice-view";
 import { DOCUMENT_KIND_LABEL } from "@/lib/domain/labels";
 import type { Booking, DocumentKind, User } from "@/lib/domain/types";
 import { quotesEnabled } from "@/lib/features";
+import { seenCommission } from "@/lib/domain/commission";
 import type { BookingFinance } from "@/lib/domain/finance";
 import { CANCEL_REASON_LABEL } from "@/lib/domain/booking-state";
 import { money, pct } from "@/lib/format";
-import { canEditBookingSales, canRecordPayment, canSeeProfit, canViewBookingQuotes, canViewCustomers } from "@/lib/rbac";
+import { can, canEditBookingSales, canRecordPayment, canSeeProfit, canViewBookingQuotes, canViewCustomers } from "@/lib/rbac";
 import { bookingQuoteUrl, bookingUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
 import { TripOverviewDays, TripParts } from "./trip-parts";
@@ -46,6 +47,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
   const r = b.requestId ? d.requests.find((x) => x.id === b.requestId) : undefined;
   const { finance: f, commission: c } = computeView(d, b, today);
   const showProfit = canSeeProfit(user, b);
+  const hh = seenCommission(c, user.id, can(user, "commission.view_all")).total;
   const payOk = canRecordPayment(user, b);
   const editBk = canEditBookingSales(user, b);
   const customer = r?.customerId ? d.customers.find((x) => x.id === r.customerId) : undefined;
@@ -100,7 +102,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
                   label={b.opsStatus === "COMPLETED" ? "Lợi nhuận" : "Lợi nhuận tạm tính"}
                   value={<>{money(f.profit)} <span className="text-sm font-normal text-muted-foreground">{pct(f.marginPct)}</span></>}
                   cls={f.marginFlag === "LOW" ? "text-rose-700" : undefined}
-                  hint={`HH T${fmtMonth(c.month)}: ${money(c.main.amount + (c.support?.amount ?? 0))} · ${c.state === "FINAL" ? "đã chốt" : "tạm tính"}`}
+                  hint={hh === null ? undefined : `HH T${fmtMonth(c.month)}: ${money(hh)} · ${c.state === "FINAL" ? "đã chốt" : "tạm tính"}`}
                 />
               ) : (
                 <Num label="Chi phí" value={money(f.cost)} />

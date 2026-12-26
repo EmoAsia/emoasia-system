@@ -5,6 +5,7 @@
  *
  * Dịch vụ nào là nợ NCC: `countsAsSupplierCost` (finance/index.ts), dùng chung với số "Còn phải trả NCC" của booking.
  */
+import { addDays } from "./dates";
 import { countsAsSupplierCost, overpaidOf, serviceAmount } from "./finance";
 import { monthEnd } from "./finance/reports";
 import { depositMet, isImportCostLine, payeeKey, supplierDueDate, supplierKey, type PayTerms } from "./suppliers";
@@ -58,6 +59,12 @@ export function supplierLines(services: OpsService[], payments: SupplierPayment[
 
 /** Phần còn nợ của một dòng (bỏ sai lệch làm tròn) */
 export const isOutstanding = (l: Pick<SupplierLine, "due">) => l.due > 0.5;
+
+/** Khoản còn phải trả đã quá hạn / đến hạn trong 7 ngày tới — một cách đếm cho Trả NCC và Dashboard */
+export const payableDue = <L extends Pick<SupplierLine, "dueDate">>(lines: L[], today: ISODate): { overdue: L[]; week: L[] } => ({
+  overdue: lines.filter((l) => l.dueDate && l.dueDate < today),
+  week: lines.filter((l) => l.dueDate && l.dueDate >= today && l.dueDate <= addDays(today, 7)),
+});
 
 /** Tên hiển thị của nhóm: tên ghi nhiều nhất */
 function commonName(lines: Pick<SupplierLine, "name">[]): string {

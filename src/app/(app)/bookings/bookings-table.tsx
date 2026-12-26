@@ -10,7 +10,7 @@ import { DataTable, type QuickFilter, type RowGroup, type TodoItem } from "@/com
 import { Meter, Pill, Seg, type PillTone } from "@/components/lean";
 import { ListTabs, OtherTabHits, useListTab } from "@/components/list-tabs";
 import { InfoTip } from "@/components/info-tip";
-import { bookingColumn, marginToCheck, TIME_GROUP_LABEL, TIME_GROUPS, timeGroup, type PayPart } from "@/lib/domain/booking-list";
+import { bookingColumn, marginToCheck, opsGroup, TIME_GROUP_LABEL, TIME_GROUPS, timeGroup, type PayPart } from "@/lib/domain/booking-list";
 import { OpsStatusBadge, ToneBadge } from "@/components/status-badge";
 import type { CommissionState } from "@/lib/domain/commission";
 import { diffDays, fmtDate, fmtMonth } from "@/lib/domain/dates";
@@ -78,8 +78,6 @@ export interface BookingRow {
   /** Số dịch vụ trên phiếu điều tour (không tính huỷ) / còn chờ xác nhận */
   servicesTotal: number;
   servicesPending: number;
-  /** Còn phải trả NCC */
-  supplierDue: number;
   commissionMonth: string;
   commissionState: CommissionState;
   /** Tiền khách đã thu theo loại (Cọc / Thanh toán còn lại) */
@@ -87,7 +85,7 @@ export interface BookingRow {
   /** Hạn đợt cọc theo invoice ("" nếu chưa có invoice) */
   depositDue: string;
   balance: PayPart;
-  /** Hoa hồng (sales chính + hỗ trợ), null nếu không được xem */
+  /** Phần hoa hồng người xem được thấy (`seenCommission`); null = không có */
   commission: number | null;
 }
 
@@ -132,18 +130,18 @@ function quickFilters(today: string, meId: string): QuickFilter<BookingRow>[] {
     { key: "deposit", label: "Chưa cọc", test: (r) => live(r) && r.depositState === "NONE" && r.opsStatus !== "COMPLETED" },
     { key: "overdue", label: "Quá hạn thu", test: (r) => live(r) && r.overdue > 0 },
     { key: "cutoff", label: "Quá cut-off", test: (r) => live(r) && !!r.cutOffDate && r.cutOffDate < today && r.opsStatus !== "COMPLETED" },
-    { key: "noops", label: "Chưa giao điều hành", test: (r) => live(r) && r.opsStatus === "IN_PROGRESS" && r.opsOwnerId === "none" && r.endDate >= today },
+    { key: "noops", label: "Chưa giao điều hành", test: (r) => opsGroup.unassigned(r, today) },
     { key: "mine", label: "Của tôi", test: (r) => r.salesId === meId || r.opsOwnerId === meId },
     // Link từ Dashboard / Tổng quan (?quick=receivable) — không có chip riêng
     { key: "receivable", label: "Còn phải thu", test: (r) => r.receivable > 0 },
     { key: "live", label: "Không tính huỷ", test: live },
-    { key: "soon", label: "Khởi hành 7 ngày tới", test: (r) => live(r) && r.startDate >= today && diffDays(today, r.startDate) <= 7 },
-    { key: "cutoffsvc", label: "Quá cut-off, còn DV chưa xác nhận", test: (r) => live(r) && !!r.cutOffDate && r.cutOffDate < today && r.endDate > today && r.servicesPending > 0 },
-    { key: "unclosed", label: "Đã về, chưa hoàn tất", test: (r) => live(r) && r.endDate <= today && r.opsStatus !== "COMPLETED" },
+    { key: "soon", label: "Đến trong 7 ngày", test: (r) => opsGroup.soon(r, today) },
+    { key: "running", label: "Đang đi", test: (r) => opsGroup.running(r, today) },
+    { key: "cutoffsvc", label: "Quá cut-off, còn DV chưa xác nhận", test: (r) => opsGroup.cutoffLate(r, r.servicesPending, today) },
+    { key: "unclosed", label: "Đã về, chưa hoàn tất", test: (r) => opsGroup.unclosed(r, today) },
     { key: "margin", label: "Cần kiểm tra margin", test: (r) => marginToCheck(r, r.marginFlag, today) },
-    { key: "pending", label: "Dịch vụ chưa xác nhận", test: (r) => live(r) && r.servicesPending > 0 },
-    { key: "supplierdue", label: "Còn trả NCC", test: (r) => r.supplierDue > 0.5 },
-    { key: "notsent", label: "Chưa gửi điều hành", test: (r) => live(r) && r.opsStatus === "NOT_SENT" && r.endDate >= today },
+    { key: "notsent", label: "Chưa gửi điều hành", test: (r) => opsGroup.notSent(r, today) },
+    { key: "notsent14", label: "Chờ sales gửi, đến trong 14 ngày", test: (r) => opsGroup.notSentSoon(r, today) },
   ];
 }
 
@@ -318,6 +316,7 @@ export function BookingsTable({
   today,
   showSales,
   showFinance,
+  showCommission,
   assignOps,
 }: {
   /** Giao điều hành hàng loạt (Ops Manager / Quản lý / Quản trị) — danh sách team Ops */
@@ -331,6 +330,8 @@ export function BookingsTable({
   today: string;
   showSales: boolean;
   showFinance: boolean;
+  /** Có phần hoa hồng để xem: sales (của mình), người có quyền commission.view_all */
+  showCommission: boolean;
 }) {
   const [tab, pickTab] = useListTab<TabId>(TAB_KEY, TABS.map((t) => t.id), "active");
   const [group, setGroup] = useState<GroupKey>("time");
@@ -517,18 +518,6 @@ export function BookingsTable({
   if (showFinance) {
     columns.push(
       money$("profit", "Lợi nhuận"),
-      money$("commission", "Hoa hồng"),
-      {
-        accessorKey: "commissionMonth",
-        header: "Kỳ hoa hồng",
-        meta: { label: "Kỳ hoa hồng (tháng trả)" },
-        cell: ({ row }) => (
-          <div className="flex items-center gap-1.5 whitespace-nowrap">
-            {fmtMonth(row.original.commissionMonth)}
-            {row.original.commissionState === "FINAL" ? <ToneBadge t="green">Chốt</ToneBadge> : row.original.commissionState === "ESTIMATED" ? <ToneBadge t="amber">Tạm</ToneBadge> : null}
-          </div>
-        ),
-      },
       // ── Ẩn mặc định ──
       {
         accessorKey: "margin",
@@ -546,6 +535,22 @@ export function BookingsTable({
         ),
       },
       money$("paid", "Đã thu"),
+    );
+  }
+  if (showCommission) {
+    columns.push(
+      money$("commission", "Hoa hồng"),
+      {
+        accessorKey: "commissionMonth",
+        header: "Kỳ hoa hồng",
+        meta: { label: "Kỳ hoa hồng (tháng trả)" },
+        cell: ({ row }) => (
+          <div className="flex items-center gap-1.5 whitespace-nowrap">
+            {fmtMonth(row.original.commissionMonth)}
+            {row.original.commissionState === "FINAL" ? <ToneBadge t="green">Chốt</ToneBadge> : row.original.commissionState === "ESTIMATED" ? <ToneBadge t="amber">Tạm</ToneBadge> : null}
+          </div>
+        ),
+      },
     );
   }
 
@@ -652,7 +657,7 @@ export function BookingsTable({
               label: fmtMonth(m),
             })),
           },
-          ...(showFinance
+          ...(showCommission
             ? [
                 {
                   columnId: "commissionMonth",

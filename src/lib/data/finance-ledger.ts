@@ -2,6 +2,7 @@ import "server-only";
 import { TXN_KIND_LABEL } from "../domain/labels";
 import { monthEnd } from "../domain/finance/reports";
 import { fundLedger, isLive, ledgerRows, type FundRow, type LedgerRow } from "../domain/finance/txn";
+import { parseMonth } from "../domain/period";
 import { TXN_KINDS, type FinAccount, type FinTxn, type TxnKind } from "../domain/finance/types";
 import { textMatcher } from "../search-text";
 import type { CoreDB as DB } from "./repo";
@@ -31,7 +32,7 @@ export function parseLedgerFilter(sp: Record<string, string | string[] | undefin
   const m = one("m");
   const kind = one("kind");
   return {
-    month: m === "all" || (m && /^\d{4}-\d{2}$/.test(m)) ? m : thisMonth,
+    month: m === "all" ? m : parseMonth(m, thisMonth),
     accountId: one("acc"),
     holder: one("holder"),
     kind: TXN_KINDS.includes(kind as TxnKind) ? (kind as TxnKind) : undefined,
