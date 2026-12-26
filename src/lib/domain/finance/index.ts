@@ -1,6 +1,7 @@
 import { diffDays } from "../dates";
 import type { CustomerInvoice } from "../invoice";
 import { customerAr, type CustomerAr } from "../receivable";
+import { owesSupplier } from "../suppliers";
 import type { Booking, ISODate, OpsService, Payment, Settings, SupplierPayment } from "../types";
 import { bookingToVnd, sellingPrice, type BookingMoney } from "./price";
 
@@ -12,19 +13,20 @@ export function serviceAmount(s: Pick<OpsService, "unitPrice" | "quantity">): nu
 
 /**
  * Dịch vụ là khoản phải trả NCC — một quy tắc cho Chi của booking, Trả NCC, Công nợ, Bookings, Tổng quan:
- * booking đã gửi điều hành (chưa gửi = sales mới dự kiến, chưa đặt với NCC) và dịch vụ không huỷ (phí huỷ là dòng riêng).
+ * booking đã gửi điều hành (chưa gửi = sales mới dự kiến, chưa đặt với NCC) và dịch vụ còn phải trả (`owesSupplier`: không huỷ, NCC không
+ * từ chối, không phải dòng Chi phí chuẩn import). Dịch vụ chưa được NCC xác nhận vẫn tính (dự trù tiền ra), màn trả tiền không tick sẵn.
  * Huỷ booking không tự huỷ dịch vụ: phần điều hành chưa huỷ với NCC vẫn là nợ.
  */
-export const countsAsSupplierCost = (s: Pick<OpsService, "status">, b: Pick<Booking, "opsStatus"> | undefined): boolean => !!b && b.opsStatus !== "NOT_SENT" && s.status !== "CANCELLED";
+export const countsAsSupplierCost = (s: Pick<OpsService, "status" | "description" | "supplierId" | "resourceId">, b: Pick<Booking, "opsStatus"> | undefined): boolean => !!b && b.opsStatus !== "NOT_SENT" && owesSupplier(s);
 
 /** Chi phí = Σ dịch vụ trong Phiếu điều tour (gồm giá vốn vé MB), bỏ dịch vụ Huỷ (D6, D9, D11) */
 export function opsCost(services: OpsService[]): number {
   return services.filter((s) => s.status !== "CANCELLED").reduce((t, s) => t + serviceAmount(s), 0);
 }
 
-/** Phần NCC phải hoàn của 1 dịch vụ: đã trả nhiều hơn số phải trả (dịch vụ huỷ = 0, phí huỷ là dòng riêng) */
+/** Phần NCC phải hoàn của 1 dịch vụ: đã trả nhiều hơn số phải trả (dịch vụ huỷ / NCC từ chối = 0, phí huỷ là dòng riêng) */
 export function overpaidOf(s: Pick<OpsService, "status" | "unitPrice" | "quantity">, paid: number): number {
-  const over = paid - (s.status === "CANCELLED" ? 0 : serviceAmount(s));
+  const over = paid - (s.status === "CANCELLED" || s.status === "DECLINED" ? 0 : serviceAmount(s));
   return over > 0.5 ? over : 0;
 }
 

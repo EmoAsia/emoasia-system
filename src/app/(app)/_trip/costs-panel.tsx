@@ -11,11 +11,11 @@ import { supplierOverpaid } from "@/lib/domain/supplier-ledger";
 import { SupplierRefundList } from "./supplier-refunds";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { fmtDate } from "@/lib/domain/dates";
-import { serviceAmount, type BookingFinance } from "@/lib/domain/finance";
+import { countsAsSupplierCost, serviceAmount, type BookingFinance } from "@/lib/domain/finance";
 import { guideAdvances, guideCover, isUnsettled } from "@/lib/domain/finance/guide";
 import { groupBySupplier } from "@/lib/domain/ops";
 import { bankUnverified } from "@/lib/domain/supplier-alerts";
-import type { Booking, User } from "@/lib/domain/types";
+import type { Booking, OpsService, User } from "@/lib/domain/types";
 import { money } from "@/lib/format";
 import { canManageFinance, canOperateBooking } from "@/lib/rbac";
 import { bookingUrl } from "@/lib/trip-nav";
@@ -24,7 +24,7 @@ import { PaySupplierDialog } from "../bookings/[id]/ops/ops-actions";
 import { SupplierTxnsCard } from "../bookings/[id]/ops/supplier-txns-card";
 import { payRequestsData } from "@/lib/data/payment-requests";
 import { PAY_REQ_STATUS_LABEL, requestedByService, serviceRequestState } from "@/lib/domain/payment-request";
-import { payeeKey, supplierKey } from "@/lib/domain/suppliers";
+import { depositMet, missingPayee, payeeKey, supplierKey } from "@/lib/domain/suppliers";
 
 /**
  * Tài chính › Chi của booking: công nợ NCC theo từng nhà cung cấp (giá vốn, đã trả, còn nợ, nút trả),
@@ -33,7 +33,7 @@ import { payeeKey, supplierKey } from "@/lib/domain/suppliers";
  */
 export async function CostsPanel({ d, b, user, finance, today }: { d: DB; b: Booking; user: User; finance: BookingFinance; today: string }) {
   const canPay = canOperateBooking(user, b) || canManageFinance(user);
-  const funds = canPay ? fundOptionsOf(d) : undefined;
+  const funds = canPay ? fundOptionsOf(d, user) : undefined;
   const payGuard = canPay ? await supplierExtras() : undefined;
   const pr = await payRequestsData();
   const services = d.services.filter((s) => s.bookingId === b.id);
@@ -44,11 +44,12 @@ export async function CostsPanel({ d, b, user, finance, today }: { d: DB; b: Boo
     .map((g) => {
       const rows = g.services
         .map((s) => ({ s, amt: serviceAmount(s), paid: paidBySvc.get(s.id) ?? 0, covered: cover.get(s.id) ?? 0 }))
+        .map((x) => ({ ...x, open: countsAsSupplierCost(x.s, b) ? Math.max(0, x.amt - x.paid - x.covered) : 0 }))
         .filter((x) => x.amt > 0 || x.paid > 0)
         .sort((a, c) => (a.s.date ?? "9").localeCompare(c.s.date ?? "9"));
       const amt = rows.reduce((t, x) => t + x.amt, 0);
       const paid = rows.reduce((t, x) => t + x.paid, 0);
-      return { ...g, rows, amt, paid, due: rows.reduce((t, x) => t + Math.max(0, x.amt - x.paid - x.covered), 0) };
+      return { ...g, rows, amt, paid, due: rows.reduce((t, x) => t + x.open, 0) };
     })
     .filter((g) => g.rows.length > 0)
     // Còn nợ nhiều lên trước
@@ -56,8 +57,10 @@ export async function CostsPanel({ d, b, user, finance, today }: { d: DB; b: Boo
   const held = guideAdvances(d.finTxns.filter((t) => t.bookingId === b.id)).filter(isUnsettled);
   const guideHeld = held.reduce((t, g) => t + Math.max(0, g.outstanding), 0), guideOwed = held.reduce((t, g) => t + Math.max(0, -g.outstanding), 0);
   const over = supplierOverpaid(services, d.supplierPayments, [b]);
+  const deposit = new Map(d.suppliers.map((x) => [x.id, x.depositPct]));
+  const depositOpen = (s: OpsService) => !!s.depositDue && countsAsSupplierCost(s, b) && !depositMet(serviceAmount(s), paidBySvc.get(s.id) ?? 0, deposit.get(s.supplierId ?? ""));
   const nextDeposit = services
-    .filter((s) => s.depositDue && s.status !== "CANCELLED" && (paidBySvc.get(s.id) ?? 0) < serviceAmount(s))
+    .filter(depositOpen)
     .sort((a, c) => a.depositDue!.localeCompare(c.depositDue!))[0];
 
   return (
@@ -104,7 +107,7 @@ export async function CostsPanel({ d, b, user, finance, today }: { d: DB; b: Boo
                     <TableCell className={cn("text-right font-medium tabular-nums", g.due > 0.5 ? "text-amber-700 dark:text-amber-300" : "text-emerald-700")}>{money(g.due)}</TableCell>
                     <TableCell className="pr-6" />
                   </TableRow>}
-                  {g.rows.map(({ s, amt, paid, covered }) => (
+                  {g.rows.map(({ s, amt, paid, covered, open }) => (
                     <TableRow key={s.id}>
                       <TableCell className="min-w-48 pl-6 whitespace-normal">
                         {g.rows.length === 1 && <div className="font-medium">{g.supplierName}</div>}
@@ -113,14 +116,14 @@ export async function CostsPanel({ d, b, user, finance, today }: { d: DB; b: Boo
                       </TableCell>
                       <TableCell className="whitespace-nowrap">
                         <ServiceStatusBadge s={s.status} />
-                        {s.depositDue && paid < amt && <div className={cn("text-xs", s.depositDue <= today ? "text-rose-700" : "text-muted-foreground")}>hạn cọc {fmtDate(s.depositDue)}</div>}
+                        {depositOpen(s) && <div className={cn("text-xs", s.depositDue! <= today ? "text-rose-700" : "text-muted-foreground")}>hạn cọc {fmtDate(s.depositDue)}</div>}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">{money(amt)}</TableCell>
                       <TableCell className={cn("text-right tabular-nums", paid >= amt && amt > 0 && "text-emerald-700")}>{money(paid)}</TableCell>
-                      <TableCell className={cn("text-right tabular-nums", g.rows.length === 1 && amt - paid - covered > 0.5 && "font-medium text-amber-700")}>{amt - paid - covered > 0.5 ? money(amt - paid - covered) : "—"}{covered > 0.5 && <div className="text-xs font-normal text-muted-foreground">guide giữ {money(covered)}</div>}</TableCell>
+                      <TableCell className={cn("text-right tabular-nums", g.rows.length === 1 && open > 0.5 && "font-medium text-amber-700")}>{open > 0.5 ? money(open) : "—"}{covered > 0.5 && <div className="text-xs font-normal text-muted-foreground">guide giữ {money(covered)}</div>}</TableCell>
                       <TableCell className="pr-6 text-right whitespace-nowrap">
-                        {canPay && amt - paid - covered > 0.5 && (() => {
-                          const st = serviceRequestState(s.id, pr.requests, pr.lines), left = amt - paid - covered - (asked.get(s.id) ?? 0);
+                        {canPay && open > 0.5 && !missingPayee(s) && (() => {
+                          const st = serviceRequestState(s.id, pr.requests, pr.lines), left = open - (asked.get(s.id) ?? 0);
                           const direct = canManageFinance(user);
                           return (
                             <>

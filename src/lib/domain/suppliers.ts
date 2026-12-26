@@ -216,30 +216,41 @@ export function suggestSupplierCode(name: string, type: SupplierType | undefined
   for (let i = 2; ; i++) if (!taken.has(`${base}-${i}`)) return `${base}-${i}`;
 }
 
+export type PayTerms = Pick<Supplier, "paymentMethod" | "paymentDays" | "depositPct">;
+
 /**
- * Hạn trả NCC cho 1 dịch vụ theo điều khoản của NCC:
- * Trả trước / khi dùng → ngày dịch vụ; Sau dịch vụ → + N ngày; Cuối tháng → cuối tháng của ngày dịch vụ + N ngày.
- * Hạn cọc do điều hành nhập trên dịch vụ được ưu tiên. Không rõ ngày → undefined.
+ * Hạn trả NCC cho 1 dịch vụ theo điều khoản của NCC: Trả trước → N ngày trước ngày dùng; Khi dùng → ngày dùng; Sau dịch vụ → N ngày sau khi
+ * dùng xong (khách sạn: ngày trả phòng); Cuối tháng → cuối tháng dùng xong + N ngày. Hạn cọc điều hành nhập trên dịch vụ được ưu tiên,
+ * tới khi đã trả đủ cọc (`depositMet`). Không rõ ngày → undefined.
  */
-export function supplierDueDate(
-  terms: Pick<Supplier, "paymentMethod" | "paymentDays"> | undefined,
-  serviceDate: ISODate | undefined,
-  depositDue?: ISODate,
-): ISODate | undefined {
+export function supplierDueDate(terms: Pick<PayTerms, "paymentMethod" | "paymentDays"> | undefined, used: { date?: ISODate; checkOut?: ISODate }, depositDue?: ISODate): ISODate | undefined {
   if (depositDue) return depositDue;
-  if (!serviceDate) return undefined;
-  const n = terms?.paymentDays ?? 0;
+  if (!used.date) return undefined;
+  const n = terms?.paymentDays ?? 0, done = used.checkOut && used.checkOut > used.date ? used.checkOut : used.date;
   switch (terms?.paymentMethod) {
+    case "PREPAY":
+      return addDays(used.date, -n);
     case "AFTER_SERVICE":
-      return addDays(serviceDate, n);
+      return addDays(done, n);
     case "MONTHLY": {
-      const [y, m] = serviceDate.split("-").map(Number);
-      const end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
-      return addDays(end, n);
+      const [y, m] = done.split("-").map(Number);
+      return addDays(new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10), n);
     }
     default:
-      return serviceDate;
+      return used.date;
   }
+}
+
+/** Đã trả (hoặc đang đề nghị) đủ cọc: đủ % cọc của NCC; NCC chưa ghi % thì có trả là tính đã cọc. Phần còn lại theo điều khoản, không theo hạn cọc nữa */
+export const depositMet = (amount: number, paid: number, depositPct?: number) => (depositPct ? paid >= (amount * depositPct) / 100 - 1000 : paid > 0.5) || paid >= amount - 0.5;
+
+/** % cọc điền sẵn khi hồ sơ NCC chưa ghi */
+export const DEFAULT_DEPOSIT_PCT = 30;
+
+/** Số tiền đề nghị khi chọn loại Cọc: % cọc của thành tiền − phần đã trả / đang đề nghị, làm tròn nghìn, không quá số còn lại */
+export function depositAsk(amount: number, left: number, pct: number): number {
+  const done = Math.max(0, amount - left);
+  return Math.max(0, Math.min(left, Math.round((amount * pct) / 100 / 1000) * 1000 - done));
 }
 
 export interface AgingBuckets { notDue: number; d1_30: number; d31_60: number; d60: number }
@@ -297,7 +308,7 @@ export function missingInfo(s: Pick<Supplier, "types" | "category" | "paymentMet
 /** Điều khoản thanh toán dạng chữ ngắn, vd "Sau dịch vụ 15 ngày · cọc 30%"; NCC cũ chưa có → chữ cũ `paymentTerms` */
 export function paymentTermsLabel(s: Pick<Supplier, "paymentMethod" | "paymentDays" | "depositPct" | "paymentTerms">): string | undefined {
   if (!s.paymentMethod) return s.paymentTerms || undefined;
-  const days = s.paymentDays && (s.paymentMethod === "AFTER_SERVICE" || s.paymentMethod === "MONTHLY") ? ` ${s.paymentDays} ngày` : "";
+  const days = s.paymentDays && s.paymentMethod !== "ON_SERVICE" ? ` ${s.paymentDays} ngày` : "";
   const dep = s.depositPct ? ` · cọc ${s.depositPct}%` : "";
   return `${PAYMENT_METHOD_LABEL[s.paymentMethod]}${days}${dep}`;
 }
@@ -319,9 +330,14 @@ export const GUIDE_PAYEE_CATEGORIES: readonly string[] = ["GUIDE", "MEAL", "TICK
 type PayeeRef = { supplierId?: string | null; resourceId?: string | null };
 /** Người nhận tiền của dịch vụ: hồ sơ NCC hoặc guide trong danh bạ; chưa gắn → undefined */
 export const payeeKey = (s: PayeeRef): string | undefined => s.supplierId ?? (s.resourceId ? `${GUIDE_PREFIX}${s.resourceId}` : undefined);
-/** Chưa gắn NCC / guide nên chưa trả tiền được (phí huỷ, chi phí chuẩn import không cần) */
-export const missingPayee = (s: PayeeRef & { category: string; description?: string | null }) =>
-  !payeeKey(s) && s.category !== "CANCELLATION" && !isImportCostLine(s);
+/** Chưa gắn NCC / guide nên chưa trả tiền được (phí huỷ thì không cần) */
+export const missingPayee = (s: PayeeRef & { category: string }) => !payeeKey(s) && s.category !== "CANCELLATION";
+/**
+ * Dịch vụ là khoản phải trả NCC — một quy tắc cho Trả NCC, công nợ, tiền từng booking: không huỷ, NCC không từ chối, không phải dòng
+ * Chi phí chuẩn của booking import (số ước tính cả tour, chưa biết trả ai). Chi phí / lãi tour vẫn tính các dòng đó.
+ */
+export const owesSupplier = (s: PayeeRef & { status: string; description?: string | null }) =>
+  s.status !== "CANCELLED" && s.status !== "DECLINED" && (!!payeeKey(s) || !isImportCostLine(s));
 
 /** Dịch vụ này có cần NCC trong danh sách không — bỏ qua phí huỷ, dòng chi phí chuẩn import và dịch vụ đã gắn guide */
 export function needsSupplier(s: { category: string; status: string; description?: string | null; resourceId?: string | null; selfBooked?: boolean }): boolean {

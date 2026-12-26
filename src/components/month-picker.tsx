@@ -26,7 +26,7 @@ export function MonthPicker({ value, current }: { value: string; current: string
         router.push(`${pathname}?${p.toString()}`);
       }}
     >
-      <SelectTrigger size="sm" aria-label="Chọn tháng" className="w-46">
+      <SelectTrigger size="sm" aria-label="Chọn tháng" className="w-48">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
