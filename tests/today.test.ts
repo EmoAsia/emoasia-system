@@ -79,6 +79,12 @@ describe("việc hôm nay", () => {
     // việc gấp lên trước
     expect(tasks[0].urgency).toBe(0);
   });
+  it("thu tiền: invoice USD nói số USD khách thấy, VND nói đồng", () => {
+    const due = (p: object) => ({ id: "d", bookingId: "b1", label: "Deposit", part: "DEPOSIT" as const, dueDate: "2026-12-01", amount: 5_023_500, covered: 0, remaining: 5_023_500, currency: "USD" as const, owed: 197, state: "DUE_SOON" as const, waiting: false, ...p });
+    const text = (dues: ReturnType<typeof due>[]) => todayTasks({ user: user({}), today, requests: [], bookings: [bk({ id: "b1" })], finance: new Map([["b1", fin({ dues })]]) }).find((t) => t.kind === "payment")!.detail;
+    expect(text([due({})])).toBe("Deposit: còn $197");
+    expect(text([due({ currency: "VND", owed: 5_023_500 })])).toBe("Deposit: còn 5.023.500đ");
+  });
   it("sales: xin thông tin đoàn (≤ 30 ngày) và gửi xác nhận cuối (≤ 7 ngày, đã gửi điều hành)", () => {
     const me = user({});
     // Đủ chuyến đến + về cho mọi booking có "VN1" trong ghi chú (dựng chuyến bay có cấu trúc)
