@@ -95,8 +95,12 @@ export function PayablesBoard({ groups, aging, today, canPay, direct, openKey, f
   );
 }
 
+/** Còn trả / đề nghị được: trừ phần đang có đề nghị chờ Kế toán chi (trả thẳng nữa là chuyển tiền hai lần) */
+const leftOf = (i: PayItem) => Math.max(0, i.due - (i.requested ?? 0));
+
 function GroupPay({ g, today, canPay, funds, methods}: { g: PayGroup; today: string; canPay: boolean; funds?: FundOption[]; methods: string[]}) {
-  const [sel, setSel] = useState<Record<string, number>>(Object.fromEntries(g.items.filter((i) => (i.dueDate ?? "9") <= today || g.items.length <= 5).map((i) => [i.serviceId, i.due])));
+  const payable = g.items.filter((i) => canPay && i.canPay !== false && leftOf(i) > 0.5);
+  const [sel, setSel] = useState<Record<string, number>>(() => Object.fromEntries(payable.filter((i) => (i.dueDate ?? "9") <= today || payable.length <= 5).map((i) => [i.serviceId, leftOf(i)])));
   const [date, setDate] = useState(today);
   const [method, setMethod] = useState("");
   const [note, setNote] = useState("");
@@ -109,11 +113,10 @@ function GroupPay({ g, today, canPay, funds, methods}: { g: PayGroup; today: str
   const askBank = g.bankUnverified && accountId !== g.prepaid?.id;
   const [pending, start] = useTransition();
   const total = useMemo(() => Object.values(sel).reduce((t, x) => t + (x || 0), 0), [sel]);
-  const payable = g.items.filter((i) => canPay && i.canPay !== false);
   // Nhập tổng số tiền đã chuyển → chia vào các khoản, hạn sớm trước
   const split = () => {
     const n = Number(lump.replace(/\D/g, "")) || 0;
-    const { amounts, left } = allocateTotal(n, payable.map((i) => ({ id: i.serviceId, due: i.due, dueDate: i.dueDate })));
+    const { amounts, left } = allocateTotal(n, payable.map((i) => ({ id: i.serviceId, due: leftOf(i), dueDate: i.dueDate })));
     setSel(amounts);
     if (left > 0) toast.warning(`Còn thừa ${money(left)}đ — tổng các khoản còn nợ nhỏ hơn số tiền nhập`);
   };
@@ -130,10 +133,11 @@ function GroupPay({ g, today, canPay, funds, methods}: { g: PayGroup; today: str
               const on = i.serviceId in sel;
               return (
                 <tr key={i.serviceId} className="border-b last:border-0">
-                  <td className="px-4"><input type="checkbox" aria-label={`Chọn ${i.description}`} checked={on} disabled={!canPay || i.canPay === false} onChange={(e) => setSel((s) => { const n = { ...s }; if (e.target.checked) n[i.serviceId] = i.due; else delete n[i.serviceId]; return n; })} /></td>
+                  <td className="px-4"><input type="checkbox" aria-label={`Chọn ${i.description}`} checked={on} disabled={!payable.includes(i)} onChange={(e) => setSel((s) => { const n = { ...s }; if (e.target.checked) n[i.serviceId] = leftOf(i); else delete n[i.serviceId]; return n; })} /></td>
                   <td className="py-1.5">
                     <Link href={`/bookings/${i.bookingId}/ops`} className="font-mono text-xs hover:underline">{i.code}</Link> <span className="text-xs text-muted-foreground">{i.customer}</span>
                     <div>{i.description}{i.date && <span className="text-xs text-muted-foreground"> · {fmtDate(i.date)}</span>}</div>
+                    {(i.requested ?? 0) > 0.5 && <Link href="/cash?tab=order" className="block text-xs text-amber-700 hover:underline">Đang đề nghị {money(i.requested)}đ, xử lý ở Thu chi</Link>}
                     {g.guideId && <Link href={`/bookings/${i.bookingId}/costs/guide/${g.guideId}`} className="text-xs text-primary hover:underline">Quyết toán guide</Link>}
                   </td>
                   <td className={cn("whitespace-nowrap", i.dueDate && i.dueDate < today && "font-medium text-rose-700")}>{fmtDate(i.dueDate)}</td>
@@ -142,7 +146,7 @@ function GroupPay({ g, today, canPay, funds, methods}: { g: PayGroup; today: str
                   <td className="text-right tabular-nums text-muted-foreground">{money(i.paid)}</td>
                   <td className="pr-4 text-right">
                     <MoneyInput aria-label={`Số tiền trả ${i.description}`} className="ml-auto h-8 w-32 text-right" disabled={!on || !canPay}
-                      value={on ? String(sel[i.serviceId]) : ""} onChange={(v) => setSel((s) => ({ ...s, [i.serviceId]: Math.min(i.due, Number(v) || 0) }))} />
+                      value={on ? String(sel[i.serviceId]) : ""} onChange={(v) => setSel((s) => ({ ...s, [i.serviceId]: Math.min(leftOf(i), Number(v) || 0) }))} />
                   </td>
                 </tr>
               );
@@ -159,7 +163,7 @@ function GroupPay({ g, today, canPay, funds, methods}: { g: PayGroup; today: str
       {canPay && (
         <div className="flex flex-wrap items-end gap-3 px-4">
           <FundSelect funds={g.prepaid ? [g.prepaid, ...(funds ?? [])] : funds} id={`f-${g.key}`} label="Trả từ quỹ" value={accountId} onChange={(v) => { setPicked(v === g.prepaid?.id); if (v !== g.prepaid?.id) setAccountId(v); }} required currency="VND" className="w-48" />
-          <div className="grid gap-1"><Label htmlFor={`d-${g.key}`}>Ngày trả</Label><Input id={`d-${g.key}`} type="date" value={date} onChange={(e) => setDate(e.target.value)} className="h-8" /></div>
+          <div className="grid gap-1"><Label htmlFor={`d-${g.key}`}>Ngày trả</Label><Input id={`d-${g.key}`} type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} className="h-8" /></div>
           <div className="grid gap-1"><Label htmlFor={`m-${g.key}`}>Phương thức</Label><MethodSelect id={`m-${g.key}`} name="" methods={methods} value={method} onChange={setMethod} className="h-8 w-48" /></div>
           <div className="grid flex-1 gap-1"><Label htmlFor={`n-${g.key}`}>Nội dung / số UNC</Label><Input id={`n-${g.key}`} value={note} onChange={(e) => setNote(e.target.value)} className="h-8" /></div>
           {askBank && <div className="basis-full"><UnverifiedBankConfirm checked={confirmBank} onChange={setConfirmBank} /></div>}
@@ -184,7 +188,7 @@ function GroupPay({ g, today, canPay, funds, methods}: { g: PayGroup; today: str
 
 /** Điều hành: chọn các khoản của 1 NCC (nhiều booking) → gửi kế toán 1 đề nghị thanh toán */
 function GroupRequest({ g, today, canPay }: { g: PayGroup; today: string; canPay: boolean }) {
-  const left = (i: PayItem) => Math.max(0, i.due - (i.requested ?? 0));
+  const left = leftOf;
   const usable = g.items.filter((i) => canPay && i.canPay !== false && left(i) > 0.5);
   const [sel, setSel] = useState<Record<string, number>>(() => Object.fromEntries(usable.filter((i) => (i.dueDate ?? "9") <= today || usable.length <= 5).map((i) => [i.serviceId, left(i)])));
   const [kind, setKind] = useState<"DEPOSIT" | "FULL">("FULL");

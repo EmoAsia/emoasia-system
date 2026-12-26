@@ -88,6 +88,7 @@ export function PaySelectBar({ bookingId, bookingNo, today, canStatus, canReques
       if (r.error) return void toast.error(r.error);
       if (r.count) toast.success(`Đã chuyển ${r.count} dịch vụ sang “${SERVICE_STATUS_LABEL[status]}”`);
       if (r.skipped?.length) toast.warning(`${r.skipped.length} dòng chưa đổi vì chưa chọn NCC / guide: ${r.skipped.join(", ")}`, { duration: 8000 });
+      if (r.paidSkipped?.length) toast.warning(`${r.paidSkipped.length} dòng đã trả tiền, huỷ từng dòng để ghi phí huỷ: ${r.paidSkipped.join(", ")}`, { duration: 8000 });
       c.clear();
     });
   return (
@@ -121,7 +122,7 @@ export function PayRequestOne({ id, bookingNo, today, onClose }: { id: string; b
 function PayRequestDialog({ picked, bookingNo, today, onClose }: { picked: PayPick[]; bookingNo: string; today: string; onClose: (done: boolean) => void }) {
   const [amt, setAmt] = useState<Record<string, number>>(() => Object.fromEntries(picked.map((p) => [p.serviceId, p.left])));
   const [kind, setKind] = useState<"DEPOSIT" | "FULL">("FULL");
-  const [dueDate, setDueDate] = useState(() => picked.map((p) => p.dueDate).filter(Boolean).sort()[0] ?? today);
+  const [dueDate, setDueDate] = useState(() => picked.map((p) => p.dueDate).filter((x): x is string => !!x).sort()[0] ?? today);
   const [attachment, setAttachment] = useState("");
   const [note, setNote] = useState("");
   const [pending, start] = useTransition();
