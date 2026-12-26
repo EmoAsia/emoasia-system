@@ -22,6 +22,8 @@ export interface RefundFormProps {
   /** Số phải hoàn, theo `currency` */
   amount?: number;
   note?: string;
+  /** Booking đã huỷ: invoice không còn đòi tiền */
+  cancelled: boolean;
   invoices: { id: string; label: string }[];
   funds?: FundOption[];
   methods: string[];
@@ -48,11 +50,14 @@ export function RefundDialog({ trigger, ...form }: RefundFormProps & { trigger?:
 }
 
 /** Tách riêng để mỗi lần mở form là một lần điền mới theo số phải hoàn hiện tại */
-function RefundFields({ e, requestOnly, currency, usdRate, amount, note, invoices, funds, methods, today }: RefundFormProps & { e: Record<string, string> }) {
+function RefundFields({ e, requestOnly, currency, usdRate, amount, note, cancelled, invoices, funds, methods, today }: RefundFormProps & { e: Record<string, string> }) {
   const [cur, setCur] = useState(currency);
   const [amt, setAmt] = useState(amount ? String(amount) : "");
   const [fx, setFx] = useState(String(usdRate));
   const [fund, setFund] = useState("");
+  // Hoàn nhiều hơn phần trả thừa: tổng invoice không đổi nên link khách quay lại "còn phải trả" đúng số vừa hoàn
+  const vnd = (n: number, c: string, rate: number) => (c === "USD" ? n * rate : n);
+  const over = cancelled ? 0 : vnd(Number(amt) || 0, cur, Number(fx) || usdRate) - vnd(amount ?? 0, currency, usdRate);
   return (
     <>
       <Field label="Tiền tệ" htmlFor="currency">
@@ -68,6 +73,9 @@ function RefundFields({ e, requestOnly, currency, usdRate, amount, note, invoice
         </Field>
       ) : invoices[0] && <input type="hidden" name="invoiceId" value={invoices[0].id} />}
       <Field label="Lý do" htmlFor="note" error={e.note} className="col-span-2"><Input id="note" name="note" defaultValue={note} placeholder="Khách trả thừa, bỏ bớt dịch vụ…" /></Field>
+      {over > 100_000 && (
+        <p className="col-span-2 text-xs text-amber-700">Vượt phần khách trả thừa: hoàn xong, invoice ghi khách còn phải trả {money(over)}đ. Giảm giá / bớt dịch vụ thì thêm khoản Giảm trừ vào invoice trước.</p>
+      )}
       <Field label="Nơi khách nhận tiền" htmlFor="payeeInfo" error={e.payeeInfo} className="col-span-2"><Input id="payeeInfo" name="payeeInfo" placeholder="Wise / ngân hàng, tên và số tài khoản" /></Field>
       {!requestOnly && (
         <>

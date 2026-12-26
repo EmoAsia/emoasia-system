@@ -17,7 +17,7 @@ import { guideCover } from "@/lib/domain/finance/guide";
 import { PAY_REQ_KIND_LABEL, payRequestError, requestedByService, type PaymentRequest } from "@/lib/domain/payment-request";
 import { missingPayee, payeeKey } from "@/lib/domain/suppliers";
 import type { Booking, OpsService } from "@/lib/domain/types";
-import { canEditOps, canManageFinance, canOperateBooking } from "@/lib/rbac";
+import { canEditOps, canManageFinance, canOperateBooking, canWithdrawRequest } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
 /**
@@ -231,15 +231,16 @@ export async function rejectRequests(ids: string[], reason: string): Promise<{ e
   return { count: picked.length };
 }
 
-/** Người đề nghị rút lại khi kế toán chưa lập lệnh */
+/** Rút lại khi kế toán chưa lập lệnh: người đề nghị, hoặc điều hành phụ trách mọi booking trong đề nghị (nhận bàn giao tour thì vẫn sửa được dịch vụ) */
 export async function withdrawRequest(id: string): Promise<{ error?: string }> {
   const user = await requireUser();
-  const { requests } = await payRequestsData();
+  const { requests, lines } = await payRequestsData();
   const req = requests.find((x) => x.id === id);
   if (!req) return { error: "Không tìm thấy đề nghị" };
   if (req.status !== "PENDING") return { error: "Kế toán đã lập lệnh — nhờ kế toán từ chối nếu cần" };
-  if (req.requestedById !== user.id && !canManageFinance(user)) return { error: "Chỉ người đề nghị rút được" };
-  await (await sql()).query("DELETE FROM app.payment_request WHERE id = $1 AND status = 'PENDING'", [id]);
+  if (!canWithdrawRequest(user, req, lines, (await db()).bookings)) return { error: "Chỉ người đề nghị hoặc điều hành phụ trách rút được" };
+  const gone = await (await sql()).query("DELETE FROM app.payment_request WHERE id = $1 AND status = 'PENDING' RETURNING id", [id]);
+  if (!gone.length) return { error: "Kế toán vừa xử lý đề nghị này — tải lại trang" };
   await audit(user.id, "payment_request", id, "withdraw", { amount: req.amount });
   revalidatePath("/", "layout");
   return {};
