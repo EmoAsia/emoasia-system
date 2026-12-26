@@ -1315,7 +1315,7 @@ export function QuoteEditor({
           <div className="min-w-0 flex-1 max-sm:basis-full">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <h1 className={cn("min-w-0 truncate text-xl font-semibold tracking-tight", !h.title && "text-muted-foreground italic")}>{h.title || "Chưa có tên tour"}</h1>
-              <Pill tone={tm.active ? "green" : "gray"}>{tm.active ? "Đang dùng" : "Chưa dùng"}</Pill>
+              <Pill tone={tm.active ? "green" : "gray"}>{tm.active ? "Đang dùng" : (tourMode.usage?.requests ?? 0) + (tourMode.usage?.bookings ?? 0) > 0 ? "Ngưng dùng" : "Chưa dùng"}</Pill>
             </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
               {[tm.code ? <span key="c" className="font-mono text-xs">{tm.code}</span> : null,

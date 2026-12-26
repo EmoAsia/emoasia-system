@@ -154,7 +154,7 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
   }
   const s = await sql();
   const res = await txOrError(s, async (q) => {
-    if (sv && (v.kind === "SUPPLIER_PAY" || v.kind === "GUIDE_SPEND")) await assertPayable(q, [{ serviceId: sv.id, amount }], { byGuide: v.kind === "GUIDE_SPEND" });
+    if (sv && (v.kind === "SUPPLIER_PAY" || v.kind === "GUIDE_SPEND")) await assertPayable(q, [{ serviceId: sv.id, amount }], { byGuide: v.kind === "GUIDE_SPEND", withRequested: true });
     if (sv && v.kind === "SUPPLIER_REFUND") await assertSupplierRefund(q, sv.id, amount);
     if (v.kind === "CUSTOMER_REFUND") await assertRefundable(q, bookingId!, { amount, currency: v.currency, originalAmount: v.currency === "USD" ? v.amount : undefined });
     if (v.kind === "GUIDE_RETURN") {

@@ -5,7 +5,7 @@ import { dbWithCatalog } from "@/lib/data/repo";
 import { addDays, fmtDate, todayISO, vnDay } from "@/lib/domain/dates";
 import { slimPrices, slimProduct, supplierStars } from "@/lib/domain/catalog-slim";
 import { packRows } from "@/lib/pack-rows";
-import { messageVars } from "@/lib/domain/message";
+import { messageVars, needsBooking } from "@/lib/domain/message";
 import { quoteValidUntil } from "@/lib/domain/program";
 import { BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import { quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote-owner";
@@ -75,7 +75,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   const customerName = (inBooking ? b!.customerName : r!.customerName);
   const messaging = canMessage
     ? {
-        templates: d.messageTemplates.filter((t) => t.active),
+        templates: d.messageTemplates.filter((t) => t.active && (b || !needsBooking(t))),
         vars: messageVars({
           customer: customerName,
           sales: owner2?.name,

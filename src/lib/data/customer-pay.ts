@@ -42,7 +42,7 @@ export function refundForm(d: CoreDB, user: User, b: Booking, f: BookingFinance,
   const spare = Math.max(0, (off ? f.refundDue : f.overpaid) - asked);
   return {
     bookingId: b.id, methods, invoices, funds, today, requestOnly: !canManageFinance(user), currency: b.currency ?? "VND",
-    usdRate: usd ? rate : d.settings.usdRate, amount: (usd ? Math.round((spare / rate) * 100) / 100 : Math.round(spare)) || undefined, note: off ? "Hoàn tiền huỷ tour" : undefined,
+    usdRate: usd ? rate : d.settings.usdRate, amount: (usd ? Math.round((spare / rate) * 100) / 100 : Math.round(spare)) || undefined, note: off ? "Hoàn tiền huỷ tour" : undefined, cancelled: off,
   };
 }
 

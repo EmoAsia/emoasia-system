@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  computeInvoice, defaultInvoiceLines, fmtInv, fmtUsd, invoiceInCurrency, invoiceNumber, invoicePayments, invoiceTotals, nextInvoiceNumber, priceGap, receivedUsd, uninvoiced,
+  computeInvoice, defaultInvoiceLines, fmtInv, fmtUsd, invoiceInCurrency, invoiceNumber, invoicePayments, invoiceTotals, lineTotal, nextInvoiceNumber, priceGap, receivedUsd, uninvoiced,
   type Installment, type InvoiceLine,
 } from "@/lib/domain/invoice";
 
@@ -85,6 +85,40 @@ describe("invoice khách — đợt thanh toán", () => {
     );
     expect(c.installments[0]).toMatchObject({ amount: 6_000_000, state: "PAID" });
     expect(fmtInv("VND", c.total)).toBe("20,000,000 VND");
+  });
+});
+
+describe("invoice khách — số lẻ", () => {
+  const one = (unitPrice: number, pax = 1): InvoiceLine[] => [{ group: "PACKAGE", description: "x", pax, unitPrice }];
+  const f = (n: number) => fmtInv("USD", n);
+  it("USD giữ cent của đơn giá, giảm trừ, tiền khách chuyển; cộng dọc khớp tổng", () => {
+    const c = computeInvoice({ ...base, lines: one(999.5), depositLandPct: 30, adjustments: [{ label: "Offered bank fee", amount: -12.5 }], installments: [] }, ctx([{ date: "2026-11-02", amount: 100.45 }]));
+    expect([c.subtotal, c.totalDeposit, c.remaining, c.totalRemaining, c.total].map(f)).toEqual(["$999.50", "$300", "$699.50", "$687", "$987"]);
+    expect([c.received, c.balanceDue, c.receipts[0].amount].map(f)).toEqual(["$100.45", "$886.55", "$100.45"]);
+    expect(c.installments.reduce((t, x) => t + x.amount, 0)).toBe(c.total);
+    expect(c.scheduled).toBe(c.total);
+  });
+  it("đơn giá là tổng chẵn chia đầu khách: thành tiền vẫn chẵn; đơn giá có cent thật thì giữ", () => {
+    expect([lineTotal(one(333.33, 3)[0], "USD"), lineTotal(one(299.99, 14)[0], "USD"), lineTotal(one(99.99)[0], "USD"), lineTotal(one(7_624_500.4, 7)[0], "VND")]).toEqual([1000, 4199.86, 99.99, 53_371_503]);
+  });
+  it("cọc 100% giữ đúng số lẻ, không vượt tổng", () => {
+    const t = invoiceTotals({ ...base, lines: [{ group: "OTHER", description: "vé", pax: 1, unitPrice: 605.4 }] });
+    expect([t.totalDeposit, t.remaining]).toEqual([605.4, 0]);
+  });
+  it("khách trả thiếu số lẻ (phí chuyển khoản): đợt cọc coi như xong, phần thiếu dồn sang đợt sau; đợt cuối thì là đã trả đủ", () => {
+    const inv = { ...base, lines: one(1000), depositLandPct: 50, installments: [] };
+    const dep = computeInvoice(inv, ctx([{ date: "2026-11-02", amount: 496 }]));
+    expect(dep.installments.map((x) => [x.amount, x.state, x.paidOn])).toEqual([[496, "PAID", "2026-11-02"], [504, "UPCOMING", undefined]]);
+    expect(dep.paidInFull).toBe(false);
+    const all = computeInvoice(inv, ctx([{ date: "2026-11-02", amount: 500 }, { date: "2026-11-20", amount: 496 }], "2027-01-05"));
+    expect([all.paidInFull, ...all.installments.map((x) => x.state), all.installments[1].paidOn]).toEqual([true, "PAID", "PAID", "2026-11-20"]);
+    expect(computeInvoice(inv, ctx([{ date: "2026-11-02", amount: 990 }])).paidInFull).toBe(false);
+  });
+  it("sales tự ghi số tiền cọc khác %: tổng cọc và phần còn lại theo số đó", () => {
+    const inst: Installment[] = [{ id: "a", part: "DEPOSIT", label: "Deposit", amount: 500 }, { id: "b", part: "BALANCE", label: "Rest", amount: null }];
+    const c = computeInvoice({ ...base, lines: one(1000), depositLandPct: 30, installments: inst }, ctx());
+    expect([c.totalDeposit, c.remaining, c.installments.map((x) => x.amount)]).toEqual([500, 500, [500, 500]]);
+    expect(computeInvoice({ ...base, lines: one(1000), depositLandPct: 30, installments: [inst[1]] }, ctx())).toMatchObject({ totalDeposit: 0, remaining: 1000 });
   });
 });
 

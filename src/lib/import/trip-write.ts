@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { recordTxn } from "../data/fin-txn";
 import { db, dbWithCatalog } from "../data/repo";
+import { guardedServiceUpdate } from "../data/pay-guard";
 import { fromRow, insertMany, insertRow, updateRow } from "../data/rows";
 import { sql, type Query } from "../data/sql";
 import { applyTripChange } from "../data/trip-change";
@@ -172,7 +173,7 @@ export async function writeTripPlan(plan: TripPlan, opts: { userId: string; file
     for (const c of plan.ops.costs) {
       const bookingId = bkId.get(c.bookingKey)!;
       if (c.id) {
-        await updateRow(q, "ops_service", c.id, c.values);
+        await guardedServiceUpdate(q, c.id, c.values);
         log("booking", bookingId, "import_cost_update", { serviceId: c.id, fields: Object.keys(c.values) });
       } else {
         const id = await insertRow(q, "ops_service", { ...c.values, bookingId });

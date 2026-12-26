@@ -100,6 +100,44 @@ describe("NCC hoàn tiền", () => {
   });
 });
 
+describe("sửa dịch vụ đã trả tiền / đang đề nghị", () => {
+  it("huỷ ở nhãn tình trạng: phí huỷ là chi phí, tiền đã trả chuyển sang dòng phí, phần dư NCC phải hoàn; tick nhiều dòng thì bỏ qua dòng có tiền", async () => {
+    const b = await booking(), x = await service(b, 10 * M), y = await service(b, 2 * M);
+    await as(U.acc, () => pay(b, x, 3 * M));
+    S.user = U.ops;
+    expect(await BK.patchServices(b, [x, y], { status: "CANCELLED" })).toMatchObject({ count: 1, paidSkipped: [expect.stringContaining("DV")] });
+    expect(await BK.patchServices(b, [x], { status: "CANCELLED", cancelFee: M })).toMatchObject({ count: 1, refund: 2 * M });
+    const f = (await view(b)).finance;
+    expect([f.cost, f.supplierPaid, f.supplierDue, f.supplierOver]).toEqual([M, 3 * M, 0, 2 * M]);
+    expect((await db()).services.filter((s) => s.bookingId === b && s.category === "CANCELLATION").map((s) => s.unitPrice)).toEqual([M]);
+    // Bấm lần nữa không ra thêm dòng phí
+    await BK.patchServices(b, [x], { status: "CANCELLED", cancelFee: M });
+    expect((await db()).services.filter((s) => s.bookingId === b && s.category === "CANCELLATION")).toHaveLength(1);
+  });
+
+  it("đổi NCC: đã trả tiền thì chặn, đang đề nghị thì rút trước; chưa có tiền thì đổi được", async () => {
+    const b = await booking(), x = await service(b, 10 * M), y = await service(b, 2 * M);
+    await as(U.acc, () => pay(b, x, 3 * M));
+    S.user = U.ops;
+    expect((await BK.patchServices(b, [x], { payee: sup2 })).error).toContain("đã trả 3.000.000đ");
+    expect(await BK.patchServices(b, [x], { note: "gọi lại" })).toMatchObject({ count: 1 });
+    const { id } = await PR.createPaymentRequest({ kind: "FULL", items: [{ serviceId: y, amount: 2 * M }] });
+    expect((await BK.patchServices(b, [y], { payee: sup2 })).error).toContain("rút đề nghị");
+    expect((await BK.patchServices(b, [y], { unitPrice: M })).error).toContain("rút đề nghị");
+    expect(await BK.patchServices(b, [y], { unitPrice: 3 * M })).toMatchObject({ count: 1 });
+    expect(await PR.withdrawRequest(id!)).toEqual({});
+    expect(await BK.patchServices(b, [y], { payee: sup2, })).toMatchObject({ count: 1 });
+    expect((await db()).services.find((s) => s.id === y)!.supplierId).toBe(sup2);
+  });
+
+  it("nhận bàn giao tour: điều hành mới rút được đề nghị của người trước, người ngoài thì không", async () => {
+    const b = await booking(), x = await service(b, M);
+    const { id } = await as(U.acc, () => PR.createPaymentRequest({ kind: "FULL", items: [{ serviceId: x, amount: M }] }));
+    expect((await as(U.sales, () => PR.withdrawRequest(id!))).error).toContain("điều hành phụ trách");
+    expect(await as(U.ops, () => PR.withdrawRequest(id!))).toEqual({});
+  });
+});
+
 describe("trả trước NCC", () => {
   it("nạp, trả từ tiền trả trước, NCC giữ lại tiền hoàn — không lẫn vào tiền công ty", async () => {
     S.user = U.acc;

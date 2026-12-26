@@ -178,7 +178,7 @@ export function InvoiceEditor({
       "",
       `Total: ${f(calc.total)}`,
       calc.received ? `Amount received: ${f(calc.received)}` : "",
-      next ? `Next payment: ${next.label} — ${f(next.remaining)} due ${new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", day: "numeric", year: "numeric" }).format(new Date(`${next.dueDate}T00:00:00Z`))}` : calc.balanceDue <= 0.5 ? "Your booking is paid in full." : "",
+      next ? `Next payment: ${next.label} — ${f(next.remaining)} due ${new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", day: "numeric", year: "numeric" }).format(new Date(`${next.dueDate}T00:00:00Z`))}` : calc.paidInFull ? "Your booking is paid in full." : "",
       "",
       !receipt && settings.invoicePaymentInfo ? `Payment details:\n${settings.invoicePaymentInfo}\n` : "",
       receipt ? "" : "Please let us know once the payment is made. Thank you!",
@@ -246,7 +246,7 @@ export function InvoiceEditor({
                       <AmountInput aria-label="Khách FOC" value={l.foc} placeholder="0" disabled={!editable} onValue={(n) => setLine(i, { foc: n || undefined })} />
                       <AmountInput aria-label={`Đơn giá ${d.currency}`} currency={d.currency} value={l.unitPrice} disabled={!editable} onValue={(n) => setLine(i, { unitPrice: n ?? 0 })} />
                       <div className="flex w-[6.5rem] items-center justify-end gap-1">
-                        <span className="truncate text-right text-xs tabular-nums text-muted-foreground">{f(lineTotal(l))}</span>
+                        <span className="truncate text-right text-xs tabular-nums text-muted-foreground">{f(lineTotal(l, d.currency))}</span>
                         {editable && <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0" aria-label="Xoá dòng" onClick={() => set({ lines: d.lines.filter((_, j) => j !== i) })}><Trash2 className="size-3.5" /></Button>}
                       </div>
                     </div>
@@ -333,7 +333,7 @@ export function InvoiceEditor({
             ))}
             {schedGap && <p className="flex items-start gap-1.5 text-xs text-amber-700"><TriangleAlert className="mt-0.5 size-3.5 shrink-0" /> Tổng các đợt ({f(calc.scheduled)}) khác tổng phải trả ({f(calc.total)}) — để 1 đợt “tự tính” để khớp.</p>}
             <div className="rounded-md bg-muted/50 p-3 text-sm tabular-nums">
-              Đã nhận {f(calc.received)} · Còn phải trả {f(Math.max(0, calc.balanceDue))}
+              Đã nhận {f(calc.received)} · Còn phải trả {f(calc.paidInFull ? 0 : calc.balanceDue)}
               {calc.overpaid > 0.5 && <span className="text-amber-700"> · Trả thừa {f(calc.overpaid)}</span>}
             </div>
           </CardContent>

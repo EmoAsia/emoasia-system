@@ -12,7 +12,7 @@
 import { addDays, diffDays } from "./dates";
 import { bookingToVnd, sellingPrice } from "./finance/price";
 import type { Booking, ID, ISODate, Payment } from "./types";
-import type { DueState } from "./schedule";
+import { isSmallRest, type DueState } from "./schedule";
 
 export const INVOICE_GROUPS = ["PACKAGE", "OTHER"] as const;
 export type InvoiceGroup = (typeof INVOICE_GROUPS)[number];
@@ -96,8 +96,14 @@ export interface CustomerInvoice {
 // ---------- Tiền ----------
 
 const round = (n: number) => Math.round(n);
+/** Làm tròn theo tiền tệ: USD 2 số lẻ, VND nguyên */
+export const roundInv = (cur: InvoiceCurrency, n: number) => (cur === "USD" ? Math.round(n * 100) / 100 : Math.round(n));
 export const lineCharged = (l: Pick<InvoiceLine, "pax" | "foc">) => Math.max(0, (l.pax || 0) - (l.foc || 0));
-export const lineTotal = (l: Pick<InvoiceLine, "pax" | "foc" | "unitPrice">) => round(lineCharged(l) * (l.unitPrice || 0));
+export function lineTotal(l: Pick<InvoiceLine, "pax" | "foc" | "unitPrice">, cur: InvoiceCurrency): number {
+  const n = lineCharged(l) * (l.unitPrice || 0);
+  // Đơn giá USD là tổng chẵn chia đầu khách (3 × 333,33): giữ tổng chẵn 1.000, không in 999,99
+  return cur === "USD" && Math.abs(n - Math.round(n)) <= 0.005 * lineCharged(l) + 1e-9 ? Math.round(n) : roundInv(cur, n);
+}
 
 export const fmtUsd = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(n).toLocaleString("en-US", Number.isInteger(n) ? undefined : { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const fmtVnd = (n: number) => `${n < 0 ? "-" : ""}${Math.abs(Math.round(n)).toLocaleString("en-US")} VND`;
@@ -113,7 +119,7 @@ export function paymentInCurrency(p: PayLike, cur: InvoiceCurrency, fxRate: numb
 
 /** Tiền khách đã trả quy USD: khoản USD lấy đúng số USD; khoản VND chia tỉ giá của invoice */
 export function receivedUsd(payments: PayLike[], fxRate: number): number {
-  return round(payments.reduce((t, p) => t + paymentInCurrency(p, "USD", fxRate), 0));
+  return roundInv("USD", payments.reduce((t, p) => t + paymentInCurrency(p, "USD", fxRate), 0));
 }
 
 /** Quy số tiền của invoice ra VND */
@@ -138,21 +144,24 @@ export interface InvoiceTotals {
   totalRemaining: number;
 }
 
-export function invoiceTotals(inv: Pick<CustomerInvoice, "lines" | "depositLandPct" | "depositOtherPct"> & { adjustments?: InvoiceAdjustment[] }): InvoiceTotals {
-  const sum = (g: InvoiceGroup) => inv.lines.filter((l) => l.group === g).reduce((t, l) => t + lineTotal(l), 0);
+export function invoiceTotals(inv: Pick<CustomerInvoice, "currency" | "lines" | "depositLandPct" | "depositOtherPct"> & { adjustments?: InvoiceAdjustment[] }): InvoiceTotals {
+  const r = (n: number) => roundInv(inv.currency, n);
+  const sum = (g: InvoiceGroup) => r(inv.lines.filter((l) => l.group === g).reduce((t, l) => t + lineTotal(l, inv.currency), 0));
   const pkg = sum("PACKAGE");
   const other = sum("OTHER");
-  const depositLand = round((pkg * inv.depositLandPct) / 100);
-  const depositOther = round((other * inv.depositOtherPct) / 100);
-  const subtotal = pkg + other;
-  const totalDeposit = depositLand + depositOther;
-  const adjustments = round((inv.adjustments ?? []).reduce((t, a) => t + (a.amount || 0), 0));
+  // Cọc theo % làm tròn chẵn đô ($209 thay vì $209.40); 100% thì đúng cả số lẻ
+  const deposit = (n: number, pct: number) => (pct >= 100 ? n : Math.min(n, round((n * pct) / 100)));
+  const depositLand = deposit(pkg, inv.depositLandPct);
+  const depositOther = deposit(other, inv.depositOtherPct);
+  const subtotal = r(pkg + other);
+  const totalDeposit = r(depositLand + depositOther);
+  const adjustments = r((inv.adjustments ?? []).reduce((t, a) => t + (a.amount || 0), 0));
   return {
     package: pkg, other, subtotal, depositLand, depositOther, totalDeposit,
-    remaining: subtotal - totalDeposit,
+    remaining: r(subtotal - totalDeposit),
     adjustments,
-    total: subtotal + adjustments,
-    totalRemaining: subtotal + adjustments - totalDeposit,
+    total: r(subtotal + adjustments),
+    totalRemaining: r(subtotal + adjustments - totalDeposit),
   };
 }
 
@@ -195,6 +204,8 @@ export interface InvoiceCalc extends InvoiceTotals {
   scheduled: number;
   received: number;
   balanceDue: number;
+  /** Đã trả đủ — thiếu số lẻ (phí chuyển khoản, `isSmallRest`) vẫn là đủ, không đòi khách */
+  paidInFull: boolean;
   /** Khách trả thừa */
   overpaid: number;
   /** Các khoản đã nhận (theo tiền tệ invoice) — dùng cho Receipt */
@@ -214,12 +225,24 @@ export function computeInvoice(
   inv: Pick<CustomerInvoice, "lines" | "depositLandPct" | "depositOtherPct" | "adjustments" | "installments" | "currency" | "fxRate" | "issuedDate">,
   ctx: CalcContext,
 ): InvoiceCalc {
+  const r = (n: number) => roundInv(inv.currency, n);
+  const small = (amount: number, rest: number) => isSmallRest(amount, rest, inv.currency === "USD" ? 1 : inv.fxRate || undefined);
+  const fixed = (x: Installment) => x.amount !== null && x.amount !== undefined && !Number.isNaN(x.amount);
+  const list = orderedInstallments(inv.installments.length ? inv.installments : defaultInstallments(inv.issuedDate, ctx.arrival));
   const t = invoiceTotals(inv);
+  const deposits = list.filter((x) => x.part === "DEPOSIT");
+  if (deposits.every(fixed)) {
+    // Sales tự ghi số tiền cọc: khối tổng theo số đó, không theo % (chứng từ không in hai số cọc khác nhau)
+    const dep = r(deposits.reduce((s, x) => s + x.amount!, 0));
+    if (Math.abs(dep - t.totalDeposit) > 0.5) Object.assign(t, { totalDeposit: dep, remaining: r(t.subtotal - dep), totalRemaining: r(t.total - dep) });
+  }
   const soon = ctx.soonDays ?? 7;
   const pays = [...ctx.payments]
     .map((p) => ({ date: p.date ?? ctx.today, amount: paymentInCurrency(p, inv.currency, inv.fxRate), refund: p.kind === "REFUND" }))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  const received = round(pays.reduce((s, p) => s + p.amount, 0));
+  const received = r(pays.reduce((s, p) => s + p.amount, 0));
+  const balanceDue = r(t.total - received);
+  const paidInFull = balanceDue <= 0.5 || small(t.total, balanceDue);
   // Ngày tiền cộng dồn đạt mức x
   const reachedOn = (x: number) => {
     let run = 0;
@@ -230,41 +253,44 @@ export function computeInvoice(
     return undefined;
   };
 
-  const list = inv.installments.length ? inv.installments : defaultInstallments(inv.issuedDate, ctx.arrival);
   const out: InstallmentStatus[] = [];
   let cum = 0;
   let depSum = 0;
-  for (const x of orderedInstallments(list)) {
-    const auto = x.amount === null || x.amount === undefined || Number.isNaN(x.amount);
-    const planned = auto ? Math.max(0, x.part === "DEPOSIT" ? Math.min(t.totalDeposit, t.total) - depSum : t.total - cum) : round(x.amount as number);
-    const available = Math.max(0, received - cum);
+  list.forEach((x, i) => {
+    const auto = !fixed(x);
+    const planned = auto ? Math.max(0, r(x.part === "DEPOSIT" ? Math.min(t.totalDeposit, t.total) - depSum : t.total - cum)) : r(x.amount as number);
+    const available = Math.max(0, r(received - cum));
     const covered0 = Math.min(planned, available);
-    const settled = !!x.settle && covered0 > 0.5 && covered0 < planned - 0.5;
-    const amount = settled ? round(covered0) : planned;
-    const covered = round(Math.min(amount, available));
-    cum += amount;
-    if (x.part === "DEPOSIT") depSum += amount;
-    const remaining = amount - covered;
+    // Thiếu số lẻ (phí chuyển khoản): dồn sang đợt tự tính sau, không báo khách còn nợ $3 của đợt cọc
+    const roll = small(planned, r(planned - covered0)) && list.slice(i + 1).some((y) => !fixed(y));
+    const settled = (!!x.settle || roll) && covered0 > 0.5 && covered0 < planned - 0.5;
+    const amount = settled ? covered0 : planned;
+    const covered = Math.min(amount, available);
+    cum = r(cum + amount);
+    if (x.part === "DEPOSIT") depSum = r(depSum + amount);
+    const rest = r(amount - covered);
+    const paid = rest <= 0.5 || paidInFull;
     const dueDate = x.dueDate || ctx.arrival;
     const days = diffDays(ctx.today, dueDate);
     let state: DueState;
-    if (remaining <= 0.5) state = "PAID";
+    if (paid) state = "PAID";
     else if (days < 0) state = "OVERDUE";
     else if (days <= soon) state = covered > 0 ? "PARTIAL" : "DUE_SOON";
     else state = covered > 0 ? "PARTIAL" : "UPCOMING";
     out.push({
-      id: x.id, part: x.part, label: x.label, settle: x.settle, amount, auto, settled, dueDate, covered, remaining, state,
-      paidOn: state === "PAID" && amount > 0 ? reachedOn(cum) : undefined,
+      id: x.id, part: x.part, label: x.label, settle: x.settle, amount, auto, settled, dueDate, covered, remaining: rest, state,
+      paidOn: paid && amount > 0 ? reachedOn(cum - rest) : undefined,
     });
-  }
+  });
   return {
     ...t,
     installments: out,
     scheduled: cum,
     received,
-    balanceDue: t.total - received,
-    overpaid: Math.max(0, received - t.total),
-    receipts: pays.map((p) => ({ ...p, amount: round(Math.abs(p.amount)) })),
+    balanceDue,
+    paidInFull,
+    overpaid: Math.max(0, -balanceDue),
+    receipts: pays.map((p) => ({ ...p, amount: r(Math.abs(p.amount)) })),
   };
 }
 
