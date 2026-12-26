@@ -5,17 +5,17 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { audit, db, getBooking } from "@/lib/data/repo";
-import { insertRow, updateRow } from "@/lib/data/rows";
+import { fromRow, insertRow, updateRow } from "@/lib/data/rows";
 import { PayError, txOrError } from "@/lib/data/pay-guard";
 import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { bookingContact, guideIdOf, selectableSupplier, supplierKey as nameKey } from "@/lib/domain/suppliers";
-import { REPLY_TO_STATUS, SUPPLIER_REPLIES, allServicesBooked, canRequestSupplier, groupBySupplier, supplierRequestMessage } from "@/lib/domain/ops";
+import { REPLY_TO_STATUS, SUPPLIER_REPLIES, allServicesBooked, askedKey, awaitsSupplier, canRequestSupplier, groupBySupplier, supplierRequestMessage } from "@/lib/domain/ops";
 import { rowsOf } from "@/lib/data/core-cache";
 import { notifyAllBooked, notifyOps, notifySales, opsRecipients, sendNotice } from "@/lib/data/trip-notify";
 import { newShareToken } from "@/lib/domain/program";
-import type { Booking, User } from "@/lib/domain/types";
+import type { Booking, OpsService, User } from "@/lib/domain/types";
 import { canMarkFinalConfirmation, canOperateBooking, isOpsTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
@@ -131,6 +131,8 @@ const ReplySchema = z
     by: z.string().trim().max(120).optional(),
     /** Dòng xe: nhà xe tự điền lái xe, SĐT, biển số */
     driverInfo: z.string().trim().max(200).optional(),
+    /** Nội dung dịch vụ lúc NCC mở trang (`askedKey`) */
+    seen: z.string().max(2000).optional(),
   })
   .refine((v) => v.reply !== "HOLD" || !!v.holdUntil, { message: "Vui lòng chọn ngày giữ chỗ đến", path: ["holdUntil"] });
 
@@ -153,8 +155,11 @@ export async function supplierRespond(input: z.input<typeof ReplySchema>): Promi
   const s = await sql();
   const label = { CONFIRM: sv.status === "BOOKED" ? "bổ sung xác nhận" : "xác nhận", HOLD: `giữ chỗ đến ${v.holdUntil?.split("-").reverse().join("/")}`, WAITLIST: "báo chờ chỗ", DECLINE: "từ chối / hết chỗ" }[v.reply];
   const res = await txOrError(s, async (q) => {
-    const [now] = await q<{ status: string; ref: string | null; note: string | null }>("SELECT status, booking_ref AS ref, supplier_note AS note FROM app.ops_service WHERE id = $1 AND supplier_request_id = $2 FOR UPDATE", [sv.id, req.id]);
-    if (!now || now.status !== sv.status) throw new PayError("Yêu cầu vừa được cập nhật — vui lòng tải lại trang");
+    const [row] = await q("SELECT * FROM app.ops_service WHERE id = $1 AND supplier_request_id = $2 FOR UPDATE", [sv.id, req.id]);
+    const cur = row && fromRow<OpsService>(row);
+    if (!cur || cur.status !== sv.status) throw new PayError("Yêu cầu vừa được cập nhật — vui lòng tải lại trang");
+    if (v.seen !== undefined && v.seen !== askedKey(cur)) throw new PayError("Ngày hoặc số lượng vừa đổi — anh/chị tải lại trang, xem lại rồi trả lời giúp em");
+    const now = { status: cur.status, ref: cur.bookingRef ?? null, note: cur.supplierNote ?? null };
     const booked = now.status === "BOOKED";
     // Đã xác nhận (có thể đã trả tiền, đã báo khách): link chỉ nhận thêm mã / ghi chú, muốn đổi thì gọi điều hành
     if (booked && v.reply !== "CONFIRM") throw new PayError("Dịch vụ đã xác nhận — vui lòng liên hệ điều hành nếu có thay đổi");
@@ -189,16 +194,16 @@ export async function supplierRespond(input: z.input<typeof ReplySchema>): Promi
 }
 
 /** NCC xác nhận mọi dịch vụ còn chờ trong yêu cầu bằng 1 mã. Dòng đang giữ / báo hết chỗ / đang đổi thì trả lời riêng */
-export async function supplierConfirmAll(input: { token: string; bookingRef?: string; by?: string }): Promise<{ ok?: boolean; count?: number; error?: string }> {
-  const p = ReplySchema.innerType().pick({ token: true, bookingRef: true, by: true }).safeParse(input);
+export async function supplierConfirmAll(input: { token: string; bookingRef?: string; by?: string; /** Nội dung từng dịch vụ lúc NCC mở trang */ seen?: Record<string, string> }): Promise<{ ok?: boolean; count?: number; error?: string }> {
+  const p = ReplySchema.innerType().pick({ token: true, bookingRef: true, by: true }).extend({ seen: z.record(z.string(), z.string().max(2000)).optional() }).safeParse(input);
   if (!p.success) return { error: "Dữ liệu không hợp lệ" };
   const d = await db();
   const req = d.supplierRequests.find((x) => x.token === p.data.token);
-  const rows = req ? d.services.filter((s) => s.supplierRequestId === req.id && s.status === "REQUESTED" && !s.pendingAction) : [];
+  const rows = req ? d.services.filter((s) => s.supplierRequestId === req.id && awaitsSupplier(s)) : [];
   if (!rows.length) return { error: "Không còn dịch vụ nào chờ xác nhận, vui lòng tải lại trang" };
   let count = 0;
   for (const s of rows) {
-    const r = await supplierRespond({ ...p.data, serviceId: s.id, reply: "CONFIRM" });
+    const r = await supplierRespond({ ...p.data, seen: p.data.seen && (p.data.seen[s.id] ?? ""), serviceId: s.id, reply: "CONFIRM" });
     if (r.error) return { error: count ? `Đã xác nhận ${count} dịch vụ. ${r.error}` : r.error, count };
     count++;
   }

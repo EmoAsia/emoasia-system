@@ -283,9 +283,15 @@ export function impactText(i: TripImpact): ImpactLine[] {
   add(i.invoicesSynced.length, `Invoice nháp ${i.invoicesSynced.join(", ")} tính lại theo booking`, false, true);
   add(i.invoicesOff.length, `Invoice ${i.invoicesOff.join(", ")} giữ nguyên, kiểm lại số tiền`, true, true);
   add(i.installments, `${i.installments} đợt thanh toán lấy hạn theo ngày đến mới`, false, true);
-  add(i.cutOffDate, `Hạn chốt dịch vụ sang ${fmtDate(i.cutOffDate)}`);
+  add(i.cutOffDate, `Cut-off sang ${fmtDate(i.cutOffDate)}`);
   return out;
 }
+
+/** Hậu quả chưa báo ở hộp thoại (`told` = các dòng đã hiện trước lúc bấm Lưu): lưu xong chỉ nhắc phần này, không đọc lại cả danh sách */
+export const untold = (lines: ImpactLine[], told: unknown): string[] => {
+  const seen = new Set(typeof told === "string" ? told.split(/\r?\n/) : []);
+  return lines.filter((x) => !seen.has(x.text)).map((x) => x.text);
+};
 
 /** Chương trình chính lệch booking (ngày đến, số ngày, số khách) — trống = khớp */
 export function programMismatch(q: Pick<Quote, "startDate" | "adults" | "children" | "childPct" | "itinerarySource">, programDays: number, b: TripDates & Pax): { program: string; booking: string } | undefined {

@@ -179,7 +179,7 @@ export default async function HomePage() {
         <Metric href="/cash?tab=order" label="Đề nghị TT chờ lập lệnh" value={cash.order.n} tone={cash.order.late ? "bad" : undefined}
           hint={cash.order.n ? <>{moneyShort(cash.order.total)}{cash.order.late > 0 && <span className="text-rose-700"> · {cash.order.late} quá hạn</span>}</> : undefined} />
         <Metric href="/cash?tab=bank" label="Chờ ngân hàng duyệt" value={cash.bank.n} hint={cash.bank.n ? moneyShort(cash.bank.total) : undefined} />
-        <Metric href="/operations/payables" label="Trả NCC 7 ngày tới" value={moneyShort(cash.week)} tone={cash.late > 0 ? "bad" : undefined} hint={cash.late > 0 ? <span className="text-rose-700">quá hạn {moneyShort(cash.late)}</span> : undefined} />
+        <Metric href={`/operations/payables?v=${cash.week > 0 || !cash.late ? "week" : "late"}`} label="Trả NCC 7 ngày tới" value={moneyShort(cash.week)} tone={cash.late > 0 ? "bad" : undefined} hint={cash.late > 0 ? <span className="text-rose-700">quá hạn {moneyShort(cash.late)}</span> : undefined} />
         <Metric href={list("/bookings", { quick: "overdue" })} label="Khách nợ quá hạn" value={cash.overdue.count} unit="booking" tone={cash.overdue.count ? "bad" : undefined} hint={cash.overdue.count ? moneyShort(cash.overdue.amount) : undefined} />
         {cash.guides.n > 0 && <Metric href="/finance/debts" label="Guide chưa quyết toán" value={cash.guides.n} unit="chuyến" hint={`đang giữ ${moneyShort(cash.guides.held)}`} />}
       </MetricRow>
@@ -188,7 +188,7 @@ export default async function HomePage() {
 
   return (
     <>
-      <PageHeader title="Dashboard" />
+      <PageHeader title="Dashboard" bodyTitle />
       <PageBody>
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Chào {firstName}</h1>
@@ -378,7 +378,7 @@ function OpsTaskList({ tasks }: { tasks: OpsTask[] }) {
   const row = (t: OpsTask) => {
     const follow = t.kind === "UNSENT" || t.kind === "NO_REPLY";
     const tone = t.kind === "COMPLETE" || t.kind === "TODO" || t.kind === "GUIDE" ? "gray" : follow ? "amber" : t.left <= 0 ? "red" : t.left <= 3 ? "amber" : "gray";
-    const when = t.kind === "RELEASE" || t.kind === "HOLD" || t.kind === "DEPOSIT" || follow ? "hạn" : t.kind === "NIGHT" ? "đêm" : t.cancelled && t.kind !== "GUIDE" ? "huỷ" : t.kind === "COMPLETE" || t.kind === "GUIDE" ? "về" : "đi";
+    const when = t.kind === "RELEASE" || t.kind === "HOLD" || t.kind === "DEPOSIT" || follow ? "hạn" : t.kind === "NIGHT" ? "đêm" : t.cancelled && t.kind !== "GUIDE" ? "huỷ" : t.kind === "COMPLETE" || t.kind === "GUIDE" ? "về" : "đến";
     return (
       <TaskRow
         key={`${t.bookingId}-${t.kind}`} href={t.href ?? `/bookings/${t.bookingId}/ops`}

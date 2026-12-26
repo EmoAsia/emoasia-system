@@ -9,8 +9,9 @@ import { deleteFlight, saveFlight } from "@/app/actions/trip-info";
 import { ActionDialog } from "@/components/action-dialog";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { InfoTip } from "@/components/info-tip";
+import { Seg } from "@/components/lean";
 import { fmtDate } from "@/lib/domain/dates";
-import { parseTravellers, samePerson } from "@/lib/domain/traveller-paste";
+import { parseTravellers, samePerson, type DateOrder } from "@/lib/domain/traveller-paste";
 import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -157,15 +158,22 @@ export function PasteTravellersDialog({ bookingId, existing }: { bookingId: stri
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [pending, start] = useRun();
-  const { rows, skipped } = useMemo(() => parseTravellers(text), [text]);
+  const [order, setOrder] = useState<DateOrder>("DMY");
+  const { rows, skipped, unclear, badDates, order: read } = useMemo(() => parseTravellers(text, new Date(), order), [text, order]);
   const dup = rows.map((r, i) => existing.some((x) => samePerson(r, x)) || rows.slice(0, i).some((x) => samePerson(r, x)));
   const count = dup.filter((x) => !x).length;
   return (
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) setText(""); }}>
       <DialogTrigger asChild><Button variant="outline" size="sm"><ClipboardPaste /> Dán danh sách</Button></DialogTrigger>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-4xl">
-        <DialogHeader><DialogTitle className="flex items-center">Dán danh sách khách<InfoTip>Chọn các ô trên Google Sheets / Excel rồi dán vào đây, có hoặc không có dòng tiêu đề đều được. App tự nhận họ tên, giới tính, ngày sinh, hộ chiếu, quốc tịch, phòng. Ngày đọc theo thứ tự ngày / tháng / năm.</InfoTip></DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle className="flex items-center">Dán danh sách khách<InfoTip>Chọn các ô trên Google Sheets / Excel rồi dán vào đây, có hoặc không có dòng tiêu đề đều được. App tự nhận họ tên, giới tính, ngày sinh, hộ chiếu, quốc tịch, phòng.</InfoTip></DialogTitle></DialogHeader>
         <Textarea aria-label="Danh sách khách" rows={5} value={text} onChange={(e) => setText(e.target.value)} placeholder={"Họ tên\tGiới tính\tNgày sinh\tHộ chiếu\tHết hạn\tQuốc tịch"} className="max-h-48 font-mono text-xs whitespace-pre" />
+        {unclear && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-amber-700">Ngày đọc được theo hai kiểu</span>
+            <Seg label="Kiểu ngày" value={read} onChange={setOrder} options={[{ id: "DMY", label: "Ngày / Tháng" }, { id: "MDY", label: "Tháng / Ngày" }]} />
+          </div>
+        )}
         {rows.length > 0 && (
           <div className="overflow-x-auto rounded-md border">
             <table className="w-full text-xs whitespace-nowrap">
@@ -183,6 +191,7 @@ export function PasteTravellersDialog({ bookingId, existing }: { bookingId: stri
           </div>
         )}
         {dup.some(Boolean) && <p className="text-sm text-amber-700">{dup.filter(Boolean).length} khách đã có trong danh sách, sẽ bỏ qua.</p>}
+        {badDates > 0 && <p className="text-sm text-amber-700">{badDates} ô ngày không đọc được, đã chuyển vào Ghi chú.</p>}
         {skipped.length > 0 && <p className="text-sm text-amber-700">Không đọc được tên ở {skipped.length} dòng: {skipped.slice(0, 3).join(" | ")}</p>}
         <DialogFooter>
           <Button disabled={pending || count === 0} onClick={() => start(async () => {

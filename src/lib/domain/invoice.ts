@@ -302,11 +302,16 @@ export function computeInvoice(
 /**
  * Dựng lại dòng tiền theo giá mới: đợt khách đã trả đủ thì chốt theo số đã nhận, phần tăng dồn sang đợt tự tính sau —
  * không thì cọc đã trả thành "còn thiếu, quá hạn" vì % cọc tính trên tổng mới.
+ * `reported` = tính cả khoản khách đã báo trả, chờ Kế toán xác nhận: đợt đủ nhờ khoản đó giữ đúng số tiền khách đã được báo.
  */
-export function keepPaidInstallments(list: Installment[], calc: Pick<InvoiceCalc, "installments">): Installment[] {
-  const paid = new Set(calc.installments.filter((x) => x.state === "PAID" && x.covered > 0).map((x) => x.id));
+export function keepPaidInstallments(list: Installment[], calc: Pick<InvoiceCalc, "installments">, reported = calc): Installment[] {
+  const paidIn = (c: Pick<InvoiceCalc, "installments">) => new Map(c.installments.filter((x) => x.state === "PAID" && x.covered > 0).map((x) => [x.id, x.amount]));
+  const paid = paidIn(calc), told = paidIn(reported);
   const ordered = orderedInstallments(list);
-  return list.map((x) => (paid.has(x.id) && ordered.slice(ordered.indexOf(x) + 1).some((y) => y.amount == null) ? { ...x, settle: true } : x));
+  return list.map((x) => {
+    if (!ordered.slice(ordered.indexOf(x) + 1).some((y) => y.amount == null)) return x;
+    return paid.has(x.id) ? { ...x, settle: true } : told.has(x.id) ? { ...x, amount: told.get(x.id)! } : x;
+  });
 }
 
 /** Tiền khách trả thuộc invoice: gán đúng invoice; booking chỉ có 1 invoice còn hiệu lực thì cả khoản chưa gán */

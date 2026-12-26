@@ -74,7 +74,7 @@ const PREVIEW_ONLY = "Preview only — customers use their private link.";
  * Phần khách trả lời: xác nhận (ghi nhận ý định, sales liên hệ để nhận cọc), nhắn sửa chương trình, hoặc xin báo lại giá khi hết hạn.
  * Nút ở thanh trên / đáy dẫn tới #confirm thì mở sẵn form.
  */
-export function ConfirmBox({ token, state, confirmedAt, confirmedName, bookingNo }: { token?: string; state: ProgramState; confirmedAt?: string; confirmedName?: string; bookingNo?: string }) {
+export function ConfirmBox({ token, state, startDate, confirmedAt, confirmedName, bookingNo }: { token?: string; state: ProgramState; /** Ngày đến khách đang thấy trên trang */ startDate?: string; confirmedAt?: string; confirmedName?: string; bookingNo?: string }) {
   const [form, setForm] = useState<"confirm" | "ask" | null>(null);
   const [done, setDone] = useState(false);
   const main = state === "OPEN" ? "confirm" : state === "EXPIRED" ? "ask" : null;
@@ -111,7 +111,7 @@ export function ConfirmBox({ token, state, confirmedAt, confirmedName, bookingNo
   if (state === "EXPIRED") return ask("Ask for an updated price");
   return (
     <div className="space-y-2.5">
-      {form === "confirm" ? <ConfirmForm token={token} onDone={() => setDone(true)} /> : <button type="button" onClick={() => setForm("confirm")} className={primary}>Confirm this trip</button>}
+      {form === "confirm" ? <ConfirmForm token={token} startDate={startDate} onDone={() => setDone(true)} /> : <button type="button" onClick={() => setForm("confirm")} className={primary}>Confirm this trip</button>}
       {ask("Request changes")}
     </div>
   );
@@ -119,7 +119,7 @@ export function ConfirmBox({ token, state, confirmedAt, confirmedName, bookingNo
 
 const Note = ({ children }: { children: React.ReactNode }) => <p className="rounded-lg bg-amber-50 p-3 text-[13px] text-amber-900">{children}</p>;
 
-function ConfirmForm({ token, onDone }: { token?: string; onDone: () => void }) {
+function ConfirmForm({ token, startDate, onDone }: { token?: string; startDate?: string; onDone: () => void }) {
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
   const [state, setState] = useState<{ error?: string; pending?: boolean }>({});
@@ -130,7 +130,7 @@ function ConfirmForm({ token, onDone }: { token?: string; onDone: () => void }) 
         e.preventDefault();
         if (!token) return setState({ error: PREVIEW_ONLY });
         setState({ pending: true });
-        const r = await confirmProgram({ token, name, note }).catch(() => ({ ok: false, error: OFFLINE }));
+        const r = await confirmProgram({ token, name, note, startDate: startDate ?? "" }).catch(() => ({ ok: false, error: OFFLINE }));
         if (r.ok) onDone(); else setState({ error: r.error });
       }}
     >

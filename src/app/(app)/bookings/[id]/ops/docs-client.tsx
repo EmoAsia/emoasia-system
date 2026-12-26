@@ -1,7 +1,7 @@
 "use client";
 
 import { InfoTip } from "@/components/info-tip";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Check, Copy, Download, ExternalLink, FileCheck2, Link2, Link2Off, Save, Send } from "lucide-react";
 import { toast } from "sonner";
 import { createBookingLink, createGuideLink, revokeBookingLink, saveRooms, setInvoice } from "@/app/actions/ops-docs";
@@ -120,14 +120,18 @@ export function RoomEditor({ bookingId, travellers, canEdit }: { bookingId: stri
   const [rooms, setRooms] = useState<Record<string, string>>(Object.fromEntries(travellers.map((t) => [t.id, t.room ?? ""])));
   const [saved, setSaved] = useState(rooms);
   const [pending, start] = useRun();
+  const listId = useId();
+  // Tên phòng đã dùng: gõ lại đúng chữ thì mới gom cùng phòng
+  const names = [...new Set(Object.values(rooms).map((x) => x.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
   return (
     <div className="space-y-2">
+      <datalist id={listId}>{names.map((n) => <option key={n} value={n} />)}</datalist>
       <div className="grid gap-2 sm:grid-cols-2">
         {travellers.map((t, i) => (
           <label key={t.id} className="flex items-center gap-2 text-sm">
             <span className="w-6 text-right text-muted-foreground">{i + 1}.</span>
             <span className="min-w-0 flex-1 truncate">{t.name}</span>
-            <Input aria-label={`Phòng của ${t.name}`} value={rooms[t.id] ?? ""} disabled={!canEdit} onChange={(e) => setRooms((r) => ({ ...r, [t.id]: e.target.value }))} className="h-8 w-28" placeholder="R1 DBL" />
+            <Input aria-label={`Phòng của ${t.name}`} list={listId} value={rooms[t.id] ?? ""} disabled={!canEdit} onChange={(e) => setRooms((r) => ({ ...r, [t.id]: e.target.value }))} className="h-8 w-28" placeholder="R1 DBL" />
           </label>
         ))}
       </div>

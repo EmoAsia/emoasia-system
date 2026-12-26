@@ -11,7 +11,7 @@ import { sendFormVersion } from "@/lib/data/booking-form";
 import { mainQuoteServices } from "@/lib/data/quote-copy";
 import { assignGuideOf, moveGuideAssignment, type GuideRow } from "@/lib/data/guide-assign";
 import { applyTripChange, previewTripChange } from "@/lib/data/trip-change";
-import { impactText, tripDatesError, type ImpactLine, type TripImpact } from "@/lib/domain/trip-change";
+import { impactText, tripDatesError, untold, type ImpactLine, type TripImpact } from "@/lib/domain/trip-change";
 import { resolvePayee, samePayee, stillOperating } from "@/lib/data/ops-sheet";
 import { IMPORT_COST_DESCRIPTION, guideIdOf, isImportCostLine, missingPayee, needsSupplier } from "@/lib/domain/suppliers";
 import { describeBookingChanges } from "@/lib/domain/resources";
@@ -45,6 +45,7 @@ import { allServicesBooked, describeGuestInfoChanges, hotelNights, hotelRooms, r
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import { samePerson } from "@/lib/domain/traveller-paste";
 import { citiesData } from "@/lib/data/cities";
+import { keepNewer, pickOf } from "@/lib/form-merge";
 import { requireUser } from "@/lib/session";
 
 export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; notice?: string; noticeHref?: string };
@@ -260,7 +261,7 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
   touch(b.id);
   const drift = changedKeys.includes("fxRate") && v.currency === "USD" ? fxDriftText(v.fxRate, d.settings.usdRate) : undefined;
   const clash = conflictNotice(user, d, conflicts);
-  return { ok: true, notice: [clash.notice, ...lines.map((x) => x.text), drift].filter(Boolean).join(". ") || undefined, noticeHref: clash.noticeHref };
+  return { ok: true, notice: [clash.notice, ...untold(lines, form.get("told")), drift].filter(Boolean).join(". ") || undefined, noticeHref: clash.noticeHref };
 }
 
 /** Sales gửi điều hành → khoá code & giá (D11, mục 5.1); bắt buộc chọn 1 người team Ops phụ trách và báo cho người đó */
@@ -435,6 +436,11 @@ export async function saveService(bookingId: string, serviceId: string | null, _
   if (parsed.data.productId && !cat.products.some((x) => x.id === parsed.data.productId)) parsed.data.productId = null;
   // NCC (D22): chọn từ danh sách → tên lưu theo hồ sơ; cần NCC khi gửi yêu cầu / giữ chỗ / xác nhận
   const oldSv = serviceId ? cat.services.find((x) => x.id === serviceId) : undefined;
+  const clash = oldSv && keepNewer(form, ServiceSchema, parsed.data, {
+    ...pickOf(oldSv, ["description", "date", "checkOut", "startTime", "detail", "contactInfo", "driverInfo", "vat", "note", "depositDue"]),
+    unitPrice: Math.round(oldSv.unitPrice), ...(form.has("units") ? { units: hotelRooms(oldSv)?.rooms } : { quantity: oldSv.quantity }),
+  });
+  if (clash) return clash;
   const { units, ...rest } = parsed.data;
   // Trang mở từ sáng, NCC xác nhận sau đó: ô người dùng không sửa thì giữ giá trị mới trong DB, không ghi đè bằng bản cũ
   if (oldSv) {
@@ -843,6 +849,8 @@ export async function updateTraveller(bookingId: string, travellerId: string, _:
   if (!old) return { error: "Không tìm thấy khách" };
   const parsed = TravellerSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
+  const clash = keepNewer(form, TravellerSchema, parsed.data, pickOf(old, ["name", "sex", "dob", "passportNo", "nationality", "passportExpiry", "note", "visaStatus", ...(form.has("room") ? ["room" as const] : [])]));
+  if (clash) return clash;
   const v = { ...parsed.data, name: parsed.data.name.toUpperCase() };
   const keys = ["name", "sex", "dob", "passportNo", "nationality", "passportExpiry", "note", "visaStatus", ...(form.has("room") ? ["room"] : [])] as const;
   const patch = nullify(Object.fromEntries(keys.map((k) => [k, v[k as keyof typeof v]])), keys.filter((k) => k !== "name") as never);
@@ -876,6 +884,8 @@ export async function updateGuestInfo(bookingId: string, _: FormState, form: For
   if (!b || !canEditTravellers(user, b)) return { error: "Bạn không có quyền" };
   const parsed = GuestInfoSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
+  const clash = keepNewer(form, GuestInfoSchema, parsed.data, pickOf(b, ["flightsInfo", "visaInfo", "dietary", "otherNotes"]));
+  if (clash) return clash;
   const diff = describeGuestInfoChanges(b, parsed.data);
   if (diff.length === 0) return { ok: true };
   const query = await q();
@@ -899,6 +909,8 @@ export async function updateOpsInfo(bookingId: string, _: FormState, form: FormD
   if (!b || !canOperateBooking(user, b)) return { error: "Bạn không có quyền" };
   const parsed = OpsInfoSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
+  const clash = keepNewer(form, OpsInfoSchema, parsed.data, pickOf(b, ["bkkStatus", "cutOffDate", "vatNote"]));
+  if (clash) return clash;
   await updateRow(await q(), "booking", b.id, nullify(parsed.data, ["bkkStatus", "cutOffDate", "vatNote"]));
   await audit(user.id, "booking", b.id, "ops_info", parsed.data);
   touch(b.id);
@@ -911,7 +923,7 @@ export async function addOpsLog(bookingId: string, _: FormState, form: FormData)
   const content = String(form.get("content") ?? "").trim();
   if (!content) return { fieldErrors: { content: "Nhập nội dung" } };
   const query = await q();
-  await insertRow(query, "ops_log", { bookingId, date: todayISO(), content, byId: user.id });
+  await insertRow(query, "ops_log", { bookingId, date: todayISO(), content, byId: user.id, manual: true });
   // Sales ghi (chuyển yêu cầu của khách) → báo điều hành; điều hành ghi thì không báo (dùng @tên ở Hoạt động nếu cần)
   if (!canEditOps(user)) await notifyOps(query, b, user, `${user.name} ghi nhật ký điều hành: ${content.slice(0, 200)}`, { log: false });
   touch(b.id);

@@ -2,7 +2,7 @@ import { partyShort } from "@/lib/domain/guests";
 import { FLIGHT_DIRECTION_LABEL, flightLabel, flightTravellers } from "@/lib/domain/flights";
 import { loadBookingForm } from "@/lib/data/booking-form";
 import { serviceTime } from "@/lib/domain/board";
-import { serviceQtyText } from "@/lib/domain/ops";
+import { extraDetail, serviceQtyText } from "@/lib/domain/ops";
 import { RESOURCE_KIND_LABEL } from "@/lib/domain/resources";
 import { notFound } from "next/navigation";
 import { ServiceStatusBadge } from "@/components/status-badge";
@@ -84,7 +84,7 @@ export default async function GuideSheetPage({ params }: { params: Promise<{ tok
               <li key={s.id} className="flex flex-wrap items-center gap-x-2">
                 <span className="rounded bg-muted px-1.5 text-[11px]">{SERVICE_CATEGORY_LABEL[s.category]}</span>
                 {s.startTime && <b>{serviceTime(s)}</b>}
-                <span>{s.description}{s.detail && ` – ${s.detail}`} · <b className="font-medium">{serviceQtyText(s)}</b></span>
+                <span>{s.description}{extraDetail(s) && ` – ${s.detail}`} · <b className="font-medium">{serviceQtyText(s)}</b></span>
                 {s.supplierName && <span className="text-muted-foreground">· {s.supplierName} {tel(supplierPhone(s.supplierId))}</span>}
                 {s.bookingRef && <span className="font-mono text-xs">#{s.bookingRef}</span>}
                 {s.contactInfo && <span className="text-xs text-muted-foreground">· {s.contactInfo}</span>}

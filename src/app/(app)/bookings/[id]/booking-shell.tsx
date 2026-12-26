@@ -1,5 +1,4 @@
-import { Lock, MessageSquareText } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Lock } from "lucide-react";
 import { cookies } from "next/headers";
 import { PanelSheetButton, SidePanelFrame } from "@/components/side-panel";
 import { PANEL_COOKIE, parsePanelPref } from "@/lib/side-panel";
@@ -78,7 +77,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
   const holding = isHolding(b);
   // Đang đi: ngày thứ mấy của chuyến
   const tripDay = today >= b.startDate && today <= b.endDate && b.status !== "CANCELLED" ? { n: diffDays(b.startDate, today) + 1, of: diffDays(b.startDate, b.endDate) + 1 } : undefined;
-  const noteCount = d.internalNotes.filter((n) => n.bookingId === b.id).length + d.opsLogs.filter((l) => l.bookingId === b.id).length;
+  const noteCount = d.internalNotes.filter((n) => n.bookingId === b.id).length + d.opsLogs.filter((l) => l.bookingId === b.id && l.manual).length;
   // Đầu trang chỉ 1 trạng thái: gộp trạng thái booking + điều hành (+ số dịch vụ đã xác nhận / ngày thứ mấy)
   const svc = serviceHealth(d.services.filter((s) => s.bookingId === b.id), b);
   const dep = depositState(f);
@@ -98,13 +97,12 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
     <SidePanelFrame sections={panel} initial={parsePanelPref((await cookies()).get(PANEL_COOKIE)?.value)}>
       {/* Bản in của từng mục có tiêu đề riêng */}
       <div className="contents print:hidden">
-        <PageHeader title={b.customerName} crumbs={[{ href: "/bookings", label: "Bookings" }]} />
+        <PageHeader title={b.customerName} crumbs={[{ href: "/bookings", label: "Bookings" }]} bodyTitle />
       </div>
       <PageBody>
         <AutoRefresh watch={`trip:${b.id}${r ? `,${r.id}` : ""}`} />
         <TripBar
           {...bar}
-          people={b.note && b.note.length <= 60 ? b.note : bar.people}
           link={bar.link ? { ...bar.link, label: "Request gốc" } : undefined}
           active={undefined}
           actions={
@@ -121,7 +119,6 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
                   phone={b.phone ?? r?.phone}
                   email={b.email ?? r?.email}
                   target={{ bookingId: b.id }}
-                  trigger={sendOk || holding ? undefined : <Button size="sm"><MessageSquareText /> Tin nhắn mẫu</Button>}
                 />
               )}
               {editBk && b.opsStatus !== "COMPLETED" && <BookingMoreMenu c={cancelInfo(d, b, today)} />}

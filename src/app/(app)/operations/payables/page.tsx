@@ -14,6 +14,7 @@ import { missingInvoice, outstandingBySupplier, payableDue, supplierOverpaid } f
 import { SupplierRefundList } from "../../_trip/supplier-refunds";
 import { agingBySupplier, bankUnverified } from "@/lib/domain/supplier-alerts";
 import { moneyShort } from "@/lib/format";
+import { packRows } from "@/lib/pack-rows";
 import { can, canEditOps, canManageFinance, canOperateBooking, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { InvoiceBoard } from "./invoice-board";
@@ -24,9 +25,14 @@ import { isOpenRequest, requestedByService } from "@/lib/domain/payment-request"
 export const metadata = { title: "Trả nhà cung cấp" };
 export const dynamic = "force-dynamic";
 
+/** Danh sách đang xem: mọi khoản · NCC có khoản quá hạn · NCC có khoản đến hạn 7 ngày tới · dịch vụ thiếu hoá đơn */
+const VIEWS = ["", "late", "week", "inv"] as const;
+type View = (typeof VIEWS)[number];
+
 /** Trả NCC gộp theo nhà cung cấp (nhiều booking một lần) + theo dõi hoá đơn */
-export default async function PayablesPage({ searchParams }: { searchParams: Promise<{ open?: string; all?: string; inv?: string }> }) {
-  const { open: openKey, all: showAll, inv } = await searchParams;
+export default async function PayablesPage({ searchParams }: { searchParams: Promise<{ open?: string; all?: string; v?: string }> }) {
+  const { open: openKey, all: showAll, v } = await searchParams;
+  const pick: View = VIEWS.find((x) => x === v) ?? "";
   const user = await requireUser();
   if (!canEditOps(user) && !can(user, "finance.view_all")) notFound();
   const d = await db();
@@ -71,32 +77,36 @@ export default async function PayablesPage({ searchParams }: { searchParams: Pro
   const byId = new Map(visible.map((b) => [b.id, b]));
   const unsure = all.filter((x) => x.service.status !== "BOOKED" && x.service.status !== "ON_HOLD");
   const noInvoice = services.filter((s) => missingInvoice(s, byId.get(s.bookingId), today));
-  const view = (invoices: boolean, everyone = !!showAll) => { const q = new URLSearchParams({ ...(everyone ? { all: "1" } : {}), ...(invoices ? { inv: "1" } : {}) }).toString(); return `/operations/payables${q ? `?${q}` : ""}`; };
+  const view = (to: View, everyone = !!showAll) => { const q = new URLSearchParams({ ...(everyone ? { all: "1" } : {}), ...(to ? { v: to } : {}) }).toString(); return `/operations/payables${q ? `?${q}` : ""}`; };
+  // Nhiều quá hạn lên trước; mở từ hồ sơ NCC (?open=) thì luôn có NCC đó
+  const aging = new Map(agingBySupplier(raw, today).map((a, i) => [a.key, { a, i }]));
+  const inView = (g: PayGroup) => (pick === "late" || pick === "week" ? payableDue(g.items, today)[pick === "late" ? "overdue" : "week"].length > 0 : true);
+  const shown = groups.filter(inView).sort((a, b) => aging.get(a.key)!.i - aging.get(b.key)!.i);
+  const chips: [View, string, number][] = [["", "Khoản phải trả", all.length], ["late", "Quá hạn", overdue.length], ["week", "Đến hạn 7 ngày", week.length], ["inv", "Thiếu hoá đơn", noInvoice.length]];
   return (
     <>
       <PageHeader info={<>Hạn = hạn cọc NCC (tới khi đã trả đủ cọc), không thì theo điều khoản thanh toán của NCC (trả trước N ngày, sau N ngày, gộp cuối tháng…), chưa có điều khoản thì là ngày dùng dịch vụ. Tick sẵn khoản đã xác nhận và đến hạn trong 7 ngày. Điều hành chọn các khoản của một NCC (nhiều booking) rồi gửi kế toán một đề nghị thanh toán; kế toán lập lệnh và ghi đã chi ở Thu chi.</>} title="Trả nhà cung cấp" />
       <PageBody>
         {mineOnly && (
           <nav aria-label="Phạm vi" className="flex gap-1.5">
-            <Link href={view(!!inv, false)} aria-current={mine ? "page" : undefined} className={chipCls(mine)}>Tôi phụ trách</Link>
-            <Link href={view(!!inv, true)} aria-current={mine ? undefined : "page"} className={chipCls(!mine)}>Tất cả</Link>
+            <Link href={view(pick, false)} aria-current={mine ? "page" : undefined} className={chipCls(mine)}>Tôi phụ trách</Link>
+            <Link href={view(pick, true)} aria-current={mine ? undefined : "page"} className={chipCls(!mine)}>Tất cả</Link>
           </nav>
         )}
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Còn phải trả" value={moneyShort(sum(all))} hint={<>{raw.length} nhà cung cấp · {all.length} khoản{unsure.length > 0 && <> · chưa xác nhận {moneyShort(sum(unsure))}</>}</>} info="Gồm cả dịch vụ NCC chưa xác nhận (dự trù tiền ra), không gồm dịch vụ NCC từ chối và chi phí chuẩn của booking import." />
-          <StatCard label="Quá hạn" value={moneyShort(sum(overdue))} tone={overdue.length ? "bad" : "good"} hint={`${overdue.length} khoản`} />
-          <StatCard label="Đến hạn 7 ngày tới" value={moneyShort(sum(week))} tone={week.length ? "warn" : undefined} hint={`${week.length} khoản`} />
-          <StatCard href={view(true)} label="Thiếu hoá đơn" value={noInvoice.length} tone={noInvoice.length ? "warn" : "good"} hint="dịch vụ đã dùng" info="Dịch vụ đã xác nhận, đã dùng xong mà chưa nhận hoá đơn. Không tính guide, khách tự đặt, phí huỷ, dịch vụ ghi Không VAT." />
+          <StatCard href={view("late")} label="Quá hạn" value={moneyShort(sum(overdue))} tone={overdue.length ? "bad" : "good"} hint={`${overdue.length} khoản`} />
+          <StatCard href={view("week")} label="Đến hạn 7 ngày tới" value={moneyShort(sum(week))} tone={week.length ? "warn" : undefined} hint={`${week.length} khoản`} />
+          <StatCard href={view("inv")} label="Thiếu hoá đơn" value={noInvoice.length} tone={noInvoice.length ? "warn" : "good"} hint="dịch vụ đã dùng" info="Dịch vụ đã xác nhận, đã dùng xong mà chưa nhận hoá đơn. Không tính guide, khách tự đặt, phí huỷ, dịch vụ ghi Không VAT." />
         </div>
-        <nav aria-label="Danh sách" className="flex gap-1.5">
-          <Link href={view(false)} scroll={false} aria-current={inv ? undefined : "page"} className={chipCls(!inv)}>Khoản phải trả {all.length}</Link>
-          <Link href={view(true)} scroll={false} aria-current={inv ? "page" : undefined} className={chipCls(!!inv)}>Thiếu hoá đơn {noInvoice.length}</Link>
+        <nav aria-label="Danh sách" className="flex flex-wrap gap-1.5">
+          {chips.map(([to, label, n]) => <Link key={to} href={view(to)} scroll={false} aria-current={pick === to ? "page" : undefined} className={chipCls(pick === to, to === "late" && n > 0)}>{label}<b>{n}</b></Link>)}
         </nav>
-        {inv ? (
+        {pick === "inv" ? (
           <InvoiceBoard today={today} rows={noInvoice.map((s) => { const b = byId.get(s.bookingId)!; return { id: s.id, key: payeeKey(s) ?? `name:${supplierKey(s.supplierName ?? "")}`, supplier: s.supplierName ?? "Chưa có nhà cung cấp", bookingId: b.id, bookingNo: b.bookingNo, customer: b.customerName, description: s.description, date: s.checkOut ?? s.date!, amount: serviceAmount(s), canEdit: canManageFinance(user) || canOperateBooking(user, b) }; })} />
         ) : <>
         <SupplierRefundList d={d} user={user} rows={over} funds={funds} today={today} showBooking />
-        <PayablesBoard aging={agingBySupplier(raw, today)} groups={groups} today={today} canPay={canEditOps(user) || canManageFinance(user)} direct={canManageFinance(user)} openKey={openKey} funds={funds} methods={d.settings.paymentMethods} />
+        <PayablesBoard key={pick} heads={shown.map(({ items: _, ...h }) => ({ ...h, aging: aging.get(h.key)!.a }))} items={packRows(shown.flatMap((g, i) => g.items.map((x) => ({ ...x, g: i }))))} empty={pick ? "Không có khoản nào" : "Không còn khoản nào phải trả nhà cung cấp"} today={today} canPay={canEditOps(user) || canManageFinance(user)} direct={canManageFinance(user)} openKey={openKey} funds={funds} methods={d.settings.paymentMethods} />
         </>}
       </PageBody>
     </>
