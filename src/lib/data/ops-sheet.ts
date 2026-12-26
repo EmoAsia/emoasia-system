@@ -2,6 +2,7 @@ import { GUIDE_PAYEE_CATEGORIES, guideIdOf, selectableSupplier, supplierStatus }
 import type { Supplier } from "@/lib/domain/catalog";
 import type { Resource } from "@/lib/domain/resources";
 import type { OpsService } from "@/lib/domain/types";
+import { PayError } from "./pay-guard";
 import type { Query } from "./sql";
 
 export type Payee = { supplierId: string | null; resourceId: string | null; supplierName: string; contact?: string };
@@ -24,18 +25,10 @@ export const samePayee = (a: { supplierId?: string | null; resourceId?: string |
   (a.supplierId ?? null) === (b.supplierId ?? null) && (a.resourceId ?? null) === (b.resourceId ?? null);
 
 /**
- * Công nợ suy NCC từ dòng dịch vụ: dòng đã chi / đang đề nghị trả NCC A mà đổi sang NCC B thì tiền của A thành của B.
- * Gọi trong transaction, sau khi đã khoá dòng.
+ * Người khác vừa bấm Hoàn tất tour thì số đã chốt: khoá booking trước khi sửa dòng dịch vụ
+ * (booking → dịch vụ, cùng thứ tự với đường trả tiền và Gửi cập nhật).
  */
-export async function payeeMoneyBlock(q: Query, serviceId: string, old: Pick<OpsService, "supplierId" | "resourceId" | "supplierName">, next: { supplierId?: string | null; resourceId?: string | null }): Promise<string | undefined> {
-  if ((!old.supplierId && !old.resourceId) || samePayee(old, next)) return undefined;
-  const [r] = await q<{ paid: boolean; asked: boolean }>(
-    `SELECT EXISTS (SELECT 1 FROM app.fin_txn WHERE ops_service_id = $1 AND voided_at IS NULL) AS paid,
-            EXISTS (SELECT 1 FROM app.payment_request_line l JOIN app.payment_request r ON r.id = l.request_id WHERE l.ops_service_id = $1 AND r.status IN ('PENDING', 'ORDERED')) AS asked`,
-    [serviceId],
-  );
-  const name = old.supplierName || "NCC cũ";
-  if (r?.paid) return `Đã chi tiền cho ${name} ở dòng này. Chuyển dòng này sang Huỷ (thêm dòng Phí huỷ nếu có) rồi thêm dòng mới cho NCC khác`;
-  if (r?.asked) return `Đang đề nghị thanh toán cho ${name} ở dòng này. Rút đề nghị trước, hoặc huỷ dòng này rồi thêm dòng mới`;
-  return undefined;
+export async function stillOperating(q: Query, bookingId: string): Promise<void> {
+  const [x] = await q<{ s: string }>("SELECT ops_status AS s FROM app.booking WHERE id = $1 FOR NO KEY UPDATE", [bookingId]);
+  if (x?.s !== "IN_PROGRESS") throw new PayError("Tour vừa được hoàn tất, tải lại trang");
 }

@@ -124,7 +124,7 @@ export function PayRequestOne({ id, bookingNo, today, onClose }: { id: string; b
 function PayRequestDialog({ picked, bookingNo, today, onClose }: { picked: PayPick[]; bookingNo: string; today: string; onClose: (done: boolean) => void }) {
   const [amt, setAmt] = useState<Record<string, number>>(() => Object.fromEntries(picked.map((p) => [p.serviceId, p.left])));
   const [kind, setKind] = useState<"DEPOSIT" | "FULL">("FULL");
-  const [dueDate, setDueDate] = useState(() => picked.map((p) => p.dueDate).filter(Boolean).sort()[0] ?? today);
+  const [dueDate, setDueDate] = useState(() => picked.map((p) => p.dueDate).filter((x): x is string => !!x).sort()[0] ?? today);
   const [attachment, setAttachment] = useState("");
   const [note, setNote] = useState("");
   const [pending, start] = useTransition();

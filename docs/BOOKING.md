@@ -39,7 +39,7 @@ Bấm lại ⋯ › *Lý do & phí huỷ* để sửa. Import không huỷ / kh�
 ## Phiếu điều tour: quy tắc nghiệp vụ (rà 12/2026, db/0175)
 
 - **Đổi dịch vụ sau khi gửi** (`otherService`, `src/lib/domain/booking-form.ts`): đổi *loại* hoặc *tên* là dịch vụ khác, không giữ NCC, giá, mã đặt chỗ cũ. Dòng chưa đặt: phiếu tự bỏ các ô đó và báo điều hành "Chọn lại NCC, giá". Dòng đã đặt: *Đã đổi* mở hộp thoại để nhập NCC, giá, code, tình trạng mới (`resolveChange`). Chỉ sửa hoa thường / dấu / khoảng trắng thì vẫn là dịch vụ đó.
-- **Dòng đã có tiền** (đã chi hoặc đang đề nghị): không đổi được NCC / guide ở mọi chỗ (`payeeMoneyBlock`, `src/lib/data/service-payee.ts`) vì công nợ suy NCC từ dòng dịch vụ. Huỷ dòng đó (kèm Phí huỷ nếu có) rồi thêm dòng mới.
+- **Dòng đã có tiền** (đã chi hoặc đang đề nghị): không đổi được NCC / guide ở mọi chỗ (`guardedServiceUpdate`, `src/lib/data/pay-guard.ts`) vì công nợ suy NCC từ dòng dịch vụ. Huỷ dòng đó (kèm Phí huỷ nếu có) rồi thêm dòng mới. Mọi chỗ sửa dòng dịch vụ gọi `stillOperating` (`src/lib/data/ops-sheet.ts`) trước: khoá booking rồi mới khoá dòng.
 - **NCC trả lời trong lúc điều hành đang sửa**: form Sửa gửi kèm giá trị lúc mở (`statusWas`, `bookingRefWas`, `holdUntilWas`); ô không đụng tới thì giữ bản mới của NCC, tự đổi tình trạng thì báo tải lại.
 - **Đổi tình trạng nhiều dòng**: dòng đã huỷ, Cần huỷ, NCC từ chối, phí huỷ được bỏ qua và báo tên kèm lý do.
 - **Dòng Cần đổi / Cần huỷ**: không gửi lại yêu cầu, NCC không xác nhận qua link cũ được; nút *Tin cho NCC* soạn sẵn tin đổi / huỷ kèm mã đặt chỗ.

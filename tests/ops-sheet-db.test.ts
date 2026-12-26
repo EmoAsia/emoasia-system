@@ -103,11 +103,11 @@ describe("Đổi dịch vụ", () => {
   it("dòng đã trả tiền / đang đề nghị: không đổi NCC được ở bảng, form, Đã đổi", async () => {
     const { b, s } = await booked();
     await q("INSERT INTO app.fin_txn (kind, date, amount, currency, booking_id, ops_service_id) VALUES ('SUPPLIER_PAY', '2027-01-05', 2000000, 'VND', $1, $2)", [b, s]);
-    expect((await patch(b, s, { payee: supB })).error).toMatch(/Đã chi tiền/);
+    expect((await patch(b, s, { payee: supB })).error).toMatch(/đã trả .* cho/);
     const form = { category: "HOTEL", description: "Hotel A", status: "BOOKED", unitPrice: "1000000", quantity: "2", supplierId: supB };
-    expect((await as(opsU, () => B.saveService(b, s, {}, fd(form)))).error).toMatch(/Đã chi tiền/);
+    expect((await as(opsU, () => B.saveService(b, s, {}, fd(form)))).error).toMatch(/đã trả .* cho/);
     await add(b, { description: "Hotel C" }, await item(b)); await update(b);
-    expect((await as(opsU, () => P.resolveChange(b, s, { payee: supB }))).error).toMatch(/Đã chi tiền/);
+    expect((await as(opsU, () => P.resolveChange(b, s, { payee: supB }))).error).toMatch(/đã trả .* cho/);
     expect((await svcs(b))[0].sup).toBe(supA);
   });
   it("đổi NCC, ngày, số lượng → bỏ dấu đã chốt lại và mã đặt chỗ của NCC cũ", async () => {

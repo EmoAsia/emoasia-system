@@ -82,7 +82,7 @@ export function RequestTable({ stage, rows, funds }: { stage: "order" | "bank" |
           {stage === "bank" && <Button size="sm" disabled={pending} onClick={() => setPaidOpen(true)}>Đã chi</Button>}
         </div>
       )}
-      <div className="relative overflow-x-auto rounded-lg border">
+      <div className="relative overflow-x-auto rounded-lg border bg-card">
         <table className="w-full min-w-[860px] text-sm [&_td]:px-2 [&_th]:px-2 [&_th]:whitespace-nowrap">
           <thead className="text-left text-xs text-muted-foreground">
             <tr className="border-b">
