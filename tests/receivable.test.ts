@@ -18,7 +18,7 @@ const INST: Installment[] = [
 let n = 0;
 const inv = (total: number, p: Partial<CustomerInvoice> = {}): CustomerInvoice => ({
   id: `i${++n}`, bookingId: "b", invoiceNo: `INV${n}`, issuedDate: "2026-12-01", currency: "USD", fxRate: RATE, lines: [{ group: "PACKAGE", description: "Tour", pax: 1, unitPrice: total }],
-  depositLandPct: 30, depositOtherPct: 100, installments: INST, adjustments: [], docMode: "INVOICE", status: "SENT", versions: [], viewCount: 0, ...p,
+  depositLandPct: 30, depositOtherPct: 100, installments: INST, adjustments: [], docMode: "INVOICE", status: "SENT", token: `T${n}`, versions: [], viewCount: 0, ...p,
 });
 const usd = (x: number, rate = RATE, p: Partial<Payment> = {}): Payment => ({ id: `p${++n}`, bookingId: "b", date: "2026-12-10", kind: "DEPOSIT", amount: Math.round(x * rate), currency: "USD", originalAmount: x, fxRate: rate, ...p });
 const vnd = (x: number, p: Partial<Payment> = {}): Payment => ({ id: `p${++n}`, bookingId: "b", date: "2026-12-10", kind: "DEPOSIT", amount: x, currency: "VND", ...p });

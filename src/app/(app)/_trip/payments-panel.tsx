@@ -12,13 +12,13 @@ import { paymentForm } from "@/lib/data/customer-pay";
 import { bookingMoney } from "@/lib/booking-money";
 import { fmtDate } from "@/lib/domain/dates";
 import type { BookingFinance } from "@/lib/domain/finance";
-import { DOC_MODE_LABEL, INVOICE_STATUS_LABEL, fmtInv, invoiceRate, invoiceTotals, linesFromBooking, priceGap } from "@/lib/domain/invoice";
+import { changedSinceSent, fmtInv, invoiceRate, invoiceTotals, linesFromBooking, priceGap, sameInvoiceLines } from "@/lib/domain/invoice";
 import { vndPerUnit } from "@/lib/domain/receivable";
 import { invoiceDefaults } from "@/lib/invoice-create";
 import { PAYMENT_KIND_LABEL } from "@/lib/domain/labels";
 import type { Booking, User } from "@/lib/domain/types";
 import { money } from "@/lib/format";
-import { bookingInvoiceCalcs } from "@/lib/invoice-view";
+import { bookingInvoiceCalcs, invoiceDocData } from "@/lib/invoice-view";
 import { canVoidTxn } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 import { AddPaymentDialog } from "../bookings/[id]/booking-actions";
@@ -26,7 +26,7 @@ import { AssignInvoiceSelect } from "../bookings/[id]/assign-invoice";
 import { NewInvoiceButton } from "../bookings/[id]/invoices/invoice-client";
 import { VoidTxnButton } from "../finance/_lib/finance-client";
 import { SyncInvoiceButton } from "./sync-invoice";
-import { DUE_TONE, installmentBadge } from "@/lib/invoice-labels";
+import { DUE_TONE, installmentBadge, invoiceBadge } from "@/lib/invoice-labels";
 
 /**
  * Tài chính › Thu của booking: số tổng → tiền khách đã trả (kể cả khoản sales ghi đang chờ Kế toán) → các invoice
@@ -126,15 +126,14 @@ export function PaymentsPanel({
             const f = (n: number) => fmtInv(inv.currency, n);
             const href = `/bookings/${b.id}/invoices/${inv.id}`;
             const last = inv.versions.at(-1);
+            const badge = invoiceBadge(inv, !!last && changedSinceSent(last.data, invoiceDocData({ inv, calc }, b, today)));
             return (
               <section key={inv.id} className="rounded-lg border">
                 <header className="flex flex-wrap items-start justify-between gap-2 border-b px-3 py-2.5 sm:px-4">
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <Link href={href} className="font-mono text-sm font-semibold hover:underline">{inv.invoiceNo}</Link>
-                      <ToneBadge t={inv.status === "SENT" ? "green" : "gray"}>
-                        {inv.status === "SENT" && last ? `Đã gửi ${DOC_MODE_LABEL[last.mode].toLowerCase()} v${last.n}` : INVOICE_STATUS_LABEL[inv.status]}
-                      </ToneBadge>
+                      <ToneBadge t={badge.tone}>{badge.text}</ToneBadge>
                       {inv.viewCount > 0 && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Eye className="size-3.5" /> {inv.viewCount}</span>}
                       <span className="text-xs text-muted-foreground">{inv.currency}</span>
                     </div>
@@ -174,13 +173,13 @@ export function PaymentsPanel({
           })}
           {gap !== undefined && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-amber-700">
-              <span className="flex min-w-0 flex-1 items-start gap-1.5">
+              <span className="flex min-w-0 basis-full items-start gap-1.5 @lg:flex-1 @lg:basis-0">
                 <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
                 <span>Tổng các invoice ≈ {money(finance.price + gap)}đ, giá bán booking {money(finance.price)}đ (lệch {gap > 0 ? "+" : ""}{money(gap)}đ)</span>
               </span>
-              {only && synced && synced.lines.length > 0 && (
+              {only && synced && synced.lines.length > 0 && !sameInvoiceLines(only.inv.lines, synced.lines) && (
                 <SyncInvoiceButton
-                  id={only.inv.id} invoiceNo={only.inv.invoiceNo} sent={only.inv.status === "SENT"}
+                  bookingId={b.id} id={only.inv.id} invoiceNo={only.inv.invoiceNo} sent={only.inv.status === "SENT"}
                   from={fmtInv(only.inv.currency, only.calc.total)} to={fmtInv(only.inv.currency, invoiceTotals(synced).total)}
                   lines={synced.lines.map((l) => `${l.description}: ${l.pax - (l.foc || 0)} × ${fmtInv(only.inv.currency, l.unitPrice)}`)}
                 />

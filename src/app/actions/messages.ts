@@ -5,8 +5,10 @@ import { z } from "zod";
 import { audit, db } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
+import { recordInvoicesInMessage } from "@/lib/data/invoice-doc";
 import { recordMessage } from "@/lib/data/message-log";
 import { tripTarget } from "@/lib/data/trip-target";
+import type { DocMode } from "@/lib/domain/invoice";
 import { canManageTemplates, canMessageCustomer } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import type { ActionState } from "@/components/action-dialog";
@@ -15,7 +17,7 @@ import type { ActionState } from "@/components/action-dialog";
  * Ghi lại tin đã gửi khách (khi người dùng bấm mở WhatsApp / email / sao chép).
  * Request đang "Mới" → tự chuyển "Đã liên hệ".
  */
-export async function logMessage(input: { requestId?: string; bookingId?: string; templateId?: string; channel: "WHATSAPP" | "EMAIL" | "COPY"; body: string }) {
+export async function logMessage(input: { requestId?: string; bookingId?: string; templateId?: string; channel: "WHATSAPP" | "EMAIL" | "COPY"; body: string; docMode?: DocMode }) {
   const user = await requireUser();
   const body = input.body.trim().slice(0, 10_000);
   if (!body) return { error: "Tin trống" };
@@ -28,6 +30,7 @@ export async function logMessage(input: { requestId?: string; bookingId?: string
 
   const s = await sql();
   await s.tx((q) => recordMessage(q, user, r, b, { templateId: tpl?.id, channel: input.channel, body }));
+  if (b) await recordInvoicesInMessage(user, b, body, input.docMode);
   revalidatePath("/", "layout");
   return { ok: true };
 }

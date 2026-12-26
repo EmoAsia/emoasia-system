@@ -82,7 +82,8 @@ export interface CustomerInvoice {
   docMode: DocMode;
   notes?: string;
   status: InvoiceStatus;
-  token?: string;
+  /** Mã link khách /i/<token>, DB cấp lúc tạo (db/0176) */
+  token: string;
   sentAt?: string;
   versions: InvoiceVersion[];
   viewCount: number;
@@ -294,6 +295,16 @@ export function computeInvoice(
   };
 }
 
+/**
+ * Dựng lại dòng tiền theo giá mới: đợt khách đã trả đủ thì chốt theo số đã nhận, phần tăng dồn sang đợt tự tính sau —
+ * không thì cọc đã trả thành "còn thiếu, quá hạn" vì % cọc tính trên tổng mới.
+ */
+export function keepPaidInstallments(list: Installment[], calc: Pick<InvoiceCalc, "installments">): Installment[] {
+  const paid = new Set(calc.installments.filter((x) => x.state === "PAID" && x.covered > 0).map((x) => x.id));
+  const ordered = orderedInstallments(list);
+  return list.map((x) => (paid.has(x.id) && ordered.slice(ordered.indexOf(x) + 1).some((y) => y.amount == null) ? { ...x, settle: true } : x));
+}
+
 /** Tiền khách trả thuộc invoice: gán đúng invoice; booking chỉ có 1 invoice còn hiệu lực thì cả khoản chưa gán */
 export function invoicePayments<P extends { invoiceId?: ID }>(inv: Pick<CustomerInvoice, "id">, bookingPayments: P[], activeInvoices: number): P[] {
   return bookingPayments.filter((p) => p.invoiceId === inv.id || (!p.invoiceId && activeInvoices === 1));
@@ -419,6 +430,19 @@ export interface InvoiceVersion {
   sentAt: string;
   sentById?: ID;
   data: InvoiceDocData;
+}
+
+/**
+ * Nội dung hiện tại khác bản khách đã nhận (giá, giảm trừ, cọc, lịch, người trả, notes). Không tính tiền khách trả thêm;
+ * đợt tự tính ăn theo tổng và % cọc nên không so riêng.
+ */
+export function changedSinceSent(last: InvoiceDocData, now: InvoiceDocData): boolean {
+  const key = (d: InvoiceDocData) => JSON.stringify([
+    d.currency, d.title ?? "", d.customer.name, d.notes ?? "", d.depositLandPct, d.depositOtherPct, d.calc.total,
+    d.lines.map(lineKey), d.adjustments.map((a) => [a.label, a.amount]),
+    d.calc.installments.map((x) => [x.part, x.label, x.dueDate, x.auto || x.settled ? null : x.amount]),
+  ]);
+  return key(last) !== key(now);
 }
 
 /** Lệch dưới mức này (VND) giữa invoice và giá bán chỉ là làm tròn */

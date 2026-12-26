@@ -14,14 +14,15 @@ import type { MessageLog, MessageTemplate } from "../domain/message";
 import { PRODUCT_TO_SERVICE, type Product, type ProductPrice, type Supplier, type SupplierProduct } from "../domain/catalog";
 import { seedCatalog } from "./seed-catalog";
 import { demoItinerary } from "./seed-quotes";
-import { seedCases } from "./seed-cases";
+import { EDITED_INVOICE_CUSTOMER, seedCases } from "./seed-cases";
 import { bookingPricesFromQuote, quoteTotals, type Quote, type QuoteDay, type QuoteLine } from "../domain/quote";
 import type { ContentBlock, QuoteBlock } from "../domain/program";
 import type { SupplierRequest } from "../domain/ops";
 import type { Flight } from "../domain/flights";
 import type { Assignment, Resource } from "../domain/resources";
 import { addDays, todayISO } from "../domain/dates";
-import { defaultInstallments, defaultInvoiceLines, invoiceNumber, invoiceTotals, type CustomerInvoice } from "../domain/invoice";
+import { computeInvoice, defaultInstallments, defaultInvoiceLines, invoiceNumber, invoiceTotals, type CustomerInvoice } from "../domain/invoice";
+import { invoiceDocData } from "../invoice-view";
 import type { FinAccount, FinCategory, FinTxn } from "../domain/finance/types";
 import type {
   Booking, Customer, DocumentLink, FollowUp, InternalNote, KpiTier, Lead, OpsLog, OpsService, Payment, ServiceStatus, Settings,
@@ -312,5 +313,17 @@ export function createSeed(today = todayISO()): DB {
 
   // ---------- Thêm nhiều case: người dùng theo vai trò, request / booking ở mọi chặng, tiền, kế toán ----------
   seedCases(db, { id, today, adminId: me });
+  seedInvoiceVersions(db);
   return db;
+}
+
+/** Invoice mẫu đã gửi khách: lưu bản v1 như lúc bấm gửi; một invoice sửa sau khi gửi */
+function seedInvoiceVersions(db: DB) {
+  for (const inv of db.customerInvoices.filter((x) => x.status === "SENT")) {
+    const b = db.bookings.find((x) => x.id === inv.bookingId)!;
+    const calc = computeInvoice(inv, { payments: [], arrival: b.startDate, today: inv.issuedDate });
+    inv.versions = [{ n: 1, mode: "INVOICE", sentAt: inv.sentAt!, data: { ...invoiceDocData({ inv, calc }, b, inv.issuedDate), bookingCancelled: undefined } }];
+  }
+  const edited = db.customerInvoices.find((x) => x.bookingId === db.bookings.find((b) => b.customerName === EDITED_INVOICE_CUSTOMER)?.id);
+  if (edited) edited.adjustments = [{ label: "Offered bank fee", amount: -12.5 }];
 }
