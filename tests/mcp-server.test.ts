@@ -9,14 +9,14 @@ import type { ToolCtx } from "@/lib/mcp/tools";
 import type { Tx } from "@/lib/mcp/write-tools";
 
 /** MCP server qua client thật của SDK: khai báo tool, gọi tool, lỗi quyền, ghi nhật ký */
-async function connect(o: { role?: ToolCtx["user"]["role"]; tx?: Tx; runAction?: McpServerOpts["runAction"]; loaders?: McpServerOpts["loaders"] } = {}) {
+async function connect(o: { role?: ToolCtx["user"]["role"]; tx?: Tx; runAction?: McpServerOpts["runAction"]; loaders?: McpServerOpts["loaders"]; mail?: McpServerOpts["mail"] } = {}) {
   const d = createSeed();
   const u = { ...d.users[0], role: o.role ?? d.users[0].role };
   const calls: { tool: string; args: unknown }[] = [];
   const server = createMcpServer(
     async () => ({ user: u, d, today: todayISO(), baseUrl: "https://x" }),
     async (tool, args) => { calls.push({ tool, args }); },
-    { tx: o.tx, runAction: o.runAction, loaders: o.loaders },
+    { tx: o.tx, runAction: o.runAction, loaders: o.loaders, mail: o.mail },
   );
   const [a, b] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test", version: "1" });
@@ -58,6 +58,13 @@ describe("MCP server", () => {
     expect(seen).toEqual([{ action: "add_ops_log", args: { bookingId: "b" }, fields: { content: "x" } }]);
     expect(calls.at(-1)?.tool).toBe("run_action:add_ops_log");
     expect(await names((await connect()).client)).not.toContain("run_action");
+  });
+
+  it("send_team_email chỉ khai báo khi được Ghi và có bộ gửi thư", async () => {
+    const mail: McpServerOpts["mail"] = { config: () => ({ mode: "log", domains: [] }), deliver: async () => ({ status: "LOGGED" }) };
+    const tx: Tx = async () => { throw new Error("không gọi"); };
+    expect(await names((await connect({ tx, mail })).client)).toContain("send_team_email");
+    expect(await names((await connect({ mail })).client)).not.toContain("send_team_email");
   });
 
   it("gọi tool → JSON + ghi nhật ký", async () => {
