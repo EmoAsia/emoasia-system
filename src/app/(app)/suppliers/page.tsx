@@ -1,10 +1,9 @@
-import { Plus } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { InfoTip } from "@/components/info-tip";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UrlTabs } from "@/components/url-tabs";
 import { pickTab } from "@/lib/tabs";
@@ -77,7 +76,7 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
   const free = new Map<string, FreeTextRow & { bookingIds: Set<string> }>();
   for (const sv of d.services) {
     const name = sv.supplierName?.trim();
-    if (!name || sv.supplierId || sv.status === "CANCELLED") continue;
+    if (!name || sv.supplierId || sv.resourceId || sv.status === "CANCELLED") continue;
     const k = supplierKey(name);
     if (!k) continue;
     const r = free.get(k) ?? { name, services: 0, bookings: 0, amount: 0, bookingIds: new Set<string>() };
@@ -113,24 +112,24 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
         actions={edit && <SupplierDialog cities={cityOpts} canStatus={canManageSupplierStatus(user)} canCode={canChangeSupplierCode(user)} trigger={<Button size="sm"><Plus /> Thêm NCC</Button>} />}
       />
       <PageBody>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
           <StatCard label="Đang dùng" value={active} hint={`${rows.length} hồ sơ`} />
           <StatCard label="Nháp cần hoàn thiện" value={drafts} tone={drafts ? "warn" : "good"} />
           <StatCard label="Hợp đồng sắp hết hạn" value={expiring} tone={expiring ? "warn" : "good"} info="Hết hạn trong 60 ngày tới" />
           {seeDebt && <StatCard label="Công nợ quá hạn" value={moneyShort(overdue)} tone={overdue ? "bad" : "good"} hint={unverified ? `${unverified} NCC còn nợ chưa có TK đã xác minh` : undefined} />}
         </div>
         {freeRows.length > 0 && edit && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">
-                Tên NCC gõ tay chưa gắn hồ sơ ({freeRows.length})
+          // Việc dọn dữ liệu: thu gọn để danh sách NCC không bị đẩy xuống
+          <details className="group rounded-xl border bg-card">
+            <summary className="flex cursor-pointer list-none items-center gap-1 px-4 py-2.5 text-sm font-medium [&::-webkit-details-marker]:hidden">
+              <ChevronRight className="size-4 transition-transform group-open:rotate-90" />
+                Tên NCC gõ tay chưa gắn hồ sơ <span className="text-amber-700 tabular-nums">{freeRows.length}</span>
                 <InfoTip>Dịch vụ ở phiếu điều tour / yêu cầu NCC chỉ có tên, chưa trỏ tới hồ sơ NCC. Gắn vào hồ sơ có sẵn hoặc tạo NCC nháp để công nợ và lịch sử gom đúng một chỗ. Mỗi lần gắn được ghi nhật ký.</InfoTip>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
+            </summary>
+            <div className="border-t px-4">
               <FreeTextLinker rows={freeRows.slice(0, 30)} suppliers={d.suppliers.filter((s) => supplierStatus(s) !== "BLOCKED").map((s) => ({ id: s.id, label: `${s.name} · ${s.code}` })).sort((a, b) => a.label.localeCompare(b.label))} />
-            </CardContent>
-          </Card>
+            </div>
+          </details>
         )}
         <UrlTabs value={tab} first={SUPPLIER_TABS[0].key} navigate>
           <TabsList className="max-w-full justify-start overflow-x-auto">

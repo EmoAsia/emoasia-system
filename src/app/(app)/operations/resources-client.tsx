@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { useActionState, useEffect, useState } from "react";
 import { CalendarClock, Pencil, Plus, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
@@ -130,7 +131,7 @@ function AssignForm({ bookingId, start, end, resources, assignments, codes, guid
 export function RemoveAssignmentButton({ bookingId, id }: { bookingId: string; id: string }) {
   const [pending, start] = useRun();
   return (
-    <Button variant="ghost" size="icon" className="size-7" aria-label="Bỏ phân công" disabled={pending} onClick={() => confirm("Bỏ phân công người này?") && start(async () => { const r = await removeAssignment(bookingId, id); if (r.error) toast.error(r.error); })}>
+    <Button variant="ghost" size="icon" className="size-7" aria-label="Bỏ phân công" disabled={pending} onClick={() => confirmDialog("Bỏ phân công người này?", "Bỏ phân công").then((ok) => { if (ok) start(async () => { const r = await removeAssignment(bookingId, id); if (r.error) toast.error(r.error); }); })}>
       <X className="size-3.5" />
     </Button>
   );

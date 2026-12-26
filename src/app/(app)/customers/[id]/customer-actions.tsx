@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Merge, Pencil, Trash2 } from "lucide-react";
@@ -115,8 +116,8 @@ export function DeleteCustomerButton({ id, name }: { id: string; name: string })
   const [gone, setGone] = useState(false);
   useEffect(() => { if (gone) router.push("/customers"); }, [gone, router]);
   return (
-    <Button size="sm" variant="ghost" className="text-rose-700" disabled={pending || gone} onClick={() => {
-      if (!confirm(`Xoá hồ sơ khách ${name}? Hồ sơ chưa có chuyến nào.`)) return;
+    <Button size="sm" variant="ghost" className="text-rose-700" disabled={pending || gone} onClick={async () => {
+      if (!(await confirmDialog(`Xoá hồ sơ khách ${name}? Hồ sơ chưa có chuyến nào.`, "Xoá hồ sơ"))) return;
       start(async () => {
         const r = await deleteCustomer(id);
         if (r.error) return void toast.error(r.error);

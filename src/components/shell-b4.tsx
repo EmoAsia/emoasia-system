@@ -1,5 +1,6 @@
 "use client";
 
+import { ConfirmHost, confirmDialog } from "@/components/confirm-dialog";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -84,6 +85,7 @@ export function ShellB4({ sections, gear, personal, user, quick, children }: {
       </div>
       <EntityHover />
       <InvoiceSheetHost />
+      <ConfirmHost />
     </QuickActionsProvider>
   );
 }
@@ -154,7 +156,7 @@ function TopBar({ sections, gear, personal, user, nav, active }: {
             <DropdownMenuItem asChild><Link href="/help"><CircleHelp /> Hướng dẫn nhanh</Link></DropdownMenuItem>
             {!user.impersonating && <DropdownMenuItem asChild><Link href="/account"><KeyRound /> Mật khẩu & thiết bị</Link></DropdownMenuItem>}
             {user.canReset && (
-              <DropdownMenuItem onSelect={() => confirm("Xoá toàn bộ dữ liệu và nạp lại dữ liệu mẫu?") && resetDemoData()}>
+              <DropdownMenuItem onSelect={() => confirmDialog("Xoá toàn bộ dữ liệu và nạp lại dữ liệu mẫu?", "Xoá và nạp lại").then((ok) => { if (ok) resetDemoData(); })}>
                 <RotateCcw /> Reset dữ liệu mẫu
               </DropdownMenuItem>
             )}

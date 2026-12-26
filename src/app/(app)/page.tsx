@@ -160,7 +160,7 @@ export default async function HomePage() {
   ];
 
   const companyBlock = company && (
-    <Section key="company" title={`${mShort(month)} · cả công ty`} action={overviewLink}>
+    <Section key="company" title={`Tháng ${Number(month.slice(5))} · cả công ty`} action={overviewLink}>
       <div className="space-y-3">
         <Figures f={company.f} month={month} q={{}} req={seeReq}>{intakeTiles}</Figures>
         {company.rows.length > 0 && <SalesTable rows={company.rows} total={company.f} users={users} month={month} seeReq={seeReq} />}
@@ -196,7 +196,7 @@ export default async function HomePage() {
         </div>
 
         {mine && (
-          <Section title={`${mShort(month)} của tôi`} info="Chỉ tính booking / request bạn là sales chính; hoa hồng gồm cả phần sales hỗ trợ">
+          <Section title={`Tháng ${Number(month.slice(5))} của tôi`} info="Chỉ tính booking / request bạn là sales chính; hoa hồng gồm cả phần sales hỗ trợ">
             <div className="space-y-3">
               <Figures f={mine.f} month={month} q={{ "f.salesId": user.id }} req={seeReq}>
                 <KpiMetric {...mine.kpi} />
@@ -221,7 +221,7 @@ export default async function HomePage() {
         )}
 
         {marketing && (
-          <Section title={`${mShort(month)} · request`} action={overviewLink}>
+          <Section title={`Tháng ${Number(month.slice(5))} · request`} action={overviewLink}>
             <MetricRow>
               <Metric href={monthHref("/requests", month, "receivedAt")} label="Request nhận" value={marketing.received} hint={marketing.winRate === null ? undefined : `chốt ${pct(marketing.winRate)}`} />
               {intakeTiles}

@@ -33,7 +33,7 @@ export default async function ToursProfitPage({ searchParams }: { searchParams: 
         <nav aria-label="Trạng thái" className="flex gap-1.5">
           {([["", "Tất cả"], ["closed", "Đã chốt"], ["open", "Tạm tính"]] as const).map(([k, label]) => <Link key={k} href={`/finance/tours?m=${month}${k ? `&st=${k}` : ""}`} aria-current={st === k ? "page" : undefined} className={chipCls(st === k)}>{label}</Link>)}
         </nav>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
           <StatCard label="Doanh thu" value={moneyShort(sum.revenue)} hint={`${rows.length} tour · ${rows.filter((r) => !r.closed).length} tạm tính`} />
           <StatCard label="Chi phí (phiếu điều tour)" value={moneyShort(sum.cost)} hint={<>Đã chi thực tế {moneyShort(sum.paidSup)}</>} />
           <StatCard label="Lãi gộp" value={moneyShort(sum.profit)} tone={sum.profit < 0 ? "bad" : "good"} />

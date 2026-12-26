@@ -31,7 +31,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
   return (
     <>
       <PageHeader
-        title={`Hoa hồng & KPI · ${fmtMonth(month)}`}
+        title="Hoa hồng & KPI"
         actions={
           <>
             <Button asChild variant="outline" size="sm"><a href={`/api/reports/commission?m=${month}`}><Download /> Excel</a></Button>
