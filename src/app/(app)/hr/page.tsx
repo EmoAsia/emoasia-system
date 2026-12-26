@@ -81,7 +81,7 @@ export default async function MyHrPage({ searchParams }: { searchParams: Promise
           <Metric
             label="Phép dùng được" value={dayNum(left < 0 ? left : usable)} unit="ngày" tone={left < 0 ? "warn" : "good"}
             hint={month < leaveStartOf(cal.settings) ? `Tính từ ${fmtMonth(leaveStartOf(cal.settings))}` : `Năm nay cộng ${dayNum(earned)} · đã nghỉ ${dayNum(used)}`}
-            info="Phép đã cộng tới hôm nay, trừ đơn đã duyệt và đơn chờ duyệt"
+            info="Phép đã cộng tới hôm nay, trừ ngày đã nghỉ và phần phải giữ cho đơn chờ duyệt, đơn đã duyệt của các ngày sau"
           />
           {old > 0 && <Metric label={`Phép năm ${thisYear - 1} còn`} value={dayNum(old)} unit="ngày" tone="warn" hint={`Dùng tới ${fmtDate(expiryOf(cal.settings, thisYear))}`} />}
           <Metric label="Đơn chờ duyệt" value={mine.filter((l) => l.status === "PENDING").length} />
