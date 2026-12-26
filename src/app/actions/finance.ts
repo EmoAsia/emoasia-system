@@ -5,6 +5,7 @@
  * quỹ & số dư đầu kỳ, trả trước NCC, danh mục thu chi, số HĐ VAT đầu ra. Mọi khoản tiền ghi qua recordTxn() (lib/data/fin-txn.ts).
  * Hoàn tiền khách, NCC hoàn: actions/refunds.ts; tạm ứng + quyết toán guide: actions/guide-settle.ts.
  */
+import { txnFormData } from "@/lib/data/txn-form";
 import { keepNewer, pickOf } from "@/lib/form-merge";
 import { findBookingByRef } from "@/lib/domain/code";
 import { stripThousands } from "@/lib/domain/money-text";
@@ -42,6 +43,12 @@ function fe(e: z.ZodError) {
   const out: Record<string, string> = {};
   for (const i of e.issues) out[String(i.path[0])] ??= i.message;
   return out;
+}
+
+/** Dữ liệu form "+ Thu / chi", null = không có quyền */
+export async function loadTxnForm() {
+  const user = await requireUser();
+  return canManageFinance(user) ? txnFormData(await db(), user, todayISO()) : null;
 }
 
 const touch = () => revalidatePath("/", "layout");

@@ -8,9 +8,9 @@ import { requestedByService } from "@/lib/domain/payment-request";
 import { bankUnverified } from "@/lib/domain/supplier-alerts";
 import { isOutstanding, supplierLines, supplierOverpaid } from "@/lib/domain/supplier-ledger";
 import type { User } from "@/lib/domain/types";
-import type { TxnFormData } from "./finance-client";
+import type { TxnFormData } from "@/app/(app)/finance/_lib/finance-client";
 
-/** Dữ liệu form "+ Thu / chi" (Thu chi, Sổ thu chi) */
+/** Dữ liệu form "+ Thu / chi" (Thu chi, Sổ thu chi): tải lúc bấm nút (`loadTxnForm`), gồm mọi khoản còn nợ NCC nên không gửi kèm trang */
 export async function txnFormData(d: CoreDB, user: User, today: string): Promise<TxnFormData> {
   const [ex, pr] = [await supplierExtras(), await payRequestsData()];
   const asked = requestedByService(pr.requests, pr.lines), prepaid = prepaidFunds(d);

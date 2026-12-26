@@ -3,7 +3,6 @@ import { Download } from "lucide-react";
 import { FinanceNav } from "../_lib/finance-nav";
 import { financePage } from "../_lib/context";
 import { EditTxnDialog, LedgerBulk, LedgerTick, SetFundSelect, TxnDialog, VoidTxnButton } from "../_lib/finance-client";
-import { txnFormData } from "../_lib/txn-form";
 import { suggestFund } from "@/components/fund-select";
 import { InfoTip } from "@/components/info-tip";
 import { NativeSelect } from "@/components/form-field";
@@ -45,7 +44,7 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
   const outSum = rows.filter((r) => !r.voided && !r.awaiting && r.signed < 0).reduce((t, r) => t + r.amount, 0);
   const missing = d.finTxns.filter((t) => noFund(t) && (f.month === "all" || t.date.startsWith(f.month))).length;
   const holders = [...new Set([...(d.settings.fundHolders ?? []), ...d.finAccounts.map((a) => a.holder).filter((h): h is string => !!h)])];
-  const form = await txnFormData(d, user, today);
+  const form = { funds: fundOptionsOf(d, user) ?? [], categories: d.finCategories.filter((c) => c.active).map((c) => ({ id: c.id, name: c.name, direction: c.direction })), methods: d.settings.paymentMethods };
 
   // Lọc 1 quỹ = sổ quỹ (cũ → mới, có số dư); còn lại mới nhất trước
   const list: (LedgerView | FundRow<LedgerView>)[] = book ? book.rows.slice(-SHOWN) : rows.slice(0, SHOWN);
@@ -118,7 +117,7 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
         actions={
           <>
             <Button asChild variant="outline" size="sm"><a href={`/api/finance/txns?${qs}`}><Download /> Excel</a></Button>
-            <TxnDialog data={form} />
+            <TxnDialog />
           </>
         }
       />
