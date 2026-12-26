@@ -130,7 +130,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   // Giá theo bản này, quy sang tiền tệ booking để so với giá bán
   const newPrice = inBooking ? pricesInBooking(b!, quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id))) : undefined;
 
-  // Danh mục gửi xuống màn soạn: bỏ cột thừa, chỉ giá chuẩn còn hiệu lực từ ~1 tháng trước ngày đi / hôm nay
+  // Danh mục gửi xuống màn soạn: bỏ cột thừa, chỉ giá chuẩn còn hiệu lực từ ~1 tháng trước ngày đến / hôm nay
   const usedIds = new Set(d.quoteLines.filter((l) => l.quoteId === q.id && l.productId).map((l) => l.productId!));
   const stars = supplierStars(d.suppliers);
   const editorProducts = d.products.filter((p) => p.active || usedIds.has(p.id)).map((p) => slimProduct(p, stars));

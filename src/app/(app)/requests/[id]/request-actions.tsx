@@ -17,7 +17,7 @@ import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { addDays, diffDays } from "@/lib/domain/dates";
+import { addDays, diffDays, fmtDate } from "@/lib/domain/dates";
 import { paxOf, paxText } from "@/lib/domain/pax-range";
 import { stateAfter } from "@/lib/domain/request-list";
 import { TourCodeField, suggestTourCode, useTourCode, type CodeSales } from "@/components/tour-code-field";
@@ -353,7 +353,6 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm sm:col-span-2">
                 <span>
                   Báo giá có giá cho nhóm <b>{match.pax} khách</b>: tổng {moneyCur(conv(match.landTourVN + match.landTourIntl + match.airfare), currency)}
-                  {!q.manual && match.pax !== quotePax && <span className="block text-xs text-muted-foreground">Dòng Phiếu điều tour vẫn theo số lượng của nhóm {quotePax} khách — điều hành chỉnh lại.</span>}
                 </span>
                 <Button type="button" size="sm" variant="outline" onClick={() => applyTier(match)}>Dùng giá nhóm {match.pax} khách</Button>
               </div>
@@ -365,6 +364,12 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
               </p>
             )
           ))}
+          {q && !q.manual && paxNow > 0 && (paxNow !== quotePax || (!!start && start !== q.startDate)) && (
+            <p className="rounded-lg bg-muted px-3 py-2 text-sm sm:col-span-2">
+              Dịch vụ, số phòng, loại xe và giá vốn sẽ tính lại cho <b>{paxNow} khách</b>{start && start !== q.startDate && <>, ngày đến <b>{fmtDate(start)}</b></>}.
+              {!!q.handCosts && ` ${q.handCosts} dòng giá vốn sửa tay / tự nhập giữ nguyên giá — kiểm lại ở Booking form.`}
+            </p>
+          )}
           <TourCodeField code={code} label="Code tour *" error={e.code} />
           <BookingCurrencyFields currency={currency} onCurrency={onCurrency} fxRate={fx} onFxRate={onFx} companyRate={usdRate} errors={e} />
           <Field label={`Land tour VN (${currency})`} htmlFor="landTourVN" error={e.landTourVN}><MoneyInput id="landTourVN" name="landTourVN" currency={currency} value={vn} onChange={setVn} /></Field>

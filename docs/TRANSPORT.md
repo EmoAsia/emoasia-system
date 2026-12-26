@@ -23,7 +23,7 @@ Sales báo giá theo định mức như sheet tính giá, tách khỏi giá nhà
 
 - `transport_std_rate`: đơn giá/km theo miền × loại xe. `transport_std_price`: riêng cho tuyến, là giá trọn **hoặc** đơn giá/km riêng.
 - Giá = giá trọn → km × đơn giá riêng → km × đơn giá miền (`stdIndex` trong `transport.ts`, cùng quy tắc với SQL). Tuyến có giá trọn thì loại xe không ghi giá là không có giá. Không cộng lễ Tết, cao tốc, miền núi.
-- Định mức ghi vào giá chuẩn của dịch vụ xe (`product_price.std_auto`). Loại xe chưa có định mức vẫn lấy theo nhà xe ưu tiên / rẻ nhất, trên màn có dấu *.
+- Định mức ghi vào giá chuẩn của dịch vụ xe (`product_price.std_auto`). Loại xe chưa có định mức vẫn lấy theo nhà xe ưu tiên / rẻ nhất, trên màn có dấu *, dòng báo giá ghi *giá nhà xe*. Riêng tuyến đã có giá trọn chỉ nhận giá trọn của nhà xe, không lấp bằng km × đơn giá (db/0171: tuyến đón sân bay từng ra xe 29 chỗ rẻ hơn xe 16 chỗ). Tab Xe tô vàng ô xe lớn rẻ hơn xe nhỏ cùng tuyến.
 - `transport_route.max_seats`: xe lớn hơn không chạy được (nội thị Sapa = 16), báo giá dùng xe lớn nhất được phép và tăng số xe.
 - Sửa ở Dịch vụ & giá › Xe (`saveTransportStd`). Số liệu định mức chỉ nằm trong DB, không ghi vào repo.
 

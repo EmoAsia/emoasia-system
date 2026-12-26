@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { dbWithCatalog, pricesByProduct, productGroupIndex } from "@/lib/data/repo";
+import { dbWithCatalog, productGroupIndex } from "@/lib/data/repo";
 import { citiesData } from "@/lib/data/cities";
 import { toursData } from "@/lib/data/tours";
 import { REGIONS, REGION_LABEL } from "@/lib/domain/catalog";
-import { catalogCost } from "@/lib/domain/catalog";
+import { costerFor } from "@/lib/data/quote-source";
 import { addDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { defaultMargins } from "@/lib/domain/quote";
 import { durationLabel, isDayTour, normRegions, regionsLabel, tourDayCount, tourPriceGrid, type TourProduct } from "@/lib/domain/tour";
@@ -34,13 +34,13 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
   // Giá: tính trực tiếp từ danh mục (không lưu), ngày đến = hôm nay + 30, đoàn 2 và 10 khách
   const start = addDays(todayISO(), 30);
   const groupIndex = productGroupIndex(d.products);
-  const pricesBy = pricesByProduct(d.productPrices);
+  const costOf = costerFor(d, { startDate: start, usdRate: d.settings.usdRate });
   const priceOf = (x: TourProduct) => {
     const lines = t.lines.filter((l) => l.tourProductId === x.id);
     if (lines.length === 0) return undefined;
     const [hi, lo] = tourPriceGrid(lines, tourDayCount(x.durationDays), {
       paxList: [2, 10],
-      priceOf: (pid, unit, dayNo, n, nights) => catalogCost(pricesBy.get(pid) ?? [], unit, dayNo ? addDays(start, dayNo - 1) : start, { usdRate: d.settings.usdRate, pax: n, nights, oldPct: d.settings.oldPricePct }),
+      costOf,
       groupOf: (pid) => groupIndex.get(pid),
       margins: (n) => defaultMargins(n, d.settings),
       usdRate: d.settings.usdRate,

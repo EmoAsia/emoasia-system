@@ -134,7 +134,7 @@ describe("báo giá", () => {
     const m = await create(src.id, "MANUAL");
     await q("UPDATE app.quote SET total_price = 99900000, price_per_pax = 25000000, price_per_pax_usd = 999 WHERE id = $1", [m.id]);
     const c = await create(m.id, "CATALOG");
-    const t = quoteTotals({ ...c, rounding: "SHEET" }, (await db()).quoteLines.filter((l) => l.quoteId === c.id));
+    const t = quoteTotals(c, (await db()).quoteLines.filter((l) => l.quoteId === c.id));
     expect(c.pricePerPaxUsd).not.toBe(999);
     expect([c.totalCost, c.totalPrice, c.pricePerPaxUsd]).toEqual([t.totalCost, t.totalPrice, t.pricePerPaxUsd]);
     void saveQuote;

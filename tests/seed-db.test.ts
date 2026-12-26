@@ -14,9 +14,12 @@ const n = async (t: string) => Number((await q<{ n: string }>(`SELECT count(*) A
 beforeAll(async () => { await sql(); }, 120_000);
 
 describe("dữ liệu mẫu trong DB", () => {
-  it("xe: mọi dịch vụ xe đang dùng đi theo tuyến, có giá chuẩn; có giá nhà xe và phụ phí", async () => {
+  it("xe: mọi dịch vụ xe đang dùng đi theo tuyến, có giá chuẩn (trừ loại xe chưa ghi giá ở tuyến giá trọn); có giá nhà xe và phụ phí", async () => {
     expect(await n("app.product WHERE category = 'TRANSPORT' AND active AND transport_route_id IS NULL AND transport_fee IS NULL")).toBe(0);
-    expect(await n("app.product p WHERE p.transport_route_id IS NOT NULL AND p.active AND NOT EXISTS (SELECT 1 FROM app.product_price x WHERE x.product_id = p.id AND x.supplier_id IS NULL)")).toBe(0);
+    expect(await n("app.product p WHERE p.transport_route_id IS NOT NULL AND p.active AND NOT EXISTS (SELECT 1 FROM app.product_price x WHERE x.product_id = p.id AND x.supplier_id IS NULL) AND NOT EXISTS (SELECT 1 FROM app.transport_std_price x WHERE x.route_id = p.transport_route_id AND x.price IS NOT NULL)")).toBe(0);
+    // Tuyến giá trọn: loại xe chưa ghi giá để trống, không lấy km × đơn giá nhà xe (xe 29 chỗ rẻ hơn xe 16 chỗ)
+    expect(await n(`app.product_price a JOIN app.product p ON p.id = a.product_id JOIN app.product q ON q.transport_route_id = p.transport_route_id AND q.vehicle_seats < p.vehicle_seats AND q.active
+      JOIN app.product_price b ON b.product_id = q.id AND b.supplier_id IS NULL WHERE p.active AND a.supplier_id IS NULL AND a.cost < b.cost`)).toBe(0);
     expect(await n("app.product_price WHERE tariff_id IS NOT NULL AND supplier_id IS NOT NULL")).toBeGreaterThan(10);
     expect(await n("app.product WHERE transport_fee IS NOT NULL AND active")).toBeGreaterThan(2);
   });
