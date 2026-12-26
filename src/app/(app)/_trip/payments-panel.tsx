@@ -136,7 +136,7 @@ export async function PaymentsPanel({
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <span className={cn("tabular-nums", refund ? "text-rose-700" : waiting && "text-muted-foreground")}>{refund ? "−" : ""}{money(t.amount)}</span>
-                    {canPay && canVoidTxn(user, t) && <VoidTxnButton id={t.id} label={`${kind} ${money(t.amount)}`} />}
+                    {canPay && canVoidTxn(user, t, b) && <VoidTxnButton id={t.id} label={`${kind} ${money(t.amount)}`} />}
                   </div>
                 </li>
               );

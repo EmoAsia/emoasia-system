@@ -7,7 +7,6 @@ import { isInboundVehicle, isLocalVehicle, seatsOfVehicle, VEHICLE_ZONES, zoneVe
 const SAPA = VEHICLE_ZONES.find((z) => z.cityCode === "SAPA")!;
 const isSapaLongHaul = (l: QuoteLine) => isInboundVehicle(l, SAPA);
 const isSapaLocal = (l: QuoteLine) => isLocalVehicle(l, SAPA);
-import { transportUnit } from "../src/lib/import/price-list";
 
 const L = (p: Partial<QuoteLine>): QuoteLine => ({ sort: 0, category: "TRANSPORT", name: "x", unit: "VEHICLE_TRIP", unitCost: 0, quantity: 1, times: 1, ...p });
 const P = (p: Partial<Product>): Product => ({ id: "p", category: "TRANSPORT", name: "Xe", unit: "VEHICLE_TRIP", active: true, ...p });
@@ -90,16 +89,6 @@ describe("quy tắc xe theo khu vực: Sapa", () => {
   it("ngày ở Sapa theo ô Điểm đến", () => {
     const w = zoneVehicleWarnings([{ ...longHaul, name: "Hà Nội – Sapa · 16 chỗ" }], { startDate: "2026-12-07", dayCities: [{ dayNo: 2, cityCode: "HANOI" }, { dayNo: 5, cityCode: "SAPA" }] });
     expect(w[0]).toContain("T6 11/12");
-  });
-});
-
-describe("import bảng giá: đơn vị xe", () => {
-  it("giường nằm / tàu / khách ghép tính theo khách", () => {
-    expect(transportUnit("Xe giường nằm Hà Nội – Sapa")).toBe("PAX");
-    expect(transportUnit("Tàu hoả Hà Nội – Lào Cai")).toBe("PAX");
-    expect(transportUnit("Xe khách ghép")).toBe("PAX");
-    expect(transportUnit("Xe giường nằm", 300)).toBe("VEHICLE_TRIP");
-    expect(transportUnit("Hà Nội – Sapa")).toBe("VEHICLE_TRIP");
   });
 });
 

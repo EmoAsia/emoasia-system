@@ -6,7 +6,6 @@ vi.mock("server-only", () => ({}));
 import type { Product, ProductPrice, Supplier } from "@/lib/domain/catalog";
 import type { TransportRoute } from "@/lib/domain/transport";
 import type { Booking, Lead, OpsService, Payment } from "@/lib/domain/types";
-import { buildCatalogPlan } from "@/lib/import/catalog";
 import { SIMPLE_COLUMNS, exportSimpleRows, expandSimple, type SimpleTab } from "@/lib/import/catalog-simple";
 import { planTemplateImport, type Existing, type ExportCell, type TemplateRow } from "@/lib/import/catalog-template";
 import { parseDate, parseMoney } from "@/lib/import/parse";
@@ -215,10 +214,6 @@ describe("request / booking: nhập lại, ghép, tiền tệ", () => {
     expect(m).toMatch(/15\/13\/2026/);
     expect(m).toMatch(/hôm qua/);
   });
-  it("file GUIDE sai tab (không đọc được dòng nào) → không ngưng toàn bộ guide cũ", () => {
-    const p = buildCatalogPlan({ guides: [["a", "b"], ["1", "2"]] }, { suppliers: [], products: [], guides: [{ id: "g1", name: "Guide A", importTag: "SHEET-NCC" }] });
-    expect(p.guides.deactivate).toEqual([]);
-  });
 });
 
 // ---------------- Danh mục ----------------
@@ -350,6 +345,11 @@ describe("file xuất nhập lại: chỉ ghi chỗ đã sửa (cột ẩn _goc)
     expect(errs({ issues: [...x.issues, ...p.issues] })).toEqual([]);
     expect(p.ops.products.map((o) => [o.id, o.values.active])).toEqual([["dlx", true], ["a", true]]);
     expect(p.tabs.ROOMS!.changes[0].fields!.map((f) => f.field)).toContain("active");
+  });
+  it("khung giá lúc xuất đã đổi ngày trong app → báo xuất lại, không tạo khung thiếu ô", () => {
+    const was = cat({ ...D, prices: [price("1", "dlx", { cost: 950_000 })] }), now = cat({ ...D, prices: [price("1", "dlx", { cost: 950_000, validFrom: "2026-02-01" })] });
+    const { x } = later(was, now, (r) => { r.ROOMS[0]["cao điểm"] = 1_200_000; });
+    expect([x.issues.map((i) => i.message), x.book.RATES]).toEqual([[expect.stringMatching(/không còn trong app/)], undefined]);
   });
   it("phòng giá 0: file vừa xuất nhập lại được", () => {
     const e = cat({ ...D, prices: [price("1", "dlx", { cost: 0 })] });

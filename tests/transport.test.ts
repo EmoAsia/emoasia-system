@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { quoteHow, routeTolls, tariffQuote, tollClassOf } from "@/lib/domain/transport";
+import { holidayPatch } from "@/lib/domain/quote-reprice";
+import { holidayOf, holidayRates, quoteHow, routeTolls, tariffQuote, tollClassOf } from "@/lib/domain/transport";
 
 const route = { km: 1000, region: "NORTH" as const, mountain: true, kind: "MULTI_DAY" as const, days: 3 };
 const tariff = { region: "NORTH" as const, tollIncluded: false, overnightIncluded: false, overnightFee: 300000, mountainPct: 15 };
@@ -26,5 +27,15 @@ describe("giá xe theo biểu giá (cùng quy tắc view app.transport_quote)", 
       [{ routeId: "r", segmentId: "s", passes: 2 }],
     );
     expect([toll("r", 7), toll("r", 16), toll("r", 45), toll("other", 16)]).toEqual([720000, 1080000, 1424000, 0]);
+  });
+  it("dịp lễ: % của nhà xe ưu tiên cùng miền, không có thì mức cao nhất; tuyến nhiều ngày chạm lễ ở ngày nào cũng nhắc", () => {
+    const h = [{ name: "Lễ 30/4", dateFrom: "2027-04-30", dateTo: "2027-05-01", active: true }, { name: "Đã tắt", dateFrom: "2027-04-30", dateTo: "2027-05-01", active: false }];
+    const t = (o: object) => ({ region: "NORTH" as const, validFrom: "2027-01-01", validTo: "2027-12-31", preferred: false, holidayPct: 30, active: true, ...o });
+    const rates = holidayRates(h, [t({ holidayPct: 25, preferred: true }), t({}), t({ region: "CENTRAL", holidayPct: 20 }), t({ region: "CENTRAL", holidayPct: 35 }), t({ region: "SOUTH", validTo: "2027-03-31" })]);
+    expect(rates.map((x) => [x.region, x.pct])).toEqual([["NORTH", 25], ["CENTRAL", 35]]);
+    expect(holidayOf(rates, "NORTH", "2027-04-28", "2027-05-01")).toMatchObject({ name: "Lễ 30/4", pct: 25 });
+    expect(holidayOf(rates, "NORTH", "2027-04-28", "2027-04-29")).toBeUndefined();
+    expect(holidayOf(rates, "SOUTH", "2027-04-30", "2027-04-30")).toBeUndefined();
+    expect(holidayPatch({ unitCost: 7_500_000 }, 25)).toEqual({ unitCost: 9_375_000, costManual: true });
   });
 });

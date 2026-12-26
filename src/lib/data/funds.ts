@@ -36,7 +36,7 @@ export async function ensurePrepaidFund(q: Query, supplierId: string): Promise<s
   await q(
     `INSERT INTO app.fin_account (name, kind, currency, supplier_id, active, sort)
      SELECT 'Trả trước · ' || s.name || CASE WHEN EXISTS (SELECT 1 FROM app.fin_account a WHERE lower(a.name) = lower('Trả trước · ' || s.name)) THEN ' (' || coalesce(s.code, left(s.id::text, 8)) || ')' ELSE '' END, 'PREPAID', 'VND', s.id, true, 900
-       FROM app.supplier s WHERE s.id = $1 ON CONFLICT (supplier_id) WHERE supplier_id IS NOT NULL DO NOTHING`,
+       FROM app.supplier s WHERE s.id = $1 ON CONFLICT DO NOTHING`, // hai người cùng nạp lần đầu: trùng cả tên lẫn NCC
     [supplierId],
   );
   return (await find())!;
