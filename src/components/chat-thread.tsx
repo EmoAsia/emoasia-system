@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Download, ExternalLink, Paperclip, Send, UserRound } from "lucide-react";
-import { sendChatReply, syncChatHistory } from "@/app/actions/chat";
+import { AlertTriangle, CheckCheck, Download, ExternalLink, Paperclip, Send, UserRound } from "lucide-react";
+import { markChatAnswered, sendChatReply, syncChatHistory } from "@/app/actions/chat";
 import { NativeSelect } from "@/components/form-field";
 import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -86,15 +86,22 @@ export function ChatThread({
   const [info, setInfo] = useState<string>();
   const [sending, startSend] = useTransition();
   const [syncing, startSync] = useTransition();
+  const [marking, startMark] = useTransition();
+  /** Chặn gửi trùng: Ctrl + Enter bấm liên tiếp nhanh hơn lúc nút kịp khoá */
+  const busy = useRef(false);
+  const input = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight;
   }, [conv.messages.length]);
 
-  const send = () =>
+  const send = () => {
+    if (busy.current || !text.trim() || sendDisabledReason) return;
+    busy.current = true;
     startSend(async () => {
       setError(undefined);
-      const res = await sendChatReply(conv.id, text, tplId || undefined);
+      const res = await sendChatReply(conv.id, text, tplId || undefined).catch(() => ({ error: "Không gửi được — kiểm tra mạng rồi thử lại" }) as Awaited<ReturnType<typeof sendChatReply>>);
+      busy.current = false;
       if (res.error) setError(res.error);
       else {
         setText("");
@@ -103,6 +110,21 @@ export function ChatThread({
         router.refresh();
       }
     });
+  };
+  const answered = () =>
+    startMark(async () => {
+      setError(undefined);
+      const res = await markChatAnswered(conv.id);
+      if (res.error) setError(res.error);
+      else router.refresh();
+    });
+  /** Chèn mẫu vào chỗ con trỏ — không ghi đè chữ đang soạn */
+  const insertTemplate = (body: string) => {
+    if (!text.trim()) return setText(body);
+    const at = input.current?.selectionEnd ?? text.length;
+    const before = text.slice(0, at).trimEnd(), after = text.slice(at).trimStart();
+    setText([before, body, after].filter(Boolean).join("\n\n"));
+  };
   const sync = () =>
     startSync(async () => {
       setError(undefined);
@@ -133,6 +155,11 @@ export function ChatThread({
         </div>
         <div className="flex flex-wrap items-center gap-1">
           {headerEnd}
+          {canReply && conv.awaiting && (
+            <Button size="sm" variant="ghost" onClick={answered} disabled={marking} title="Khách nhắn cuối: đã trả lời qua WhatsApp / điện thoại, hoặc không cần trả lời" aria-label="Bỏ dấu chờ trả lời">
+              <CheckCheck /> <span className={cn(fill && "hidden lg:inline")}>Đã trả lời</span>
+            </Button>
+          )}
           {canSync && (
             <Button
               size="sm"
@@ -211,7 +238,7 @@ export function ChatThread({
               onChange={(e) => {
                 setTplId(e.target.value);
                 const t = templates.find((x) => x.id === e.target.value);
-                if (t) setText(t.body);
+                if (t) insertTemplate(t.body);
               }}
             >
               <option value="">— Chọn mẫu tin —</option>
@@ -220,12 +247,13 @@ export function ChatThread({
           )}
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
             <Textarea
+              ref={input}
               aria-label="Nội dung trả lời"
               rows={3}
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && text.trim() && !sendDisabledReason) send();
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send();
               }}
               placeholder="Nhập tin trả lời… (Ctrl + Enter để gửi)"
             />

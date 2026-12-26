@@ -1,10 +1,9 @@
 import type { Product } from "../domain/catalog";
 import { suggestProductCities, type City } from "../domain/city";
-import type { OpsService, SupplierPayment } from "../domain/types";
 import { sendFormVersion } from "./booking-form";
 import { ensurePrepaidFund } from "./funds";
 import { fromRow, insertRow, updateRow } from "./rows";
-import { FORM_V2_CUSTOMER } from "./seed-cases";
+import { FORM_V2_CUSTOMER, PAX_CHANGE_CUSTOMER } from "./seed-cases";
 import type { Query } from "./sql";
 
 /** Dữ liệu GIẢ cho các phần chỉ dựng được trong DB (12/2026): xe theo tuyến, Booking form v2, đề nghị thanh toán đủ trạng thái, email… */
@@ -50,6 +49,13 @@ async function seedTransport(q: Query) {
       await q("INSERT INTO app.transport_std_price (route_id, vehicle_type_id, price) VALUES ($1, $2, $3)", [id, v, Number(p.cost)]);
       fixed.push({ route: id, vehicle: v, price: Number(p.cost), region: r.region });
     }
+    // Tuyến giá trọn: loại xe chưa ghi giá thì không có giá (db/0171) → ghi đủ 16 / 29 chỗ theo tỉ lệ đ/km, chừa xe 45 chỗ làm ca "chưa có giá"
+    const known = ps.map((p) => ({ i: VEHICLES.indexOf(`V${parseInt(p.vehicle, 10)}`), cost: Number(p.cost) })).sort((a, b) => b.i - a.i), rates = STD[r.region] ?? STD.NORTH;
+    for (const [i, code] of VEHICLES.entries()) {
+      if (!known.length || code === "V45" || parseInt(code.slice(1), 10) > (maxSeats ?? 99) || known.some((k) => k.i === i)) continue;
+      const base = known.find((k) => k.i < i) ?? known[known.length - 1];
+      await q("INSERT INTO app.transport_std_price (route_id, vehicle_type_id, price) VALUES ($1, $2, $3)", [id, veh.get(code), Math.round((base.cost * rates[i]) / rates[base.i] / 50_000) * 50_000]);
+    }
   }
   // Không đè định mức thật nếu database đã có
   for (const [region, rates] of Object.entries(STD)) for (const [i, per] of rates.entries()) {
@@ -74,15 +80,19 @@ async function seedTransport(q: Query) {
 
 /** Sales gửi cập nhật Booking form (v2): dòng đã đặt → Cần đổi / Cần huỷ, dòng mới → chờ đặt */
 async function seedFormV2(q: Query) {
-  const [b] = await q<{ id: string; sales_id: string; accepted_quote_id: string | null; form_note: string | null; start: string }>(
-    "SELECT id, sales_id, accepted_quote_id, form_note, to_char(start_date, 'YYYY-MM-DD') AS start FROM app.booking WHERE customer_name = $1", [FORM_V2_CUSTOMER]);
+  const [b] = await q<{ id: string; sales_id: string; start: string }>(
+    "SELECT id, sales_id, to_char(start_date, 'YYYY-MM-DD') AS start FROM app.booking WHERE customer_name = $1", [FORM_V2_CUSTOMER]);
   const item = async (name: string) => (await q<{ id: string }>("SELECT id FROM app.booking_form_item WHERE booking_id = $1 AND description LIKE $2 ORDER BY date LIMIT 1", [b.id, `${name}%`]))[0].id;
   await updateRow(q, "booking_form_item", await item("Du thuyền Ngọc Trai"), { quantity: 2, note: "Khách đi thêm bạn — đổi thành 2 cabin" });
   await updateRow(q, "booking_form_item", await item("Hà Nội city tour"), { removed: true });
   await q("INSERT INTO app.booking_form_item (booking_id, category, date, region, description, quantity, note, sort) VALUES ($1, 'MEAL', $2::date + 1, 'Hà Nội', 'Bữa tối kỷ niệm ngày cưới', 2, 'Bàn cạnh cửa sổ', 99)", [b.id, b.start]);
-  const services = (await q("SELECT * FROM app.ops_service WHERE booking_id = $1", [b.id])).map((r) => fromRow<OpsService>(r));
-  const paid = (await q("SELECT ops_service_id FROM app.fin_txn WHERE ops_service_id IS NOT NULL AND booking_id = $1", [b.id])).map((r) => fromRow<SupplierPayment>(r));
-  await sendFormVersion(q, { id: b.id, acceptedQuoteId: b.accepted_quote_id ?? undefined, formNote: b.form_note ?? undefined }, b.sales_id, { services, supplierPayments: paid, quoteLines: [] });
+  await sendFormVersion(q, b.id, b.sales_id);
+}
+
+/** Khách thêm 1 người sau khi đã gửi điều hành: Booking form báo số khách chưa gửi, chương trình chính lệch số khách */
+async function seedPaxChange(q: Query) {
+  const [b] = await q<{ id: string }>("UPDATE app.booking SET adults = adults + 1 WHERE customer_name = $1 RETURNING id", [PAX_CHANGE_CUSTOMER]);
+  await q("UPDATE app.request SET pax = pax + 1 WHERE booking_id = $1", [b.id]);
 }
 
 /** Thu chi: đề nghị đã chi / bị từ chối / tạm ứng guide, khoản kế toán đã xác nhận / chưa thấy tiền, giao dịch đã huỷ */
@@ -171,6 +181,7 @@ async function seedMisc(q: Query) {
 export async function seedLatest(q: Query) {
   await seedTransport(q);
   await seedFormV2(q);
+  await seedPaxChange(q);
   await seedMoneyStates(q);
   await seedMoneyOut(q);
   await seedMisc(q);

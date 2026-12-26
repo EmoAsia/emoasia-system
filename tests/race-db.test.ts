@@ -11,14 +11,18 @@ import * as BK from "@/app/actions/bookings";
 import * as FI from "@/app/actions/finance";
 import * as GS from "@/app/actions/guide-settle";
 import { createLeadFromChat } from "@/app/actions/leads";
+import * as IV from "@/app/actions/invoice";
 import * as OD from "@/app/actions/ops-docs";
 import * as OP from "@/app/actions/ops-pending";
 import * as PC from "@/app/actions/payment-confirm";
 import * as RF from "@/app/actions/refunds";
+import * as PG from "@/app/actions/program";
+import * as RW from "@/app/actions/request-work";
 import * as RQ from "@/app/actions/requests";
 import { insertRow } from "@/lib/data/rows";
 import { db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
+import { todayISO } from "@/lib/domain/dates";
 import type { User } from "@/lib/domain/types";
 import { actAs } from "@/lib/session";
 
@@ -28,7 +32,7 @@ const fd = (o: Record<string, unknown>) => { const f = new FormData(); for (cons
 const insert = async (t: Parameters<typeof insertRow>[1], v: Record<string, unknown>) => insertRow((await sql()).query, t, v);
 /** redirect() = thành công; lỗi khác giữ nguyên để thấy deadlock / văng */
 const run = (p: Promise<unknown>) => p.then((r) => r as { error?: string; ok?: boolean }, (e: { digest?: string }) => { if (e.digest?.startsWith("NEXT_REDIRECT")) return { ok: true } as { error?: string; ok?: boolean }; throw e; });
-let U: Record<"admin" | "acc", User>, sup = "", guide = "", n = 0;
+let U: Record<"admin" | "acc", User>, sup = "", guide = "", fund = "", n = 0;
 const booking = (o: Record<string, unknown> = {}) => insert("booking", { code: `RACE-${++n}-TEST`, customerName: "Khach", salesId: U.admin.id, adults: 2, closedAt: "2026-12-01", startDate: "2027-03-01", endDate: "2027-03-05", opsStatus: "IN_PROGRESS", opsOwnerId: U.admin.id, landTourVN: 20_000_000, currency: "VND", fxRate: 1, ...o });
 const service = (bookingId: string, o: Record<string, unknown> = {}) => insert("ops_service", { bookingId, category: "HOTEL", description: "KS", supplierId: sup, supplierName: "NCC", status: "BOOKED", unitPrice: 1_000_000, quantity: 1, date: "2027-03-01", checkOut: "2027-03-02", ...o });
 
@@ -37,6 +41,7 @@ beforeAll(async () => {
   U = { admin: d.users.find((u) => u.role === "ADMIN")!, acc: d.users.find((u) => u.role === "ACCOUNTANT")! };
   sup = await insert("supplier", { name: "ZZ Race NCC" });
   guide = d.resources.find((r) => r.kind === "GUIDE")!.id;
+  fund = d.finAccounts.find((a) => a.active && a.currency === "VND")!.id;
 }, 120_000);
 
 describe("cùng lúc", () => {
@@ -73,7 +78,7 @@ describe("cùng lúc", () => {
   it("trả gộp hai danh sách ngược thứ tự: không khoá chéo, không trả quá", async () => {
     for (let i = 0; i < 8; i++) {
       const b = await booking(), ss = await Promise.all([1, 2, 3, 4].map(() => service(b)));
-      const pay = (ids: string[]) => run(OD.paySupplierBatch({ date: "2026-12-20", items: ids.map((serviceId) => ({ serviceId, amount: 1_000_000 })), confirmUnverified: true }));
+      const pay = (ids: string[]) => run(OD.paySupplierBatch({ date: "2026-12-20", items: ids.map((serviceId) => ({ serviceId, amount: 1_000_000 })), accountId: fund, confirmUnverified: true }));
       const rs = await actAs(U.acc.id, () => Promise.all([pay(ss), pay([...ss].reverse())]));
       expect(rs.filter((r) => !r.error)).toHaveLength(1);
       expect(Number((await q<{ s: number }>("SELECT sum(amount) s FROM app.fin_txn WHERE booking_id = $1 AND voided_at IS NULL", [b]))[0].s)).toBe(4_000_000);
@@ -84,7 +89,7 @@ describe("cùng lúc", () => {
     for (let i = 0; i < 6; i++) {
       const b = await booking();
       const id = await insert("fin_txn", { kind: "CUSTOMER_IN", date: "2026-12-20", amount: 5_000_000, currency: "VND", bookingId: b, needsConfirm: true, createdById: U.admin.id });
-      const [c, x] = await Promise.all([actAs(U.acc.id, () => run(PC.confirmCustomerPayments([id]))), actAs(U.admin.id, () => run(FI.voidTxn({ id }, "nhầm")))]);
+      const [c, x] = await Promise.all([actAs(U.acc.id, () => run(PC.confirmCustomerPayments([{ id, accountId: fund }]))), actAs(U.admin.id, () => run(FI.voidTxn({ id }, "nhầm")))]);
       const [t] = await q<{ v: boolean; w: boolean }>("SELECT voided_at IS NOT NULL v, needs_confirm w FROM app.fin_txn WHERE id = $1", [id]);
       expect(t.v || !t.w, JSON.stringify([c, x, t])).toBe(true);
       if (!c.error && (c as { count?: number }).count) expect(t.w).toBe(false);
@@ -132,10 +137,46 @@ describe("cùng lúc", () => {
     }
   });
 
+  it("tạo invoice nhiều lần cùng lúc: một bản cả giá tour, các bản sau không chép lại giá; tiền đã trả vẫn ở bản đầu", async () => {
+    for (let i = 0; i < 4; i++) {
+      const b = await booking({ currency: "USD", fxRate: 25_500, landTourVN: 1000 });
+      await insert("fin_txn", { kind: "CUSTOMER_IN", date: "2026-12-20", amount: 7_650_000, currency: "USD", originalAmount: 300, fxRate: 25_500, bookingId: b, createdById: U.admin.id });
+      const rs = await actAs(U.admin.id, () => Promise.all([1, 2, 3].map(() => run(IV.createInvoice(b)))));
+      expect(rs.filter((r) => r.error)).toEqual([]);
+      const inv = await q<{ id: string; total: number }>("SELECT id, (lines->0->>'pax')::numeric * (lines->0->>'unitPrice')::numeric AS total FROM app.customer_invoice WHERE booking_id = $1 ORDER BY invoice_no", [b]);
+      expect(inv.map((x) => Number(x.total))).toEqual([1000, 0, 0]);
+      expect((await q("SELECT invoice_id FROM app.fin_txn WHERE booking_id = $1", [b]))[0].invoice_id).toBe(inv[0].id);
+    }
+  });
+
+  it("xác nhận hai lần cùng lúc, nhận thiếu do phí: ghi phí một lần", async () => {
+    const b = await booking();
+    const id = await insert("fin_txn", { kind: "CUSTOMER_IN", date: "2026-12-20", amount: 5_000_000, currency: "VND", bookingId: b, needsConfirm: true, createdById: U.admin.id });
+    const go = () => run(PC.confirmCustomerPayments([{ id, accountId: fund, received: 4_950_000 }]));
+    const rs = await actAs(U.acc.id, () => Promise.all([go(), go(), go()]));
+    expect(rs.filter((r) => !r.error)).toHaveLength(1);
+    expect(await q("SELECT 1 FROM app.fin_txn WHERE booking_id = $1 AND kind = 'EXPENSE'", [b])).toHaveLength(1);
+  });
+
   it("chốt một request thành booking 5 lần cùng lúc: một booking", async () => {
     const r = await insert("request", { customerName: "Ms. Convert", receivedAt: "2026-12-01", status: "QUOTED", salesId: U.admin.id });
     const rs = await actAs(U.admin.id, () => Promise.all([1, 2, 3, 4, 5].map((i) => run(RQ.convertToBooking(r, {}, fd({ code: `RACE-CONV-${i}`, customerName: "Ms. Convert", startDate: "2027-05-01", endDate: "2027-05-03", closedAt: "2026-12-20", adults: 2, children: 0, landTourVN: 1000, landTourIntl: 0, airfare: 0 }))))));
     expect(rs.filter((x) => !x.error && !(x as { fieldErrors?: object }).fieldErrors)).toHaveLength(1);
     expect(await q("SELECT 1 FROM app.booking WHERE request_id = $1", [r])).toHaveLength(1);
+  });
+
+  it("khách bấm xác nhận đúng lúc sales tạo booking; hai người ghi follow-up hai lô ngược thứ tự: không khoá chéo", async () => {
+    for (let i = 0; i < 6; i++) {
+      const r = await insert("request", { customerName: "Ms. Confirm", receivedAt: "2026-12-01", status: "QUOTED", quoteSentAt: "2026-12-10", salesId: U.admin.id });
+      const token = `${"abcdef"[i]}`.repeat(24);
+      const quoteId = await insert("quote", { requestId: r, revision: 1, status: "SENT", sentAt: new Date(), validUntil: "2099-01-01", shareToken: token, adults: 2, children: 0, startDate: "2027-05-01", pricePerPax: 5_000_000, pricePerPaxUsd: 200, usdRate: 25_000 });
+      const [c, x] = await Promise.all([PG.confirmProgram({ token, name: "Vera" }), actAs(U.admin.id, () => run(RQ.convertToBooking(r, {}, fd({ quoteId, code: `RACE-CF-${i}`, customerName: "Ms. Confirm", startDate: "2027-05-01", endDate: "2027-05-03", closedAt: todayISO(), adults: 2, children: 0, landTourVN: 1000, landTourIntl: 0, airfare: 0 }))))]);
+      expect(c).toEqual({ ok: true });
+      expect(x.error).toBeUndefined();
+      expect(await q("SELECT status FROM app.request WHERE id = $1", [r])).toEqual([{ status: "WON" }]);
+    }
+    const ids = await Promise.all(Array.from({ length: 8 }, () => insert("request", { customerName: "Ms. Lô", receivedAt: "2026-12-01", status: "CONTACTED", salesId: U.admin.id })));
+    const rs = await actAs(U.admin.id, () => Promise.all([RW.markFollowedUp(ids), RW.markFollowedUp([...ids].reverse())]));
+    expect(rs.map((x) => x.n)).toEqual([8, 8]);
   });
 });

@@ -3,9 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { loadBookingForm, sendFormVersion } from "@/lib/data/booking-form";
-import { audit, db, getBooking } from "@/lib/data/repo";
+import { citiesData } from "@/lib/data/cities";
+import { mainQuoteServices } from "@/lib/data/quote-copy";
+import { audit, dbWithCatalog, getBooking } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
+import { txOrError } from "@/lib/data/pay-guard";
 import { notifyOps } from "@/lib/data/trip-notify";
 import { diffSummary } from "@/lib/domain/booking-form";
 import { fmtDate } from "@/lib/domain/dates";
@@ -112,14 +115,14 @@ export async function sendFormUpdate(bookingId: string): Promise<{ error?: strin
   const { user, b, error } = await load(bookingId);
   if (!b) return { error };
   if (b.opsStatus === "NOT_SENT") return { error: "Chưa gửi điều hành — dùng nút Gửi điều hành" };
-  const d = await db();
-  const s = await sql();
+  const fill = mainQuoteServices(await dbWithCatalog(), b, await citiesData());
   let out: { version: number; summary: string } | undefined;
-  await s.tx(async (t) => {
-    const r = await sendFormVersion(t, b, user.id, { services: d.services, supplierPayments: d.supplierPayments, quoteLines: d.quoteLines });
+  const res = await txOrError(await sql(), async (t) => {
+    const r = await sendFormVersion(t, b.id, user.id, fill);
     out = { version: r.version, summary: diffSummary(r.diff.counts) };
-    await notifyOps(t, b, user, `${user.name} gửi Booking form v${r.version}: ${out.summary}`, { log: true });
+    await notifyOps(t, b, user, [`${user.name} gửi Booking form v${r.version}: ${out.summary}`, ...r.clashes].join(". "));
   });
+  if ("error" in res) return { error: res.error };
   await audit(user.id, "booking_form", b.id, "send", out);
   revalidatePath("/", "layout");
   return { version: out?.version };

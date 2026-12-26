@@ -1,55 +1,57 @@
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
+import { rowsOf } from "@/lib/data/core-cache";
+import { tripsOfCustomer } from "@/lib/data/customers";
 import { computeView, db } from "@/lib/data/repo";
+import { customerKind, duplicateContacts } from "@/lib/domain/customer";
 import { todayISO } from "@/lib/domain/dates";
-import { customerKindOf } from "@/lib/domain/customer";
-import { canSeeBooking, canSeeRequest, canViewCustomers } from "@/lib/rbac";
+import { vnDay } from "@/lib/inbox";
+import { lastChatByRequest } from "@/lib/integrations/leads";
+import { packRows } from "@/lib/pack-rows";
+import { canMergeCustomers, canSeeBooking, canSeeTrip, canViewCustomers } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { CustomersTable, type CustomerRow } from "./customers-table";
-import { packRows } from "@/lib/pack-rows";
 
 export const metadata = { title: "Khách hàng" };
 
 export default async function CustomersPage() {
   const user = await requireUser();
   if (!canViewCustomers(user)) notFound();
-  const d = await db();
+  const [d, chats] = await Promise.all([db(), lastChatByRequest()]);
   const today = todayISO();
+  const manages = canMergeCustomers(user);
+  const dup = manages ? duplicateContacts(d.customers) : undefined;
   const rows: CustomerRow[] = [];
-  // Chỉ mục: khách → request, id → booking (tránh lặp lồng nhau khi dữ liệu lớn)
-  const tripsOf = new Map<string, typeof d.requests>();
-  for (const r of d.requests) {
-    if (!r.customerId) continue;
-    const xs = tripsOf.get(r.customerId);
-    if (xs) xs.push(r);
-    else tripsOf.set(r.customerId, [r]);
-  }
-  const bookingById = new Map(d.bookings.map((b) => [b.id, b]));
   for (const c of d.customers) {
-    const trips = (tripsOf.get(c.id) ?? []).filter((r) => canSeeRequest(user, r));
-    if (trips.length === 0) continue; // chỉ thấy khách của các chuyến mình được xem
-    const bookings = trips.map((r) => (r.bookingId ? bookingById.get(r.bookingId) : undefined)).filter((b) => b && b.status !== "CANCELLED" && canSeeBooking(user, b));
-    const revenue = bookings.reduce((t, b) => t + computeView(d, b!, today).finance.price, 0);
-    const last = [...trips].sort((a, b) => (a.receivedAt < b.receivedAt ? 1 : -1))[0];
+    const all = tripsOfCustomer(d, c.id);
+    const trips = all.filter((t) => canSeeTrip(user, t.r, t.b));
+    // Chỉ thấy khách của các chuyến mình được xem; người chia sales thấy cả hồ sơ chưa có chuyến (để sửa / gộp / xoá)
+    if (!trips.length && !(manages && !all.length)) continue;
+    const bookings = trips.flatMap((t) => (t.b && t.b.status !== "CANCELLED" ? [t.b] : []));
+    // Liên hệ gần nhất: nhận request, follow-up, tin nhắn từ app, chat Pancake — cái nào sau cùng
+    const contacts = trips.flatMap(({ r }) => [
+      r.receivedAt, chats.get(r.id), ...rowsOf(d.followUps, "requestId", r.id).map((f) => f.date), ...rowsOf(d.messageLogs, "requestId", r.id).map((m) => vnDay(m.createdAt)),
+    ]).filter((x): x is string => !!x && x <= today);
     rows.push({
       id: c.id,
       name: c.name,
       phone: c.phone ?? "",
       email: c.email ?? "",
       nationality: c.nationality ?? "",
-      trips: trips.length,
-      booked: bookings.length,
-      // Chỉ xét request của chính khách này (trước đây quét cả bảng request cho mỗi khách)
-      kind: customerKindOf(c.id, tripsOf.get(c.id) ?? [], bookingById),
-      revenue,
-      lastAt: last.receivedAt,
-      firstAt: trips.reduce((m, r) => (r.receivedAt < m ? r.receivedAt : m), last.receivedAt),
+      requests: trips.length,
+      bookings: bookings.length,
+      kind: customerKind(all.flatMap((t) => (t.b ? [t.b] : []))),
+      revenue: bookings.reduce((t, b) => t + (canSeeBooking(user, b) ? computeView(d, b, today).finance.price : 0), 0),
+      lastAt: contacts.sort().at(-1) ?? "",
+      firstAt: trips.map((t) => t.r.receivedAt).sort()[0] ?? "",
+      lastTrip: bookings.map((b) => b.endDate).sort().at(-1) ?? "",
+      duplicate: !!dup?.has(c.id),
     });
   }
   return (
     <>
       <PageHeader
-        info={<>Khách được gộp tự động theo số điện thoại (9 số cuối) hoặc email. <b className="text-foreground">Lead</b> = chưa chốt booking nào;{" "}
+        info={<>Khách được gộp tự động theo số điện thoại hoặc email. <b className="text-foreground">Lead</b> = chưa chốt booking nào;{" "}
           <b className="text-foreground">Khách hàng</b> = đã có ít nhất 1 booking (không tính booking huỷ).</>}
         title="Khách hàng"
       />

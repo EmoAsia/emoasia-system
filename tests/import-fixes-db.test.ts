@@ -11,6 +11,7 @@ import { previewTripImport, runTripImport } from "@/app/actions/trip-import";
 import { db } from "@/lib/data/repo";
 import { insertRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
+import { addDays } from "@/lib/domain/dates";
 import { transportData, transportStd } from "@/lib/data/transport";
 import { exportSimpleRows } from "@/lib/import/catalog-simple";
 import { exportTemplateRows, type ExportCell } from "@/lib/import/catalog-template";
@@ -54,6 +55,15 @@ describe("xuất → nhập lại file không sửa = không đổi gì (dữ li
 });
 
 describe("ghi", () => {
+  it("sửa ngày tour bằng file: dịch vụ, Booking form dời theo như Sửa booking", async () => {
+    const d = await db();
+    const b = d.bookings.find((x) => x.opsStatus === "IN_PROGRESS" && x.status === "ACTIVE" && x.startDate > TODAY && d.services.some((s) => s.bookingId === x.id && s.date === x.startDate && s.status === "BOOKED"))!;
+    const s0 = d.services.find((s) => s.bookingId === b.id && s.date === b.startDate && s.status === "BOOKED")!;
+    const r = await as(async () => runTripImport(await trips({ BOOKINGS: [{ booking_no: b.bookingNo, code: b.code, start_date: addDays(b.startDate, 3), end_date: addDays(b.endDate, 3) }] })));
+    expect(r).toMatchObject({ ok: true });
+    expect((await db()).bookings.find((x) => x.id === b.id)).toMatchObject({ startDate: addDays(b.startDate, 3) });
+    expect((await db()).services.find((s) => s.id === s0.id)).toMatchObject({ date: addDays(s0.date!, 3), status: "PENDING" });
+  });
   const rows = { PAYMENTS: [{ date: "2026-12-02", amount: 1234567, kind: "DEPOSIT" }] };
   it("nhập 2 lần chồng nhau: lần sau bị từ chối, tiền không ghi đôi; nhập lại sau đó = không đổi", async () => {
     const no = (await db()).bookings[0].bookingNo;

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { countsAsSupplierCost, isOutstanding, outstandingBySupplier, supplierLines, supplierReconciliation } from "@/lib/domain/supplier-ledger";
 import type { Booking, OpsService } from "@/lib/domain/types";
 
-const bk = (id: string, p: Partial<Booking> = {}) => ({ id, code: id, status: "RECEIVED", opsStatus: "IN_PROGRESS", startDate: "2027-03-01", endDate: "2027-03-15", ...p }) as Booking;
+const bk = (id: string, p: Partial<Booking> = {}) => ({ id, code: id, status: "ACTIVE", opsStatus: "IN_PROGRESS", startDate: "2027-03-01", endDate: "2027-03-15", ...p }) as Booking;
 const sv = (p: Partial<OpsService>) => ({ id: "s", bookingId: "b1", category: "HOTEL", description: "x", status: "BOOKED", unitPrice: 100, quantity: 1, ...p }) as OpsService;
 
 describe("sổ công nợ NCC (một nguồn tính)", () => {

@@ -8,7 +8,7 @@ import type { Query } from "./sql";
 /** Quỹ của công ty đang dùng, để chọn khi ghi tiền — chỉ khi bật module Tài chính (tiền trả trước ở NCC: `prepaidFunds`) */
 export function fundOptionsOf(d: Pick<DB, "settings" | "finAccounts">): FundOption[] | undefined {
   if (!financeEnabled(d.settings)) return undefined;
-  return d.finAccounts.filter((a) => a.active && !isPrepaid(a)).map((a) => ({ id: a.id, name: a.name, currency: a.currency, holder: a.holder }));
+  return d.finAccounts.filter((a) => a.active && !isPrepaid(a)).map((a) => ({ id: a.id, name: a.name, currency: a.currency, holder: a.holder, methods: a.methods }));
 }
 
 export async function fundOptions(): Promise<FundOption[] | undefined> {
@@ -40,4 +40,14 @@ export async function ensurePrepaidFund(q: Query, supplierId: string): Promise<s
     [supplierId],
   );
   return (await find())!;
+}
+
+/**
+ * Module Tài chính bật + có quỹ thì tiền thật vào / ra phải ghi rõ quỹ, không thì số dư quỹ sai. Trả câu lỗi hoặc undefined.
+ * `supplierId`: khoản của NCC này thì dùng được cả tiền trả trước còn ở NCC đó.
+ */
+export function fundError(d: Pick<DB, "settings" | "finAccounts">, accountId: string | undefined, supplierId?: string | null): string | undefined {
+  const funds = d.finAccounts.filter((a) => a.active && (!isPrepaid(a) || a.supplierId === supplierId));
+  if (accountId) return funds.some((a) => a.id === accountId) ? undefined : "Quỹ không hợp lệ";
+  return financeEnabled(d.settings) && funds.some((a) => !isPrepaid(a)) ? "Chọn quỹ" : undefined;
 }

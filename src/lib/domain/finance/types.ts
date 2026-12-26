@@ -70,6 +70,8 @@ export interface FinAccount {
   holder?: string;
   /** Trả trước NCC: tiền đang nằm ở NCC này, chỉ dùng để trả đúng NCC đó, không tính vào tiền công ty đang có */
   supplierId?: ID;
+  /** Phương thức thanh toán đổ vào quỹ này — gợi ý quỹ khi ghi / xác nhận tiền khách (db/0167) */
+  methods?: string[];
   /** Số dư đầu kỳ tại ngày bắt đầu (theo tiền tệ của quỹ) */
   openingBalance: number;
   openingDate?: ISODate;

@@ -1,5 +1,6 @@
 "use client";
 
+import { keepValues } from "@/components/action-dialog";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SendHorizonal } from "lucide-react";
@@ -7,6 +8,7 @@ import { addInternalNote, type NoteState } from "@/app/actions/notes";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { mentionQuery } from "@/lib/domain/mention";
+import { fold } from "@/lib/search-text";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -32,7 +34,6 @@ export function NoteComposer({
     }
   }, [state]);
 
-  const fold = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").toLowerCase();
   const options = mq ? mentionables.filter((m) => fold(m.name).split(/\s+/).some((w) => w.startsWith(fold(mq.query))) || fold(m.name).startsWith(fold(mq.query))).slice(0, 6) : [];
   const open = !!mq && options.length > 0;
 
@@ -53,7 +54,7 @@ export function NoteComposer({
   };
 
   return (
-    <form ref={formRef} action={action} className="relative space-y-1.5">
+    <form ref={formRef} onSubmit={keepValues(action)} className="relative space-y-1.5">
       {open && (
         <ul role="listbox" aria-label="Nhắc tên" className="absolute top-full left-0 z-20 mt-1 w-64 overflow-hidden rounded-md border bg-popover p-1 text-sm shadow-md">
           {options.map((m, i) => (

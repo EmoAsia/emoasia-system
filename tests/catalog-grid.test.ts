@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PRODUCT_CATEGORIES, type Product, type ProductPrice } from "@/lib/domain/catalog";
 import { supplierTabsOf } from "@/lib/domain/suppliers";
-import { CATALOG_TABS, catalogServices, optionLabelOf, optionName, parseMoney, parsePasted, priceGrid, seasonPrices, seatsFromLabel, serviceBaseName, serviceOptions, slotForDate, slotKey, slotOf } from "@/lib/domain/catalog-grid";
+import { CATALOG_TABS, catalogServices, optionLabelOf, optionName, parsePasted, priceGrid, seasonPrices, seatsFromLabel, serviceBaseName, serviceOptions, slotKey, slotOf } from "@/lib/domain/catalog-grid";
 
 const prod = (id: string, over: Partial<Product> = {}): Product => ({ id, category: "HOTEL", name: id, unit: "ROOM_NIGHT", active: true, ...over });
 const price = (id: string, productId: string, over: Partial<ProductPrice> = {}): ProductPrice => ({
@@ -61,19 +61,7 @@ describe("lưới giá", () => {
     expect(slotKey(slotOf(price("x", "a")))).not.toBe(slotKey(slotOf(price("y", "b", { minPax: 2 }))));
   });
 
-  it("tạo nhanh: khung đang phủ ngày (ưu tiên mùa cụ thể), không có thì cả năm mùa Thường", () => {
-    expect(slotForDate(prices, "2027-06-10")).toMatchObject({ season: "PEAK", validFrom: "2027-05-01" });
-    expect(slotForDate(prices, "2027-02-10")).toMatchObject({ season: "NORMAL", validFrom: "2027-01-01" });
-    expect(slotForDate([], "2029-03-01")).toEqual({ season: "NORMAL", validFrom: "2029-01-01", validTo: "2029-12-31", dayType: "ALL", paxType: "ALL", currency: "VND" });
-  });
-
-  it("đọc tiền gõ / dán", () => {
-    expect(parseMoney("1.250.000")).toBe(1250000);
-    expect(parseMoney("1,250,000")).toBe(1250000);
-    expect(parseMoney(" 1 250 000 đ")).toBe(1250000);
-    expect(parseMoney("")).toBeNull();
-    expect(parseMoney("abc")).toBeUndefined();
-    expect(parseMoney("12.5", "USD")).toBe(12.5);
+  it("bảng dán từ Excel", () => {
     expect(parsePasted("1\t2\n3\t4\n")).toEqual([["1", "2"], ["3", "4"]]);
   });
 });

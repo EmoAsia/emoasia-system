@@ -8,7 +8,7 @@ import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { quoteBadge } from "@/lib/domain/quote";
 import { canEditRequest } from "@/lib/rbac";
 import { noReplyStreak } from "@/lib/domain/follow-up";
-import { can, canLinkTrips, canSeeRequest, canViewQuotes, canViewRequests, isSalesTeam } from "@/lib/rbac";
+import { can, canLinkTrips, canMessageCustomer, canSeeRequest, canViewQuotes, canViewRequests, isSalesTeam, chatLeadScope } from "@/lib/rbac";
 import Link from "next/link";
 import { Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,9 @@ import { ViewSwitch } from "@/components/view-switch";
 import { boardCols, mapCols, pickView } from "@/lib/list-view";
 import type { User } from "@/lib/domain/types";
 import { InfoTip } from "@/components/info-tip";
-import { isOpenRequest as OPEN, REQUEST_BOARD_COLUMNS } from "@/lib/domain/request-list";
+import { DUE_GROUPS, dueGroup, dueOrder, isOpenRequest as OPEN, nextAction, REQUEST_BOARD_COLUMNS } from "@/lib/domain/request-list";
+import { paxText } from "@/lib/domain/pax-range";
+import { rowsOf } from "@/lib/data/core-cache";
 import { packRows } from "@/lib/pack-rows";
 
 export const metadata = { title: "Requests" };
@@ -37,24 +39,17 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
   const today = todayISO();
   const users = await usersMap();
   const d = await db();
-  const quotesOn = quotesEnabled(d.settings);
-  const fuCount = new Map<string, number>();
-  const fusOf = new Map<string, typeof d.followUps>();
-  for (const f of d.followUps) fusOf.set(f.requestId, [...(fusOf.get(f.requestId) ?? []), f]);
-  const fuLast = new Map<string, string>();
-  for (const f of d.followUps) {
-    fuCount.set(f.requestId, (fuCount.get(f.requestId) ?? 0) + 1);
-    if (f.date > (fuLast.get(f.requestId) ?? "")) fuLast.set(f.requestId, f.date);
-  }
-  const quotesOf = new Map<string, typeof d.quotes>();
-  for (const q of d.quotes) if (q.requestId) quotesOf.set(q.requestId, [...(quotesOf.get(q.requestId) ?? []), q]);
+  // Marketing không xem báo giá: ẩn hẳn cột + bộ lọc thay vì để trống / báo "chưa có báo giá"
+  const showQuotes = quotesEnabled(d.settings) && user.role !== "MARKETING";
 
   const bookingById = new Map(d.bookings.map((b) => [b.id, b]));
   const rows: Omit<RequestRow, "href">[] = d.requests
     .filter((r) => canSeeRequest(user, r))
     .map((r) => {
       const b = r.bookingId ? bookingById.get(r.bookingId) : undefined;
-      const qs = quotesOn && canViewQuotes(user, r, b) ? quotesOf.get(r.id) ?? [] : [];
+      const seeQuotes = showQuotes && canViewQuotes(user, r, b);
+      const qs = seeQuotes ? rowsOf(d.quotes, "requestId", r.id) : [];
+      const fus = rowsOf(d.followUps, "requestId", r.id);
       const qb = qs.length ? quoteBadge(qs) : null;
       // Bản đã gửi mới nhất (giá / khách mở link) + bản nháp mới hơn (nếu có)
       const live = qs.filter((q) => q.status !== "DECLINED").sort((a, c) => c.revision - a.revision);
@@ -69,37 +64,43 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
       receivedAt: r.receivedAt,
       travel: r.travelStart ?? r.travelDateText ?? "",
       travelIsDate: !!r.travelStart,
+      travelText: r.travelDateText ?? "",
       pax: r.pax ?? null,
+      paxMax: r.paxMax ?? null,
       days: r.days ?? null,
       route: r.customerNotes ?? "",
       source: r.source ?? "",
       adId: r.adId ?? "",
       status: r.status,
       nextFollowUpAt: r.nextFollowUpAt ?? "",
-      followUps: fuCount.get(r.id) ?? 0,
-      lastFollowUpAt: fuLast.get(r.id) ?? "",
+      followUps: fus.length,
+      lastFollowUpAt: fus.at(-1)?.date ?? "",
       phone: r.phone ?? "",
       email: r.email ?? "",
-      quoteState: qb?.state ?? "NONE",
+      quoteState: seeQuotes ? qb?.state ?? "NONE" : "HIDDEN",
       quoteId: qb?.quoteId ?? "",
       quoteRev: qMain?.revision ?? 0,
       quoteUsd: qMain && qMain.status !== "DRAFT" ? qMain.pricePerPaxUsd || 0 : 0,
-      quoteSentAt: qMain?.sentAt?.slice(0, 10) ?? "",
+      quoteSentAt: qMain?.sentAt?.slice(0, 10) ?? r.quoteSentAt ?? "",
       quoteViews: qMain?.viewCount ?? 0,
       quoteShared: !!qMain?.shareToken,
       quoteDraftRev: qDraft?.revision ?? 0,
-      converted: b && b.status !== "CANCELLED" ? "YES" : "NO",
+      priority: !!r.priority,
+      lostCode: r.lostCode ?? "",
+      lostReason: r.lostReason ?? "",
+      lostAt: r.lostAt ?? "",
       bookingId: b?.id ?? "",
       bookingNo: b?.bookingNo ?? "",
       bookingCode: b?.code ?? "",
       bookingCancelled: b?.status === "CANCELLED",
       canFollowUp: !["WON", "LOST"].includes(r.status) && canEditRequest(user, r),
       canAssign: !r.bookingId && can(user, "request.assign") && canEditRequest(user, r),
-      noReplyStreak: noReplyStreak(fusOf.get(r.id) ?? []),
+      noReplyStreak: noReplyStreak(fus),
     };
     });
 
   const salesOptions = d.users.filter(isSalesTeam).map((u) => ({ value: u.id, label: u.name }));
+  const unlinked = canLinkTrips(user) ? d.bookings.filter((b) => !b.requestId && b.status !== "CANCELLED").length : 0;
 
   return (
     <>
@@ -108,12 +109,12 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
         actions={
           <>
           <ViewSwitch path="/requests" views={VIEWS} value={view} />
-          {canLinkTrips(user) && (
-            <Button asChild size="sm" variant="outline"><Link href="/requests/link"><Link2 /> Nối booking</Link></Button>
+          {unlinked > 0 && (
+            <Button asChild size="sm" variant="outline"><Link href="/requests/link"><Link2 /> Nối booking <span className="tabular-nums">{unlinked}</span></Link></Button>
           )}
           {can(user, "request.create") ? (
             <NewRequestDialog
-              hasChat={await hasChatChannels()}
+              hasChat={!!chatLeadScope(user) && (await hasChatChannels())}
               canAssign={can(user, "request.assign")}
               sales={d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }))}
               me={{ id: user.id, tag: user.codeTag, salesCode: user.salesCode }}
@@ -127,7 +128,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
       />
       <PageBody>
         {view === "board" ? <BoardView user={user} rows={rows} today={today} s={sp.s ?? ""} salesOptions={salesOptions} /> : (
-        <RequestsTable packed={packRows(rows)} today={today} meId={user.id} salesOptions={salesOptions} sources={d.settings.requestSources} showSales={can(user, "request.view_all")} showQuotes={quotesOn} assignSales={can(user, "request.assign") ? salesOptions : undefined} />
+        <RequestsTable packed={packRows(rows)} today={today} meId={user.id} salesOptions={salesOptions} sources={d.settings.requestSources} showSales={can(user, "request.view_all")} showQuotes={showQuotes} canMessage={canMessageCustomer(user)} assignSales={can(user, "request.assign") ? salesOptions : undefined} />
         )}
       </PageBody>
     </>
@@ -139,8 +140,8 @@ async function BoardView({ user, rows, today, s, salesOptions }: { user: User; r
   const d = await db();
   const showSales = can(user, "request.view_all");
   const mine = showSales && s ? rows.filter((r) => (s === "none" ? !r.salesId : r.salesId === s)) : rows;
-  const due = (r: (typeof rows)[number]) => OPEN(r) && !!r.nextFollowUpAt && r.nextFollowUpAt <= today;
-  const rank = (r: (typeof rows)[number]) => `${due(r) ? 0 : 1}${r.nextFollowUpAt || "9"}${r.receivedAt}`;
+  // Cùng cách xếp + cảnh báo với List: quá hạn → hôm nay → chưa hẹn → sắp tới
+  const rank = (r: (typeof rows)[number]) => { const g = dueGroup(r, today); return `${g ? DUE_GROUPS.indexOf(g) : 9}${dueOrder(r)}`; };
   const { cols, totals } = boardCols(
     mine,
     REQUEST_BOARD_COLUMNS,
@@ -149,10 +150,9 @@ async function BoardView({ user, rows, today, s, salesOptions }: { user: User; r
     (a, b, col) => (col === "WON" ? b.receivedAt.localeCompare(a.receivedAt) : rank(a).localeCompare(rank(b))),
   );
   const lost = mine.filter((r) => r.status === "LOST").length;
-  const quotesOf = new Map<string, typeof d.quotes>();
-  for (const q of d.quotes) if (q.requestId) quotesOf.set(q.requestId, [...(quotesOf.get(q.requestId) ?? []), q]);
   const card = (r: (typeof rows)[number]): RequestCardData => {
-    const quote = r.quoteState !== "NONE" ? quoteBadge(quotesOf.get(r.id) ?? []) : null;
+    const quote = r.quoteState !== "NONE" && r.quoteState !== "HIDDEN" ? quoteBadge(rowsOf(d.quotes, "requestId", r.id)) : null;
+    const act = nextAction(r, today);
     const open = OPEN(r);
     return {
       id: r.id,
@@ -161,13 +161,14 @@ async function BoardView({ user, rows, today, s, salesOptions }: { user: User; r
       name: r.customerName,
       code: r.bookingNo || r.code || undefined,
       when: r.travel ? (r.travelIsDate ? fmtDate(r.travel) : r.travel) : undefined,
-      pax: r.pax ?? undefined,
+      pax: paxText(r) || undefined,
+      star: r.priority,
       who: showSales ? r.salesName : undefined,
       whoMissing: !r.salesId,
       quote,
-      flags: due(r) ? [{ icon: "fu", text: r.nextFollowUpAt < today ? "FU quá hạn" : "FU hôm nay", tone: r.nextFollowUpAt < today ? "red" : "amber" }] : [],
+      flags: act?.tone ? [{ icon: "fu", text: `${act.label} · ${act.due}`, tone: act.tone }] : [],
       // canFollowUp = còn mở + người xem sửa được request
-      drag: r.canFollowUp && !r.bookingId && user.role !== "MARKETING" ? { status: r.status, fu: r.nextFollowUpAt || undefined } : undefined,
+      drag: r.canFollowUp && !r.bookingId && user.role !== "MARKETING" ? { status: r.status } : undefined,
     };
   };
   return (

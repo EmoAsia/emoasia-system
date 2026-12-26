@@ -93,7 +93,7 @@ describe("NCC hoàn tiền", () => {
     expect((await RF.saveSupplierRefund(fee.id, {}, fd({ amount: 3 * M, date: D, accountId: bank }))).fieldErrors?.amount).toBeTruthy(); // bấm lại
     expect((await view(b)).finance.supplierOver).toBe(3 * M);
     const t = (await db()).finTxns.find((x) => x.bookingId === b && x.kind === "SUPPLIER_REFUND")!;
-    await as(U.acc, () => confirmCustomerPayments([t.id]));
+    await as(U.acc, () => confirmCustomerPayments([{ id: t.id }]));
     const f = (await view(b)).finance;
     expect([f.cost, f.supplierPaid, f.supplierOver, f.supplierDue]).toEqual([2 * M, 2 * M, 0, 0]);
     expect((await as(U.ops, () => FI.voidTxn({ id: t.id }, "nhầm"))).error).toContain("Kế toán"); // đã xác nhận: người ghi không tự huỷ
@@ -199,7 +199,7 @@ describe("quyết toán guide", () => {
     expect((await settle(b, { held: 2 * M, giveBack: { amount: 2 * M, accountId: bank } })).error).toContain("chỉ còn giữ 0đ");
     expect([await held(b), await balance(bank)]).toEqual([2 * M, cash]);
     const t = (await db()).finTxns.find((x) => x.bookingId === b && x.kind === "GUIDE_RETURN")!;
-    await as(U.acc, () => confirmCustomerPayments([t.id]));
+    await as(U.acc, () => confirmCustomerPayments([{ id: t.id }]));
     expect([await held(b), await balance(bank)]).toEqual([0, cash + 2 * M]);
     const no = (await db()).bookings.find((x) => x.id === b)!.bookingNo;
     expect((await FI.saveTxn({}, fd({ kind: "GUIDE_RETURN", date: D, amount: M, accountId: bank, resourceId: guide, bookingCode: no }))).fieldErrors?.amount).toContain("chỉ còn giữ 0đ");
@@ -219,7 +219,7 @@ describe("quyết toán guide", () => {
     await as(U.sales, () => BK.addPayment(b, {}, fd({ date: D, currency: "VND", originalAmount: 4 * M, kind: "BALANCE", accountId: `guide:${guide}` })));
     const t = (await db()).finTxns.find((x) => x.bookingId === b)!;
     expect([t.needsConfirm, t.accountId, t.resourceId]).toEqual([true, undefined, guide]);
-    await as(U.acc, () => confirmCustomerPayments([t.id], bank));
+    await as(U.acc, () => confirmCustomerPayments([{ id: t.id, accountId: bank }]));
     expect([(await view(b)).finance.paid, await held(b), await balance(bank)]).toEqual([4 * M, 4 * M, cash]);
     S.user = U.acc;
     expect(await settle(b, { held: 4 * M, giveBack: { amount: 4 * M, accountId: bank } })).toEqual({ ok: true });
@@ -281,7 +281,7 @@ describe("huỷ khoản tiền", () => {
     const b = await booking();
     await as(U.sales, () => BK.addPayment(b, {}, fd({ date: D, currency: "VND", originalAmount: 3 * M, kind: "DEPOSIT" })));
     const t = (await db()).finTxns.find((x) => x.bookingId === b)!;
-    await as(U.acc, () => confirmCustomerPayments([t.id], bank));
+    await as(U.acc, () => confirmCustomerPayments([{ id: t.id, accountId: bank }]));
     expect((await as(U.sales, () => FI.voidTxn({ id: t.id }, "nhầm"))).error).toContain("nhờ Kế toán");
     expect(await as(U.acc, () => FI.voidTxn({ id: t.id }, "ghi trùng"))).toMatchObject({ ok: true });
     expect(await q("SELECT 1 FROM app.notification WHERE user_id = $1 AND booking_id = $2 AND text LIKE '%Huỷ tiền khách%ghi trùng%'", [U.sales.id, b])).toHaveLength(1);

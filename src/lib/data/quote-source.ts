@@ -1,12 +1,13 @@
 import "server-only";
-import { catalogCost, type Unit } from "@/lib/domain/catalog";
 import { diffDays } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
 import { defaultMargins, quoteTotals, type Quote, type QuoteLine } from "@/lib/domain/quote";
-import { kmCost } from "@/lib/domain/quote-auto";
-import { mentionsName, retripLines } from "@/lib/domain/quote-source";
+import { shiftRooms } from "@/lib/domain/quote-auto";
+import { manualTotals, scalePaxLines } from "@/lib/domain/quote-price";
+import { lineCoster } from "@/lib/domain/quote-reprice";
+import { catalogTier, cleanTiers, shiftMargin, type PaxTier } from "@/lib/domain/quote-tiers";
+import { mentionsName, retripLines, tripDiffers, tripPeople, type TripNow, type TripSize } from "@/lib/domain/quote-source";
 import { quoteFromTour, singleSupplementCost, singleSupplementSell } from "@/lib/domain/tour";
-import { dayDate } from "@/lib/domain/quote";
 import type { Booking, ISODate, Lead } from "@/lib/domain/types";
 import type { QuoteOwnerRef } from "@/lib/domain/quote-owner";
 import { pricesByProduct, productGroupIndex, type DB } from "./repo";
@@ -22,27 +23,39 @@ export function newQuoteInfo(own: QuoteOwnerRef, r?: Lead, b?: Booking) {
   return { ...base, rooms: Math.max(1, Math.ceil(base.pax / 2)) };
 }
 
-const pricer = (d: DB) => {
-  const by = pricesByProduct(d.productPrices);
-  return (productId: string, unit: Unit, date: ISODate, pax: number, nights: number) =>
-    catalogCost(by.get(productId) ?? [], unit, date, { usdRate: d.settings.usdRate, pax, nights, oldPct: d.settings.oldPricePct });
-};
+/** Ngày đến, số khách đang ghi ở request / booking (`undefined` = chưa ghi) */
+export function tripNow(own: QuoteOwnerRef, r?: Lead, b?: Booking): TripNow {
+  return b && own.bookingId
+    ? { startDate: b.startDate, pax: b.adults + b.children, adults: b.adults, children: b.children }
+    : { startDate: r?.travelStart, pax: r?.pax, paxMax: r?.paxMax };
+}
+
+type PriceData = Pick<DB, "products" | "productPrices" | "settings">;
+type QuoteData = PriceData & Pick<DB, "quoteDays" | "quoteLines">;
+
+/** Giá vốn danh mục của dòng cho 1 chuyến (ngày đến + tỉ giá), dùng chung với màn soạn và lúc lưu */
+export function costerFor(d: PriceData, trip: { startDate?: ISODate; usdRate: number }) {
+  const by = pricesByProduct(d.productPrices), products = new Map(d.products.map((p) => [p.id, p]));
+  const of = lineCoster({
+    productOf: (id) => products.get(id),
+    pricesOf: (id) => by.get(id) ?? [],
+    startDate: trip.startDate, usdRate: trip.usdRate, oldPct: d.settings.oldPricePct,
+  });
+  return (l: Parameters<typeof of>[0], pax: number) => of(l, pax)?.cost;
+}
 
 const supplement = (lines: QuoteLine[], marginLand: number) => singleSupplementSell(singleSupplementCost(lines), marginLand) || undefined;
 const money = (h: Parameters<typeof quoteTotals>[0], lines: QuoteLine[]) => {
-  const t = quoteTotals({ ...h, rounding: "SHEET" }, lines);
+  const t = quoteTotals(h, lines);
   return { totalCost: t.totalCost, totalPrice: t.totalPrice, pricePerPax: t.pricePerPax, pricePerPaxUsd: t.pricePerPaxUsd };
 };
 
 /** Bản mới dựng từ tour mẫu: giá theo ngày đến + số khách của chuyến (dùng chung cho xem trước và lúc tạo) */
 export function draftFromTour(d: DB, src: NonNullable<Awaited<ReturnType<typeof tourDetail>>>, info: NewQuoteInfo) {
-  const price = pricer(d), groups = productGroupIndex(d.products);
+  const costOf = costerFor(d, { startDate: info.start, usdRate: d.settings.usdRate }), groups = productGroupIndex(d.products);
   const draft = quoteFromTour(src.tour, src.days, src.lines, src.blocks, {
     pax: info.pax, rooms: info.rooms,
-    priceOf: (pid, unit, dayNo, nights) => {
-      const date = dayNo ? dayDate(info.start, dayNo) : info.start;
-      return date ? price(pid, unit, date, info.pax, nights) : undefined;
-    },
+    costOf,
     groupOf: (pid) => groups.get(pid),
     vehicleRules: d.settings.vehicleRules,
   });
@@ -50,25 +63,74 @@ export function draftFromTour(d: DB, src: NonNullable<Awaited<ReturnType<typeof 
   return { ...draft, margins, singleSupplement: supplement(draft.lines, margins.marginLand), money: money({ adults: info.adults, children: info.children, usdRate: d.settings.usdRate, ...margins }, draft.lines) };
 }
 
+const linesOf = (d: Pick<DB, "quoteLines">, q: Quote) => d.quoteLines.filter((x) => x.quoteId === q.id).sort((a, b) => a.sort - b.sort);
+
+/**
+ * Tính lại 1 bản cho chuyến khác — MỘT cách cho mọi đường (RV mới khi chuyến đã đổi, chép báo giá khác, chốt booking khác số khách / ngày):
+ * số lượng, loại xe, giá vốn chưa sửa tay theo chuyến mới (`retripLines`); % lãi theo cỡ đoàn mới, giữ phần sales cộng thêm (`shiftMargin`).
+ */
+function retrip(d: QuoteData, src: Quote, to: TripSize & { startDate?: ISODate; usdRate: number }) {
+  const groups = productGroupIndex(d.products);
+  const { lines, kept } = retripLines(linesOf(d, src), Math.max(1, d.quoteDays.filter((x) => x.quoteId === src.id).length), src, to, {
+    costOf: costerFor(d, to), groupOf: (pid) => groups.get(pid), vehicleRules: d.settings.vehicleRules,
+  });
+  const margins = {
+    marginLand: shiftMargin(src.marginLand, Math.max(1, src.adults + src.children), Math.max(1, to.adults + to.children), (n) => minMarginFor(n, d.settings)),
+    marginFlight: src.marginFlight, marginOverseas: src.marginOverseas,
+  };
+  return { lines, kept, margins };
+}
+
+/** Giá theo cỡ nhóm: cỡ "tự tính" tính lại (snapshot lúc lưu; thiếu giá vốn → 0, không hiện cho khách), cỡ nhập tay giữ số sales nhập */
+export function tiersOf(d: PriceData, h: Parameters<typeof catalogTier>[0] & { startDate?: ISODate }, lines: QuoteLine[], tiers: PaxTier[]): PaxTier[] {
+  const repick = costerFor(d, h), groups = productGroupIndex(d.products);
+  return cleanTiers(tiers, h.adults + h.children).map((tier) => {
+    if (!tier.auto) return { pax: tier.pax, price: tier.price };
+    const r = catalogTier(h, lines, tier.pax, {
+      repick,
+      minMargin: (n) => minMarginFor(n, d.settings),
+      groupOf: (pid) => groups.get(pid),
+      vehicleRules: d.settings.vehicleRules,
+    });
+    return { pax: tier.pax, price: r.missing.length ? 0 : r.landPerPaxUsd, auto: true, overseas: r.overseasPerPaxUsd };
+  });
+}
+
+/** Bản giá tay theo số khách mới: dòng / khách cho cả đoàn đổi số lượng, đơn giá đã thoả thuận giữ nguyên */
+function manualTrip(q: Quote, to: { adults: number; children: number; singleGuests: number }) {
+  const pax0 = Math.max(1, q.adults + q.children), pax = Math.max(1, to.adults + to.children);
+  const priceLines = scalePaxLines(q.priceLines ?? [], pax0, pax);
+  const t = manualTotals({ ...q, ...to }, priceLines);
+  return { priceLines, paxTiers: cleanTiers(q.paxTiers ?? [], pax), money: { totalCost: 0, totalPrice: t.totalPrice, pricePerPax: t.pricePerPax, pricePerPaxUsd: t.pricePerPaxUsd } };
+}
+
+/**
+ * Bản mới chép từ revision trước của chính chuyến này nhưng request / booking đã đổi ngày đến hoặc số khách:
+ * giữ nguyên nội dung, tính lại số lượng, số phòng, loại xe, giá, phụ thu phòng đơn, giá cỡ nhóm, tỷ giá theo chuyến hiện tại.
+ * Không khác gì → undefined (chép nguyên).
+ */
+export function draftFromRev(d: DB, src: Quote, now: TripNow) {
+  if (!tripDiffers(src, now)) return undefined;
+  const oldPax = Math.max(1, src.adults + src.children);
+  const people = tripPeople(src, now);
+  const pax = people.adults + people.children;
+  const trip = { ...people, rooms: shiftRooms(src.rooms, oldPax, pax), startDate: now.startDate ?? src.startDate, singleGuests: Math.min(src.singleGuests ?? 0, pax) };
+  if (src.pricingMode === "MANUAL") return { ...trip, ...manualTrip(src, trip), lines: linesOf(d, src), kept: [], margins: {}, usdRate: src.usdRate, singleSupplement: src.singleSupplement };
+  const usdRate = d.settings.usdRate;
+  const { lines, kept, margins } = retrip(d, src, { ...trip, usdRate });
+  // Phụ thu đang đúng số tự tính → tính lại; đã sửa tay → giữ
+  const singleSupplement = (src.singleSupplement ?? 0) === (supplement(linesOf(d, src), src.marginLand) ?? 0) ? supplement(lines, margins.marginLand) : src.singleSupplement;
+  const h = { ...src, ...trip, ...margins, usdRate, singleSupplement };
+  return { ...trip, priceLines: src.priceLines ?? [], lines, kept, margins, usdRate, singleSupplement, paxTiers: tiersOf(d, h, lines, src.paxTiers ?? []), money: money(h, lines) };
+}
+
 /**
  * Bản mới chép từ báo giá của khách khác: lấy chương trình, ảnh, dịch vụ, đoạn nội dung, % lãi; tính lại số lượng, loại xe, giá theo chuyến mới.
  * Không lấy tên khách (tiêu đề / lời mở đầu có nhắc tên), ghi chú nội bộ, hạn báo giá, giá cỡ nhóm, ô "không cần" của khách cũ.
  */
 export function draftFromOther(d: DB, src: Quote, customerName: string | undefined, info: NewQuoteInfo) {
-  const price = pricer(d), groups = productGroupIndex(d.products);
   const days = d.quoteDays.filter((x) => x.quoteId === src.id).sort((a, b) => a.dayNo - b.dayNo);
-  const kmOf = (pid: string) => groups.get(pid)?.options.find((x) => x.product.id === pid)?.product.km;
-  const { lines, kept } = retripLines(
-    d.quoteLines.filter((x) => x.quoteId === src.id).sort((a, b) => a.sort - b.sort), Math.max(1, days.length), src,
-    { adults: info.adults, children: info.children, rooms: info.rooms, startDate: info.start },
-    { priceOf: (l, date, pax) => kmCost(price(l.productId, l.unit, date, pax, l.times), kmOf(l.productId), l.km), groupOf: (pid) => groups.get(pid), vehicleRules: d.settings.vehicleRules },
-  );
-  // Giữ phần % lãi sales cộng thêm so với mức tối thiểu của cỡ đoàn (đoàn 20 khách 12% → đoàn 2 khách không được 12%)
-  const min = (n: number) => minMarginFor(n, d.settings);
-  const margins = {
-    marginLand: Math.min(90, Math.max(0, src.marginLand - min(Math.max(1, src.adults + src.children)) + min(info.pax))),
-    marginFlight: src.marginFlight, marginOverseas: src.marginOverseas,
-  };
+  const { lines, kept, margins } = retrip(d, src, { adults: info.adults, children: info.children, rooms: info.rooms, startDate: info.start, usdRate: d.settings.usdRate });
   const clean = (s?: string) => (mentionsName(s, customerName) ? undefined : s);
   return {
     days, lines, kept, margins,
@@ -76,6 +138,23 @@ export function draftFromOther(d: DB, src: Quote, customerName: string | undefin
     blocks: d.quoteBlocks.filter((x) => x.quoteId === src.id),
     nameDays: customerName ? days.filter((x) => mentionsName(`${x.title ?? ""} ${x.descriptionEn ?? ""}`, customerName)).map((x) => x.dayNo) : [],
     singleSupplement: supplement(lines, margins.marginLand),
-    money: money({ adults: info.adults, children: info.children, usdRate: d.settings.usdRate, ...margins }, lines),
+    money: money({ adults: info.adults, children: info.children, usdRate: d.settings.usdRate, currency: src.currency, ...margins }, lines),
   };
+}
+
+/**
+ * Chốt booking với số khách / ngày đến khác báo giá: bản chính của booking, Booking form và phiếu điều tour tính lại cho chuyến thật.
+ * Khác RV mới: giữ tỉ giá, mức phụ thu và giá cỡ nhóm ĐÃ GỬI khách (giá / khách khớp giá đã báo cho cỡ đó).
+ */
+export function quoteForTrip(d: QuoteData, q: Quote, trip: { adults: number; children: number; startDate: ISODate }): { quote: Quote; lines: QuoteLine[] } {
+  const pax0 = Math.max(1, q.adults + q.children), pax = Math.max(1, trip.adults + trip.children);
+  if (pax === pax0 && trip.startDate === q.startDate) return { quote: { ...q, ...trip }, lines: linesOf(d, q) };
+  const to = { ...trip, rooms: shiftRooms(q.rooms, pax0, pax), singleGuests: Math.min(q.singleGuests ?? 0, pax) };
+  if (q.pricingMode === "MANUAL") {
+    const { money: m, ...rest } = manualTrip(q, to);
+    return { quote: { ...q, ...to, ...rest, ...m }, lines: linesOf(d, q) };
+  }
+  const { lines, margins } = retrip(d, q, { ...to, usdRate: q.usdRate });
+  const quote = { ...q, ...to, ...margins, paxTiers: cleanTiers(q.paxTiers ?? [], pax) };
+  return { quote: { ...quote, ...money(quote, lines) }, lines };
 }

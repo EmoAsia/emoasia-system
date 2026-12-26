@@ -2,23 +2,26 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { recordTxn } from "@/lib/data/fin-txn";
-import { ensurePrepaidFund, fundOptionsOf } from "@/lib/data/funds";
+import { rowsOf } from "@/lib/data/core-cache";
+import { claimForOnlyInvoice } from "@/lib/data/customer-pay";
+import { recordTxn, sentBefore } from "@/lib/data/fin-txn";
+import { ensurePrepaidFund, fundError } from "@/lib/data/funds";
 import { assertRefundable, assertSupplierRefund, txOrError } from "@/lib/data/pay-guard";
-import { createRefundRequest } from "@/lib/data/payment-requests";
-import { audit, db, getBooking } from "@/lib/data/repo";
+import { createRefundRequest, payRequestsData } from "@/lib/data/payment-requests";
+import { audit, computeView, db, getBooking } from "@/lib/data/repo";
 import { insertRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { notifyFinance, notifySales } from "@/lib/data/trip-notify";
 import { todayISO } from "@/lib/domain/dates";
 import { stripThousands } from "@/lib/domain/money-text";
+import { confirmed, customerPayWarning, txnMoney } from "@/lib/domain/pay-check";
 import { canManageFinance, canOperateBooking, canRecordPayment, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import type { FormState } from "./finance";
 
 const text = z.string().trim().max(500).optional().transform((v) => v || undefined);
 const uuidOpt = z.string().uuid().optional().or(z.literal("")).transform((v) => v || undefined);
-const dateOpt = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày").optional();
+const past = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày").refine((v) => v <= todayISO(), "Ngày không sau hôm nay");
 const num = (msg: string) => z.preprocess(stripThousands, z.coerce.number({ invalid_type_error: "Nhập số" }).positive(msg));
 const fe = (e: z.ZodError) => Object.fromEntries(e.issues.map((i) => [String(i.path[0]), i.message]));
 
@@ -29,9 +32,13 @@ const RefundSchema = z.object({
   note: z.string().trim().min(2, "Nhập lý do hoàn tiền").max(500),
   payeeInfo: text,
   invoiceId: uuidOpt,
-  date: dateOpt,
+  date: past.optional(),
   accountId: uuidOpt,
   method: text,
+  /** Đã xem cảnh báo trùng, vẫn ghi */
+  confirm: z.string().optional(),
+  /** Mã của lần mở form: bấm Lưu lại sau khi mất mạng không ghi hai lần */
+  opId: z.string().uuid().optional().catch(undefined),
 });
 
 /** Hoàn tiền khách = tiền ra: sales gửi đề nghị (Thu chi › Chờ lập lệnh), Kế toán / Quản lý ghi thẳng. Không vượt số khách đã trả */
@@ -43,19 +50,27 @@ export async function refundCustomer(bookingId: string, _: FormState, form: Form
   if (!p.success) return { fieldErrors: fe(p.error) };
   const v = p.data;
   const d = await db();
-  if (v.invoiceId && !d.customerInvoices.some((x) => x.id === v.invoiceId && x.bookingId === b.id)) return { error: "Invoice không thuộc booking này" };
+  if (v.invoiceId && !d.customerInvoices.some((x) => x.id === v.invoiceId && x.bookingId === b.id && x.status !== "VOID")) return { error: "Invoice không còn hiệu lực — tải lại trang" };
   const usd = v.currency === "USD";
   const fxRate = usd ? v.fxRate || (b.currency === "USD" ? b.fxRate : undefined) || d.settings.usdRate : undefined;
   const money = { amount: Math.round(v.originalAmount * (fxRate ?? 1)), currency: v.currency, originalAmount: usd ? v.originalAmount : undefined, fxRate, invoiceId: v.invoiceId };
   const direct = canManageFinance(user);
   if (!direct && !v.payeeInfo) return { fieldErrors: { payeeInfo: "Nhập nơi khách nhận tiền" } };
-  const funds = fundOptionsOf(d);
-  if (direct && funds?.length && !funds.some((f) => f.id === v.accountId)) return { fieldErrors: { accountId: "Chọn quỹ" } };
+  const noFund = direct ? fundError(d, v.accountId) : undefined;
+  if (noFund) return { fieldErrors: { accountId: noFund } };
+  const date = v.date ?? todayISO();
+  if (direct) {
+    const sent = sentBefore(d.finTxns, v.opId, { kind: "CUSTOMER_REFUND", date, amount: money.amount, bookingId: b.id });
+    if (sent) return sent;
+    const odd = customerPayWarning({ kind: "CUSTOMER_REFUND", date, ...money }, rowsOf(d.finTxns, "bookingId", b.id).filter((x) => !x.voidedAt), computeView(d, b).finance);
+    if (odd && !confirmed(v.confirm, odd)) return { fieldErrors: { confirm: odd } };
+  } else if (v.opId && (await payRequestsData()).requests.some((r) => r.id === v.opId)) return { ok: true };
   const res = await txOrError(await sql(), async (q) => {
-    if (!direct) return createRefundRequest(q, b, user, { ...money, payeeInfo: v.payeeInfo!, note: v.note });
+    if (!direct) return createRefundRequest(q, b, user, { id: v.opId, ...money, payeeInfo: v.payeeInfo!, note: v.note });
     await assertRefundable(q, b.id, money);
-    const id = await recordTxn(q, { kind: "CUSTOMER_REFUND", bookingId: b.id, date: v.date ?? todayISO(), ...money, method: v.method, counterparty: v.payeeInfo, note: v.note, accountId: v.accountId, createdById: user.id });
-    await notifySales(q, b, user, `${user.name} đã hoàn tiền khách ${usd ? `${v.originalAmount.toLocaleString("en-US")} USD` : `${money.amount.toLocaleString("vi-VN")}đ`} (${b.bookingNo}): ${v.note}`);
+    const id = await recordTxn(q, { id: v.opId, kind: "CUSTOMER_REFUND", bookingId: b.id, date, ...money, method: v.method, counterparty: v.payeeInfo, note: v.note, accountId: v.accountId, createdById: user.id });
+    await claimForOnlyInvoice(q, b.id);
+    await notifySales(q, b, user, `${user.name} đã hoàn tiền khách ${txnMoney(money)} (${b.bookingNo}): ${v.note}`);
     return id;
   });
   if ("error" in res) return { fieldErrors: { originalAmount: res.error } };
@@ -68,7 +83,7 @@ export async function refundCustomer(bookingId: string, _: FormState, form: Form
 const PREPAID = "prepaid";
 const SupplierRefundSchema = z.object({
   amount: num("Nhập số tiền"),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày"),
+  date: past,
   accountId: z.string().uuid().optional().or(z.literal("")).or(z.literal(PREPAID)).transform((v) => v || undefined),
   method: text,
   note: text,
@@ -90,8 +105,8 @@ export async function saveSupplierRefund(serviceId: string, _: FormState, form: 
   const v = p.data;
   const keep = v.accountId === PREPAID;
   if (keep && !sv.supplierId) return { fieldErrors: { accountId: "Dịch vụ chưa gắn hồ sơ NCC" } };
-  const funds = fundOptionsOf(d);
-  if (!keep && funds?.length && !funds.some((f) => f.id === v.accountId)) return { fieldErrors: { accountId: "Chọn quỹ nhận tiền" } };
+  const noFund = keep ? undefined : fundError(d, v.accountId);
+  if (noFund) return { fieldErrors: { accountId: noFund } };
   const needsConfirm = !canManageFinance(user);
   const res = await txOrError(await sql(), async (q) => {
     await assertSupplierRefund(q, sv.id, v.amount);

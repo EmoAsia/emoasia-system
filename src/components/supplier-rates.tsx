@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { Link2, Link2Off, Star } from "lucide-react";
 import { toast } from "sonner";
-import { linkSupplierProductForm, setPreferredSupplier, setSupplierCost, unlinkSupplierProduct } from "@/app/actions/rates";
+import { linkSupplierProductForm, setPreferredSupplier, unlinkSupplierProduct } from "@/app/actions/rates";
 import { ActionDialog } from "@/components/action-dialog";
 import { Field } from "@/components/form-field";
 import { SupplierPicker, type SupplierOption } from "@/components/supplier-picker";
@@ -116,44 +116,6 @@ export function LinkActions({ linkId, preferred, label }: { linkId: string; pref
       >
         <Link2Off />
       </Button>
-    </span>
-  );
-}
-
-/** Ô giá sửa ngay trong bảng: Enter / rời ô để lưu, Esc để huỷ */
-export function CostCell({
-  supplierId, productId, priceId, cost, currency = "VND", label,
-}: {
-  supplierId: string;
-  productId: string;
-  priceId?: string;
-  cost?: number;
-  currency?: "VND" | "USD";
-  label: string;
-}) {
-  const fmt = (n?: number) => (n === undefined ? "" : n.toLocaleString("en-US"));
-  const [v, setV] = useState(fmt(cost));
-  const [pending, start] = useTransition();
-  const save = () => {
-    const raw = v.replace(/[,\s]/g, "");
-    if (raw === "" && cost === undefined) return;
-    const n = Number(raw);
-    if (!Number.isFinite(n) || n < 0 || raw === "") { toast.error("Giá không hợp lệ"); setV(fmt(cost)); return; }
-    if (n === cost) { setV(fmt(cost)); return; }
-    start(async () => {
-      const r = await setSupplierCost({ supplierId, productId, priceId, cost: n });
-      if (r.error) { toast.error(r.error); setV(fmt(cost)); } else toast.success(priceId ? "Đã sửa giá" : "Đã thêm giá (Thường, đến hết năm)");
-    });
-  };
-  return (
-    <span className="inline-flex items-center gap-1">
-      <Input
-        aria-label={`Giá ${label}`} inputMode="decimal" value={v} disabled={pending} placeholder="—"
-        onChange={(e) => setV(e.target.value)} onBlur={save}
-        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } if (e.key === "Escape") { setV(fmt(cost)); } }}
-        className={cn("h-8 w-32 text-right tabular-nums", cost === undefined && "border-dashed")}
-      />
-      <span className="w-8 text-xs text-muted-foreground">{currency}</span>
     </span>
   );
 }

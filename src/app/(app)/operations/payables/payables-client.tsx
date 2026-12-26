@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { UnverifiedBankConfirm } from "@/app/(app)/bookings/[id]/ops/ops-actions";
 import { FundSelect, type FundOption } from "@/components/fund-select";
+import { usePayFund } from "@/components/use-pay-fund";
 import { allocateTotal } from "@/lib/domain/finance/reports";
 import type { AgingRow } from "@/lib/domain/supplier-alerts";
 import { fmtDate } from "@/lib/domain/dates";
@@ -100,7 +101,10 @@ function GroupPay({ g, today, canPay, funds, methods}: { g: PayGroup; today: str
   const [method, setMethod] = useState("");
   const [note, setNote] = useState("");
   const [confirmBank, setConfirmBank] = useState(false);
-  const [accountId, setAccountId] = useState(g.prepaid?.id ?? "");
+  const [lastFund, setAccountId] = usePayFund(funds);
+  const [picked, setPicked] = useState(!!g.prepaid);
+  // NCC còn tiền trả trước: trừ vào đó trước, không thì quỹ vừa dùng
+  const accountId = picked && g.prepaid ? g.prepaid.id : lastFund === g.prepaid?.id ? "" : lastFund;
   const [lump, setLump] = useState("");
   const askBank = g.bankUnverified && accountId !== g.prepaid?.id;
   const [pending, start] = useTransition();
@@ -154,13 +158,13 @@ function GroupPay({ g, today, canPay, funds, methods}: { g: PayGroup; today: str
       )}
       {canPay && (
         <div className="flex flex-wrap items-end gap-3 px-4">
-          <FundSelect funds={g.prepaid ? [g.prepaid, ...(funds ?? [])] : funds} id={`f-${g.key}`} label="Trả từ quỹ" value={accountId} onChange={setAccountId} className="w-48" />
+          <FundSelect funds={g.prepaid ? [g.prepaid, ...(funds ?? [])] : funds} id={`f-${g.key}`} label="Trả từ quỹ" value={accountId} onChange={(v) => { setPicked(v === g.prepaid?.id); if (v !== g.prepaid?.id) setAccountId(v); }} required currency="VND" className="w-48" />
           <div className="grid gap-1"><Label htmlFor={`d-${g.key}`}>Ngày trả</Label><Input id={`d-${g.key}`} type="date" value={date} onChange={(e) => setDate(e.target.value)} className="h-8" /></div>
           <div className="grid gap-1"><Label htmlFor={`m-${g.key}`}>Phương thức</Label><MethodSelect id={`m-${g.key}`} name="" methods={methods} value={method} onChange={setMethod} className="h-8 w-48" /></div>
           <div className="grid flex-1 gap-1"><Label htmlFor={`n-${g.key}`}>Nội dung / số UNC</Label><Input id={`n-${g.key}`} value={note} onChange={(e) => setNote(e.target.value)} className="h-8" /></div>
           {askBank && <div className="basis-full"><UnverifiedBankConfirm checked={confirmBank} onChange={setConfirmBank} /></div>}
           <Button
-            disabled={pending || total <= 0 || (askBank && !confirmBank)}
+            disabled={pending || total <= 0 || (!!funds?.length && !accountId) || (askBank && !confirmBank)}
             onClick={() =>
               start(async () => {
                 const items = Object.entries(sel).filter(([, a]) => a > 0).map(([serviceId, amount]) => ({ serviceId, amount }));

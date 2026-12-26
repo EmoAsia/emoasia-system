@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { moveGuideAssignment, type GuideRow } from "@/lib/data/guide-assign";
+import { dropFromRequests } from "@/lib/data/payment-requests";
 import { audit, db, getBooking } from "@/lib/data/repo";
 import { fromRow, insertRow, updateRow } from "@/lib/data/rows";
 import { sql, type Query } from "@/lib/data/sql";
@@ -34,23 +36,37 @@ async function stillPending(q: Query, serviceId: string, action: "CHANGE" | "CAN
 }
 const DONE_ALREADY = "Dòng này vừa được người khác xử lý — tải lại trang";
 
-export async function resolveChange(bookingId: string, serviceId: string): Promise<{ error?: string }> {
+export async function resolveChange(bookingId: string, serviceId: string): Promise<{ error?: string; notice?: string }> {
   const r = await load(bookingId, serviceId);
   if ("error" in r) return { error: r.error };
   const { user, b, s } = r;
   if (s.pendingAction !== "CHANGE") return { error: "Dòng này không cần đổi" };
   const detail = (s.pendingDetail ?? {}) as PendingDetail;
   const patch = Object.fromEntries(FORM_FIELDS.filter((k) => k in detail).map((k) => [k, detail[k] ?? null]));
+  let notice: string | undefined;
   const ok = await (await sql()).tx(async (q) => {
     if (!(await stillPending(q, s.id, "CHANGE", s.pendingDetail ?? null))) return false;
     await updateRow(q, "ops_service", s.id, { ...patch, pendingAction: null, pendingDetail: null });
+    notice = await moveGuideAssignment(q, { bookingId: b.id, userId: user.id }, s.id, s, { ...s, ...(patch as Partial<GuideRow>) });
     await notifySales(q, b, user, `${user.name} đã đổi với NCC: ${s.description}`);
     return true;
   });
   if (!ok) return { error: DONE_ALREADY };
   await audit(user.id, "ops_service", b.id, "pending_changed", { serviceId: s.id, ...patch });
   revalidatePath("/", "layout");
-  return {};
+  return { notice };
+}
+
+/** Huỷ booking: NCC đồng ý huỷ hết, không mất phí → bấm một lần thay vì từng dòng */
+export async function resolveCancels(bookingId: string, serviceIds: string[]): Promise<{ error?: string; count?: number }> {
+  await requireUser();
+  let count = 0;
+  for (const id of serviceIds.slice(0, 200)) {
+    const r = await resolveCancel(bookingId, id, 0);
+    if (r.error && r.error !== DONE_ALREADY) return count ? { error: `Đã huỷ ${count} dịch vụ, dừng lại: ${r.error}` } : r;
+    if (!r.error) count++;
+  }
+  return { count };
 }
 
 /** `refund`: đã trả nhiều hơn phí huỷ → số NCC phải hoàn (ghi ở mục NCC phải hoàn của Chi) */
@@ -76,6 +92,7 @@ export async function resolveCancel(bookingId: string, serviceId: string, fee: n
       // Trả nhiều hơn phí: dòng phí hiện trả thừa = phần NCC phải hoàn
       await q("UPDATE app.fin_txn SET ops_service_id = $2, updated_at = now() WHERE ops_service_id = $1 AND voided_at IS NULL", [s.id, feeId]);
     }
+    await dropFromRequests(q, b, user, [s.id], `Đã huỷ “${s.description}”`);
     // Dòng Guide huỷ → guide rảnh lại những ngày đó
     const span = guideSpan(s);
     // Đọc bằng kết nối của transaction: gọi db() ở đây xin thêm kết nối, nhiều người cùng bấm là cạn pool và treo

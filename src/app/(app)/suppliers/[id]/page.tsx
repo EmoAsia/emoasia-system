@@ -15,7 +15,7 @@ import { auditFor, dbWithCatalog } from "@/lib/data/repo";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { transportData } from "@/lib/data/transport";
 import { SupplierTariffsPanel } from "../../catalog/transport/tariff-panel";
-import { PRODUCT_CATEGORY_LABEL, REGION_LABEL, UNIT_LABEL, priceFor } from "@/lib/domain/catalog";
+import { PRODUCT_CATEGORY_LABEL, REGION_LABEL, UNIT_LABEL, isAutoPriced, supplierPriceFor } from "@/lib/domain/catalog";
 import { todayISO } from "@/lib/domain/dates";
 import { serviceAmount } from "@/lib/domain/finance";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
@@ -28,16 +28,21 @@ import {
   CONTACT_ROLE_LABEL, SUPPLIER_STATUS_LABEL, SUPPLIER_TYPE_LABEL, agingBuckets, contractState, maskAccount, missingInfo, paymentTermsLabel, supplierStatus, supplierTypes,
   type ContactRole, type SupplierStatus,
 } from "@/lib/domain/suppliers";
-import { money, moneyShort } from "@/lib/format";
+import { defaultPriceYear, otherPrices, yearPrice, yearWindow } from "@/lib/domain/price-edit";
+import { tariffHref } from "@/lib/domain/transport";
+import { money, moneyCur, moneyShort } from "@/lib/format";
+import { showNum } from "@/lib/num-text";
+import { cn } from "@/lib/utils";
 import {
-  can, canChangeSupplierCode, canEditOps, canManageFinance, canEditSupplierRates, canEditSuppliers, canManageSupplierBank, canManageSupplierStatus, canReviewOptions, canSeeBooking, canSeeSupplierBank, canViewCatalog, canViewSuppliers, canViewTransport,
+  can, canChangeSupplierCode, canEditOps, canManageFinance, canEditSupplierRates, canEditSuppliers, canManageSupplierBank, canManageSupplierStatus, canSeeBooking, canSeeSupplierBank, canVerifySupplierBank, canViewCatalog, canViewSuppliers, canViewTransport,
 } from "@/lib/rbac";
 import { optionLabelOf, priceGrid, serviceBaseName } from "@/lib/domain/catalog-grid";
 import { OptionsGrid } from "../../catalog/[id]/options-grid";
 import { currentUser, requireUser } from "@/lib/session";
 import { pickTab } from "@/lib/tabs";
 import { bookingUrl } from "@/lib/trip-nav";
-import { CostCell, LinkActions, LinkSupplierDialog, type ProductOption } from "@/components/supplier-rates";
+import { YearPills, YearPriceCell } from "@/components/year-price";
+import { LinkActions, LinkSupplierDialog, type ProductOption } from "@/components/supplier-rates";
 import {
   BankActions, BankDialog, PrepaidDialog, ContactDialog, ContactRow, ContractDialog, DeleteContractButton, StatusBadge, StatusMenu, SupplierDialog, type BankView,
 } from "../supplier-client";
@@ -90,29 +95,29 @@ export default async function SupplierPage({ params, searchParams }: { params: P
   const products = d.products
     .filter((p) => p.supplierId === s.id || linkOf.has(p.id))
     .sort((a, b) => Number(b.active) - Number(a.active) || (a.serviceCode ?? "").localeCompare(b.serviceCode ?? "") || a.name.localeCompare(b.name));
-  // Khách sạn / tàu: mỗi hạng phòng / cabin là một dịch vụ — lưới giá theo khung mùa của năm
+  // Khách sạn / tàu: mỗi hạng phòng / cabin là một dịch vụ — lưới giá theo khung mùa của năm. Cả trang dùng chung một năm (`?year=`)
+  const isRoom = (p: (typeof products)[number]) => p.supplierId === s.id && (p.category === "HOTEL" || p.category === "CRUISE");
+  const roomYears = priceGrid(products.filter(isRoom).map((p) => p.id), d.productPrices).years;
+  const thisYear = Number(today.slice(0, 4)), nextUp = defaultPriceYear(today), req = Number(sp.year);
+  const year = Number.isInteger(req) && req >= 2000 && req <= 2100 ? req : roomYears.length && !roomYears.includes(nextUp) ? (roomYears.includes(thisYear) ? thisYear : roomYears.filter((y) => y <= thisYear).at(-1) ?? roomYears[0]) : nextUp;
+  const pillYears = [...new Set([...roomYears, thisYear, thisYear + 1])].sort();
   const roomGrids = (["HOTEL", "CRUISE"] as const).filter((c) => types.includes(c) || products.some((p) => p.category === c)).map((category) => {
     const rooms = products.filter((p) => p.category === category && p.supplierId === s.id).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "vi"));
-    const ids = rooms.map((r) => r.id);
-    const thisYear = Number(today.slice(0, 4)), req = Number(sp.year);
-    const years = priceGrid(ids, d.productPrices).years;
-    const year = Number.isInteger(req) && req >= 2000 && req <= 2100 ? req : years.includes(thisYear) || !years.length ? thisYear : years.filter((y) => y <= thisYear + 1).at(-1) ?? years[0];
-    const g = priceGrid(ids, d.productPrices, year);
+    const g = priceGrid(rooms.map((r) => r.id), d.productPrices, year);
     return {
-      category, noun: category === "HOTEL" ? "hạng phòng" : "loại cabin", years, year, slots: g.slots,
-      options: rooms.map((o) => ({ id: o.id, label: optionLabelOf(o, serviceBaseName(o.name, o.optionLabel)) || o.name, active: o.active, needsReview: o.needsReview })),
+      category, noun: category === "HOTEL" ? "hạng phòng" : "loại cabin", slots: g.slots,
+      options: rooms.map((o) => ({ id: o.id, label: optionLabelOf(o, serviceBaseName(o.name, o.optionLabel)) || o.name, active: o.active })),
       cells: Object.fromEntries([...g.cells].map(([pid, m]) => [pid, Object.fromEntries([...m].map(([k, x]) => [k, x.cost]))])),
     };
   });
-  const priceRows = products.filter((p) => !(p.supplierId === s.id && (p.category === "HOTEL" || p.category === "CRUISE"))).map((p) => {
-    const own = p.supplierId === s.id;
-    const ps = d.productPrices.filter((x) => x.productId === p.id && (own ? !x.supplierId : x.supplierId === s.id));
-    const general = ps.filter((x) => x.minPax === undefined && x.maxPax === undefined && x.dayType !== "WEEKEND");
-    const pool = general.length ? general : ps;
-    const cur = own ? priceFor(pool, p.unit, today) : priceFor(pool, p.unit, today, undefined, { supplierId: s.id });
-    const std = own ? undefined : priceFor(d.productPrices.filter((x) => x.productId === p.id), p.unit, today);
-    const lastTo = ps.map((x) => x.validTo).sort().at(-1);
-    return { p, own, link: linkOf.get(p.id), cur, std, lastTo, count: ps.length };
+  // Dịch vụ xe tính từ biểu giá: xem / sửa ở tab Biểu giá xe, không lặp lại ở đây (sửa tay sẽ mất ở lần tính sau)
+  const autoCount = products.filter((p) => p.active && isAutoPriced(p)).length;
+  const rateYear = Math.max(year, thisYear);
+  const priceRows = products.filter((p) => !isRoom(p) && !isAutoPriced(p)).map((p) => {
+    const own = p.supplierId === s.id, sid = own ? undefined : s.id, ps = d.productPrices.filter((x) => x.productId === p.id);
+    const cur = yearPrice(ps, rateYear, today, sid), others = otherPrices(ps, rateYear, today, cur, sid);
+    const old = cur ? undefined : supplierPriceFor(ps, p, s.id, yearWindow(rateYear, today)[0], undefined, d.settings.oldPricePct);
+    return { p, own, link: linkOf.get(p.id), cur, old, others, std: own ? undefined : yearPrice(ps, rateYear, today) };
   });
   const linkable: ProductOption[] = rates
     ? d.products.filter((p) => p.active && !p.supplierId && !linkOf.has(p.id)).map((p) => ({ id: p.id, code: p.code, name: p.optionLabel && !p.name.includes(p.optionLabel) ? `${p.name} — ${p.optionLabel}` : p.name, category: PRODUCT_CATEGORY_LABEL[p.category] }))
@@ -140,7 +145,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
 
   const history = (await auditFor([s.id])).reverse().slice(0, 50);
   const cityOpts = cities.filter((c) => c.active || c.id === s.cityId).map((c) => ({ id: c.id, label: `${c.nameEn} (${c.code})` }));
-  const bankViews: BankView[] = banks.map((b) => ({ id: b.id, bankName: b.bankName, accountNo: b.accountNo, accountName: b.accountName, branch: b.branch, currency: b.currency, isDefault: b.isDefault, note: b.note, verified: b.verifiedAt }));
+  const bankViews: BankView[] = banks.map((b) => ({ id: b.id, bankName: b.bankName, accountNo: b.accountNo, accountName: b.accountName, branch: b.branch, currency: b.currency, isDefault: b.isDefault, note: b.note, verified: b.verifiedAt, canVerify: canVerifySupplierBank(user, b) }));
 
   return (
     <>
@@ -176,7 +181,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
         <UrlTabs value={tab} first={TABS[0]}>
           <TabsList className="max-w-full overflow-x-auto">
             <TabsTrigger value="info">Thông tin</TabsTrigger>
-            <TabsTrigger value="services">Dịch vụ & giá ({products.length})</TabsTrigger>
+            <TabsTrigger value="services">Dịch vụ & giá ({products.length - products.filter(isAutoPriced).length})</TabsTrigger>
             {showTransport && <TabsTrigger value="transport">Biểu giá xe</TabsTrigger>}
             <TabsTrigger value="contracts">Hợp đồng ({contracts.length})</TabsTrigger>
             <TabsTrigger value="bookings">Booking ({bookingRows.length})</TabsTrigger>
@@ -217,7 +222,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
             {seeBank && (
               <Card className="lg:col-span-2">
                 <CardHeader className="flex flex-row items-center justify-between gap-2">
-                  <CardTitle className="text-base">Tài khoản ngân hàng<InfoTip>Chỉ Kế toán / Quản lý thêm, sửa và xác minh. Đổi số tài khoản thì phải xác minh lại (gọi lại NCC qua số đã biết) — chống giả mạo đổi tài khoản.</InfoTip></CardTitle>
+                  <CardTitle className="text-base">Tài khoản ngân hàng<InfoTip>Chỉ Kế toán / Quản lý thêm, sửa và xác minh. Đổi số tài khoản thì phải xác minh lại: gọi NCC qua số đã có trong hồ sơ. Người vừa nhập không tự xác minh, trừ Quản lý; mỗi lần thêm, đổi đều báo Kế toán và Quản lý.</InfoTip></CardTitle>
                   {manageBank && <BankDialog supplierId={s.id} />}
                 </CardHeader>
                 <CardContent className="divide-y">
@@ -241,34 +246,37 @@ export default async function SupplierPage({ params, searchParams }: { params: P
             {roomGrids.map((g) => (
               <Card key={g.category} className="gap-3 pt-4 pb-0">
                 <CardHeader><CardTitle>{g.category === "HOTEL" ? "Hạng phòng" : "Loại cabin"} và giá ({g.options.filter((o) => o.active).length})<InfoTip>Mỗi dòng là một dịch vụ. Gõ giá vào ô rồi Enter; xoá trắng ô = bỏ giá. Dán được cả khối từ Excel. Cột là khung giá: mùa, khoảng ngày, ngày thường / cuối tuần.</InfoTip></CardTitle></CardHeader>
-                <CardContent className="px-0"><OptionsGrid supplierId={s.id} category={g.category} noun={g.noun} options={g.options} slots={g.slots} cells={g.cells} years={g.years} year={g.year} canEdit={rates} canReview={canReviewOptions(user)} allowUsd /></CardContent>
+                <CardContent className="px-0"><OptionsGrid supplierId={s.id} category={g.category} noun={g.noun} options={g.options} slots={g.slots} cells={g.cells} years={pillYears} year={year} canEdit={rates} allowUsd /></CardContent>
               </Card>
             ))}
-            {(priceRows.length > 0 || roomGrids.length === 0) && <>
-            {rates && <div className="flex justify-end"><LinkSupplierDialog supplierId={s.id} products={linkable} /></div>}
+            {autoCount > 0 && <p className="text-sm text-muted-foreground">{autoCount} dịch vụ xe theo tuyến tính từ biểu giá. {showTransport && <Link href={tariffHref(s.id)} className="font-medium text-primary hover:underline">Mở biểu giá xe</Link>}</p>}
+            {(priceRows.length > 0 || (roomGrids.length === 0 && !autoCount)) && <>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <YearPills years={[thisYear, thisYear + 1]} year={rateYear} query="tab=services" />
+              {rates && <LinkSupplierDialog supplierId={s.id} products={linkable} />}
+            </div>
             <Card className="py-0">
               <CardContent className="overflow-x-auto p-0">
-                <Table className="min-w-[52rem]">
+                <Table className="min-w-[46rem]">
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="pl-4">Mã</TableHead>
-                      <TableHead>Dịch vụ</TableHead>
+                      <TableHead className="pl-4">Dịch vụ</TableHead>
                       <TableHead>Đơn vị</TableHead>
-                      <TableHead className="text-right">Giá NCC hiện tại<InfoTip>Giá Thường, mọi ngày, mọi số khách đang áp dụng hôm nay. Sửa ô giá: có dòng giá đang áp dụng thì sửa dòng đó, chưa có thì tạo dòng Thường từ hôm nay đến hết năm. Giá theo mùa / số khách sửa ở trang dịch vụ.</InfoTip></TableHead>
-                      <TableHead className="text-right">Giá chuẩn</TableHead>
-                      <TableHead>Giá có đến</TableHead>
+                      <TableHead className="text-right">Giá NCC {rateYear}<InfoTip>Giá Thường, mọi ngày, mọi số khách. Năm này chưa có giá thì gõ vào ô là tạo dòng giá mới; số mờ là giá cũ báo giá đang tạm lấy. Giá theo mùa, theo số khách sửa ở trang dịch vụ.</InfoTip></TableHead>
+                      <TableHead>Kỳ giá</TableHead>
+                      <TableHead className="text-right">Giá chuẩn {rateYear}</TableHead>
                       {rates && <TableHead className="w-20 pr-4" />}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {priceRows.map(({ p, own, link, cur, std, lastTo, count }) => {
-                      const label = [p.name, p.optionLabel && !p.name.includes(p.optionLabel) ? p.optionLabel : p.vehicle].filter(Boolean).join(" · ");
+                    {priceRows.map(({ p, own, link, cur, old, others, std }) => {
+                      const extra = p.optionLabel && !p.name.includes(p.optionLabel) ? p.optionLabel : p.vehicle;
+                      const label = [p.name, extra].filter(Boolean).join(" · "), currency = (cur ?? old)?.currency ?? "VND";
                       return (
                         <TableRow key={p.id} className={p.active ? "" : "opacity-50"}>
-                          <TableCell className="pl-4 font-mono text-xs text-muted-foreground">{p.code}</TableCell>
-                          <TableCell>
+                          <TableCell className="pl-4">
                             {canViewCatalog(user) ? <Link href={`/catalog/${p.id}`} className="font-medium hover:underline">{p.name}</Link> : <span className="font-medium">{p.name}</span>}
-                            {(p.optionLabel && !p.name.includes(p.optionLabel) ? p.optionLabel : p.vehicle) && <span className="text-muted-foreground"> · {p.optionLabel && !p.name.includes(p.optionLabel) ? p.optionLabel : p.vehicle}</span>}
+                            {extra && <span className="text-muted-foreground"> · {extra}</span>}
                             <div className="text-xs text-muted-foreground">
                               {PRODUCT_CATEGORY_LABEL[p.category]}{p.region && <> · {REGION_LABEL[p.region]}</>} · {own ? "dịch vụ riêng" : "dịch vụ chung"}
                               {link?.preferred && <> · <span className="text-amber-700">★ ưu tiên</span></>}
@@ -278,16 +286,17 @@ export default async function SupplierPage({ params, searchParams }: { params: P
                           <TableCell className="text-sm text-muted-foreground">{UNIT_LABEL[p.unit]}</TableCell>
                           <TableCell className="text-right tabular-nums">
                             {rates
-                              ? <CostCell key={`${cur?.id}:${cur?.cost}`} supplierId={s.id} productId={p.id} priceId={cur?.id} cost={cur?.cost} currency={cur?.currency} label={label} />
-                              : cur ? <>{money(cur.cost)}{cur.currency === "USD" && " USD"}</> : <span className="text-muted-foreground">{count ? "ngoài kỳ giá" : "chưa có giá"}</span>}
+                              ? <YearPriceCell key={`${rateYear}:${cur?.id}:${cur?.cost}`} supplierId={s.id} productId={p.id} year={rateYear} cost={cur?.cost} old={old?.cost} currency={currency} label={label} />
+                              : cur ? moneyCur(cur.cost, cur.currency) : <span className="text-muted-foreground">{old ? moneyCur(old.cost, old.currency) : "—"}</span>}
+                            {others.length > 0 && <div className="text-xs text-muted-foreground">{others.slice(0, 2).map((x) => `${x.label}: ${showNum(x.cost, x.currency ?? "VND")}`).join(" · ")}{others.length > 2 && ` · còn ${others.length - 2} mức`}</div>}
                           </TableCell>
+                          <TableCell className={cn("text-xs", cur ? "text-muted-foreground" : "text-amber-700 dark:text-amber-300")}>{cur ? `${dmy(cur.validFrom)} – ${dmy(cur.validTo)}` : old?.oldYear ? `Chưa có giá ${rateYear}, đang lấy giá ${old.oldYear}` : `Chưa có giá ${rateYear}`}</TableCell>
                           <TableCell className="text-right text-sm text-muted-foreground tabular-nums">{own ? "—" : std ? money(std.cost) : "—"}</TableCell>
-                          <TableCell className={lastTo && lastTo < today ? "text-rose-700" : ""}>{dmy(lastTo)}</TableCell>
                           {rates && <TableCell className="pr-4 text-right">{link && <LinkActions linkId={link.id} preferred={link.preferred} label={label} />}</TableCell>}
                         </TableRow>
                       );
                     })}
-                    {priceRows.length === 0 && <TableRow><TableCell colSpan={7} className="py-8 text-center text-muted-foreground">Chưa có dịch vụ nào gắn NCC này</TableCell></TableRow>}
+                    {priceRows.length === 0 && <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">Chưa có dịch vụ nào gắn NCC này</TableCell></TableRow>}
                   </TableBody>
                 </Table>
               </CardContent>

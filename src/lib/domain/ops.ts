@@ -1,6 +1,6 @@
 import { addDays, diffDays } from "./dates";
 import type { Flight } from "./flights";
-import { payeeKey } from "./suppliers";
+import { isImportCostLine, payeeKey } from "./suppliers";
 import type { Booking, ISODate, OpsService, ServiceStatus, SupplierPayment, Traveller } from "./types";
 
 /**
@@ -81,7 +81,7 @@ export interface CheckItem {
 
 /** Danh sách kiểm tra trước khởi hành */
 export function departureChecklist(input: {
-  booking: Pick<Booking, "adults" | "children" | "finalConfirmationAt" | "startDate">;
+  booking: Pick<Booking, "adults" | "children" | "finalConfirmationAt" | "startDate" | "endDate">;
   travellers: Pick<Traveller, "name" | "passportNo" | "visaStatus">[];
   flights: Pick<Flight, "direction">[];
   services: OpsService[];
@@ -92,6 +92,7 @@ export function departureChecklist(input: {
   const pax = b.adults + b.children;
   const live = services.filter((s) => s.status !== "CANCELLED");
   const open = live.filter(isOpenService);
+  const { outside, pending } = serviceHealth(services, b);
   const needPassport = live.some((s) => s.category === "FLIGHT" || /cruise|du thuyền|tàu/i.test(s.description));
   const noPassport = travellers.filter((t) => !t.passportNo?.trim()).length;
   const supplierDepositSoon = live.filter((s) => s.depositDue && diffDays(today, s.depositDue) <= 3 && s.status !== "BOOKED");
@@ -100,11 +101,34 @@ export function departureChecklist(input: {
     ...(needPassport ? [{ key: "passports", label: "Đủ số hộ chiếu (có vé / tàu)", ok: travellers.length > 0 && noPassport === 0, detail: noPassport ? `thiếu ${noPassport}` : undefined }] : []),
     visaCheck(travellers),
     flightCheck(flights),
-    { key: "services", label: "Mọi dịch vụ đã được NCC xác nhận", ok: live.length > 0 && open.length === 0, detail: open.length ? `còn ${open.length}` : undefined },
+    { key: "services", label: "Mọi dịch vụ đã được NCC xác nhận", ok: live.length > 0 && open.length === 0 && pending === 0, detail: [open.length && `còn ${open.length}`, pending && `${pending} cần đổi / huỷ`].filter(Boolean).join(", ") || undefined },
+    ...(outside ? [{ key: "dates", label: "Dịch vụ trong ngày tour", ok: false, detail: `${outside} dịch vụ ngoài ngày tour` }] : []),
     { key: "holds", label: "Không có giữ chỗ / hạn cọc NCC sắp hết", ok: supplierDepositSoon.length === 0 && !live.some((s) => s.status === "ON_HOLD" && s.holdUntil && diffDays(today, s.holdUntil) <= 2), detail: supplierDepositSoon.length ? `${supplierDepositSoon.length} hạn cọc ≤ 3 ngày` : undefined },
     { key: "deposit", label: "Đã nhận cọc của khách", ok: paid > 0 },
     { key: "final", label: "Sales đã gửi xác nhận cuối cho khách", ok: !!b.finalConfirmationAt },
   ];
+}
+
+/**
+ * Dịch vụ nằm ngoài ngày tour. Bỏ qua: dòng chờ huỷ với NCC, visa (làm trước tour), chuyến bay lệch 1 ngày (bay đêm), đêm liền trước ngày đến
+ * và đêm liền sau ngày về (khách ở thêm).
+ */
+export function outOfTour(s: { date?: ISODate | null; checkOut?: ISODate | null; category: string; status?: string; pendingAction?: string | null }, b: Pick<Booking, "startDate" | "endDate">): boolean {
+  if (!s.date || s.status === "CANCELLED" || s.pendingAction === "CANCEL" || s.category === "VISA" || s.category === "CANCELLATION") return false;
+  const slack = s.category === "FLIGHT" ? 1 : 0;
+  const from = addDays(b.startDate, -slack), to = addDays(b.endDate, slack);
+  if (s.date > to || (s.checkOut ?? s.date) < from) return true;
+  if (!s.checkOut) return s.date < from;
+  return (s.date < b.startDate && s.checkOut > b.startDate) || (s.date < b.endDate && s.checkOut > b.endDate);
+}
+
+/** Tình trạng dịch vụ NCC của 1 booking — đầu trang, Tổng quan và checklist cùng một cách đếm. `ok` = không còn gì phải làm với NCC */
+export function serviceHealth(services: OpsService[], b: Pick<Booking, "startDate" | "endDate">) {
+  const live = services.filter((s) => s.status !== "CANCELLED" && s.category !== "CANCELLATION" && !isImportCostLine(s));
+  const booked = live.filter((s) => s.status === "BOOKED" || s.selfBooked).length;
+  const outside = live.filter((s) => outOfTour(s, b)).length;
+  const pending = live.filter((s) => s.pendingAction).length;
+  return { total: live.length, booked, outside, pending, ok: live.length > 0 && booked === live.length && !outside && !pending };
 }
 
 /** Mốc nhắc: còn ≤ N ngày khởi hành mà checklist chưa đủ */

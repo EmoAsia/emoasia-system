@@ -16,7 +16,7 @@ import { canManageFinance, canOperateBooking, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import type { FormState } from "./finance";
 
-const dateText = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày");
+const dateText = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày").refine((v) => v <= todayISO(), "Ngày không sau hôm nay");
 const text = z.string().trim().max(500).optional().transform((v) => v || undefined);
 const uuidOpt = z.string().uuid().optional().or(z.literal("")).transform((v) => v || undefined);
 const vnd = (n: number) => `${Math.round(n).toLocaleString("vi-VN")}đ`;
@@ -52,6 +52,7 @@ export async function advanceGuide(bookingId: string, _: FormState, form: FormDa
   const r = await load(bookingId, v.resourceId);
   if ("error" in r) return { error: r.error };
   const { b, d, guide } = r;
+  if (b.status === "CANCELLED") return { error: "Booking đã huỷ" };
   const direct = canManageFinance(user);
   if (direct && fundOptionsOf(d)?.length && !fundOptionsOf(d)!.some((f) => f.id === v.accountId)) return { fieldErrors: { accountId: "Chọn quỹ" } };
   const res = await txOrError(await sql(), async (q) => {

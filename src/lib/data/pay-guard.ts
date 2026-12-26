@@ -27,8 +27,8 @@ export async function lockServices(q: Query, ids: string[]) {
   if (!sorted.length) return [];
   const guide = await q<{ b: string }>(`SELECT DISTINCT booking_id AS b FROM app.ops_service WHERE id = ANY($1::uuid[]) AND ${GUIDE_LINE}`, [sorted]);
   if (guide.length) await lockBookings(q, guide.map((x) => x.b));
-  return q<{ id: string; description: string; status: string; amount: number }>(
-    "SELECT id, description, status, (unit_price * quantity) AS amount FROM app.ops_service WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE",
+  return q<{ id: string; description: string; status: string; amount: number; no: string }>(
+    "SELECT id, description, status, (unit_price * quantity) AS amount, (SELECT b.booking_no FROM app.booking b WHERE b.id = s.booking_id) AS no FROM app.ops_service s WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE",
     [sorted],
   );
 }
@@ -57,9 +57,9 @@ export async function guideHeld(q: Query, bookingId: string, resourceId: string,
  * SUPPLIER_PAY / GUIDE_SPEND / tạo đề nghị: số đọc từ `db()` đầu request có thể đã cũ (hai người cùng bấm,
  * đã trả thẳng khi đề nghị còn mở, dịch vụ vừa bị huỷ / giảm giá).
  * `withRequested`: trừ thêm phần đang nằm trong đề nghị còn mở. `byGuide`: guide chi từ tiền đang giữ (không thì tiền guide
- * đang giữ phải trừ vào các dòng của guide trước — tránh vừa tạm ứng vừa trả thẳng).
+ * đang giữ phải trừ vào các dòng của guide trước — tránh vừa tạm ứng vừa trả thẳng). `evenCancelled`: dịch vụ đã huỷ nhưng tiền đã đi, vẫn cho ghi.
  */
-export async function assertPayable(q: Query, items: { serviceId: string; amount: number }[], opts: { withRequested?: boolean; byGuide?: boolean } = {}): Promise<void> {
+export async function assertPayable(q: Query, items: { serviceId: string; amount: number }[], opts: { withRequested?: boolean; byGuide?: boolean; evenCancelled?: boolean } = {}): Promise<void> {
   const want = new Map<string, number>();
   for (const i of items) want.set(i.serviceId, (want.get(i.serviceId) ?? 0) + i.amount);
   const ids = [...want.keys()].sort();
@@ -70,9 +70,10 @@ export async function assertPayable(q: Query, items: { serviceId: string; amount
   for (const [id, amount] of want) {
     const s = byId.get(id);
     if (!s) throw new PayError("Có dịch vụ đã bị xoá khỏi phiếu điều tour — từ chối đề nghị này hoặc tải lại trang");
-    if (s.status === "CANCELLED") throw new PayError(`“${s.description}” đã huỷ — không trả được (phí huỷ ghi ở dòng Phí huỷ)`);
+    if (s.status === "CANCELLED" && opts.evenCancelled) continue;
+    if (s.status === "CANCELLED") throw new PayError(`“${s.description}” (${s.no}) đã huỷ — không trả được (phí huỷ ghi ở dòng Phí huỷ)`);
     const left = Number(s.amount) - (paid.get(id) ?? 0) - (requested.get(id) ?? 0);
-    if (amount > left + 0.5) throw new PayError(left > 0.5 ? `“${s.description}” chỉ còn ${vnd(left)} ${opts.withRequested ? "chưa đề nghị" : "chưa trả"}` : `“${s.description}” ${opts.withRequested && (requested.get(id) ?? 0) > 0 ? "đã có đề nghị thanh toán đủ" : "đã trả đủ"}`);
+    if (amount > left + 0.5) throw new PayError(left > 0.5 ? `“${s.description}” (${s.no}) chỉ còn ${vnd(left)} ${opts.withRequested ? "chưa đề nghị" : "chưa trả"}` : `“${s.description}” (${s.no}) ${opts.withRequested && (requested.get(id) ?? 0) > 0 ? "đã có đề nghị thanh toán đủ" : "đã trả đủ"}`);
   }
   if (!opts.byGuide) await assertNotHeldByGuide(q, want, opts.withRequested);
 }
@@ -90,7 +91,7 @@ async function assertNotHeldByGuide(q: Query, want: Map<string, number>, withReq
     const paid = await sums(q, PAID_SQL, ids), requested = withRequested ? await sums(q, REQUESTED_SQL, ids) : new Map<string, number>();
     const open = lines.reduce((t, l) => t + Math.max(0, Number(l.amount) - (paid.get(l.id) ?? 0) - (requested.get(l.id) ?? 0)), 0);
     const paying = ids.reduce((t, id) => t + (want.get(id) ?? 0), 0);
-    if (paying > open - held + 0.5) throw new PayError(`${g.guide} đang giữ ${vnd(held)} của tour này${withRequested ? " (gồm tạm ứng đang đề nghị)" : ""} — trừ vào khoản này ở Quyết toán guide`);
+    if (paying > 0.5 && paying > open - held + 0.5) throw new PayError(`${g.guide} đang giữ ${vnd(held)} của tour này${withRequested ? " (gồm tạm ứng đang đề nghị)" : ""} — trừ vào khoản này ở Quyết toán guide`);
   }
 }
 

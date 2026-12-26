@@ -1,16 +1,16 @@
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { dbWithCatalog, pricesByProduct, productGroupIndex } from "@/lib/data/repo";
+import { dbWithCatalog, productGroupIndex } from "@/lib/data/repo";
 import { activeTourCount, tourDetail } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
-import { catalogCost } from "@/lib/domain/catalog";
+import { costerFor } from "@/lib/data/quote-source";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import { slimPrices, slimProduct, supplierStars } from "@/lib/domain/catalog-slim";
 import { packRows } from "@/lib/pack-rows";
 import { defaultMargins, type Quote } from "@/lib/domain/quote";
 import { linesFromTour, tourDayCount } from "@/lib/domain/tour";
 import { quotesEnabled } from "@/lib/features";
-import { canEditQuotes, canManageTours, canQuickCreateOption, canViewTours } from "@/lib/rbac";
+import { canEditQuotes, canManageTours, canViewTours } from "@/lib/rbac";
 import { fmtDate } from "@/lib/domain/dates";
 import { requireUser } from "@/lib/session";
 import { QuoteEditor } from "../../quotes/[id]/quote-editor";
@@ -36,14 +36,12 @@ export default async function TourPage({ params }: { params: Promise<{ id: strin
   const groupIndex = productGroupIndex(d.products);
   const nDays = tourDayCount(t.tour.durationDays);
   const usedIds = new Set(t.lines.map((l) => l.productId).filter((x): x is string => !!x));
-  const byProduct = pricesByProduct(d.productPrices);
-  const pricesOf = (pid: string) => byProduct.get(pid) ?? [];
   const stars = supplierStars(d.suppliers);
   const editorProducts = d.products.filter((p) => p.active || usedIds.has(p.id)).map((p) => slimProduct(p, stars));
   // Bản xem thử dựng từ tour (không lưu): số lượng tự tính theo PREVIEW_PAX, giá vốn theo ngày đến
   const lines = linesFromTour(t.lines, nDays, {
     pax: PREVIEW_PAX, rooms: 1,
-    priceOf: (pid, unit, dayNo, nights) => catalogCost(pricesOf(pid), unit, dayNo ? addDays(start, dayNo - 1) : start, { usdRate: d.settings.usdRate, pax: PREVIEW_PAX, nights, oldPct: d.settings.oldPricePct }),
+    costOf: costerFor(d, { startDate: start, usdRate: d.settings.usdRate }),
     groupOf: (pid) => groupIndex.get(pid),
     vehicleRules: d.settings.vehicleRules,
   });
@@ -84,9 +82,7 @@ export default async function TourPage({ params }: { params: Promise<{ id: strin
           editable={editable}
           canRevise={false}
           margins={d.settings}
-          tripHref="/tours"
           tourMode={{ tour: t.tour, usage, requestOptions }}
-          canQuickOption={canQuickCreateOption(user)}
           dayTourCount={editable ? Math.max(0, (await activeTourCount()) - (t.tour.active ? 1 : 0)) : 0}
           dayToursExclude={t.tour.id}
           cities={await citiesData()}

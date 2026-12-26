@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { recordTxn } from "@/lib/data/fin-txn";
 import { assertPayable, assertRefundable, guideHeld, lockBookings, lockServices, PayError, txOrError } from "@/lib/data/pay-guard";
-import { payRequestsData } from "@/lib/data/payment-requests";
+import { deadRequestLines, payRequestsData } from "@/lib/data/payment-requests";
+import { fundError } from "@/lib/data/funds";
 import { audit, db } from "@/lib/data/repo";
 import { insertMany, insertRow } from "@/lib/data/rows";
 import { sql, type Query } from "@/lib/data/sql";
@@ -53,6 +54,7 @@ export async function createPaymentRequest(input: z.input<typeof CreateSchema>):
     const b = d.bookings.find((x) => x.id === sv.bookingId);
     if (!b) return { error: "Có dịch vụ không thuộc booking nào" };
     if (!canManageFinance(user) && !canOperateBooking(user, b)) return { error: `Booking ${b.bookingNo} bạn không phụ trách` };
+    if (sv.pendingAction === "CANCEL") return { error: `“${sv.description}” đang Cần huỷ — huỷ với NCC xong rồi đề nghị trả phần phí huỷ` };
     if (missingPayee(sv)) return { error: `Gắn “${sv.supplierName || sv.description}” vào NCC / guide trong danh sách trước` };
     rows.push({ sv, b, amount: it.amount, supplierKey: payeeKey(sv) ?? sv.supplierName?.toLowerCase(), due: serviceAmount(sv) - (paid.get(sv.id) ?? 0) - (cover.get(sv.id) ?? 0), requested: requested.get(sv.id) ?? 0, label: sv.description, serviceId: sv.id });
   }
@@ -130,29 +132,53 @@ export async function markOrdered(ids: string[], opts: { confirmUnverified?: boo
   const { user, picked, lines, d } = r;
   const un = await unverifiedOf(d, picked);
   if (un.reqs.length && !opts.confirmUnverified) return UNVERIFIED(un.names);
-  const query = (await sql()).query;
-  await query("UPDATE app.payment_request SET status = 'ORDERED', ordered_by_id = $2, ordered_at = now() WHERE id = ANY($1::uuid[]) AND status = 'PENDING'", [picked.map((x) => x.id), user.id]);
-  if (un.reqs.length) await warnUnverified(query, d, lines, user.id, un);
+  const s = await sql();
+  const res = await txOrError(s, async (q) => {
+    const dead = await deadRequestLines(q, picked.map((x) => x.id));
+    if (dead.length) throw new PayError(`${dead.map((x) => x.text).join("; ")} — bấm Từ chối đề nghị này thay vì lập lệnh`);
+    // Trong lúc chờ, khoản này có thể đã được trả thẳng / hoàn rồi: báo trước khi tiền thật đi
+    await checkAmounts(q, picked, lines, {});
+    await q("UPDATE app.payment_request SET status = 'ORDERED', ordered_by_id = $2, ordered_at = now() WHERE id = ANY($1::uuid[]) AND status = 'PENDING'", [picked.map((x) => x.id), user.id]);
+  });
+  if ("error" in res) return { error: res.error };
+  if (un.reqs.length) await warnUnverified(s.query, d, lines, user.id, un);
   await audit(user.id, "payment_request", picked[0].id, "ordered", { ids: picked.map((x) => x.id), ...(un.reqs.length ? { unverifiedBank: un.names } : {}) });
   revalidatePath("/", "layout");
   return { count: picked.length };
 }
 
-const PaidSchema = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày chi"), accountId: z.string().uuid().optional().or(z.literal("")), confirmUnverified: z.boolean().optional() });
+/** Số tiền từng đề nghị còn đúng với số phải trả hiện tại không (đã khoá booking / dịch vụ) */
+async function checkAmounts(q: Query, reqs: PaymentRequest[], lines: { requestId: string; bookingId: string; opsServiceId?: string; amount: number }[], opts: { evenCancelled?: boolean }) {
+  const of = (r: PaymentRequest) => lines.filter((l) => l.requestId === r.id);
+  const pay = reqs.filter((r) => r.kind === "DEPOSIT" || r.kind === "FULL").flatMap(of);
+  if (pay.some((l) => !l.opsServiceId)) throw new PayError("Có dịch vụ đã bị xoá khỏi phiếu điều tour — từ chối đề nghị này");
+  await assertPayable(q, pay.map((l) => ({ serviceId: l.opsServiceId!, amount: l.amount })), opts);
+  for (const r of reqs) {
+    const [l] = of(r);
+    if (r.kind === "REFUND") await assertRefundable(q, l.bookingId, { amount: r.amount, currency: r.currency, originalAmount: r.originalAmount }, r.id);
+    if (r.kind !== "SETTLE") continue;
+    const owed = -(await guideHeld(q, l.bookingId, r.resourceId!));
+    if (l.amount > owed + 0.5) throw new PayError(`Số nợ guide ${r.supplierName ?? ""} đã thay đổi (còn ${money(Math.max(0, owed))}) — từ chối đề nghị này để điều hành quyết toán lại`);
+  }
+}
 
-export async function markPaid(ids: string[], input: z.input<typeof PaidSchema>): Promise<{ error?: string; count?: number }> {
+const PaidSchema = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày chi").refine((v) => v <= todayISO(), "Ngày chi không sau hôm nay"), accountId: z.string().uuid().optional().or(z.literal("")), confirmUnverified: z.boolean().optional() });
+
+/** `evenCancelled`: dịch vụ huỷ sau khi lập lệnh nhưng tiền đã đi → vẫn ghi vào sổ (thành khoản trả thừa, đòi NCC hoàn) */
+export async function markPaid(ids: string[], input: z.input<typeof PaidSchema>, evenCancelled = false): Promise<{ error?: string; count?: number }> {
   const p = PaidSchema.safeParse(input);
   if (!p.success) return { error: p.error.issues[0]?.message };
   const r = await financeLoad(ids, ["ORDERED", "PENDING"]);
   if ("error" in r) return { error: r.error };
   const { user, picked, lines, d } = r;
-  const account = p.data.accountId ? d.finAccounts.find((a) => a.id === p.data.accountId && a.active) : undefined;
-  if (p.data.accountId && !account) return { error: "Quỹ không hợp lệ" };
+  const accountId = p.data.accountId || undefined;
+  const account = d.finAccounts.find((a) => a.id === accountId && a.active);
   if (account?.supplierId && picked.some((x) => x.supplierId !== account.supplierId)) return { error: "Quỹ trả trước chỉ dùng cho đề nghị của đúng NCC đó" };
+  const noFund = fundError(d, accountId, account?.supplierId);
+  if (noFund) return { error: noFund };
   // Đã lập lệnh = đã hỏi ở bước trước; trả bằng tiền trả trước thì không chuyển khoản
   const un = account?.supplierId ? { reqs: [], names: [] } : await unverifiedOf(d, picked.filter((x) => x.status === "PENDING"));
   if (un.reqs.length && !p.data.confirmUnverified) return UNVERIFIED(un.names);
-  const accountId = account?.id;
   const s = await sql();
   const res = await txOrError(s, async (q) => {
     // Khoá mọi booking / dịch vụ một lần, theo thứ tự id như các đường trả tiền khác — khoá dần từng đề nghị có thể khoá chéo nhau
@@ -168,18 +194,14 @@ export async function markPaid(ids: string[], input: z.input<typeof PaidSchema>)
       );
       if (!claimed.length) throw new PayError(`Đề nghị của ${req.supplierName ?? "NCC"} vừa được người khác xử lý — tải lại trang`);
       const base = { date: p.data.date, accountId, note: req.note, batchId: req.id, paymentRequestId: req.id, createdById: user.id };
+      await checkAmounts(q, [req], mine, { evenCancelled });
       if (req.kind === "REFUND") {
         const [l] = ls;
-        await assertRefundable(q, l.bookingId, { amount: req.amount, currency: req.currency, originalAmount: req.originalAmount }, req.id);
         await recordTxn(q, { ...base, batchId: undefined, kind: "CUSTOMER_REFUND", bookingId: l.bookingId, amount: req.amount, currency: req.currency, originalAmount: req.originalAmount, fxRate: req.fxRate, invoiceId: req.invoiceId, counterparty: req.payeeInfo });
       } else if (req.kind === "ADVANCE" || req.kind === "SETTLE") {
         const [l] = ls;
-        const owed = -(await guideHeld(q, l.bookingId, req.resourceId!));
-        if (req.kind === "SETTLE" && l.amount > owed + 0.5) throw new PayError(`Số nợ guide ${req.supplierName ?? ""} đã thay đổi (còn ${money(Math.max(0, owed))}) — từ chối đề nghị này để điều hành quyết toán lại`);
         await recordTxn(q, { ...base, batchId: undefined, kind: "GUIDE_ADVANCE", amount: l.amount, resourceId: req.resourceId, bookingId: l.bookingId, note: req.kind === "SETTLE" ? "Chi bù sau quyết toán" : req.note });
       } else {
-        if (ls.some((l) => !l.opsServiceId)) throw new PayError("Có dịch vụ đã bị xoá khỏi phiếu điều tour — từ chối đề nghị này");
-        await assertPayable(q, ls.map((l) => ({ serviceId: l.opsServiceId!, amount: l.amount })));
         for (const l of ls) await recordTxn(q, { ...base, kind: "SUPPLIER_PAY", amount: l.amount, opsServiceId: l.opsServiceId, bookingId: l.bookingId });
       }
       await tellOwners(q, d, req, ls, user, `Kế toán đã chi ${req.kind === "REFUND" ? "hoàn tiền khách " : ""}${req.supplierName ?? ""} ${money(req.amount)}`);

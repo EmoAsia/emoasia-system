@@ -2,7 +2,9 @@
  * Tự gán ngày cho 1 dịch vụ theo chương trình (Overnight + Destinations của từng ngày) — bảng tick gọn.
  * Dòng có ngày đúng bằng kết quả ở đây = "tự gán" (tự đổi theo khi chương trình đổi); khác = "sửa tay".
  */
-import type { ProductCategory, Unit } from "./catalog";
+import type { Product, ProductCategory, Unit } from "./catalog";
+import type { City } from "./city";
+import { guideDayWeight } from "./quote-auto";
 import { gridRows, isNightly, rowKeyOf, runs, setRowDays, type GridLine } from "./tick-grid";
 
 export interface AutoDay {
@@ -18,7 +20,16 @@ export interface AutoProduct {
   unit: Unit;
   name: string;
   cityIds?: string[];
+  /** Các thành phố cùng miền với dịch vụ (guide miền Bắc, xe sân bay Nội Bài); trống = không rõ miền */
+  areaIds?: string[];
 }
+
+/** Dịch vụ danh mục + miền của nó, dùng cho mọi quy tắc tự gán / cảnh báo sai nơi ở file này */
+export function autoProduct(p: Pick<Product, "category" | "unit" | "name" | "cityIds" | "region">, cities: Pick<City, "id" | "region">[]): AutoProduct {
+  const region = p.region ?? cities.find((c) => p.cityIds?.includes(c.id))?.region;
+  return { category: p.category, unit: p.unit, name: p.name, cityIds: p.cityIds, areaIds: region ? cities.filter((c) => c.region === region).map((c) => c.id) : undefined };
+}
+
 export interface AutoDays {
   /** Ngày (với khách sạn / du thuyền: đêm) — rỗng khi `whole` */
   days: number[];
@@ -37,6 +48,17 @@ const PICKUP = /\b(don|pick ?up|arrival)\b/;
 const DROPOFF = /\b(tien|drop ?off|departure|see ?off)\b/;
 const AIRPORT = /(san bay|airport|\bsb\b)/;
 
+/**
+ * Các chặng ở miền của dịch vụ: chuỗi đêm liền nhau nghỉ trong miền (đêm chưa chọn nơi nghỉ coi như chưa rời chỗ cũ).
+ * Theo miền chứ không theo thành phố: Hà Nội – Hạ Long – Hà Nội đi đường bộ, không ra sân bay giữa tour. [] = không rõ / không tới miền đó.
+ */
+function areaStays(p: AutoProduct, days: AutoDay[]): [number, number][] {
+  const nights = days.filter((d) => d.dayNo < days.length).sort((a, b) => a.dayNo - b.dayNo);
+  const here = (id: string) => !!p.areaIds?.includes(id);
+  let cur = nights.find((d) => d.cityId)?.cityId;
+  return runs(nights.filter((d) => { cur = d.cityId ?? cur; return !!cur && here(cur); }).map((d) => d.dayNo));
+}
+
 export function autoDaysFor(p: AutoProduct, days: AutoDay[]): AutoDays {
   const n = days.length;
   if (!n) return { days: [], whole: true };
@@ -50,20 +72,26 @@ export function autoDaysFor(p: AutoProduct, days: AutoDay[]): AutoDays {
     return { days: nights, whole: false };
   }
 
-  // Đón / tiễn sân bay: ngày đầu / ngày cuối
+  // Đón / tiễn sân bay: ngày tới / ngày rời miền có sân bay đó (Nội Bài ở tour Hà Nội – Hội An – Sài Gòn: đón ngày 1, tiễn hôm bay vào Hội An);
+  // chưa rõ nơi nghỉ thì ngày đầu / ngày cuối
   if (p.category === "TRANSPORT" && AIRPORT.test(name)) {
     const pick = PICKUP.test(name), drop = DROPOFF.test(name);
-    if (pick && drop) return { days: n > 1 ? [1, n] : [1], whole: false };
-    if (pick) return { days: [1], whole: false };
-    if (drop) return { days: [n], whole: false };
+    const stays = areaStays(p, days);
+    const at = [...(pick ? (stays.length ? stays.map(([a]) => a) : [1]) : []), ...(drop ? (stays.length ? stays.map(([, b]) => b + 1) : [n]) : [])];
+    if (at.length) return { days: [...new Set(at)].sort((a, b) => a - b), whole: false };
   }
 
   const perDay = p.category === "GUIDE" || (p.category === "TRANSPORT" && p.unit === "DAY");
 
   // Không gắn thành phố
   if (!pc.length) {
-    // Guide / xe theo ngày: mọi ngày (gán lại được từng ngày)
-    if (perDay) return { days: days.map((d) => d.dayNo), whole: false };
+    // Guide / xe theo ngày: các ngày ở miền của dịch vụ (ngày chưa ghi nơi nào, ngày về: theo ngày trước đó); không rõ miền → mọi ngày
+    if (perDay) {
+      const sorted = [...days].sort((a, b) => a.dayNo - b.dayNo);
+      let last = citiesOfDay(sorted.find((d) => citiesOfDay(d).length)); // nơi đang ở, tính tới ngày đang xét
+      const here = sorted.filter((d) => { const cs = citiesOfDay(d); const at = cs.length ? cs : last; last = d.cityId ? [d.cityId] : at; return !p.areaIds || !at.length || at.some((c) => p.areaIds!.includes(c)); });
+      return { days: here.map((d) => d.dayNo), whole: false };
+    }
     // Theo khách / ngày (nước, tips) hoặc 1 lần (visa, bảo hiểm, phụ thu): cả tour
     return { days: [], whole: true };
   }
@@ -91,6 +119,32 @@ export function autoDaysFor(p: AutoProduct, days: AutoDay[]): AutoDays {
     return words.length > 0 && words.some((w) => text.includes(w));
   });
   return { days: [hit ?? cityDays[0]], whole: false };
+}
+
+/**
+ * Ngày dùng dịch vụ mà chương trình không ở nơi đó. Khách sạn / tàu phải đúng thành phố; dịch vụ đi trong ngày chỉ xét khác miền,
+ * và tính cả nơi nghỉ đêm trước (ngày chuyển chặng còn dùng dịch vụ ở nơi cũ).
+ */
+export function offPlaceDays(p: AutoProduct, used: number[], days: AutoDay[]): number[] {
+  const nightly = isNightlyP(p);
+  const ok = [...(p.cityIds ?? []), ...(nightly ? [] : p.areaIds ?? [])];
+  if (!ok.length || (nightly && !p.cityIds?.length) || ANYWHERE.has(p.category)) return [];
+  return used.filter((d) => {
+    const at = (x: number) => days.find((y) => y.dayNo === x);
+    const cs = [...citiesOfDay(at(d)), ...(nightly ? [] : citiesOfDay(at(d - 1)).slice(-1))];
+    return cs.length > 0 && !cs.some((c) => ok.includes(c));
+  });
+}
+
+/** Khoản không phụ thuộc nơi ở dù danh mục có ghi miền (nước, tips, eVisa…) */
+const ANYWHERE: ReadonlySet<ProductCategory> = new Set(["WATER", "TIPS", "INSURANCE", "EVISA", "SURCHARGE", "FLIGHT"]);
+
+/** Ngày đang tính từ 2 dịch vụ guide cả ngày trở lên (guide miền Bắc + guide miền Trung cùng gán mọi ngày) */
+export function doubleGuideDays(lines: Pick<GridLine, "category" | "name" | "productId" | "dayNo">[]): { days: number[]; names: string[] } | undefined {
+  const by = new Map<number, Set<string>>();
+  for (const l of lines) if (l.category === "GUIDE" && l.dayNo && guideDayWeight(l.name) >= 1) by.set(l.dayNo, (by.get(l.dayNo) ?? new Set()).add(l.name));
+  const hit = [...by].filter(([, s]) => s.size > 1).sort((a, b) => a[0] - b[0]);
+  return hit.length ? { days: hit.map(([d]) => d), names: [...new Set(hit.flatMap(([, s]) => [...s]))] } : undefined;
 }
 
 /** So ngày của 1 dòng với kết quả tự gán */

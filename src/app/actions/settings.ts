@@ -10,7 +10,7 @@ import { todayISO } from "@/lib/domain/dates";
 import { stripThousands } from "@/lib/domain/money-text";
 import { ROLES, TEAMS } from "@/lib/domain/types";
 import { normVehicleRules, vehicleRulesError, type VehicleRule } from "@/lib/domain/quote-auto";
-import { canManageBusinessSettings, isAdmin } from "@/lib/rbac";
+import { canEditOps, canManageBusinessSettings, canWorkAsSales, isAdmin } from "@/lib/rbac";
 import { revokeUserApiTokens } from "@/lib/auth/api-token";
 import { generateTempPassword, hashPassword } from "@/lib/auth/password";
 import { revokeUserSessions } from "@/lib/auth/session";
@@ -96,15 +96,23 @@ export async function saveUser(userId: string | null, _: FormState, form: FormDa
       await revokeUserSessions(u.id);
       await revokeUserApiTokens(query, u.id, me.id);
     } else if (u.email.toLowerCase() !== data.email || u.loginMethods.some((m) => !data.loginMethods.includes(m))) {
-      await revokeUserSessions(u.id, u.id === me.id); // đổi email / bỏ cách đăng nhập → phiên mở theo cách cũ hết dùng
+      // đổi email / bỏ cách đăng nhập → phiên và kết nối AI mở theo cách cũ hết dùng
+      await revokeUserSessions(u.id, u.id === me.id);
+      if (u.id !== me.id) await revokeUserApiTokens(query, u.id, me.id);
     }
   } else {
     const id = await insertRow((await sql()).query, "app_user", data);
     await audit(me.id, "app_user", id, "create", { email: data.email, role: data.role });
   }
   revalidatePath("/admin/users");
-  // Vừa khoá người còn việc → nhắc chuyển cho người khác (việc không tự chuyển)
-  const left = userId && !data.active && d.users.find((u) => u.id === userId)?.active ? openWorkText(openWork(userId, d, todayISO())) : "";
+  // Vừa khoá, hoặc đổi sang vai trò không làm được việc cũ, mà còn việc → nhắc chuyển cho người khác (việc không tự chuyển)
+  const was = userId ? d.users.find((u) => u.id === userId) : undefined;
+  let left = "";
+  if (was?.active) {
+    const w = openWork(was.id, d, todayISO()), now = { ...was, ...data };
+    const keepsSales = canWorkAsSales(now) || !canWorkAsSales(was), keepsOps = canEditOps(now) || !canEditOps(was);
+    left = openWorkText({ requests: keepsSales ? 0 : w.requests, sales: keepsSales ? 0 : w.sales, ops: keepsOps ? 0 : w.ops });
+  }
   return { ok: true, notice: left ? `${data.name} còn ${left} — chuyển cho người khác` : undefined };
 }
 
@@ -120,7 +128,6 @@ const SettingsSchema = z.object({
   fundHolders: z.string(),
   depositPercent: pct.optional(),
   quoteValidDays: numIn("Số ngày từ 1 đến 365", 1, 365, { int: true }).optional(),
-  quoteRounding: z.enum(["UP", "SHEET"]).optional(),
   companyWhatsapp: z.string().trim().max(50).optional(),
   companyEmail: z.string().trim().max(200).optional(),
   companyWebsite: z.string().trim().max(200).optional(),
@@ -224,7 +231,7 @@ export async function saveAiAccess(_: FormState, form: FormData): Promise<FormSt
 
 export type TempPasswordState = { error?: string; tempPassword?: string };
 
-/** Quản trị đặt mật khẩu tạm: người dùng phải đổi ở lần đăng nhập đầu; mọi phiên cũ bị thu hồi */
+/** Quản trị đặt mật khẩu tạm: người dùng phải đổi ở lần đăng nhập đầu; mọi phiên và kết nối AI cũ bị thu hồi, hết tạm khoá */
 export async function setTempPassword(userId: string): Promise<TempPasswordState> {
   const me = await requireUser();
   if (!isAdmin(me)) return { error: "Chỉ Quản trị được đặt mật khẩu tạm" };
@@ -234,14 +241,29 @@ export async function setTempPassword(userId: string): Promise<TempPasswordState
   if (!u) return { error: "Không tìm thấy người dùng" };
   const temp = generateTempPassword();
   const methods = [...new Set([...u.loginMethods, "password"])];
-  await (await sql()).query(
-    `UPDATE app.app_user SET password_hash = $2, must_change_password = true, failed_logins = 0, locked_until = NULL, login_methods = $3 WHERE id = $1`,
-    [u.id, await hashPassword(temp), methods],
-  );
+  const { query } = await sql();
+  await query(`UPDATE app.app_user SET password_hash = $2, must_change_password = true, login_methods = $3 WHERE id = $1`, [u.id, await hashPassword(temp), methods]);
+  const email = u.email.toLowerCase();
+  await query("DELETE FROM app.rate_limit WHERE starts_with(key, $1) OR key = $2", [`login:${email}:`, `login-email:${email}`]);
   await revokeUserSessions(u.id);
+  await revokeUserApiTokens(query, u.id, me.id);
   await audit(me.id, "app_user", u.id, "temp_password_set");
   revalidatePath("/admin/users");
   return { tempPassword: temp };
+}
+
+/** Đăng xuất 1 người khỏi mọi thiết bị và ngắt kết nối AI (mất máy, nghi lộ tài khoản); không đụng mật khẩu */
+export async function signOutEverywhere(userId: string): Promise<{ error?: string; ok?: boolean }> {
+  const me = await requireUser();
+  if (!isAdmin(me)) return { error: "Chỉ Quản trị được đăng xuất người khác" };
+  const blocked = await forbidWhileImpersonating();
+  if (blocked) return { error: blocked };
+  const u = await getUser(userId);
+  if (!u) return { error: "Không tìm thấy người dùng" };
+  await revokeUserSessions(u.id, u.id === me.id);
+  await revokeUserApiTokens((await sql()).query, u.id, me.id);
+  await audit(me.id, "app_user", u.id, "signed_out_everywhere");
+  return { ok: true };
 }
 
 const KpiTiersSchema = z
