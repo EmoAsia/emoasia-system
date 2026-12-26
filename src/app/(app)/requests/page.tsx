@@ -110,7 +110,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
           <>
           <ViewSwitch path="/requests" views={VIEWS} value={view} />
           {unlinked > 0 && (
-            <Button asChild size="sm" variant="outline"><Link href="/requests/link"><Link2 /> Nối booking <span className="tabular-nums">{unlinked}</span></Link></Button>
+            <Button asChild size="sm" variant="outline"><Link href="/requests/link"><Link2 /> <span className="max-sm:sr-only">Nối booking</span> <span className="tabular-nums">{unlinked}</span></Link></Button>
           )}
           {can(user, "request.create") ? (
             <NewRequestDialog

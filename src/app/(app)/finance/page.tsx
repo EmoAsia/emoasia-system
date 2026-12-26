@@ -68,7 +68,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       />
       <PageBody>
         <FinanceNav tabs={tabs} active="overview" />
-        <div className={cn("grid gap-4 sm:grid-cols-2", cash.funds ? "xl:grid-cols-5" : "xl:grid-cols-4")}>
+        <div className={cn("grid grid-cols-2 gap-2.5 sm:gap-4", cash.funds ? "xl:grid-cols-5" : "xl:grid-cols-4")}>
           {cash.funds > 0 && <StatCard label="Tiền đang có" value={moneyShort(cash.total)} tone={cash.total < 0 ? "bad" : undefined} hint={cash.usd ? <>{moneyShort(cash.vnd)} VND + {showNum(cash.usd, "USD")} USD</> : `${cash.funds} quỹ`} info="Tổng số dư các quỹ, USD quy theo tỷ giá Thông số; không gồm tiền trả trước ở NCC và khoản chưa ghi quỹ." />}
           <StatCard label="Khách còn phải trả" value={moneyShort(arTotal)} hint={`${arRows.length} booking`} />
           <StatCard label="Quá hạn thu" value={moneyShort(arTotal - byBucket.get("CURRENT")!)} tone={arTotal - byBucket.get("CURRENT")! > 0 ? "bad" : "good"} hint={`${arRows.filter((r) => r.worst > 0).length} booking quá hạn`} />

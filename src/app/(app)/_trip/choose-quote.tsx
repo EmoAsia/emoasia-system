@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { CheckCircle2, Undo2 } from "lucide-react";
@@ -12,7 +13,7 @@ export function ChooseQuoteButton({ id, revision, chosenRevision, on }: { id: st
   const [pending, start] = useRun();
   const router = useRouter();
   const run = () => start(async () => {
-    if (on && chosenRevision && !confirm(`RV${chosenRevision} đang là bản khách chốt — chuyển sang RV${revision}?`)) return;
+    if (on && chosenRevision && !(await confirmDialog(`RV${chosenRevision} đang là bản khách chốt — chuyển sang RV${revision}?`, "Chuyển"))) return;
     const r = await chooseQuote(id, on);
     if (r.error) toast.error(r.error);
     else { toast.success(on ? `RV${revision} · khách chốt` : `Đã bỏ chốt RV${revision}`); router.refresh(); }

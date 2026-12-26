@@ -34,9 +34,9 @@ export function arRowsOf(ar: Receivable[]): { rows: ArRow[]; byBucket: Map<Aging
 export function ArTable({ rows, byBucket, total, users, bookings }: { rows: ArRow[]; byBucket: Map<AgingBucket, number>; total: number; users: Map<string, User>; bookings: Map<string, Booking> }) {
   return (
     <>
-            <div className="grid gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
               {AGING_BUCKETS.map((k) => (
-                <div key={k} className="rounded-lg border p-3">
+                <div key={k} className="rounded-lg border bg-card p-3">
                   <div className="text-xs text-muted-foreground">{AGING_LABEL[k]}</div>
                   <div className={cn("text-lg font-semibold tabular-nums", k !== "CURRENT" && byBucket.get(k)! > 0 && "text-rose-700")}>{money(byBucket.get(k))}</div>
                   <div className="mt-1 h-1.5 rounded bg-muted"><div className={cn("h-full rounded", k === "CURRENT" ? "bg-muted-foreground/40" : "bg-rose-500")} style={{ width: `${total ? (byBucket.get(k)! / total) * 100 : 0}%` }} /></div>

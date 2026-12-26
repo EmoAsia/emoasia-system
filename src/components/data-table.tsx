@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { textMatcher } from "@/lib/search-text";
 import { cn } from "@/lib/utils";
+import { promptDialog } from "@/components/confirm-dialog";
 import { SelectionBar } from "@/components/lean";
 import { PIN, PinnedHScroll } from "@/components/sticky-hscroll";
 import { inPeriod, periodOptions, periodRange, type PeriodDir, type PeriodKey } from "@/lib/domain/period";
@@ -449,8 +450,8 @@ export function DataTable<T>({
           ))}
           <DropdownMenuSeparator />
           <DropdownMenuItem
-            onSelect={() => {
-              const name = window.prompt("Tên bộ lọc (vd: Quá hạn follow-up của tôi)")?.trim();
+            onSelect={async () => {
+              const name = await promptDialog("Tên bộ lọc", "Lưu");
               if (!name) return;
               saveViews([...views.filter((x) => x.name !== name), { name, state: { sorting, filters, visibility, query, period: per, quick } }].slice(-10));
             }}
@@ -647,7 +648,8 @@ export function DataTable<T>({
             Xoá lọc <X />
           </Button>
         )}
-        <div className="ml-auto flex items-center gap-2">
+        <div className={cn("ml-auto flex items-center gap-2", pagerTop && "max-md:w-full")}>
+          {pagerTop && <span className="mr-auto text-sm text-muted-foreground md:hidden">{count}</span>}
           {todoItems && <TodoMenu items={todoItems} total={todoTotal} active={quick} onPick={(k: string) => ctl.toggleQuick(k)} />}
           {toolbar}
         </div>
@@ -657,8 +659,8 @@ export function DataTable<T>({
       {!summaryTop && summary?.(baseRows, ctl)}
 
       {pagerTop && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-          <div className="flex items-center max-md:hidden">{pagerStart}</div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground max-md:hidden">
+          <div className="flex items-center">{pagerStart}</div>
           <div className="ml-auto flex items-center gap-3">
             {count}
             {pages}

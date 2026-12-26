@@ -41,7 +41,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   const month = parseMonth((await searchParams).m, current);
   return (
     <>
-      <PageHeader title={`Tổng quan · Tháng ${fmtMonth(month)}`} actions={<MonthPicker value={month} current={current} />} />
+      <PageHeader title="Tổng quan" actions={<MonthPicker value={month} current={current} />} />
       <PageBody>
         {user.role === "MARKETING" ? <MarketingDashboard user={user} month={month} today={today} /> : <CompanyDashboard user={user} month={month} today={today} />}
       </PageBody>

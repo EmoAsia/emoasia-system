@@ -304,7 +304,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
       actions: (
         <>
           {editable && <ServiceDialog bookingId={b.id} category={s.category} s={s} catalog={catalog} />}
-          {editable && <DeleteServiceButton bookingId={b.id} serviceId={s.id} />}
+          {editable && <DeleteServiceButton bookingId={b.id} serviceId={s.id} name={s.description} />}
           <ServiceRowMenu
             bookingId={b.id} bookingNo={b.bookingNo} serviceId={s.id} label={s.description} today={today}
             send={editable ? sendProps(s) : undefined}

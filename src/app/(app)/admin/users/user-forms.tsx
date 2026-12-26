@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { useState } from "react";
 import { toast } from "sonner";
 import { KeyRound, LogIn, Pencil, Plus } from "lucide-react";
@@ -170,11 +171,10 @@ export function ImpersonateButton({ userId, name }: { userId: string; name: stri
       title="Đăng nhập thay"
       disabled={pending}
       onClick={() =>
-        confirm(`Đăng nhập thay ${name}? Bạn sẽ thấy và thao tác như người này trong 1 giờ; mọi thao tác được ghi nhật ký.`) &&
-        start(async () => {
+        confirmDialog(`Đăng nhập thay ${name}? Bạn sẽ thấy và thao tác như người này trong 1 giờ; mọi thao tác được ghi nhật ký.`, "Đăng nhập thay").then((ok) => { if (ok) start(async () => {
           const r = await startImpersonation(userId);
           if (r?.error) toast.error(r.error);
-        })
+        }); })
       }
     >
       <LogIn className="size-4" />

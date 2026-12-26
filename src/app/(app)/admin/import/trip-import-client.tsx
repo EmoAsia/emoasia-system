@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Repeat, Upload } from "lucide-react";
 import { toast } from "sonner";
@@ -83,7 +84,7 @@ export function TripImport() {
                   <label className="flex items-center gap-2 text-sm">
                     <input type="checkbox" name="confirm" className="size-4" /> Đã xem kết quả chạy thử
                   </label>
-                  <Button type="button" disabled={pending || total("create") + total("update") === 0} onClick={() => confirm(`Nhập ${preview.fileName}: tạo ${total("create")}, sửa ${total("update")} dòng?`) && run("import")}>
+                  <Button type="button" disabled={pending || total("create") + total("update") === 0} onClick={() => confirmDialog(`Nhập ${preview.fileName}: tạo ${total("create")}, sửa ${total("update")} dòng?`, "Nhập").then((ok) => { if (ok) run("import"); })}>
                     <Upload /> {pending ? "Đang nhập…" : `Nhập (tạo ${total("create")} · sửa ${total("update")})`}
                   </Button>
                   {preview.placeholders.length > 0 && <span className="text-sm text-amber-700 dark:text-amber-400">Sẽ tạo tài khoản tạm đã khoá: {preview.placeholders.join(", ")}</span>}

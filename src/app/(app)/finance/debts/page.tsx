@@ -50,7 +50,7 @@ export default async function DebtsPage() {
       <PageHeader title="Tài chính" actions={<Button asChild variant="outline" size="sm"><a href="/api/finance/report?t=debts"><Download /> Excel</a></Button>} />
       <PageBody>
         <FinanceNav tabs={tabs} active="debts" />
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4">
           <StatCard label="Khách còn nợ" value={moneyShort(ar.total)} hint={<>{ar.rows.length} booking{owedBack.length > 0 && <> · phải trả lại khách {moneyShort(owedBack.reduce((t, x) => t + x.amount, 0))}</>}</>} />
           <StatCard label="Còn nợ NCC" value={moneyShort(apTot.total)} hint={<>Quá hạn {moneyShort(apTot.d1_30 + apTot.d31_60 + apTot.d60)}{over.length > 0 && <> · NCC phải hoàn {moneyShort(over.reduce((t, x) => t + x.over, 0))}</>}</>} tone={apTot.d1_30 + apTot.d31_60 + apTot.d60 > 0 ? "warn" : undefined} />
           <StatCard label="Guide đang giữ" value={moneyShort(held)} hint={<>{guides.length} chuyến chưa quyết toán{owedGuide > 0.5 && <> · công ty nợ guide {moneyShort(owedGuide)}</>}</>} tone={guides.length ? "warn" : undefined} />

@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { CalendarClock, Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -168,7 +169,7 @@ export function LeaveDecisionButtons({ leaveId, className }: { leaveId: string; 
 /** `name` = huỷ đơn của người khác: bắt buộc lý do, nhân viên nhận thông báo */
 export function CancelLeaveButton({ leaveId, name }: { leaveId: string; name?: string }) {
   const { pending, run } = useRun();
-  if (!name) return <Button size="sm" variant="ghost" disabled={pending} onClick={() => confirm("Huỷ đơn nghỉ này?") && run(() => cancelLeave(leaveId), "Đã huỷ đơn")}>Huỷ</Button>;
+  if (!name) return <Button size="sm" variant="ghost" disabled={pending} onClick={() => confirmDialog("Huỷ đơn nghỉ này?", "Huỷ đơn").then((ok) => { if (ok) run(() => cancelLeave(leaveId), "Đã huỷ đơn"); })}>Huỷ</Button>;
   return (
     <ActionDialog
       trigger={<Button size="sm" variant="ghost">Huỷ</Button>}
@@ -199,7 +200,7 @@ export function AdjustmentDialog({ employee, year, rows }: { employee: { id: str
                 <li key={a.id} className="flex items-center gap-2 px-3 py-1.5">
                   <b className="w-12 shrink-0 tabular-nums">{a.days > 0 ? "+" : ""}{num(a.days)}</b>
                   <span className="min-w-0 flex-1">{a.note}<span className="block text-xs text-muted-foreground">{a.year}{a.createdAt ? ` · ${fmtDate(vnDay(a.createdAt))}` : ""}{a.by ? ` · ${a.by}` : ""}</span></span>
-                  <Button type="button" size="icon" variant="ghost" className="size-7" disabled={pending} aria-label={`Xoá ${a.note ?? "điều chỉnh"}`} onClick={() => confirm("Xoá điều chỉnh này?") && run(() => deleteLeaveAdjustment(a.id), "Đã xoá")}><Trash2 /></Button>
+                  <Button type="button" size="icon" variant="ghost" className="size-7" disabled={pending} aria-label={`Xoá ${a.note ?? "điều chỉnh"}`} onClick={() => confirmDialog("Xoá điều chỉnh này?", "Xoá").then((ok) => { if (ok) run(() => deleteLeaveAdjustment(a.id), "Đã xoá"); })}><Trash2 /></Button>
                 </li>
               ))}
             </ul>
@@ -267,7 +268,7 @@ export function HolidayDialog() {
 
 export function DeleteHolidayButton({ date, name }: { date: string; name: string }) {
   const { pending, run } = useRun();
-  return <Button size="icon" variant="ghost" className="size-7" disabled={pending} aria-label={`Xoá ${name} ${fmtDate(date)}`} onClick={() => confirm(`Xoá ${name} ${fmtDate(date)}? Đơn nghỉ trùng ngày này bị tính thêm ngày.`) && run(() => deleteHoliday(date), "Đã xoá")}><Trash2 /></Button>;
+  return <Button size="icon" variant="ghost" className="size-7" disabled={pending} aria-label={`Xoá ${name} ${fmtDate(date)}`} onClick={() => confirmDialog(`Xoá ${name} ${fmtDate(date)}? Đơn nghỉ trùng ngày này bị tính thêm ngày.`, "Xoá").then((ok) => { if (ok) run(() => deleteHoliday(date), "Đã xoá"); })}><Trash2 /></Button>;
 }
 
 /* ---------------- Hồ sơ nhân viên ---------------- */
@@ -362,7 +363,7 @@ export function SalaryDialog({ employee, levels, months }: { employee: { id: str
                     {[l.insuranceBase ? `BH ${l.insuranceBase.toLocaleString("vi-VN")}` : "Chưa đóng BH", l.allowance ? `Phụ cấp ${l.allowance.toLocaleString("vi-VN")}` : "", l.note].filter(Boolean).join(" · ")}
                   </span>
                 </span>
-                {levels.length > 1 && <Button type="button" size="icon" variant="ghost" className="size-7" disabled={pending} aria-label={`Xoá mức từ ${fmtMonth(l.fromMonth)}`} onClick={() => confirm(`Xoá mức lương từ ${fmtMonth(l.fromMonth)}?`) && run(() => deleteSalary(l.id), "Đã xoá")}><Trash2 /></Button>}
+                {levels.length > 1 && <Button type="button" size="icon" variant="ghost" className="size-7" disabled={pending} aria-label={`Xoá mức từ ${fmtMonth(l.fromMonth)}`} onClick={() => confirmDialog(`Xoá mức lương từ ${fmtMonth(l.fromMonth)}?`, "Xoá").then((ok) => { if (ok) run(() => deleteSalary(l.id), "Đã xoá"); })}><Trash2 /></Button>}
               </li>
             ))}
           </ul>

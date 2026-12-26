@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { keepValues } from "@/components/action-dialog";
 import { Check, Copy } from "lucide-react";
 import { useActionState, useState } from "react";
@@ -109,8 +110,8 @@ export function RevokeButton({ id, name }: { id: string; name: string }) {
       variant="outline"
       disabled={pending}
       aria-label={`Thu hồi token ${name}`}
-      onClick={() => {
-        if (!confirm(`Thu hồi token “${name}”? Máy đang dùng token này sẽ mất kết nối ngay.`)) return;
+      onClick={async () => {
+        if (!(await confirmDialog(`Thu hồi token “${name}”? Máy đang dùng token này sẽ mất kết nối ngay.`, "Thu hồi"))) return;
         start(async () => {
           const r = await revokeApiTokenAction(id);
           if (r.error) toast.error(r.error);

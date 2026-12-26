@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CalendarPlus, Pencil, Plus, Search, Trash2 } from "lucide-react";
@@ -200,8 +201,8 @@ export function DeletePriceButton({ productId, id }: { productId: string; id: st
       size="icon"
       aria-label="Xoá dòng giá"
       disabled={pending}
-      onClick={() => {
-        if (!confirm("Xoá dòng giá này?")) return;
+      onClick={async () => {
+        if (!(await confirmDialog("Xoá dòng giá này?", "Xoá"))) return;
         start(async () => {
           const r = await deletePrice(productId, id);
           if (r.error) toast.error(r.error);
@@ -390,7 +391,7 @@ export function AutoTagCitiesButton() {
           const r = await autoTagProductCities(false);
           if (r.error) return void toast.error(r.error);
           if (!r.matched) return void toast.info(`${r.untagged} dịch vụ chưa gắn thành phố — không nhận ra thành phố nào trong tên`);
-          const ok = confirm(`Gắn thành phố cho ${r.matched} / ${r.untagged} dịch vụ chưa gắn (theo tên). Ví dụ:\n\n${r.samples?.join("\n")}\n\nDịch vụ đã gắn giữ nguyên. Tiếp tục?`);
+          const ok = await confirmDialog(`Gắn thành phố cho ${r.matched} / ${r.untagged} dịch vụ chưa gắn (theo tên). Ví dụ:\n\n${r.samples?.join("\n")}\n\nDịch vụ đã gắn giữ nguyên. Tiếp tục?`, "Gắn thành phố");
           if (!ok) return;
           const a = await autoTagProductCities(true);
           if (a.error) toast.error(a.error);
