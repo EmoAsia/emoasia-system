@@ -5,7 +5,8 @@ import { BLOCK_KIND_EN, depositText, parseDayImages, richBlocks, richInline, sle
 import { excludedList, includedFromLines, includedList, isWholeList } from "@/lib/domain/included";
 import { canConfirmProgram, programStatus } from "@/lib/domain/program-state";
 import { serviceNameEn } from "@/lib/domain/service-name";
-import { itineraryLink, type Quote } from "@/lib/domain/quote";
+import { headCount, partyEn } from "@/lib/domain/guests";
+import { guestSplit, hasChildRate, itineraryLink, type Quote } from "@/lib/domain/quote";
 import { LAND_INCL_OVERSEAS, cleanTiers, programPriceTable } from "@/lib/domain/quote-tiers";
 import { catalogCurrency, fmtMoney, singleRow, singleUnit, type PriceRow } from "@/lib/domain/quote-price";
 import { messageVars, whatsappLink } from "@/lib/domain/message";
@@ -38,9 +39,11 @@ function dateRange(start: string, end: string) {
 /** Dữ liệu khối giá (cột phải / bản in / thanh đáy mobile) */
 interface PriceData {
   tiers: TierRow[];
+  /** Đoàn có giá trẻ em: giá cỡ nhóm là giá người lớn */
+  perAdult: boolean;
   /** Giá cỡ nhóm đã gồm tour nước ngoài (không tách riêng được) */
   tiersInclOverseas?: boolean;
-  extras: { label: string; value: string; sub?: string }[];
+  extras: { label: string; value: string; sub?: string; instead?: boolean }[];
   total?: { label: string; value: string; perPerson: boolean; sub?: string };
   single?: string;
   equivalent?: string;
@@ -61,7 +64,7 @@ function splitPrice(rows: PriceRow[], tierCount: number, pax: number): Pick<Pric
     return { label: n ? plural(n, "traveller") : r.label, value: perPerson(r.value), me: !!r.highlight };
   });
   const totalRow = rest.find((r) => r.total) ?? (tierMode ? tierRows.find((r) => r.highlight) : rest.length === 1 ? rest[0] : undefined);
-  const extras = rest.filter((r) => r !== totalRow).map((r) => ({ label: r.label, value: r.value, sub: r.sub }));
+  const extras = rest.filter((r) => r !== totalRow).map((r) => ({ label: r.label, value: r.value, sub: r.sub, instead: r.instead }));
   const total = totalRow && {
     label: `Total · group of ${pax}`,
     value: perPerson(totalRow.value),
@@ -113,7 +116,7 @@ export function ProgramView({ d, q, today, preview, names, url }: {
   const hasFlight = manual ? (q.priceLines ?? []).some((l) => l.category === "FLIGHT" && l.price > 0) : lines.some((l) => l.category === "FLIGHT");
   const customerName = b?.customerName ?? r?.customerName ?? "";
   // Lời mở đầu có thể dùng biến như mẫu tin; biến không có dữ liệu thì bỏ, không để khách thấy {{…}}
-  const introVars = messageVars({ customer: customerName, sales: sales?.name, bookingNo: b?.bookingNo, startDate: start, endDate: end, pax, days: days.length, validUntil, revision: q.revision });
+  const introVars = messageVars({ customer: customerName, sales: sales?.name, bookingNo: b?.bookingNo, startDate: start, endDate: end, pax: headCount(q), days: days.length, validUntil, revision: q.revision });
   const intro = q.introEn?.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k: string) => introVars[k.toLowerCase()] ?? "");
   const link = itineraryLink(q);
   // Bao gồm suy từ dịch vụ; Không bao gồm bỏ mục đã có trong giá (tips, e-visa, bảo hiểm)
@@ -131,11 +134,12 @@ export function ProgramView({ d, q, today, preview, names, url }: {
   const daysLeft = validUntil ? diffDays(validUntil, today) : undefined;
   const price: PriceData = {
     ...splitPrice(priceRows, tierCount, Math.max(1, pax)),
+    perAdult: hasChildRate(guestSplit(q)),
     tiersInclOverseas: priceRows.some((r) => r.label.startsWith(LAND_INCL_OVERSEAS)),
     // Có khách ở phòng đơn: đã là 1 dòng cộng vào tổng; không có thì ghi mức phụ thu để tham khảo
     single: single || !singleUnit(q) ? undefined : `+ ${fmtMoney(singleUnit(q), q.currency ?? "USD")}`,
     // Báo khách bằng USD: kèm số VND tương đương; báo VND thì không cần
-    equivalent: !manual && !catalogVnd && q.pricePerPax ? (single ? `≈ ${vnd(q.totalPrice)}` : `≈ ${vnd(q.pricePerPax)} / person`) : undefined,
+    equivalent: !manual && !catalogVnd && q.pricePerPax ? (single || hasChildRate(guestSplit(q)) ? `≈ ${vnd(q.totalPrice)}` : `≈ ${vnd(q.pricePerPax)} / person`) : undefined,
     notes: [
       depositText(depositPct, hasFlight),
       hasFlight ? (manual ? "Airfares are subject to change until the deposit is made." : "Flights as listed are included.") : "International flights are not included.",
@@ -226,7 +230,7 @@ export function ProgramView({ d, q, today, preview, names, url }: {
               {days.length > 0 && <span className="rounded-lg border bg-card px-2.5 py-1">{plural(days.length, "day")} · {plural(nights, "night")}</span>}
               {pax > 0 && (
                 <span className="rounded-lg border bg-card px-2.5 py-1">
-                  {q.children ? `${plural(q.adults, "adult")} + ${q.children} ${q.children === 1 ? "child" : "children"}` : plural(pax, "traveller")}
+                  {partyEn(q)}
                 </span>
               )}
             </div>
@@ -463,13 +467,13 @@ function PriceBlock({ price, printAll }: { price: PriceData; printAll?: boolean 
           {valid.text}
         </div>
       )}
-      {tiers.length > 0 && <TierTable rows={tiers} showAll={printAll} />}
+      {tiers.length > 0 && <TierTable rows={tiers} showAll={printAll} unit={price.perAdult ? "Per adult" : "Per person"} />}
       {extras.length > 0 && (
         <div className="mt-2 text-[12.5px]">
           {extras.map((x, i) => (
             <div key={i} className="flex justify-between gap-3 px-0.5 py-[3px] text-muted-foreground">
               <span className="min-w-0">{x.label}{x.sub && ` ${x.sub}`}</span>
-              <b className="shrink-0 font-medium whitespace-nowrap text-foreground">{tiers.length ? "+ " : ""}{x.value}</b>
+              <b className="shrink-0 font-medium whitespace-nowrap text-foreground">{tiers.length && !x.instead ? "+ " : ""}{x.value}</b>
             </div>
           ))}
         </div>

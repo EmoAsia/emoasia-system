@@ -63,18 +63,18 @@ describe("số phòng", () => {
     expect(autoQty(hotel, autoCtx({ adults: 6, children: 0, rooms: 4, singleGuests: 2 }, 5, lines)).quantity).toBe(3);
   });
   it("phiếu điều tour đặt đủ phòng thật; số sửa tay giữ nguyên", () => {
-    const ops = (quantity: number, stay?: { pax: number; rooms: number; singles: number }) => opsServicesFromQuote([{ ...hotel, quantity, times: 1 }], "2027-01-01", new Map(), new Map(), undefined, undefined, stay)[0].quantity;
-    expect(ops(3, { pax: 6, rooms: 4, singles: 2 })).toBe(4);
-    expect(ops(3, { pax: 6, rooms: 3, singles: 1 })).toBe(4);
-    expect(ops(1.5, { pax: 3, rooms: 2, singles: 1 })).toBe(2);
-    expect(ops(5, { pax: 6, rooms: 4, singles: 2 })).toBe(5);
+    const ops = (quantity: number, stay?: { beds: number; rooms: number; singles: number }) => opsServicesFromQuote([{ ...hotel, quantity, times: 1 }], "2027-01-01", new Map(), new Map(), undefined, undefined, stay)[0].quantity;
+    expect(ops(3, { beds: 6, rooms: 4, singles: 2 })).toBe(4);
+    expect(ops(3, { beds: 6, rooms: 3, singles: 1 })).toBe(4);
+    expect(ops(1.5, { beds: 3, rooms: 2, singles: 1 })).toBe(2);
+    expect(ops(5, { beds: 6, rooms: 4, singles: 2 })).toBe(5);
     expect(ops(1.5)).toBe(2);
   });
 });
 
 describe("invoice tách dòng Single supplement, tổng và cọc land giữ đủ", () => {
   const b = { adults: 3, children: 0, startDate: "2027-01-01", endDate: "2027-01-07", landTourIntl: 0, airfare: 0 };
-  const single = { guests: 1, vnd: 3_975_000, usd: 159 };
+  const single = { single: { guests: 1, vnd: 3_975_000, usd: 159 } };
   it("booking USD và VND", () => {
     const usd = defaultInvoiceLines({ ...b, landTourVN: 1704, currency: "USD", fxRate: 25_000 }, 25_000, "USD", single);
     expect(usd.map((l) => [l.description, l.pax, l.unitPrice, l.group])).toEqual([["7-day tour Vietnam", 3, 515, "PACKAGE"], ["Single supplement", 1, 159, "PACKAGE"]]);

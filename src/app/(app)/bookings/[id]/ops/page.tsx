@@ -1,3 +1,4 @@
+import { headCount, partyShort } from "@/lib/domain/guests";
 import { linesWithSingles } from "@/lib/domain/quote";
 import { Fragment } from "react";
 import { InfoTip } from "@/components/info-tip";
@@ -311,7 +312,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           <h1 className="font-mono text-lg font-semibold">{b.code}</h1>
           <OpsStatusBadge s={b.opsStatus} />
           <span className="text-sm text-muted-foreground">
-            {b.customerName} · {fmtDate(b.startDate)} → {fmtDate(b.endDate)} · {b.adults} NL{b.children ? ` + ${b.children} TE` : ""} · Sales: {users.get(b.salesId)?.name}
+            {b.customerName} · {fmtDate(b.startDate)} → {fmtDate(b.endDate)} · {partyShort(b)} · Sales: {users.get(b.salesId)?.name}
           </span>
         </div>
         {b.opsStatus === "NOT_SENT" && <p className="text-sm text-amber-700">Sales chưa gửi booking cho điều hành.</p>}
@@ -702,7 +703,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
 
         <Card>
           <CardHeader>
-            <CardTitle>Danh sách đoàn ({travellers.length}/{b.adults + b.children})</CardTitle>
+            <CardTitle>Danh sách đoàn ({travellers.length}/{headCount(b)})</CardTitle>
             {passportSoon.length > 0 && <CardDescription className="text-amber-700 dark:text-amber-300">⚠ {passportSoon.length} hộ chiếu còn hạn dưới 6 tháng tính từ ngày đến</CardDescription>}
             <CardAction className="print:hidden"><Button asChild size="sm" variant="outline"><Link href={bookingUrl(b, "travellers")}>{canEditTravellers(user, b) ? "Sửa danh sách" : "Xem danh sách"}</Link></Button></CardAction>
           </CardHeader>

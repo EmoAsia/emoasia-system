@@ -127,6 +127,7 @@ const SettingsSchema = z.object({
   paymentMethods: z.string(),
   fundHolders: z.string(),
   depositPercent: pct.optional(),
+  childPct: pct.optional(),
   quoteValidDays: numIn("Số ngày từ 1 đến 365", 1, 365, { int: true }).optional(),
   companyWhatsapp: z.string().trim().max(50).optional(),
   companyEmail: z.string().trim().max(200).optional(),

@@ -1,20 +1,22 @@
 import "server-only";
 import { todayISO } from "./domain/dates";
-import { defaultInstallments, defaultInvoiceLines, nextInvoiceNumber, type InvoiceCurrency, type InvoiceLine, type InvoiceSingle } from "./domain/invoice";
-import { singleGuestsOf, toUsd, type Quote } from "./domain/quote";
+import { defaultInstallments, defaultInvoiceLines, nextInvoiceNumber, type InvoiceCurrency, type InvoiceLine, type InvoiceSplit } from "./domain/invoice";
+import { guestSplit, singleGuestsOf, toUsd, type Quote } from "./domain/quote";
 import type { Booking, Settings } from "./domain/types";
 import { insertRow } from "./data/rows";
 import type { Query } from "./data/sql";
 
-/** Phụ thu phòng đơn của báo giá chốt → dòng riêng trên invoice */
-function singleForInvoice(q: Pick<Quote, "usdRate" | "adults" | "children" | "singleSupplement" | "singleGuests">): InvoiceSingle | undefined {
-  const guests = singleGuestsOf(q);
-  return guests > 0 && (q.singleSupplement ?? 0) > 0 ? { guests, vnd: q.singleSupplement!, usd: toUsd(q.singleSupplement!, q.usdRate) } : undefined;
+type InvoiceQuote = Pick<Quote, "usdRate" | "depositPercent" | "adults" | "children" | "singleSupplement" | "singleGuests" | "foc" | "childPct" | "pricingMode">;
+
+/** Cách chia dòng invoice theo báo giá chốt: phụ thu phòng đơn riêng, giá trẻ em riêng, khách miễn phí */
+function splitForInvoice(q: InvoiceQuote): InvoiceSplit {
+  const guests = singleGuestsOf(q), { childPct, foc } = guestSplit(q);
+  return { childPct, foc, single: guests > 0 && (q.singleSupplement ?? 0) > 0 ? { guests, vnd: q.singleSupplement!, usd: toUsd(q.singleSupplement!, q.usdRate) } : undefined };
 }
 
 /** Tỉ giá + % cọc cho invoice: theo báo giá khách chốt (nếu có), không thì theo Thông số kinh doanh */
-export function invoiceDefaults(settings: Pick<Settings, "usdRate" | "depositPercent">, quote?: Pick<Quote, "usdRate" | "depositPercent" | "adults" | "children" | "singleSupplement" | "singleGuests">) {
-  return { usdRate: quote?.usdRate || settings.usdRate, depositPercent: quote?.depositPercent ?? settings.depositPercent, single: quote ? singleForInvoice(quote) : undefined };
+export function invoiceDefaults(settings: Pick<Settings, "usdRate" | "depositPercent">, quote?: InvoiceQuote) {
+  return { usdRate: quote?.usdRate || settings.usdRate, depositPercent: quote?.depositPercent ?? settings.depositPercent, split: quote && splitForInvoice(quote) };
 }
 
 /** Invoice thêm: phần giá bán chưa có invoice, hoặc phát sinh ngoài giá bán (dòng trống, thu 100%) */
@@ -26,7 +28,7 @@ const extraLines = (x: ExtraInvoice): InvoiceLine[] =>
 export async function insertDefaultInvoice(
   q: Query,
   b: Pick<Booking, "id" | "startDate" | "endDate" | "adults" | "children" | "landTourVN" | "landTourIntl" | "airfare" | "currency" | "fxRate"> & { bookingNo?: string },
-  settings: Pick<Settings, "usdRate" | "depositPercent"> & { single?: InvoiceSingle },
+  settings: Pick<Settings, "usdRate" | "depositPercent"> & { split?: InvoiceSplit },
   opts: { existingNos: string[]; userId?: string; currency?: InvoiceCurrency; title?: string; extra?: ExtraInvoice },
 ): Promise<{ id: string; invoiceNo: string }> {
   const issued = todayISO();
@@ -44,7 +46,7 @@ export async function insertDefaultInvoice(
     issuedDate: issued,
     currency,
     fxRate,
-    lines: JSON.stringify(opts.extra ? extraLines(opts.extra) : defaultInvoiceLines(b, fxRate, currency, settings.single)),
+    lines: JSON.stringify(opts.extra ? extraLines(opts.extra) : defaultInvoiceLines(b, fxRate, currency, settings.split)),
     depositLandPct: settings.depositPercent ?? 30,
     depositOtherPct: 100,
     installments: JSON.stringify(defaultInstallments(issued, b.startDate)),

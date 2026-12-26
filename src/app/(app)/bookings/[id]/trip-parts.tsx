@@ -3,6 +3,7 @@ import { Pill, type PillTone } from "@/components/lean";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formState, loadBookingForm } from "@/lib/data/booking-form";
 import { db } from "@/lib/data/repo";
+import { headCount } from "@/lib/domain/guests";
 import { fmtDate } from "@/lib/domain/dates";
 import { BOOKING_QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import { SERVICE_CATEGORY_LABEL, SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
@@ -53,8 +54,8 @@ export async function TripParts({ user, b }: { user: User; b: Booking }) {
         : { tone: "green" as const, state: "Đã gửi điều hành" }),
     },
     {
-      label: "Danh sách khách", href: bookingUrl(b, "travellers"), value: `${travellers.length}/${pax}`,
-      ...(travellers.length < pax ? { tone: "amber" as const, state: `Thiếu ${pax - travellers.length} khách` }
+      label: "Danh sách khách", href: bookingUrl(b, "travellers"), value: `${travellers.length}/${headCount(b)}`,
+      ...(travellers.length < headCount(b) ? { tone: "amber" as const, state: `Thiếu ${headCount(b) - travellers.length} khách` }
         : passports && !passports.ok ? { tone: "amber" as const, state: passports.detail ? `${passports.detail[0].toUpperCase()}${passports.detail.slice(1)} hộ chiếu` : "Thiếu hộ chiếu" }
         : { tone: "green" as const, state: passports ? "Đủ khách, đủ hộ chiếu" : "Đủ khách" }),
     },

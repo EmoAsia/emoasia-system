@@ -73,9 +73,9 @@ async function tripRows(q: Query, b: Booking, opts: TripChangeOpts): Promise<Tri
   const requestedServices = await ids(
     "SELECT DISTINCT l.ops_service_id AS id FROM app.payment_request_line l JOIN app.payment_request r ON r.id = l.request_id WHERE l.booking_id = $1 AND l.ops_service_id IS NOT NULL AND r.status IN ('PENDING', 'ORDERED')",
   );
-  const singleOf = (x?: Quote) => invoiceDefaults({ usdRate: 0 }, x).single;
+  const splitOf = (x?: Quote) => invoiceDefaults({ usdRate: 0 }, x).split;
   return {
-    services, items, sent: last?.items, assignments, busy, invoices, hasMoney: money.length > 0, single: singleOf(main), nextSingle: opts.main && singleOf(opts.main), quotes, flights, paidServices, requestedServices,
+    services, items, sent: last?.items, assignments, busy, invoices, hasMoney: money.length > 0, split: splitOf(main), nextSplit: opts.main && splitOf(opts.main), quotes, flights, paidServices, requestedServices,
     priceAt: opts.cat && priceAtOf(opts.cat, services, b.adults + b.children, [...new Set([main?.usdRate, opts.cat.settings.usdRate].filter((x): x is number => !!x))]),
   };
 }

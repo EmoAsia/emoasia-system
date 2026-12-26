@@ -4,6 +4,7 @@ import { BedDouble, Car, MessageCircle, Phone, UserRound } from "lucide-react";
 import { PrintButton } from "@/components/program/program-client";
 import { bookingDocData, docLinkUntil, findByToken } from "@/lib/booking-docs";
 import { computeView, db } from "@/lib/data/repo";
+import { partyEn } from "@/lib/domain/guests";
 import { todayISO } from "@/lib/domain/dates";
 import { customerMoney, waDigits } from "@/lib/domain/message";
 
@@ -51,7 +52,7 @@ export default async function VoucherPage({ params }: { params: Promise<{ token:
       <header className="space-y-2 rounded-3xl bg-[#11656d] p-6 text-white">
         <p className="text-xs uppercase tracking-[0.3em] opacity-80">EmoAsia Travel · Final confirmation</p>
         <h1 className="font-serif text-3xl">{b.customerName}</h1>
-        <p className="opacity-90">{dFull(b.startDate)} – {dFull(b.endDate)} · {b.adults + b.children} traveller{b.adults + b.children > 1 ? "s" : ""} · Booking No. <span className="font-mono">{b.bookingNo}</span></p>
+        <p className="opacity-90">{dFull(b.startDate)} – {dFull(b.endDate)} · {partyEn(b)} · Booking No. <span className="font-mono">{b.bookingNo}</span></p>
         {travellers.length > 0 && <p className="text-sm opacity-90">Guests: {travellers.map((t) => t.name).join(", ")}</p>}
         {flights.map((f) => <p key={f.id} className="text-sm opacity-90">✈ {f.flightNo} · {f.depAirport} {f.depTime} ({dShort(f.depDate)}) → {f.arrAirport} {f.arrTime} ({dShort(f.arrDate)})</p>)}
       </header>

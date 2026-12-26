@@ -3,6 +3,7 @@ import { ServiceStatusBadge } from "@/components/status-badge";
 import { markSupplierViewed } from "@/app/actions/ops";
 import { isOutsideVisitor } from "@/lib/data/program-views";
 import { db } from "@/lib/data/repo";
+import { paxNote } from "@/lib/domain/guests";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { serviceQtyText } from "@/lib/domain/ops";
 import { ReplyForm } from "./reply-form";
@@ -30,7 +31,7 @@ export default async function SupplierRequestPage({ params }: { params: Promise<
         <p className="text-sm font-semibold tracking-wide text-primary">EmoAsia Travel</p>
         <h1 className="text-2xl font-semibold">Yêu cầu đặt dịch vụ · {req.supplierName}</h1>
         <p className="text-sm text-muted-foreground">
-          Đoàn <b className="text-foreground">{b.customerName}</b> · code <span className="font-mono">{b.code}</span> · {b.adults + b.children} khách{b.children ? ` (${b.children} trẻ em)` : ""} · {fmtDate(b.startDate)} → {fmtDate(b.endDate)}
+          Đoàn <b className="text-foreground">{b.customerName}</b> · code <span className="font-mono">{b.code}</span> · {b.adults + b.children} khách{paxNote(b) && ` (${paxNote(b)})`} · {fmtDate(b.startDate)} → {fmtDate(b.endDate)}
         </p>
         {operator && <p className="text-sm text-muted-foreground">Điều hành: {operator.name}{operator.whatsapp && <> · {operator.whatsapp}</>}{operator.email && <> · {operator.email}</>}</p>}
       </header>

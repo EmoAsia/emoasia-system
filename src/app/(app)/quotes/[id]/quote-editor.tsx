@@ -56,7 +56,8 @@ import {
 } from "@/lib/domain/catalog";
 import { addDays, fmtDate, todayISO, vnDay } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
-import { singleGuestsOf,
+import { AGE_INFO, CHILD_AGE_EN, partyShort, partyText } from "@/lib/domain/guests";
+import { DEFAULT_CHILD_PCT, guestSplit, hasChildRate, singleGuestsOf,
   type ItinerarySource, BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL, dayDate, toUsd, markupFromMargin, quoteTotals, MAX_QUOTE_DAYS,
   type Quote, type QuoteDay, type QuoteLine,
 } from "@/lib/domain/quote";
@@ -84,7 +85,7 @@ type PLine = ManualPriceLine & { key: string };
 type Tier = PaxTier & { key: string };
 type Header = Pick<
   Quote,
-  "title" | "startDate" | "adults" | "children" | "rooms" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "singleSupplement" | "singleGuests" | "note" | "introEn" | "showPrice" | "validUntil" | "depositPercent" | "itinerarySource" | "itineraryUrl"
+  "title" | "startDate" | "adults" | "children" | "infants" | "foc" | "childPct" | "rooms" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "singleSupplement" | "singleGuests" | "note" | "introEn" | "showPrice" | "validUntil" | "depositPercent" | "itinerarySource" | "itineraryUrl"
 > & { pricingMode: PricingMode; currency: QuoteCurrency };
 type Block = QuoteBlock & { key: string };
 /** Booking: so với bản đã gửi điều hành (Tính giá) và bản khách đã xác nhận / đã gửi (Chương trình) — mockup Booking */
@@ -154,7 +155,7 @@ export function QuoteEditor({
   /** Thư viện đoạn nội dung mẫu */
   library: ContentBlock[];
   /** Thông số kinh doanh: margin tối thiểu + quy tắc chọn xe */
-  margins: { minMarginB2C: number; minMarginGroup10: number; minMarginGroup20: number; vehicleRules?: VehicleRule[]; depositPercent?: number; oldPricePct?: number };
+  margins: { minMarginB2C: number; minMarginGroup10: number; minMarginGroup20: number; vehicleRules?: VehicleRule[]; depositPercent?: number; childPct?: number; oldPricePct?: number };
   /** Tên khách — gợi ý lời mở đầu */
   customerName?: string;
   /** Nút "Khách chốt → tạo booking" (server dựng sẵn) */
@@ -202,7 +203,7 @@ export function QuoteEditor({
   const products = unpackRows(packedProducts);
   const prices = unpackRows(packedPrices);
   const [h, setH] = useState<Header>({
-    title: tourMode && quote.title === NEW_TOUR_NAME ? "" : quote.title, startDate: quote.startDate, adults: quote.adults, children: quote.children, rooms: quote.rooms,
+    title: tourMode && quote.title === NEW_TOUR_NAME ? "" : quote.title, startDate: quote.startDate, adults: quote.adults, children: quote.children, infants: quote.infants ?? 0, foc: quote.foc ?? 0, childPct: quote.childPct, rooms: quote.rooms,
     marginLand: quote.marginLand, marginFlight: quote.marginFlight, marginOverseas: quote.marginOverseas, usdRate: quote.usdRate,
     singleSupplement: quote.singleSupplement, singleGuests: quote.singleGuests ?? 0, note: quote.note,
     introEn: quote.introEn, showPrice: quote.showPrice ?? true, validUntil: quote.validUntil,
@@ -309,11 +310,13 @@ export function QuoteEditor({
     setDirty(true);
   };
   const setHeader = (patch: Partial<Header>) => edit<Header>((x) => ({ ...x, ...patch }), setH);
-  /** Đổi số khách: số phòng và % lãi land đi theo cỡ đoàn, giữ phần sales thêm / bớt so với mức chuẩn; giá tay: dòng / khách cho cả đoàn đổi theo */
-  const setGuests = (patch: Partial<Pick<Header, "adults" | "children">>) => {
-    const next = { adults: h.adults, children: h.children, ...patch };
+  /** Đổi số khách, cách tính trẻ em: số phòng và % lãi land đi theo cỡ đoàn, giữ phần sales thêm / bớt so với mức chuẩn; giá tay: dòng / khách cho cả đoàn đổi theo */
+  const setGuests = (patch: Partial<Pick<Header, "adults" | "children" | "infants" | "childPct">>) => {
+    const next = { adults: h.adults, children: h.children, infants: h.infants, childPct: h.childPct, ...patch };
+    // Nháp có trước khi có giá trẻ em: thêm trẻ lần đầu thì theo mức chung
+    if (next.childPct === undefined && !h.children) next.childPct = margins.childPct ?? DEFAULT_CHILD_PCT;
     const n0 = h.adults + h.children, n1 = next.adults + next.children;
-    edit<Header>((x) => ({ ...x, ...next, rooms: shiftRooms(x.rooms, n0, n1), marginLand: shiftMargin(x.marginLand, n0, n1, (n) => minMarginFor(n, margins)) }), setH);
+    edit<Header>((x) => ({ ...x, ...next, foc: Math.min(x.foc ?? 0, next.adults - 1), rooms: shiftRooms(x.rooms, x, { ...x, ...next }), marginLand: shiftMargin(x.marginLand, n0, n1, (n) => minMarginFor(n, margins)) }), setH);
     setPriceLines((ls) => scalePaxLines(ls, n0, n1));
   };
   const setDay = (dayNo: number, patch: Partial<QuoteDay>) => edit<QuoteDay[]>((ds) => ds.map((d) => (d.dayNo === dayNo ? { ...d, ...patch } : d)), setDays);
@@ -329,7 +332,7 @@ export function QuoteEditor({
     const prev = calc.current;
     calc.current = { ctx, h, lines, catalogOf, undo: false };
     if (!editable || manual || prev.undo) return;
-    const auto = prev.ctx.pax !== ctx.pax || prev.ctx.rooms !== ctx.rooms || prev.ctx.singles !== ctx.singles || prev.ctx.days !== ctx.days || prev.ctx.guideDays !== ctx.guideDays;
+    const auto = prev.ctx.pax !== ctx.pax || prev.ctx.beds !== ctx.beds || prev.ctx.rooms !== ctx.rooms || prev.ctx.singles !== ctx.singles || prev.ctx.days !== ctx.days || prev.ctx.guideDays !== ctx.guideDays;
     const trip = prev.h.startDate !== h.startDate || prev.ctx.pax !== ctx.pax || prev.h.usdRate !== h.usdRate;
     if (!auto && !trip && prev.lines === lines) return;
     const counted = (ls: Line[]) => (auto ? swapVehicles(syncAuto(ls, prev.ctx, ctx), groupOf, prev.ctx.pax, ctx.pax, (l, p) => costOf({ ...l, productId: p.id }, ctx.pax), ctx.vehicles) : ls);
@@ -443,7 +446,7 @@ export function QuoteEditor({
     );
 
   // Request / booking đã đổi ngày đến hoặc số khách so với bản này
-  const tripOff = !!trip && !tourMode && tripDiffers({ startDate: h.startDate, adults: h.adults, children: h.children }, trip);
+  const tripOff = !!trip && !tourMode && tripDiffers(h, trip);
   const tripName = quote.bookingId ? "Booking" : "Request";
   const tripNowText = trip ? tripLabel({ startDate: trip.startDate ?? h.startDate, pax: paxText(trip) || pax }) : "";
   /** Lấy ngày đến + số khách theo request / booking — như sales tự sửa 2 ô đó: số lượng, loại xe, giá chưa sửa tay tính lại ở effect trên */
@@ -491,6 +494,8 @@ export function QuoteEditor({
   const ssRate = manual ? manualRate(h) : ssCur === "VND" ? 1 : h.usdRate;
   const ssText = (vnd: number) => fmtMoney(ssRate > 0 ? vnd / ssRate : 0, ssCur);
   const singles = singleGuestsOf(h);
+  /** Ai trả bao nhiêu: trẻ em theo %, khách miễn phí (guestSplit) */
+  const split = guestSplit(h), kids = !tourMode && hasChildRate(split), unit = kids ? "người lớn" : "khách";
   /** Có khách ở phòng đơn mà số phòng của dòng cao hơn số tự tính → nửa phòng đó bị thu 2 lần */
   const doubled = manual || tourMode || !singles ? [] : [...new Set(lines.filter((l) => l.unit === "ROOM_NIGHT" && l.unitCost > 0 && l.quantity > autoQty(l, ctx).quantity).map((l) => l.name))];
   /** Bình quân / khách gồm phụ thu phòng đơn — so với giá đã chốt của booking (cũng là tổng ÷ số khách) */
@@ -498,7 +503,7 @@ export function QuoteEditor({
   const soldCur: QuoteCurrency = bookingCtx?.inUsd && (manual ? h.currency : catalogCurrency(h)) === "USD" ? "USD" : "VND";
   const sold = bookingCtx ? { currency: soldCur, sold: soldCur === "USD" ? bookingCtx.soldTotalUsd : bookingCtx.soldVnd ?? 0, now: manual ? (soldCur === "USD" ? mTotals.total : mTotals.totalPrice) : soldCur === "USD" ? totals.clientTotal : totals.totalPrice } : undefined;
   const soldUsd = bookingCtx ? Math.round(bookingCtx.soldTotalUsd / pax) : 0;
-  const avgUsd = singles ? toUsd(totals.totalPrice / pax, h.usdRate) : totals.pricePerPaxUsd;
+  const avgUsd = singles || kids || split.foc ? toUsd(totals.totalPrice / pax, h.usdRate) : totals.pricePerPaxUsd;
   /** Tour mẫu: bảng "Giá từ" theo cỡ đoàn, tính từ dịch vụ đang soạn (chưa lưu cũng được) */
   const grid = useMemo(() => {
     if (!tourMode) return [];
@@ -608,6 +613,7 @@ export function QuoteEditor({
       startDate: h.startDate ?? "",
       singleSupplement: h.singleSupplement ?? null,
       singleGuests: singleGuestsOf(h),
+      childPct: h.childPct ?? null,
       depositPercent: h.depositPercent ?? null,
       itineraryUrl: h.itineraryUrl ?? "",
       note: h.note ?? "",
@@ -648,7 +654,7 @@ export function QuoteEditor({
   /** Chèn ngày từ tour mẫu: gộp 1 ngày vào ngày này, hoặc chèn các ngày đã chọn thành ngày mới sau ngày này */
   const insertFromTour = (dayNo: number, t: DayTourData, pick: number[], mode: "merge" | "after") => {
     const o = {
-      pax, rooms: Math.max(1, h.rooms), singles: ctx.singles,
+      pax, beds: ctx.beds, rooms: Math.max(1, h.rooms), singles: ctx.singles,
       costOf,
       groupOf,
       vehicleRules: ctx.vehicles,
@@ -684,7 +690,7 @@ export function QuoteEditor({
   /** Thay toàn bộ chương trình bằng 1 tour mẫu: ngày, dịch vụ, đoạn nội dung (Bao gồm / Không bao gồm…) */
   const replaceWithTour = (t: DayTourData) => {
     const r = quoteFromTour(t.tour, t.days, t.lines, t.blocks ?? [], {
-      pax, rooms: Math.max(1, h.rooms), singles: ctx.singles,
+      pax, beds: ctx.beds, rooms: Math.max(1, h.rooms), singles: ctx.singles,
       costOf,
       groupOf,
       vehicleRules: ctx.vehicles,
@@ -750,7 +756,7 @@ export function QuoteEditor({
     const { updatedAt: _u, days: ds, lines: ls, blocks: bs, priceLines: pl, paxTiers, coverageSkips, ...head } = p;
     calc.current.undo = true;
     daysRef.current = ds as QuoteDay[];
-    setH({ ...head, startDate: head.startDate || undefined, validUntil: head.validUntil || undefined, singleSupplement: head.singleSupplement ?? undefined, depositPercent: head.depositPercent ?? undefined });
+    setH({ ...head, startDate: head.startDate || undefined, validUntil: head.validUntil || undefined, singleSupplement: head.singleSupplement ?? undefined, depositPercent: head.depositPercent ?? undefined, childPct: head.childPct ?? undefined });
     setDays(ds as QuoteDay[]);
     setLines(ls.map((l) => ({ ...l, key: newKey() })));
     setBlocks(bs.map((b) => ({ ...b, key: newKey() })));
@@ -923,10 +929,10 @@ export function QuoteEditor({
     if (go) openComposeFor = null;
     return go;
   });
+  const enPrice = (v: number) => (totals.per.currency === "VND" ? fmtMoney(v, "VND") : `USD ${v.toLocaleString("en-US")}`);
   const quoteVars = {
     price_per_pax: manual ? fmtMoney(mTotals.perPax, mTotals.currency)
-      : catalogCurrency(h) === "VND" ? (totals.pricePerPax ? fmtMoney(totals.pricePerPax, "VND") : "")
-      : totals.pricePerPaxUsd ? `USD ${totals.pricePerPaxUsd.toLocaleString("en-US")}` : "",
+      : !totals.per.total ? "" : kids ? `${enPrice(totals.per.total)} (adult), ${enPrice(totals.child.total)} (child ${CHILD_AGE_EN})` : enPrice(totals.per.total),
     valid_until: h.validUntil || validUntilDefault ? enDateVar(h.validUntil || validUntilDefault!) : "",
     revision: String(quote.revision),
   };
@@ -1049,7 +1055,7 @@ export function QuoteEditor({
   const settingsLabel = [
     h.startDate ? `${h.startDate.slice(8, 10)}/${h.startDate.slice(5, 7)}` : "chưa có ngày đến",
     `${days.length} ngày`,
-    `${h.adults} NL${h.children ? ` + ${h.children} TE` : ""}`,
+    [partyShort(h), split.foc && `${split.foc} miễn phí`].filter(Boolean).join(", "),
     `${h.rooms} phòng`,
     `lãi ${h.marginLand}%`,
     `tỉ giá ${h.usdRate.toLocaleString("vi-VN")}`,
@@ -1087,8 +1093,9 @@ export function QuoteEditor({
         <SetFld label="Số ngày" className="w-14">
           <DaysInput value={days.length} disabled={!editable} onCommit={changeDayCount} />
         </SetFld>
-        <SetFld label="Người lớn"><NumInput aria-label="Người lớn" value={h.adults} min={1} disabled={!editable} onChange={(v) => setGuests({ adults: Math.max(1, Math.round(v)) })} className="h-9 w-16" /></SetFld>
-        <SetFld label="Trẻ em"><NumInput aria-label="Trẻ em" value={h.children} disabled={!editable} onChange={(v) => setGuests({ children: Math.round(v) })} className="h-9 w-16" /></SetFld>
+        <SetFld label="Người lớn" info={AGE_INFO.adults}><NumInput aria-label="Người lớn" value={h.adults} min={1} disabled={!editable} onChange={(v) => setGuests({ adults: Math.max(1, Math.round(v)) })} className="h-9 w-16" /></SetFld>
+        <SetFld label="Trẻ em" info={AGE_INFO.children}><NumInput aria-label="Trẻ em" value={h.children} disabled={!editable} onChange={(v) => setGuests({ children: Math.round(v) })} className="h-9 w-16" /></SetFld>
+        <SetFld label="Em bé" info={AGE_INFO.infants}><NumInput aria-label="Em bé" value={h.infants ?? 0} disabled={!editable} onChange={(v) => setGuests({ infants: Math.round(v) })} className="h-9 w-16" /></SetFld>
         {!manual && <SetFld label="Phòng"><NumInput aria-label="Số phòng" value={h.rooms} disabled={!editable} onChange={(v) => setHeader({ rooms: Math.round(v) })} className="h-9 w-16" /></SetFld>}
         <SetFld label="Ghi chú nội bộ" className="min-w-56 flex-1">
           <Input aria-label="Ghi chú nội bộ" value={h.note ?? ""} disabled={!editable} onChange={(e) => setHeader({ note: e.target.value })} className="h-9" />
@@ -1111,6 +1118,16 @@ export function QuoteEditor({
               </select>
             </SetFld>
             <SetFld label="Lãi land (trên giá bán)" hint={`= ${markupOf(h.marginLand)} trên vốn · ${h.marginLand === minMargin ? `mức chuẩn đoàn ${pax} khách` : `sửa tay, mức chuẩn ${minMargin}%`}`}>{pctInput(h.marginLand, (v) => setHeader({ marginLand: v }), h.marginLand < minMargin, "% lãi land")}</SetFld>
+            {h.children > 0 && (
+              <SetFld label="Giá trẻ em" className="w-36" hint={kids && totals.per.total > 0 ? `${priceText(totals.child.total)} / trẻ em` : "như người lớn"} info="% giá land tour người lớn, vé máy bay như người lớn. Tổng đoàn giữ nguyên, phần giảm chia sang giá người lớn. Dưới 100% là ngủ chung với bố mẹ nên không thêm phòng. Đoàn có trẻ kê thêm giường thì ghi mức cao hơn; trẻ trả đủ như người lớn (đoàn 2 người lớn + 2 trẻ: trẻ thứ hai) thì ghi vào ô Người lớn.">
+                <span className="flex items-center gap-1"><NumInput aria-label="% giá trẻ em" value={h.childPct ?? 100} step={5} disabled={!editable} onChange={(v) => setGuests({ childPct: Math.min(100, v) })} className="h-9 w-16" />%</span>
+              </SetFld>
+            )}
+            {(pax > 1 || !!h.foc) && (
+              <SetFld label="Khách miễn phí" className="w-40" hint={split.foc ? `${split.payers} khách trả tiền` : undefined} info="Trưởng đoàn, FOC: đã nằm trong số người lớn, vẫn tính vốn nhưng không trả tiền. Giá / khách chia cho người trả tiền.">
+                <NumInput aria-label="Khách miễn phí" value={h.foc ?? 0} disabled={!editable} onChange={(v) => setHeader({ foc: Math.min(h.adults - 1, Math.round(v)) })} className="h-9 w-16" />
+              </SetFld>
+            )}
             <SetFld label="Lãi vé MB">{pctInput(h.marginFlight, (v) => setHeader({ marginFlight: v }), false, "% lãi vé máy bay")}</SetFld>
             <SetFld label="Lãi tour NN">{pctInput(h.marginOverseas, (v) => setHeader({ marginOverseas: v }), false, "% lãi tour nước ngoài")}</SetFld>
           </>
@@ -1251,7 +1268,7 @@ export function QuoteEditor({
             ) : !manual && covGaps.length > 0
               ? <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-900">giá còn tạm — {covGaps.length} chỗ thiếu ở Tính giá</span>
               : tourMode ? <b className="text-sm tabular-nums">{grid.length ? `từ USD ${Math.min(...grid.map((g) => g.pricePerPaxUsd)).toLocaleString("en-US")} / khách` : "chưa có giá"}</b>
-              : <b className="text-sm tabular-nums">{manual ? (mTotals.perPax > 0 ? `${fmtMoney(mTotals.perPax, mTotals.currency)} / khách` : "chưa nhập giá") : avgUsd > 0 ? `USD ${avgUsd.toLocaleString("en-US")} / khách` : "chưa có giá"}</b>}
+              : <b className="text-sm tabular-nums">{manual ? (mTotals.perPax > 0 ? `${fmtMoney(mTotals.perPax, mTotals.currency)} / khách` : "chưa nhập giá") : totals.per.total > 0 ? `${priceText(totals.per.total)} / ${unit}${kids ? ` · ${priceText(totals.child.total)} / trẻ em` : ""}` : "chưa có giá"}</b>}
             {h.showPrice === false && <span className="ml-2 text-muted-foreground">không hiện trên chương trình</span>}
           </span>
           {soldUsd > 0 && avgUsd > soldUsd && editable
@@ -1464,9 +1481,10 @@ export function QuoteEditor({
       {!tourMode && editable && (
         <SendQuoteDialog open={sendOpen} onOpenChange={setSendOpen} revision={quote.revision} errors={sendErrs} warnings={sendWarns} onConfirm={confirmSend} previewHref={`/program-preview/${quote.id}`}
           summary={[
-            manual ? `${fmtMoney(mTotals.perPax, mTotals.currency)} / khách` : `${priceText(totals.per.total)} / khách`,
+            manual ? `${fmtMoney(mTotals.perPax, mTotals.currency)} / khách` : `${priceText(totals.per.total)} / ${unit}`,
+            kids && `${priceText(totals.child.total)} / trẻ em`,
             `tổng ${manual ? fmtMoney(mTotals.total, mTotals.currency) : priceText(totals.clientTotal)}`,
-            `${pax} khách`, `${days.length} ngày`, h.startDate && `đến ${fmtDate(h.startDate)}`,
+            h.children || h.infants ? partyText(h) : `${pax} khách`, split.foc && `${split.foc} khách miễn phí`, `${days.length} ngày`, h.startDate && `đến ${fmtDate(h.startDate)}`,
           ].filter(Boolean).join(" · ")} />
       )}
       {!tourMode && canRevise && quote.status !== "DRAFT" && (
@@ -1579,7 +1597,7 @@ export function QuoteEditor({
             summary={{
               cost: totals.totalCost, single: totals.singleCost > 0 ? { guests: singles, cost: totals.singleCost } : undefined, pax,
               price: {
-                perPax: priceText(totals.per.total), total: priceText(totals.clientTotal),
+                perPax: priceText(totals.per.total), child: kids ? priceText(totals.child.total) : undefined, total: priceText(totals.clientTotal),
                 ...(totals.per.currency === "USD" ? { perPaxVnd: `${money(totals.pricePerPax)}đ`, totalVnd: `${money(totals.totalPrice)}đ` } : {}),
               },
               parts: totals.per.flight || totals.per.overseas
@@ -2012,10 +2030,10 @@ function markupOf(marginPct: number): string {
 
 /** Ô số ngày: chỉ áp dụng khi Enter / rời ô (gõ "12" không đi qua "1" làm mất ngày); huỷ thì trả về số cũ */
 /** Ô của khối Khách & cài đặt giá (tab Pricing) */
-function SetFld({ label, hint, children, className }: { label: string; hint?: React.ReactNode; children: React.ReactNode; className?: string }) {
+function SetFld({ label, info, hint, children, className }: { label: string; info?: string; hint?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
     <div className={cn("grid content-start gap-1", className)}>
-      <span className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{label}</span>
+      <span className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{label}{info && <InfoTip className="-my-1 size-4">{info}</InfoTip>}</span>
       {children}
       {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
     </div>

@@ -30,10 +30,10 @@ export function quoteForEdit(c: ToolCtx, quoteId: string) {
     status: q.status,
     editable: q.status === "DRAFT",
     url: link(c, quoteHref(q)),
-    hint: "Sửa trong input rồi gọi run_action save_quote { quoteId, input }. Mục Bao gồm khách thấy tự suy từ dịch vụ: blocks INCLUDED chỉ cần cho mục khác dịch vụ. unitCost = giá vốn 1 đơn vị (VND) — lấy từ search_catalog; costManual true = giá sửa tay, không đổi theo danh mục; productId null = dòng tự nhập. Tổng / giá bán server tự tính.",
+    hint: "Sửa trong input rồi gọi run_action save_quote { quoteId, input }. Mục Bao gồm khách thấy tự suy từ dịch vụ: blocks INCLUDED chỉ cần cho mục khác dịch vụ. unitCost = giá vốn 1 đơn vị (VND) — lấy từ search_catalog; costManual true = giá sửa tay, không đổi theo danh mục; productId null = dòng tự nhập. adults từ 10 tuổi (gồm foc khách miễn phí: tính vốn, không trả tiền), children 4–9 tuổi trả childPct % giá land người lớn, infants dưới 4 tuổi không tính. Tổng / giá bán server tự tính.",
     input: {
       updatedAt: q.updatedAt,
-      title: q.title ?? "", startDate: q.startDate ?? "", adults: q.adults, children: q.children, rooms: q.rooms,
+      title: q.title ?? "", startDate: q.startDate ?? "", adults: q.adults, children: q.children, infants: q.infants ?? 0, foc: q.foc ?? 0, childPct: q.childPct ?? null, rooms: q.rooms,
       marginLand: q.marginLand, marginFlight: q.marginFlight, marginOverseas: q.marginOverseas, usdRate: q.usdRate,
       singleSupplement: q.singleSupplement ?? null, singleGuests: q.singleGuests ?? 0, note: q.note ?? "",
       introEn: q.introEn ?? "", showPrice: q.showPrice ?? true, validUntil: q.validUntil ?? "",

@@ -8,6 +8,7 @@ import type { CustomerOption } from "@/components/customer-picker";
 import { Plus } from "lucide-react";
 import { createDirectBooking } from "@/app/actions/requests";
 import { ActionDialog } from "@/components/action-dialog";
+import { GuestFields, useGuests } from "@/components/guest-fields";
 import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -58,14 +59,13 @@ function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today, cust
   const [salesId, setSalesId] = useState(sales.some((s) => s.id === me) ? me : "");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
-  const [adults, setAdults] = useState("2");
-  const [children, setChildren] = useState("0");
+  const guests = useGuests({ adults: 2 });
   const code = useTourCode({
     name,
     sales: canAssign ? sales.find((s) => s.id === salesId) : meTag,
     start,
     days: start && end && end >= start ? diffDays(start, end) + 1 : 0,
-    pax: (Number(adults) || 0) + (Number(children) || 0),
+    pax: guests.pax,
   });
   const [vn, setVn] = useState("");
   const [intl, setIntl] = useState("");
@@ -79,7 +79,6 @@ function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today, cust
     setCurrency(c);
     setVn(convert(vn, c, fx)); setIntl(convert(intl, c, fx)); setAir(convert(air, c, fx));
   };
-  const num = (f: (v: string) => void) => (ev: React.ChangeEvent<HTMLInputElement>) => f(ev.target.value.replace(/\D/g, ""));
   return (
         <>
           <CustomerField id="nb-customer" form={cus} what="booking" error={e.customerId} className="sm:col-span-2" />
@@ -103,10 +102,7 @@ function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today, cust
           ) : <div />}
           <BookingDatesFields required idPrefix="nb-" start={start} setStart={setStart} end={end} setEnd={setEnd} errors={e} />
           <Field label="Ngày chốt *" htmlFor="nb-closed" error={e.closedAt} info="Dùng để tính doanh thu KPI"><Input id="nb-closed" name="closedAt" type="date" defaultValue={today} /></Field>
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="Người lớn" htmlFor="nb-adults" error={e.adults}><Input id="nb-adults" name="adults" inputMode="numeric" value={adults} onChange={num(setAdults)} /></Field>
-            <Field label="Trẻ em" htmlFor="nb-children"><Input id="nb-children" name="children" inputMode="numeric" value={children} onChange={num(setChildren)} /></Field>
-          </div>
+          <GuestFields guests={guests} errors={e} idPrefix="nb-" />
           <TourCodeField code={code} id="nb-code" label="Code tour *" error={e.code} noSalesHint="Chọn sales phụ trách để có tag sales trong code" />
           <BookingCurrencyFields idPrefix="nb-" currency={currency} onCurrency={onCurrency} fxRate={fx} onFxRate={setFx} companyRate={usdRate} errors={e} />
           <Field label={`Land tour VN (${currency})`} htmlFor="nb-vn" error={e.landTourVN}><MoneyInput id="nb-vn" name="landTourVN" currency={currency} value={vn} onChange={setVn} /></Field>

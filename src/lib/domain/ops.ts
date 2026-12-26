@@ -1,3 +1,4 @@
+import { headCount, paxNote } from "./guests";
 import { addDays, diffDays } from "./dates";
 import type { Flight } from "./flights";
 import { isImportCostLine, payeeKey } from "./suppliers";
@@ -47,21 +48,21 @@ const vnDate = (d?: ISODate) => (d ? d.split("-").reverse().join("/") : "");
 
 /** Tin đặt dịch vụ gửi NCC (tiếng Việt — NCC trong nước) */
 export function supplierRequestMessage(input: {
-  booking: Pick<Booking, "code" | "customerName" | "adults" | "children" | "dietary" | "otherNotes">;
+  booking: Pick<Booking, "code" | "customerName" | "adults" | "children" | "infants" | "dietary" | "otherNotes">;
   services: Pick<OpsService, "category" | "description" | "detail" | "date" | "checkOut" | "quantity" | "note">[];
   travellers: Pick<Traveller, "name">[];
   operator?: { name: string; phone?: string };
   link?: string;
 }): string {
   const { booking: b, services, travellers, operator, link } = input;
-  const pax = b.adults + b.children;
+  const note = paxNote(b);
   const lines = services.map((s, i) => {
     const when = s.checkOut ? `${vnDate(s.date)} → ${vnDate(s.checkOut)}` : vnDate(s.date);
     return `${i + 1}. ${s.description}${s.detail ? ` – ${s.detail}` : ""}${when ? ` · ${when}` : ""}${s.quantity ? ` · ${serviceQtyText(s)}` : ""}${s.note ? ` · ${s.note}` : ""}`;
   });
   const parts = [
     "Chào anh/chị,",
-    `EmoAsia Travel xin đặt dịch vụ cho đoàn ${b.customerName} (code ${b.code}), ${pax} khách${b.children ? ` (${b.children} trẻ em)` : ""}:`,
+    `EmoAsia Travel xin đặt dịch vụ cho đoàn ${b.customerName} (code ${b.code}), ${b.adults + b.children} khách${note && ` (${note})`}:`,
     ...lines,
   ];
   if (travellers.length) parts.push(`Danh sách khách: ${travellers.map((t) => t.name).join(", ")}`);
@@ -81,7 +82,7 @@ export interface CheckItem {
 
 /** Danh sách kiểm tra trước khởi hành */
 export function departureChecklist(input: {
-  booking: Pick<Booking, "adults" | "children" | "finalConfirmationAt" | "startDate" | "endDate">;
+  booking: Pick<Booking, "adults" | "children" | "infants" | "finalConfirmationAt" | "startDate" | "endDate">;
   travellers: Pick<Traveller, "name" | "passportNo" | "visaStatus">[];
   flights: Pick<Flight, "direction">[];
   services: OpsService[];
@@ -89,7 +90,7 @@ export function departureChecklist(input: {
   today: ISODate;
 }): CheckItem[] {
   const { booking: b, travellers, flights, services, paid, today } = input;
-  const pax = b.adults + b.children;
+  const pax = headCount(b);
   const live = services.filter((s) => s.status !== "CANCELLED");
   const open = live.filter(isOpenService);
   const { outside, pending } = serviceHealth(services, b);
@@ -165,7 +166,7 @@ export const holdExpiring = (s: OpsService, today: ISODate, days = 2) => s.statu
  * (danh sách khách / chuyến bay thường đến sau, bổ sung ở tab Danh sách khách).
  */
 export function handoffChecklist(input: {
-  booking: Pick<Booking, "adults" | "children">;
+  booking: Pick<Booking, "adults" | "children" | "infants">;
   travellers: Pick<Traveller, "name" | "visaStatus">[];
   flights: Pick<Flight, "direction">[];
   services: Pick<OpsService, "status">[];
@@ -174,7 +175,7 @@ export function handoffChecklist(input: {
   paid: number;
 }): CheckItem[] {
   const { booking: b, travellers, flights, services, hasProgram, paid } = input;
-  const pax = b.adults + b.children;
+  const pax = headCount(b);
   const live = services.filter((s) => s.status !== "CANCELLED").length;
   return [
     { key: "deposit", label: "Đã nhận cọc của khách", ok: paid > 0 },

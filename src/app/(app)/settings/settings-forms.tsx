@@ -5,6 +5,7 @@ import { InlineActionForm } from "@/components/action-dialog";
 import { Field } from "@/components/form-field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { DEFAULT_CHILD_PCT } from "@/lib/domain/quote";
 import type { Settings } from "@/lib/domain/types";
 
 /** Thông số kinh doanh chia tab: mỗi form chỉ gửi ô của tab mình (saveSettings chỉ ghi các ô có trên form). */
@@ -22,6 +23,7 @@ export function PricingSettingsForm({ s }: { s: Settings }) {
           <Field label="Margin tối thiểu đoàn > 20 khách (%)" htmlFor="minMarginGroup20" error={e.minMarginGroup20}><Input id="minMarginGroup20" name="minMarginGroup20" inputMode="decimal" defaultValue={s.minMarginGroup20} /></Field>
           <Field label="Cộng thêm cho giá cũ (% mỗi năm)" htmlFor="oldPricePct" error={e.oldPricePct} info="Dịch vụ chưa có giá cho ngày đi thì báo giá tự lấy giá cùng ngày năm trước, cộng thêm % này cho mỗi năm. 0 = giữ nguyên giá cũ."><Input id="oldPricePct" name="oldPricePct" inputMode="decimal" defaultValue={s.oldPricePct ?? 0} /></Field>
           <Field label="% cọc" info="Gợi ý cho báo giá mới, tính trên land tour" htmlFor="depositPercent" error={e.depositPercent}><Input id="depositPercent" name="depositPercent" inputMode="decimal" defaultValue={s.depositPercent ?? 30} /></Field>
+          <Field label="Giá trẻ em (% giá người lớn)" htmlFor="childPct" error={e.childPct} info="Gợi ý cho báo giá mới, trẻ từ 4 đến 9 tuổi ngủ chung với bố mẹ. Tính trên land tour, vé máy bay như người lớn. Kê thêm giường hoặc trẻ trả giá khác thì sửa ngay trong báo giá."><Input id="childPct" name="childPct" inputMode="decimal" defaultValue={s.childPct ?? DEFAULT_CHILD_PCT} /></Field>
           <Field label="Hiệu lực báo giá (ngày)" htmlFor="quoteValidDays" error={e.quoteValidDays} info="Hiện trên chương trình gửi khách"><Input id="quoteValidDays" name="quoteValidDays" inputMode="numeric" defaultValue={s.quoteValidDays ?? 14} /></Field>
         </>
       )}

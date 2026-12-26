@@ -1,3 +1,4 @@
+import { partyShort } from "@/lib/domain/guests";
 import { FLIGHT_DIRECTION_LABEL, flightLabel, flightTravellers } from "@/lib/domain/flights";
 import { notFound } from "next/navigation";
 import { ServiceStatusBadge } from "@/components/status-badge";
@@ -37,7 +38,7 @@ export default async function GuideSheetPage({ params }: { params: Promise<{ tok
       <header className="space-y-1">
         <p className="font-semibold text-primary">EmoAsia Travel · Phiếu guide</p>
         <h1 className="text-xl font-semibold">{b.customerName} · <span className="font-mono">{b.code}</span></h1>
-        <p className="text-muted-foreground">{fmtDate(b.startDate)} → {fmtDate(b.endDate)} · {b.adults} NL{b.children ? ` + ${b.children} TE` : ""}{b.nationality && <> · {b.nationality}</>}</p>
+        <p className="text-muted-foreground">{fmtDate(b.startDate)} → {fmtDate(b.endDate)} · {partyShort(b)}{b.nationality && <> · {b.nationality}</>}</p>
         {owner && <p>Điều hành: <b>{owner.name}</b> {tel(owner.whatsapp)}</p>}
         <p>Khách: {b.phone ? tel(b.phone) : "—"}</p>
       </header>

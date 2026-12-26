@@ -4,6 +4,7 @@ import { bookingUrl } from "@/lib/trip-nav";
 import { notFound } from "next/navigation";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { db, getBooking } from "@/lib/data/repo";
+import { headCount } from "@/lib/domain/guests";
 import { diffDays, fmtDate } from "@/lib/domain/dates";
 import { roomingCsv, roomingList } from "@/lib/domain/ops-docs";
 import { canEditTravellers, canSeeBooking } from "@/lib/rbac";
@@ -32,7 +33,7 @@ export default async function RoomingPage({ params }: { params: Promise<{ id: st
         <PageActions><PrintButton /></PageActions>
         <Card className="gap-3 print:hidden">
           <CardHeader>
-            <CardTitle>Xếp phòng ({rooms.length} phòng · {travellers.length}/{b.adults + b.children} khách)<InfoTip>Khách cùng phòng ghi giống nhau (vd. “R1 DBL”). Dùng chung cho mọi khách sạn của tour.</InfoTip></CardTitle>
+            <CardTitle>Xếp phòng ({rooms.length} phòng · {travellers.length}/{headCount(b)} khách)<InfoTip>Khách cùng phòng ghi giống nhau (vd. “R1 DBL”). Dùng chung cho mọi khách sạn của tour.</InfoTip></CardTitle>
           </CardHeader>
           <CardContent>
             {travellers.length === 0 ? <p className="text-sm text-muted-foreground">Chưa có danh sách đoàn — thêm khách ở tab <Link href={bookingUrl(b, "travellers")} className="underline">Danh sách khách</Link>.</p> : <RoomEditor bookingId={b.id} travellers={travellers} canEdit={edit} />}

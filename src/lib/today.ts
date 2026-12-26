@@ -1,3 +1,4 @@
+import { headCount } from "./domain/guests";
 import { isImportCostLine } from "./domain/suppliers";
 import { addDays, diffDays, vnDay } from "./domain/dates";
 import { bookingUrl, quoteHref, requestUrl } from "./trip-nav";
@@ -334,7 +335,7 @@ export function todayTasks({ user, today, requests, bookings, finance, quotes = 
       const n = days(b.startDate);
       if (n >= 0 && n <= GUEST_INFO_DAYS) {
         const ts = travellers.filter((t) => t.bookingId === b.id);
-        const pax = b.adults + b.children;
+        const pax = headCount(b);
         const miss = [
           ts.length < pax && `danh sách khách ${ts.length}/${pax}`,
           ts.some((t) => !t.passportNo?.trim()) && "số hộ chiếu",
