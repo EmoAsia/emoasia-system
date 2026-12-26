@@ -23,6 +23,8 @@ import { demoItinerary } from "./seed-quotes";
 import { DEMO_USERS } from "./seed-users";
 import type { DB } from "./seed";
 
+/** Invoice thêm khoản giảm trừ sau khi đã gửi khách (seed.ts) */
+export const EDITED_INVOICE_CUSTOMER = "Ms. Sophie Dubois";
 /** Booking có bản Booking form v2 (seed-latest.ts) */
 export const FORM_V2_CUSTOMER = "Mr. Pieter de Vries";
 /** Thêm 1 khách sau khi đã gửi điều hành (seed-latest) */
@@ -180,13 +182,13 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
 
   // ---------- Invoice + thanh toán + trả NCC ----------
   let tokenNo = 0;
-  const token = () => `SeedInvoice${"ABCDEFGHJKLMNPQRSTUVWXYZ"[tokenNo++ % 24]}abcdefgh2345`.slice(0, 24);
+  const token = () => `SeedInvoice${String(++tokenNo).padStart(2, "0")}abcdefgh234`;
   const mkInvoice = (b: Booking, issued: ISODate, o: { currency?: "USD" | "VND"; sent?: boolean; installments?: Installment[]; no?: number; by?: ID } = {}) => {
     const cur = o.currency ?? "USD";
     const inv: CustomerInvoice = {
       id: id("inv"), bookingId: b.id, invoiceNo: invoiceNumber(b.bookingNo, o.no ?? 1), issuedDate: issued, currency: cur, fxRate: rate,
       lines: defaultInvoiceLines(b, rate, cur), depositLandPct: 30, depositOtherPct: 100, installments: o.installments ?? defaultInstallments(issued, b.startDate),
-      adjustments: [], docMode: "INVOICE", versions: [], status: o.sent === false ? "DRAFT" : "SENT", token: o.sent === false ? undefined : token(),
+      adjustments: [], docMode: "INVOICE", versions: [], status: o.sent === false ? "DRAFT" : "SENT", token: token(),
       sentAt: o.sent === false ? undefined : at(issued, "04:00"), viewCount: o.sent === false ? 0 : 1, createdById: o.by ?? b.salesId,
       firstViewedAt: o.sent === false ? undefined : at(issued, "10:00"), lastViewedAt: o.sent === false ? undefined : at(issued, "10:00"),
     };

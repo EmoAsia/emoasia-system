@@ -13,13 +13,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import type { DocMode } from "@/lib/domain/invoice";
 import { insertLink, mailtoLink, renderTemplate, unfilledVars, whatsappLink, type MessageTemplate } from "@/lib/domain/message";
 import { cn } from "@/lib/utils";
 
 /** Mất kết nối giữa chừng: thư có thể đã đi — nhắc xem lại trước khi gửi lần nữa */
 export const SEND_UNKNOWN = "Mất kết nối khi gửi — xem mục Đã gửi trong Gmail trước khi gửi lại";
 
-type Target = { requestId?: string; bookingId?: string };
+type Target = { requestId?: string; bookingId?: string; /** Gửi invoice: dạng khách nhận */ docMode?: DocMode };
 
 /**
  * Phần soạn tin (chọn mẫu → sửa → mở WhatsApp / email / sao chép), dùng trong hộp thoại gửi tin
@@ -187,6 +188,8 @@ export function SendMessageDialog({
   email,
   target,
   trigger,
+  open: openProp,
+  onOpenChange,
   onSent,
 }: {
   templates: MessageTemplate[];
@@ -196,19 +199,24 @@ export function SendMessageDialog({
   email?: string;
   target: Target;
   trigger?: React.ReactNode;
+  /** Điều khiển từ ngoài (mở sau khi lưu xong) — khi có thì không hiện nút */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   /** Gọi sau khi đã ghi lại tin (vd. đánh dấu invoice đã gửi) */
   onSent?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [openState, setOpenState] = useState(false);
+  const open = openProp ?? openState;
+  const setOpen = (o: boolean) => { setOpenState(o); onOpenChange?.(o); };
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
+      {openProp === undefined && <DialogTrigger asChild>
         {trigger ?? (
           <Button variant="outline" size="sm">
             <MessageSquareText /> Tin nhắn mẫu
           </Button>
         )}
-      </DialogTrigger>
+      </DialogTrigger>}
       <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Tin nhắn mẫu</DialogTitle>

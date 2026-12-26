@@ -3,14 +3,12 @@ import { notFound } from "next/navigation";
 import { InvoiceDocument } from "@/components/invoice-document";
 import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { computeView, db, getBooking, usersMap } from "@/lib/data/repo";
-import { fmtDate, todayISO, vnDay } from "@/lib/domain/dates";
-import { DOC_MODE_LABEL, INVOICE_STATUS_LABEL, toVnd } from "@/lib/domain/invoice";
-import { firstName } from "@/lib/domain/message";
-import { bookingInvoiceCalcs } from "@/lib/invoice-view";
-import { canRecordPayment, canSeeBooking } from "@/lib/rbac";
+import { invoiceEditorData } from "@/lib/data/invoice-editor";
+import { getBooking, usersMap } from "@/lib/data/repo";
+import { fmtDate, vnDay } from "@/lib/domain/dates";
+import { DOC_MODE_LABEL } from "@/lib/domain/invoice";
+import { canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
-import { paymentsUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
 import { InvoiceEditor } from "../invoice-client";
 
@@ -24,23 +22,18 @@ export default async function InvoiceEditPage({ params, searchParams }: { params
   const user = await requireUser();
   const b = await getBooking(id);
   if (!b || !canSeeBooking(user, b)) notFound();
-  const d = await db();
-  const today = todayISO();
-  const views = bookingInvoiceCalcs(b, d.customerInvoices, d.payments, today);
-  const view = views.find((x) => x.inv.id === invId);
-  if (!view) notFound();
-  const { inv } = view;
+  const data = await invoiceEditorData(user, b, invId);
+  if (!data) notFound();
+  const { inv, settings } = data.editor;
   const users = await usersMap();
   const version = v ? inv.versions.find((x) => String(x.n) === v) : undefined;
-  const back = paymentsUrl(b);
-  const others = views.filter((x) => x.inv.id !== inv.id && x.inv.status !== "VOID").reduce((t, x) => t + toVnd(x.inv, x.calc.total), 0);
 
   return (
     <>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm print:hidden">
-          <Link href={back} className="text-muted-foreground hover:text-foreground hover:underline">← Invoice</Link>
+          <Link href={data.editor.backHref} className="text-muted-foreground hover:text-foreground hover:underline">← Invoice</Link>
           <span className="font-mono font-semibold">{inv.invoiceNo}</span>
-          <ToneBadge t={inv.status === "SENT" ? "green" : inv.status === "VOID" ? "red" : "gray"}>{INVOICE_STATUS_LABEL[inv.status]}</ToneBadge>
+          <ToneBadge t={data.badge.tone}>{data.badge.text}</ToneBadge>
           {inv.viewCount > 0 && <span className="text-muted-foreground">Khách đã mở {inv.viewCount} lần · lần cuối {inv.lastViewedAt ? timeFmt.format(new Date(inv.lastViewedAt)) : ""}</span>}
           {inv.versions.length > 0 && (
             <nav aria-label="Các bản đã gửi" className="flex flex-wrap items-center gap-1.5">
@@ -61,23 +54,11 @@ export default async function InvoiceEditPage({ params, searchParams }: { params
               <Button asChild variant="link" size="sm" className="h-auto p-0"><Link href="?">Về bản hiện tại</Link></Button>
             </p>
             <div className="mx-auto max-w-3xl overflow-hidden rounded-xl border bg-white shadow-sm">
-              <InvoiceDocument data={version.data} settings={d.settings} />
+              <InvoiceDocument data={version.data} settings={settings} />
             </div>
           </div>
         ) : (
-          <InvoiceEditor
-            key={`${inv.id}-${inv.updatedAt}-${inv.status}`}
-            inv={inv}
-            booking={{ id: b.id, bookingNo: b.bookingNo, customerName: b.customerName, email: b.email, phone: b.phone, nationality: b.nationality, startDate: b.startDate, price: computeView(d, b, today).finance.price }}
-            otherInvoicesVnd={others}
-            payments={view.payments.map((p) => ({ date: p.date, kind: p.kind, amount: p.amount, currency: p.currency, originalAmount: p.originalAmount }))}
-            settings={d.settings}
-            today={today}
-            firstName={firstName(inv.billTo?.name || b.customerName)}
-            sales={users.get(b.salesId)?.name ?? "EmoAsia Travel"}
-            canEdit={canRecordPayment(user, b)}
-            backHref={back}
-          />
+          <InvoiceEditor key={inv.id} {...data.editor} />
         )}
     </>
   );

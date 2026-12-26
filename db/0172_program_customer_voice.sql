@@ -1,4 +1,4 @@
--- Chương trình gửi khách: "Bao gồm" suy từ dịch vụ (chỉ lưu phần sales sửa / ẩn), khách nhắn từ link chương trình, mẫu tin không lộ code tour.
+-- Chương trình gửi khách: "Bao gồm" suy từ dịch vụ (chỉ lưu phần sales sửa / ẩn), khách nhắn từ link chương trình, mẫu tin báo giá gửi bằng link.
 
 -- Dòng Bao gồm tự sinh mà sales đã sửa chữ hoặc ẩn: auto_key = nhóm dịch vụ, auto_text = chữ tự sinh lúc sửa (khác bây giờ = dịch vụ đã đổi)
 ALTER TABLE "app"."quote_block"
@@ -28,10 +28,6 @@ BEGIN
   END IF;
 END $$;
 
--- Mẫu tin gửi khách: số booking thay code tour nội bộ (DESIGN 5.1b); trước khi chốt chưa có số booking nên tiêu đề không kèm mã
-UPDATE "app"."message_template" SET "subject" = btrim(replace(replace("subject", ' — {{code}}', ''), '{{code}}', '')) WHERE "stage" IN ('LEAD', 'QUOTE') AND "subject" LIKE '%{{code}}%';
-UPDATE "app"."message_template" SET "subject" = replace("subject", '{{code}}', '{{booking_no}}') WHERE "subject" LIKE '%{{code}}%';
-UPDATE "app"."message_template" SET "body" = replace("body", '{{code}}', '{{booking_no}}') WHERE "body" LIKE '%{{code}}%';
 -- Báo giá gửi bằng link, không phải file đính kèm
 UPDATE "app"."message_template" SET "body" = 'Hi {{first_name}},
 
@@ -45,15 +41,3 @@ Feel free to tell me anything you would like to change — we can adjust hotels,
 Best regards,
 {{sales}}'
 WHERE "stage" = 'QUOTE' AND "body" LIKE '%Please find attached your suggested itinerary and quotation%';
-UPDATE "app"."message_template" SET "body" = 'Hi {{first_name}},
-
-Thank you for choosing EmoAsia Travel! Your booking number is {{booking_no}}, travelling from {{start_date}} to {{end_date}}.
-
-To secure your hotels and services, please transfer the deposit of {{next_due_amount}} by {{next_due_date}}.
-Total tour price: {{total}}.
-
-Please also send us passport copies of all travellers and your flight details.
-
-Best regards,
-{{sales}}'
-WHERE "stage" = 'WON' AND "body" LIKE '%To secure the services, please transfer the deposit of%';
