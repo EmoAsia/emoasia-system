@@ -4,11 +4,12 @@
  */
 import { serviceBaseName } from "@/lib/domain/catalog-grid";
 import {
-  DAY_TYPES, PAX_TYPES, PRODUCT_CATEGORIES, isAutoPriced, PRODUCT_CODE_RE, REGIONS, SEASONS, UNITS, overlappingPrices, uncoveredRanges,
-  type Product, type ProductPrice, type Supplier, type SupplierProduct,
+  DAY_TYPES, DAY_TYPE_LABEL, PAX_TYPES, PAX_TYPE_LABEL, PRODUCT_CATEGORIES, isAutoPriced, PRODUCT_CODE_RE, REGIONS, SEASONS, SEASON_LABEL, UNITS, overlappingPrices, uncoveredRanges,
+  type DayType, type PaxType, type Product, type ProductPrice, type Season, type Supplier, type SupplierProduct,
 } from "../domain/catalog";
 import type { City } from "../domain/city";
-import { addDays } from "../domain/dates";
+import { addDays, fmtDate } from "../domain/dates";
+import { showNum } from "../num-text";
 import {
   CONTACT_ROLES, PAYMENT_METHODS, SUPPLIER_CODE_RE, SUPPLIER_STATUSES, SUPPLIER_TYPES, type SupplierContact, type SupplierContract,
 } from "../domain/suppliers";
@@ -48,6 +49,8 @@ export interface TemplateColumn {
   type?: "date" | "number";
   /** Giải thích ngắn (tab HUONG_DAN) */
   help?: string;
+  /** Cột app tự ghi, ẩn trong file */
+  hidden?: boolean;
 }
 
 const C = (key: string, o: Omit<TemplateColumn, "key"> = {}): TemplateColumn => ({ key, ...o });
@@ -126,8 +129,10 @@ export const TEMPLATE_COLUMNS: Record<TemplateTab, TemplateColumn[]> = {
 
 // ---------------- Đầu vào / kết quả ----------------
 
-/** Một dòng đã đọc: cột → chữ (đã trim; ngày yyyy-mm-dd; TRUE/FALSE) + số dòng trên sheet */
-export type TemplateRow = Record<string, string> & { __row: string };
+/** Ba sheet gọn (catalog-simple.ts) */
+export type SimpleTab = "ROOMS" | "SERVICES" | "ROUTES";
+/** Một dòng đã đọc: cột → chữ (đã trim; ngày yyyy-mm-dd; TRUE/FALSE) + số dòng trên sheet. `__tab`: dòng dịch từ sheet gọn nào; `__was`: khung giá cũ "từ|đến" khi file đổi ngày của khung */
+export type TemplateRow = Record<string, string> & { __row: string; __tab?: string; __was?: string };
 export interface TemplateSheet { headers: string[]; rows: TemplateRow[] }
 export type TemplateBook = Partial<Record<TemplateTab, TemplateSheet>>;
 
@@ -141,7 +146,7 @@ export interface Existing {
   cities: City[];
 }
 
-export interface TemplateIssue { level: "error" | "warning"; tab: TemplateTab | "FILE"; row?: number; message: string }
+export interface TemplateIssue { level: "error" | "warning"; tab: TemplateTab | SimpleTab | "FILE"; row?: number; message: string }
 export interface FieldChange { field: string; from: string; to: string }
 export interface TabSummary {
   create: number;
@@ -151,11 +156,14 @@ export interface TabSummary {
   deactivate: number;
   /** Mẫu thay đổi để xem trước (tối đa 50) */
   changes: { row?: number; key: string; kind: "create" | "update" | "deactivate"; fields?: FieldChange[] }[];
+  /** Số dòng đã đọc trên sheet */
+  read?: number;
 }
 
 type Vals = Record<string, unknown>;
 export interface TemplatePlan {
-  tabs: Partial<Record<TemplateTab, TabSummary>>;
+  /** Theo sheet người dùng mở. Sheet gọn: đếm theo dòng của sheet, gộp mọi thay đổi của dòng đó */
+  tabs: Partial<Record<TemplateTab | SimpleTab, TabSummary>>;
   issues: TemplateIssue[];
   ops: {
     suppliers: { code: string; id?: string; values: Vals }[];
@@ -164,7 +172,7 @@ export interface TemplatePlan {
     /** supplierCode: undefined = không đổi; null = bỏ NCC sở hữu */
     products: { code: string; id?: string; supplierCode?: string | null; values: Vals }[];
     links: { supplierCode: string; productCode: string; id?: string; values: Vals }[];
-    rates: { productCode: string; supplierCode: string | null; rows: { contractCode?: string; values: Vals }[] }[];
+    rates: { productCode: string; supplierCode: string | null; rows: { contractCode?: string; values: Vals }[]; /** Giá trước → sau, để ghi nhật ký */ changes: { label: string; from: string; to: string }[] }[];
   };
 }
 
@@ -177,7 +185,7 @@ const str = (v: unknown) => (v === undefined || v === null ? "" : Array.isArray(
 
 class Ctx {
   issues: TemplateIssue[] = [];
-  constructor(public tab: TemplateTab, public row: number) {}
+  constructor(public tab: TemplateTab | SimpleTab, public row: number) {}
   err(m: string) { this.issues.push({ level: "error", tab: this.tab, row: this.row, message: m }); }
   warn(m: string) { this.issues.push({ level: "warning", tab: this.tab, row: this.row, message: m }); }
 }
@@ -256,6 +264,29 @@ function diff(prev: Vals, next: Vals): FieldChange[] {
   return out;
 }
 
+const span = (v: Vals) => `${fmtDate(String(v.validFrom))} – ${fmtDate(String(v.validTo))}`;
+/** "Thường cuối tuần 01/01/2027 – 31/12/2027" */
+const rateLabel = (v: Vals) => [SEASON_LABEL[v.season as Season], v.dayType !== "ALL" ? DAY_TYPE_LABEL[v.dayType as DayType].toLowerCase() : "", (v.paxType ?? "ALL") !== "ALL" ? PAX_TYPE_LABEL[v.paxType as PaxType].toLowerCase() : "",
+  v.minPax != null || v.maxPax != null ? `${v.minPax ?? 1}–${v.maxPax ?? "∞"} khách` : "", span(v)].filter(Boolean).join(" ");
+const rateMoney = (v: Vals) => `${showNum(Number(v.cost), v.currency === "USD" ? "USD" : "VND")}${v.currency === "USD" ? " USD" : ""}`;
+type RateRow = { row: number; values: Vals; was?: string };
+export interface RateChange { row: number; label: string; from: string; to: string; /** Giá trước / sau cùng tiền tệ, để cảnh báo đổi quá nhiều */ jump?: [number, number]; next?: Vals }
+/** So từng dòng giá theo khung (mùa, ngày, loại ngày, loại khách, cỡ đoàn, tiền tệ). Khung có vài dòng trùng: ghép dòng cùng giá trước, còn lại mới là đổi */
+export function rateChanges(prev: Vals[], next: RateRow[]): RateChange[] {
+  const id = (v: Vals, from: unknown = v.validFrom, to: unknown = v.validTo) => [v.season, from, to, v.dayType, v.paxType ?? "ALL", v.minPax ?? "", v.maxPax ?? "", v.currency ?? "VND"].join("|");
+  const left = new Map<string, Vals[]>();
+  for (const v of prev) left.set(id(v), [...(left.get(id(v)) ?? []), v]);
+  const take = (k: string, cost?: number) => { const xs = left.get(k) ?? []; const i = cost === undefined ? (xs.length ? 0 : -1) : xs.findIndex((x) => Number(x.cost) === cost); return i < 0 ? undefined : xs.splice(i, 1)[0]; };
+  const rest = next.filter((x) => x.was || !take(id(x.values), Number(x.values.cost)));
+  const out = rest.map((x): RateChange => {
+    const v = x.values, moved = x.was?.split("|"), old = moved ? take(id(v, moved[0], moved[1]), undefined) : take(id(v));
+    const from = old ? `${rateMoney(old)}${moved ? ` (${span(old)})` : ""}` : "";
+    return { row: x.row, label: rateLabel(v), from, to: rateMoney(v), next: v, ...(old && Number(old.cost) !== Number(v.cost) ? { jump: [Number(old.cost), Number(v.cost)] } : {}) };
+  });
+  for (const v of [...left.values()].flat()) out.push({ row: next.find((x) => x.row > 0)?.row ?? 0, label: rateLabel(v), from: rateMoney(v), to: "" });
+  return out;
+}
+
 const emptySummary = (): TabSummary => ({ create: 0, update: 0, unchanged: 0, deactivate: 0, changes: [] });
 const pushChange = (s: TabSummary, ch: TabSummary["changes"][number]) => { if (s.changes.length < 50) s.changes.push(ch); };
 
@@ -278,7 +309,15 @@ export function planTemplateImport(book: TemplateBook, ex: Existing, today: stri
   const headerErr = new Set(issues.filter((i) => i.level === "error").map((i) => i.tab));
   const tabs: TemplatePlan["tabs"] = {};
   const ops: TemplatePlan["ops"] = { suppliers: [], contacts: [], contracts: [], products: [], links: [], rates: [] };
-  const rowsOf = (tab: TemplateTab) => (headerErr.has(tab) ? [] : (book[tab]?.rows ?? []).filter((r) => Object.entries(r).some(([k, v]) => k !== "__row" && String(v).trim())));
+  const rowsOf = (tab: TemplateTab) => (headerErr.has(tab) ? [] : (book[tab]?.rows ?? []).filter((r) => Object.entries(r).some(([k, v]) => !k.startsWith("__") && String(v).trim())));
+  /** Ghi 1 thay đổi: mẫu theo mã đếm vào tab của nó; dòng dịch từ sheet gọn thì gộp theo dòng của sheet đó */
+  const simpleRows = new Map<string, TabSummary["changes"][number]>();
+  const put = (tab: TemplateTab, r: Pick<TemplateRow, "__row" | "__tab">, key: string, kind: "create" | "update" | "deactivate", fields?: FieldChange[], n = 1) => {
+    if (!r.__tab) { const s = tabs[tab]!; s[kind] += n; pushChange(s, { row: Number(r.__row), key, kind, fields }); return; }
+    const at = `${r.__tab}|${r.__row}|${key}`, was = simpleRows.get(at);
+    if (was) { was.fields = [...(was.fields ?? []), ...(fields ?? [])]; if (kind === "create") was.kind = kind; }
+    else simpleRows.set(at, { row: Number(r.__row), key, kind, fields });
+  };
   const cityByCode = new Map(ex.cities.map((c) => [c.code.toUpperCase(), c]));
   const supByCode = new Map(ex.suppliers.map((s) => [s.code.toUpperCase(), s]));
   const prodByCode = new Map(ex.products.filter((p) => p.code).map((p) => [p.code!.toUpperCase(), p]));
@@ -428,12 +467,13 @@ export function planTemplateImport(book: TemplateBook, ex: Existing, today: stri
   }
 
   // ---- PRODUCTS ----
+  const gon = (tab: TemplateTab) => !!book[tab]?.rows.some((r) => r.__tab);
   if (book.PRODUCTS) {
-    const s = (tabs.PRODUCTS = emptySummary());
+    const s = gon("PRODUCTS") ? emptySummary() : (tabs.PRODUCTS = emptySummary());
     const seen = new Set<string>();
     const colOf: Record<string, string> = { serviceCode: "service_code", name: "name_vi", optionLabel: "option_label", cityIds: "city_codes", vehicleSeats: "vehicle_seats", vehicle: "vehicle_type", nameEn: "name_en", descriptionEn: "description_en", ruleNote: "rule_note", perPax: "per_pax" };
     for (const r of rowsOf("PRODUCTS")) {
-      const c = new Ctx("PRODUCTS", Number(r.__row));
+      const c = new Ctx((r.__tab as SimpleTab) || "PRODUCTS", Number(r.__row));
       const f = reader(r, c);
       const code = up(f.req("code"));
       if (code && !PRODUCT_CODE_RE.test(code)) c.err(`Mã “${code}” sai quy ước (chữ in hoa, số, - _)`);
@@ -467,8 +507,7 @@ export function planTemplateImport(book: TemplateBook, ex: Existing, today: stri
       finalProd.set(code, { owner: sup || (f.has("supplier_code") ? undefined : finalProd.get(code)?.owner), category: category!, active, unit: unit! });
       if (!old) {
         ops.products.push({ code, supplierCode: sup || null, values: { code, ...values } });
-        s.create++;
-        pushChange(s, { row: c.row, key: code, kind: "create" });
+        put("PRODUCTS", r, code, "create");
         continue;
       }
       const next = onlyPresent(values, (col) => f.has(col) || (col === "region" && cities.some((x) => x?.region)), colOf);
@@ -483,20 +522,17 @@ export function planTemplateImport(book: TemplateBook, ex: Existing, today: stri
       if (ownerChanged) ch.push({ field: "supplier_code", from: oldOwner ?? "", to: sup });
       if (!ch.length) { s.unchanged++; continue; }
       ops.products.push({ code, id: old.id, supplierCode: ownerChanged ? sup || null : undefined, values: next });
-      const deact = old.active && active === false && f.has("active");
-      if (deact) s.deactivate++;
-      else s.update++;
-      pushChange(s, { row: c.row, key: code, kind: deact ? "deactivate" : "update", fields: ch });
+      put("PRODUCTS", r, code, old.active && active === false && f.has("active") ? "deactivate" : "update", ch);
     }
   }
 
   // ---- SUPPLIER_PRODUCTS ----
   if (book.SUPPLIER_PRODUCTS) {
-    const s = (tabs.SUPPLIER_PRODUCTS = emptySummary());
+    const s = gon("SUPPLIER_PRODUCTS") ? emptySummary() : (tabs.SUPPLIER_PRODUCTS = emptySummary());
     const seen = new Set<string>();
     const preferredOf = new Map<string, string>();
     for (const r of rowsOf("SUPPLIER_PRODUCTS")) {
-      const c = new Ctx("SUPPLIER_PRODUCTS", Number(r.__row));
+      const c = new Ctx((r.__tab as SimpleTab) || "SUPPLIER_PRODUCTS", Number(r.__row));
       const f = reader(r, c);
       const sup = up(f.req("supplier_code"));
       const prod = up(f.req("product_code"));
@@ -522,27 +558,25 @@ export function planTemplateImport(book: TemplateBook, ex: Existing, today: stri
       const old = sId && pId ? ex.links.find((l) => l.supplierId === sId && l.productId === pId) : undefined;
       if (!old) {
         ops.links.push({ supplierCode: sup, productCode: prod, values });
-        s.create++;
-        pushChange(s, { row: c.row, key: `${sup} → ${prod}`, kind: "create" });
+        if (r.__tab) put("SUPPLIER_PRODUCTS", r, prod, "update", [{ field: "NCC", from: "", to: sup }]);
+        else put("SUPPLIER_PRODUCTS", r, `${sup} → ${prod}`, "create");
         continue;
       }
       const next = onlyPresent(values, (col) => f.has(col), { supplierRef: "supplier_ref" });
       const ch = diff(old as unknown as Vals, next);
       if (!ch.length) { s.unchanged++; continue; }
       ops.links.push({ supplierCode: sup, productCode: prod, id: old.id, values: next });
-      const deact = old.active && active === false;
-      if (deact) s.deactivate++;
-      else s.update++;
-      pushChange(s, { row: c.row, key: `${sup} → ${prod}`, kind: deact ? "deactivate" : "update", fields: ch });
+      if (r.__tab) put("SUPPLIER_PRODUCTS", r, prod, "update", [{ field: "NCC", from: "", to: sup }]);
+      else put("SUPPLIER_PRODUCTS", r, `${sup} → ${prod}`, old.active && active === false ? "deactivate" : "update", ch);
     }
   }
 
   // ---- RATES: thay toàn bộ theo (dịch vụ, NCC) ----
-  const rateGroups = new Map<string, { productCode: string; supplierCode: string | null; rows: { row: number; contractCode?: string; values: Vals }[] }>();
+  const rateGroups = new Map<string, { productCode: string; supplierCode: string | null; tab?: string; rows: { row: number; was?: string; contractCode?: string; values: Vals }[] }>();
   if (book.RATES) {
-    const s = (tabs.RATES = emptySummary());
+    const s = gon("RATES") ? emptySummary() : (tabs.RATES = emptySummary());
     for (const r of rowsOf("RATES")) {
-      const c = new Ctx("RATES", Number(r.__row));
+      const c = new Ctx((r.__tab as SimpleTab) || "RATES", Number(r.__row));
       const f = reader(r, c);
       const prod = up(f.req("product_code"));
       const fp = prod ? finalProd.get(prod) : undefined;
@@ -577,29 +611,46 @@ export function planTemplateImport(book: TemplateBook, ex: Existing, today: stri
       issues.push(...c.issues);
       if (!prod || c.issues.some((i) => i.level === "error")) continue;
       const key = `${prod}|${sup ?? ""}`;
-      const g = rateGroups.get(key) ?? { productCode: prod, supplierCode: sup, rows: [] };
-      g.rows.push({ row: c.row, contractCode: contract, values });
+      const g = rateGroups.get(key) ?? { productCode: prod, supplierCode: sup, tab: r.__tab, rows: [] };
+      g.rows.push({ row: c.row, was: r.__was || undefined, contractCode: contract, values });
       rateGroups.set(key, g);
     }
     const sig = (v: Vals, contract?: string) =>
       [v.season, v.validFrom, v.validTo, v.dayType, v.paxType ?? "ALL", v.minPax, v.maxPax, v.currency ?? "VND", Number(v.cost), v.vatIncluded, v.note, contract ?? ""].map(str).join("|");
     const contractCodeOf = new Map(ex.contracts.map((x) => [x.id, x.code.toUpperCase()]));
     for (const g of rateGroups.values()) {
-      const asPrices = g.rows.map((x, i) => ({ id: String(x.row ?? i), productId: g.productCode, supplierId: g.supplierCode ?? undefined, ...x.values }) as unknown as ProductPrice);
-      for (const [a, b] of overlappingPrices(asPrices)) issues.push({ level: "warning", tab: "RATES", row: Number(b.id), message: `Dòng giá chồng với dòng ${a.id} (cùng mùa / loại ngày / khoảng khách) của ${g.productCode}${g.supplierCode ? ` · ${g.supplierCode}` : ""}` });
+      const label = `${g.productCode}${g.supplierCode ? ` · ${g.supplierCode}` : ""}`, tab = (g.tab as SimpleTab) || "RATES";
+      const asPrices = g.rows.map((x) => ({ id: String(x.row), productId: g.productCode, supplierId: g.supplierCode ?? undefined, ...x.values }) as unknown as ProductPrice);
+      // Sheet gọn: dòng bắt đầu muộn hơn thắng (giá mới từ giữa năm) là chủ ý, chỉ báo khi hai dòng cùng ngày bắt đầu
+      for (const [a, b] of overlappingPrices(asPrices)) if (!g.tab || (a.validFrom === b.validFrom && Number(a.id) + Number(b.id) > 0))
+        issues.push({ level: "warning", tab, row: Number(b.id) || Number(a.id), message: `${label}: ${rateLabel(b as unknown as Vals)} ${rateMoney(b as unknown as Vals)} chồng ngày với ${rateLabel(a as unknown as Vals)} ${rateMoney(a as unknown as Vals)}` });
       const p = prodByCode.get(g.productCode);
       const sid = g.supplierCode ? supByCode.get(g.supplierCode)?.id : undefined;
       const prev = p ? ex.prices.filter((x) => x.productId === p.id && (x.supplierId ?? undefined) === sid) : [];
       const a = prev.map((x) => sig(x as unknown as Vals, x.contractId ? contractCodeOf.get(x.contractId) : undefined)).sort().join("\n");
       const b = g.rows.map((x) => sig(x.values, x.contractCode)).sort().join("\n");
-      const label = `${g.productCode}${g.supplierCode ? ` · ${g.supplierCode}` : " · giá chuẩn"}`;
       if (a === b) { s.unchanged += g.rows.length; continue; }
-      if (p && isAutoPriced(p)) { issues.push({ level: "error", tab: "RATES", row: g.rows[0].row, message: `${g.productCode}: giá xe do định mức / biểu giá nhà xe sinh ra, không nhập được ở đây — sửa ở sheet Xe hoặc Dịch vụ & giá › Xe` }); continue; }
-      ops.rates.push({ productCode: g.productCode, supplierCode: g.supplierCode, rows: g.rows.map(({ contractCode, values }) => ({ contractCode, values })) });
-      if (prev.length) { s.update += g.rows.length; pushChange(s, { row: g.rows[0].row, key: label, kind: "update", fields: [{ field: "dòng giá", from: String(prev.length), to: String(g.rows.length) }] }); }
-      else { s.create += g.rows.length; pushChange(s, { row: g.rows[0].row, key: label, kind: "create" }); }
+      if (p && isAutoPriced(p)) { issues.push({ level: "error", tab, row: g.rows[0].row, message: `${g.productCode}: giá xe do định mức / biểu giá nhà xe sinh ra, không nhập được ở đây — sửa ở sheet Xe hoặc Dịch vụ & giá › Xe` }); continue; }
+      const changes = rateChanges(prev as unknown as Vals[], g.rows);
+      ops.rates.push({ productCode: g.productCode, supplierCode: g.supplierCode, rows: g.rows.map(({ contractCode, values }) => ({ contractCode, values })), changes: changes.map(({ label, from, to }) => ({ label, from, to })) });
+      for (const c of changes) {
+        const [was, now] = c.jump ?? [0, 0];
+        if (was > 0 && now > 0 && Math.abs(now / was - 1) > 0.4) issues.push({ level: "warning", tab, row: c.row, message: `${label} ${c.label}: ${c.from} → ${c.to}, đổi ${now > was ? "+" : ""}${Math.round((now / was - 1) * 100)}%` });
+        else if (c.next && finalProd.get(g.productCode)?.unit === "ROOM_NIGHT" && c.next.currency !== "USD" && Number(c.next.cost) > 0 && Number(c.next.cost) < 50_000) issues.push({ level: "warning", tab, row: c.row, message: `${label} ${c.label}: giá phòng ${c.to}đ thấp bất thường` });
+      }
+      if (g.tab) {
+        const byRow = new Map<number, RateChange[]>();
+        for (const c of changes) byRow.set(c.row, [...(byRow.get(c.row) ?? []), c]);
+        for (const [row, cs] of byRow) put("RATES", { __row: String(row), __tab: g.tab }, g.productCode, "update", cs.map((c) => ({ field: c.label, from: c.from, to: c.to })));
+      } else {
+        // Chỉ đổi ghi chú / VAT / hợp đồng thì không có dòng giá nào khác
+        const n = changes.filter((c) => c.to).length || (changes.length ? 0 : 1), fields = changes.length ? changes.map((c) => ({ field: c.label, from: c.from, to: c.to })) : [{ field: "ghi chú / VAT / hợp đồng", from: "", to: "đổi" }];
+        if (n < g.rows.length) s.unchanged += g.rows.length - n;
+        put("RATES", { __row: String(changes[0]?.row ?? g.rows[0].row) }, label, prev.length ? "update" : "create", prev.length ? fields : undefined, Math.max(n, 1));
+      }
     }
   }
+  for (const [at, ch] of [...simpleRows].sort((a, b) => (a[1].row ?? 0) - (b[1].row ?? 0))) { const s = (tabs[at.split("|")[0] as SimpleTab] ??= emptySummary()); s[ch.kind]++; pushChange(s, ch); }
 
   // ---- Cảnh báo sau cùng ----
   // Dịch vụ đang dùng (trong file) chưa có giá chuẩn cho 12 tháng tới
@@ -619,7 +670,7 @@ export function planTemplateImport(book: TemplateBook, ex: Existing, today: stri
         if (sample.length < 10) sample.push(code);
       }
     }
-    if (n) issues.push({ level: "warning", tab: book.RATES ? "RATES" : "PRODUCTS", message: `${n} dịch vụ đang dùng chưa có giá chuẩn đủ 12 tháng tới: ${sample.join(", ")}${n > sample.length ? "…" : ""}` });
+    if (n) issues.push({ level: "warning", tab: gon("RATES") || gon("PRODUCTS") ? "FILE" : book.RATES ? "RATES" : "PRODUCTS", message: `${n} dịch vụ đang dùng chưa có giá chuẩn đủ 12 tháng tới: ${sample.join(", ")}${n > sample.length ? "…" : ""}` });
   }
   // NCC đang dùng thiếu người liên hệ
   if (book.SUPPLIERS) {
