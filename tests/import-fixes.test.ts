@@ -197,6 +197,16 @@ describe("request / booking: nhập lại, ghép, tiền tệ", () => {
     expect(p.ops.bookings[0].values).toEqual({ note: "x" });
     expect(p.tabs.BOOKINGS!.changes[0].fields?.map((x) => x.field)).toEqual(["note"]);
   });
+  it("tour hoàn tất trong app: import không đổi chi phí, tình trạng điều hành (lãi, hoa hồng đã chốt); tour cũ từ sheet vẫn sửa được", () => {
+    const svc = { id: "cccccccc-1", bookingId: "b1", category: "HOTEL", description: "H", unitPrice: 1, quantity: 1, status: "BOOKED" } as OpsService;
+    const costs = { COSTS: sheet([{ booking_code: BK.code, line_id: "cccccccc", description: "H", unit_price: "2" }, { booking_code: BK.code, line_id: "", description: "Mới", unit_price: "5" }]) };
+    const done = (b: Partial<Booking>) => existing({ services: [svc], bookings: [{ ...BK, opsStatus: "COMPLETED", ...b }] });
+    const p = planTripImport({ ...costs, BOOKINGS: sheet([{ code: BK.code, ops_status: "IN_PROGRESS" }]) }, done({ closeSnapshot: {} as Booking["closeSnapshot"] }), TODAY);
+    expect([errs(p), p.ops.costs, p.ops.bookings]).toEqual([[], [], []]);
+    expect(warns(p)).toMatch(/chi phí đã khoá/);
+    expect(warns(p)).toMatch(/giữ nguyên tình trạng điều hành/);
+    expect(planTripImport(costs, done({}), TODAY).ops.costs).toHaveLength(2);
+  });
   it("import không khôi phục booking huỷ: giữ trạng thái, báo làm trong app", () => {
     const old = { ...BK, id: "b0", bookingNo: "EA26-0001", status: "CANCELLED" as const };
     const p = planTripImport({ BOOKINGS: sheet([{ booking_no: "EA26-0001", code: BK.code, status: "ACTIVE" }]) }, existing({ bookings: [old, BK] }), TODAY);

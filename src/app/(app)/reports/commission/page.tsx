@@ -8,7 +8,7 @@ import { OpsStatusBadge, ToneBadge } from "@/components/status-badge";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { allBookingViews, db } from "@/lib/data/repo";
-import { kpiRevenue, kpiTier } from "@/lib/domain/commission";
+import { kpiRevenue, kpiTier, visibleCommission } from "@/lib/domain/commission";
 import { depositState } from "@/lib/domain/booking-state";
 import { fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { salesRowUsers } from "@/lib/domain/overview";
@@ -44,7 +44,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
   const paidOf = new Map(paidRows.map((p) => [`${p.bookingId}|${p.userId}`, p]));
   /** Phần hoa hồng của booking đã vào lương: số tháng + lệch so với số hiện tại (kỳ sau bù trừ) */
   const paidText = (v: (typeof views)[number]) => {
-    const parts = [v.commission.main, v.commission.support].flatMap((c) => { const p = c && paidOf.get(`${v.booking.id}|${c.userId}`); return c && p ? [{ p, diff: Math.round(c.amount) - p.amount }] : []; });
+    const parts = [v.commission.main, v.commission.support].flatMap((c) => { const p = c && (all || c.userId === user.id) && paidOf.get(`${v.booking.id}|${c.userId}`); return c && p ? [{ p, diff: Math.round(c.amount) - p.amount }] : []; });
     if (!parts.length) return undefined;
     const diff = parts.reduce((t, x) => t + x.diff, 0);
     return `Lương ${fmtMonth(parts.map((x) => x.p.month).sort().at(-1))}${v.commission.state === "FINAL" && diff ? `, lệch ${diff > 0 ? "+" : ""}${money(diff)}` : ""}`;
@@ -67,14 +67,17 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
   const totalBonus = perSales.reduce((t, x) => t + (x.bonus ?? 0), 0);
   const notFinal = views.filter((v) => v.commission.state !== "FINAL");
   const flagged = views.filter((v) => v.finance.marginFlag === "HIGH");
+  // Sales chỉ thấy hoa hồng của mình: phần của sales đi cùng để trống, tổng và Excel cũng chỉ cộng phần đó
+  const share = new Map(views.map((v) => [v.booking.id, visibleCommission(v.commission, user.id, all)]));
+  const sum = (k: "main" | "support") => views.reduce((t, v) => t + (share.get(v.booking.id)?.[k] ?? 0), 0);
   const name = (id?: string) => d.users.find((u) => u.id === id)?.name ?? "";
 
   const csv = [
     ["Code", "Khách", "Ngày về", "Sales", "Sales hỗ trợ", "Giá bán", "Chi phí", "Lợi nhuận", "Margin %", "HH chính", "HH hỗ trợ", "Trạng thái HH", "Điều hành"],
     ...views.map((v) => [
       v.booking.code, v.booking.customerName, v.booking.endDate, name(v.booking.salesId), name(v.booking.supportSalesId),
-      v.finance.price, v.finance.cost, v.commission.profit, v.finance.marginPct?.toFixed(2) ?? "",
-      Math.round(v.commission.main.amount), Math.round(v.commission.support?.amount ?? 0),
+      v.finance.price, v.finance.cost, v.commission.noCost ? "" : v.commission.profit, v.finance.marginPct?.toFixed(2) ?? "",
+      ...(["main", "support"] as const).map((k) => { const n = share.get(v.booking.id)?.[k]; return n === undefined ? "" : Math.round(n); }),
       v.commission.state === "FINAL" ? "Chốt" : "Tạm tính", v.booking.opsStatus,
     ]),
   ];
@@ -168,10 +171,9 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
                     <TableCell className="whitespace-nowrap">{name(b.salesId)}{b.supportSalesId && <div className="text-xs text-muted-foreground">+ {name(b.supportSalesId)}</div>}</TableCell>
                     <TableCell className="text-right tabular-nums">{money(f.price)}</TableCell>
                     <TableCell className="text-right tabular-nums">{money(f.cost)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{money(c.profit)}</TableCell>
-                    <TableCell className={cn("text-right tabular-nums", f.marginFlag === "HIGH" && "text-amber-700", f.marginFlag === "LOW" && "text-rose-700")}>{pct(f.marginPct)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{money(c.main.amount)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{c.support ? money(c.support.amount) : "—"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{c.noCost ? <span className="text-muted-foreground">Chưa có chi phí</span> : money(c.profit)}</TableCell>
+                    <TableCell className={cn("text-right tabular-nums", f.marginFlag === "HIGH" && "text-amber-700", f.marginFlag === "LOW" && "text-rose-700")}>{c.noCost ? "—" : pct(f.marginPct)}</TableCell>
+                    {(["main", "support"] as const).map((k) => { const n = share.get(b.id)?.[k]; return <TableCell key={k} className="text-right tabular-nums">{n === undefined ? "—" : money(n)}</TableCell>; })}
                     <TableCell><OpsStatusBadge s={b.opsStatus} /></TableCell>
                     <TableCell className="pr-6">{c.state === "FINAL" ? <ToneBadge t="green">Chốt</ToneBadge> : <ToneBadge t="amber">Tạm tính</ToneBadge>}{note && <div className="mt-0.5 text-xs whitespace-nowrap text-muted-foreground">{note}</div>}</TableCell>
                   </TableRow>
@@ -188,8 +190,8 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
                     <TableCell className="text-right tabular-nums">{money(views.reduce((t, v) => t + v.finance.cost, 0))}</TableCell>
                     <TableCell className="text-right tabular-nums">{money(views.reduce((t, v) => t + v.commission.profit, 0))}</TableCell>
                     <TableCell />
-                    <TableCell className="text-right tabular-nums">{money(views.reduce((t, v) => t + v.commission.main.amount, 0))}</TableCell>
-                    <TableCell className="text-right tabular-nums">{money(views.reduce((t, v) => t + (v.commission.support?.amount ?? 0), 0))}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(sum("main"))}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(sum("support"))}</TableCell>
                     <TableCell colSpan={2} />
                   </TableRow>
                 </TableFooter>
