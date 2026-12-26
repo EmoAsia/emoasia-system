@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import { driveFolderId, folderHasRef, looksPassport, matchTraveller, mrzDigit, parseMrz, reviewPassport, type RawPassport } from "@/lib/domain/passport";
+
+const T = "2026-12-26";
+// Hộ chiếu mẫu của ICAO 9303 (Utopia), không phải người thật
+const L1 = "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<";
+const L2 = "L898902C36UTO7408122F1204159ZE184226B<<<<<10";
+const raw = (o: Partial<RawPassport> = {}): RawPassport => ({ surname: "ERIKSSON", givenNames: "ANNA MARIA", sex: "F", dob: "1974-08-12", passportNo: "L898902C3", passportExpiry: "2012-04-15", nationality: "Australia", mrzLine1: L1, mrzLine2: L2, ...o });
+
+describe("MRZ", () => {
+  it("chữ số kiểm tra theo ICAO 9303", () => {
+    expect([mrzDigit("L898902C3"), mrzDigit("740812"), mrzDigit("120415")]).toEqual(["6", "2", "9"]);
+  });
+  it("đọc đủ tên, số, ngày", () => {
+    expect(parseMrz(L1, L2, T)).toEqual({ name: "ERIKSSON ANNA MARIA", cut: false, sex: "F", passportNo: "L898902C3", dob: "1974-08-12", passportExpiry: "2012-04-15" });
+  });
+  it("thiếu ký tự → không dùng; trẻ em sinh 20xx", () => {
+    expect(parseMrz(L1, L2.slice(1), T)).toBeUndefined();
+    const kid = `${L2.slice(0, 13)}180305${mrzDigit("180305")}${L2.slice(20)}`;
+    expect(parseMrz(L1, kid, T)?.dob).toBe("2018-03-05");
+  });
+});
+
+describe("kiểm bản AI chép", () => {
+  it("khớp hết → không có ô vàng", () => {
+    expect(reviewPassport(raw(), T)).toEqual({ name: "ERIKSSON ANNA MARIA", sex: "F", dob: "1974-08-12", passportNo: "L898902C3", passportExpiry: "2012-04-15", nationality: "Australia", issues: {} });
+  });
+  it("chữ in đọc nhầm 8 → B: lấy số đã qua MRZ và báo", () => {
+    const r = reviewPassport(raw({ passportNo: "LB98902C3" }), T)!;
+    expect(r.passportNo).toBe("L898902C3");
+    expect(r.issues.passportNo).toContain("LB98902C3");
+  });
+  it("MRZ đọc nhầm → giữ chữ in, đánh dấu", () => {
+    const r = reviewPassport(raw({ mrzLine2: L2.replace("L898902C3", "L898902C8") }), T)!;
+    expect(r.passportNo).toBe("L898902C3");
+    expect(Object.keys(r.issues)).toEqual(["passportNo"]);
+  });
+  it("tên không có chữ số kiểm tra → so chữ in với MRZ", () => {
+    expect(reviewPassport(raw({ givenNames: "ANNE MARIA" }), T)!.issues.name).toContain("ERIKSSON ANNA MARIA");
+    const de = "P<D<<MUELLER<<JOERG".padEnd(44, "<").replace("P<D<<", "P<D<<");
+    expect(reviewPassport(raw({ surname: "Müller", givenNames: "Jörg", mrzLine1: de }), T)!.issues.name).toBeUndefined();
+  });
+  it("mất MRZ → mọi ô quan trọng cần xem lại; không có gì → bỏ", () => {
+    expect(Object.keys(reviewPassport(raw({ mrzLine1: null, mrzLine2: null }), T)!.issues).sort()).toEqual(["dob", "name", "passportExpiry", "passportNo"]);
+    expect(reviewPassport({ surname: null, givenNames: null, sex: null, dob: null, passportNo: null, passportExpiry: null, nationality: null, mrzLine1: null, mrzLine2: null }, T)).toBeUndefined();
+  });
+  it("ngày không có thật, quốc tịch lạ → để trống và báo", () => {
+    const r = reviewPassport(raw({ mrzLine2: null, dob: "1974-02-31", nationality: "Utopia" }), T)!;
+    expect([r.dob, r.nationality]).toEqual([undefined, undefined]);
+    expect(r.issues.nationality).toContain("Utopia");
+  });
+});
+
+describe("ghép khách, thư mục Drive", () => {
+  const p = { name: "CARTER EMMA JANE", passportNo: "N1234567", dob: "1980-01-02" };
+  it("ghép theo số, hoặc tên khác thứ tự; không chọn bừa", () => {
+    expect(matchTraveller(p, [{ id: "a", name: "X Y", passportNo: "n1234567" }])?.id).toBe("a");
+    expect(matchTraveller(p, [{ id: "b", name: "Emma Carter" }])?.id).toBe("b");
+    expect(matchTraveller(p, [{ id: "c", name: "Emma" }])).toBeUndefined();
+    expect(matchTraveller(p, [{ id: "d", name: "Emma Carter" }, { id: "e", name: "Jane Carter" }])).toBeUndefined();
+    expect(matchTraveller(p, [{ id: "f", name: "Emma Carter", passportNo: "Z9999999" }])).toBeUndefined();
+  });
+  it("tên thư mục chứa code tour", () => {
+    const refs = ["081226-S5-ALICE-6D-7P", "EA26-0142"];
+    expect(folderHasRef("081226-s5-alice-6d-7p hộ chiếu", refs)).toBe(true);
+    expect(folderHasRef("EA26-0142 Alice", refs)).toBe(true);
+    expect(folderHasRef("EA26-01423", refs)).toBe(false);
+    expect(folderHasRef("1081226-S5-ALICE-6D-7P", refs)).toBe(false);
+    expect(folderHasRef("bất kỳ", [""])).toBe(false);
+  });
+  it("link thư mục, tên nhắc hộ chiếu", () => {
+    expect(driveFolderId("https://drive.google.com/drive/u/0/folders/1AbC_def-GHIjklmn?usp=sharing")).toBe("1AbC_def-GHIjklmn");
+    expect(driveFolderId("https://example.com")).toBeUndefined();
+    expect([looksPassport("Hộ chiếu"), looksPassport("PASSPORT - Alice.jpg"), looksPassport("Invoice.pdf")]).toEqual([true, true, false]);
+  });
+});

@@ -56,6 +56,15 @@ export function FeaturesForm({ s }: { s: Settings }) {
             </span>
           </label>
           <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
+            <input type="checkbox" name="featurePassportScan" className="mt-1" defaultChecked={s.features?.passportScan === true} />
+            <span>
+              <b>Đọc hộ chiếu bằng AI</b> (feature flag)
+              <span className="block text-xs text-muted-foreground">
+                Bật: Danh sách khách của booking có nút Đọc hộ chiếu. Ảnh hộ chiếu (tải lên hoặc từ thư mục Drive theo code tour) được gửi sang Claude API (Anthropic) để đọc; app không lưu ảnh. Cấu hình ở Quản trị › Tích hợp.
+              </span>
+            </span>
+          </label>
+          <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
             <input type="checkbox" name="featureMcp" className="mt-1" defaultChecked={s.features?.mcp === true} />
             <span>
               <b>Kết nối AI qua MCP (Claude / ChatGPT)</b> (feature flag)
