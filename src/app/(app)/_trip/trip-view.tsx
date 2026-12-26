@@ -14,7 +14,7 @@ import { QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { NotesAutoRefresh } from "@/components/internal-notes-client";
 import { SendMessageDialog } from "@/components/send-message-dialog";
-import { messageVars } from "@/lib/domain/message";
+import { messageVars, needsBooking } from "@/lib/domain/message";
 import { markTripRead } from "@/lib/data/notifications";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { CustomerKindBadge, FollowUpAlert, ToneBadge } from "@/components/status-badge";
@@ -25,7 +25,7 @@ import { Contact } from "@/components/contact";
 import { otherTripsOf } from "@/lib/data/customers";
 import { computeView, db } from "@/lib/data/repo";
 import { CANCEL_REASON_LABEL } from "@/lib/domain/booking-state";
-import { addDays, diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
+import { addDays, diffDays, fmtDate, fmtMonth, todayISO, vnDay } from "@/lib/domain/dates";
 import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
 import { priceHint } from "@/lib/domain/finance";
 import { money, pct } from "@/lib/format";
@@ -118,14 +118,14 @@ export async function TripView({ id, section, scope, content, quoteId }: {
     customer: b?.customerName ?? r.customerName,
     sales: users.get(b?.salesId ?? r.salesId ?? "")?.name,
     bookingNo: b?.bookingNo,
-    code: b?.code ?? r.code,
     startDate: b?.startDate ?? r.travelStart,
     endDate: b?.endDate,
     pax: b ? b.adults + b.children : paxText(r) || undefined,
     days: b ? diffDays(b.startDate, b.endDate) + 1 : r.days,
     ...(b ? await bookingMoneyVars(d, b, today) : {}),
   });
-  const templates = d.messageTemplates.filter((t) => t.active);
+  // Chưa có booking: bỏ mẫu cần thông tin booking (nhắc thanh toán, trước ngày đến…)
+  const templates = d.messageTemplates.filter((t) => t.active && (b || !needsBooking(t)));
   const canMessage = canMessageCustomer(user); // điều hành không liên hệ khách
   const salesList = d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }));
   const owner = users.get(r.salesId ?? "");
@@ -220,7 +220,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
                 <Link key={x.id} href={qUrl(x.revision)} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-4 py-2.5 text-sm first:border-t-0 hover:bg-muted/40">
                   <b className="font-semibold">RV{x.revision}{x.revName && ` · ${x.revName}`}</b>
                   <Pill tone={x.status === "ACCEPTED" || x.customerConfirmedAt ? "green" : x.status === "SENT" ? "blue" : "gray"}>{x.customerConfirmedAt ? "Khách đã xác nhận" : QUOTE_STATUS_LABEL[x.status]}</Pill>
-                  {x.sentAt && <span className="text-muted-foreground">gửi {fmtDate(x.sentAt.slice(0, 10))}</span>}
+                  {x.sentAt && <span className="text-muted-foreground">gửi {fmtDate(vnDay(x.sentAt))}</span>}
                   {x.status !== "DRAFT" && x.shareToken && (
                     <span className={cn((x.viewCount ?? 0) > 0 ? "text-emerald-700" : "text-muted-foreground")}>{(x.viewCount ?? 0) > 0 ? `khách mở ${x.viewCount} lần` : "khách chưa mở"}</span>
                   )}

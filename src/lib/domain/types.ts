@@ -377,7 +377,8 @@ export interface InternalNote {
   id: ID;
   requestId?: ID;
   bookingId?: ID;
-  authorId: ID;
+  /** Trống = khách nhắn qua link chương trình */
+  authorId?: ID;
   body: string;
   /** ISO timestamp (có giờ) */
   createdAt: string;

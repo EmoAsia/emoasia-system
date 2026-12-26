@@ -345,7 +345,7 @@ export function defaultInvoiceLines(
     lines.push({ group: "PACKAGE", description: "Single supplement", pax: single!.guests, unitPrice: unit });
   } else if (b.landTourVN > 0) lines.push({ group: "PACKAGE", description: `${days}-day tour Vietnam`, pax, unitPrice: per(b.landTourVN) });
   if (b.landTourIntl > 0) lines.push({ group: "PACKAGE", description: "Land tour (international)", pax, unitPrice: per(b.landTourIntl) });
-  if (b.airfare > 0) lines.push({ group: "OTHER", description: "International flight", pax, unitPrice: per(b.airfare) });
+  if (b.airfare > 0) lines.push({ group: "OTHER", description: "Flights", pax, unitPrice: per(b.airfare) });
   return lines;
 }
 
@@ -378,7 +378,7 @@ type InvoiceBasis = Parameters<typeof defaultInvoiceLines>[0];
 export const invoiceRate = (inv: Pick<CustomerInvoice, "fxRate">, b: Pick<Booking, "currency" | "fxRate">) => (b.currency === "USD" && b.fxRate ? b.fxRate : inv.fxRate);
 
 /** Dòng app tự sinh từ giá booking (defaultInvoiceLines); còn lại là dòng sales tự thêm */
-const isAutoLine = (l: Pick<InvoiceLine, "description">) => /^(\d+-day tour Vietnam|Single supplement|Land tour \(international\)|International flight)$/.test(l.description);
+const isAutoLine = (l: Pick<InvoiceLine, "description">) => /^(\d+-day tour Vietnam|Single supplement|Land tour \(international\)|Flights|International flight)$/.test(l.description);
 
 /** Dòng invoice dựng lại theo giá, số khách, số ngày hiện tại của booking; giữ dòng sales tự thêm */
 export const linesFromBooking = (inv: Pick<CustomerInvoice, "lines" | "currency" | "fxRate">, b: InvoiceBasis, single?: InvoiceSingle): InvoiceLine[] =>

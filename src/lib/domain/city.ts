@@ -60,6 +60,3 @@ export function productInRegion(p: Pick<Product, "region"> & { cityIds?: string[
 export function suggestProductCities(p: Pick<Product, "name" | "ruleNote" | "vehicle">, cities: Pick<City, "id" | "nameEn" | "nameVi" | "aliases" | "active">[]): string[] {
   return matchCities(`${p.name} ${p.ruleNote ?? ""}`, cities);
 }
-
-/** Nơi nghỉ đêm hiện cho khách từ thành phố của ngày: ngày cuối không nghỉ đêm */
-export const overnightOf = (city: Pick<City, "nameEn"> | undefined, dayNo: number, lastDay: number) => (city && dayNo < lastDay ? city.nameEn : undefined);

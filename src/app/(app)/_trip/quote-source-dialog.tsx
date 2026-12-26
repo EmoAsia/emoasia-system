@@ -207,6 +207,7 @@ function Preview({ kind, sameCustomer, p, askedDays, pax, hasStart, keepTrip, on
     kind !== "rev" && !hasStart && p.services > 0 ? "Chuyến chưa có ngày đến: giá tạm theo hôm nay" : "",
     kept.length ? `Giữ giá cũ, cần kiểm lại: ${kept.slice(0, 4).join(", ")}${kept.length > 4 ? ` và ${kept.length - 4} dịch vụ khác` : ""}` : "",
     p.nameDays.length ? `Nội dung ngày ${p.nameDays.join(", ")} còn nhắc tên khách cũ` : "",
+    p.nameBlocks?.length ? `Đoạn ${p.nameBlocks.join(", ")} còn nhắc tên khách cũ` : "",
   ].filter(Boolean);
   return (
     <>
