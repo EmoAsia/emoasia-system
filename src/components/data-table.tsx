@@ -14,6 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { textMatcher } from "@/lib/search-text";
 import { cn } from "@/lib/utils";
 import { SelectionBar } from "@/components/lean";
 import { PIN, PinnedHScroll } from "@/components/sticky-hscroll";
@@ -86,6 +87,8 @@ export interface RowGroup {
   label: React.ReactNode;
   rank?: number;
   tone?: "red" | "amber" | "violet";
+  /** Thứ tự dòng trong nhóm (tăng dần) khi người dùng chưa tự chọn cột sắp xếp */
+  order?: string;
 }
 interface SavedView {
   name: string;
@@ -281,12 +284,8 @@ export function DataTable<T>({
   );
   const quickDef = quickFilters.find((q) => q.key === quick);
   const hasQuick = !!quickDef;
-  const matchQuery = (row: T) => {
-    if (!query) return true;
-    const hay = searchText(row).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-    const needle = query.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-    return needle.split(/\s+/).every((w) => hay.includes(w));
-  };
+  const matches = useMemo(() => textMatcher(query), [query]);
+  const matchQuery = (row: T) => !query || matches(searchText(row));
   const saveViews = (next: SavedView[]) => {
     setViews(next);
     if (storageKey) writeLS(`dt:${storageKey}:views`, next);
@@ -363,7 +362,9 @@ export function DataTable<T>({
             return !fn || fn(r, f.id, f.value, () => undefined);
           }))
           .map((r) => r.original);
-  const activeFilters = filters.filter((f) => f.value !== "__all").length + (query ? 1 : 0) + (range ? 1 : 0) + (quickDef ? 1 : 0);
+  // Bộ lọc của cột chỉ có ở tab khác (vd. Lý do ở tab Không chốt) không tính
+  const colIds = new Set(table.getAllLeafColumns().map((c) => c.id));
+  const activeFilters = filters.filter((f) => f.value !== "__all" && colIds.has(f.id)).length + (query ? 1 : 0) + (range ? 1 : 0) + (quickDef ? 1 : 0);
   const ctl: SummaryCtl = {
     quick,
     toggleQuick: (k) => setQuick((q) => (q === k ? undefined : k)),
@@ -376,13 +377,15 @@ export function DataTable<T>({
   const grouped = useMemo(() => {
     if (!groupBy) return null;
     const all = table.getPrePaginationRowModel().rows.map((r, i) => ({ r, i, g: groupBy(r.original) }));
+    const byOrder = JSON.stringify(sorting) === JSON.stringify(initialSorting);
+    const cmp = (a: RowGroup | null, b: RowGroup | null) => (byOrder && a?.order !== undefined && b?.order !== undefined ? (a.order < b.order ? -1 : a.order > b.order ? 1 : 0) : 0);
     const rank = (g: RowGroup | null) => (g ? (g.rank ?? 0) : Number.POSITIVE_INFINITY);
-    all.sort((a, b) => rank(a.g) - rank(b.g) || (a.g && b.g ? a.g.key.localeCompare(b.g.key, "vi") : 0) || a.i - b.i);
+    all.sort((a, b) => rank(a.g) - rank(b.g) || (a.g && b.g ? a.g.key.localeCompare(b.g.key, "vi") : 0) || cmp(a.g, b.g) || a.i - b.i);
     const counts = new Map<string, number>();
     for (const x of all) if (x.g) counts.set(x.g.key, (counts.get(x.g.key) ?? 0) + 1);
     return { all, counts };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- tính lại theo mô hình dòng của bảng
-  }, [groupBy, table.getPrePaginationRowModel()]);
+  }, [groupBy, sorting, table.getPrePaginationRowModel()]);
   const { pageIndex, pageSize: size } = table.getState().pagination;
   const pageRows = grouped
     ? grouped.all.slice(pageIndex * size, (pageIndex + 1) * size)
@@ -391,6 +394,9 @@ export function DataTable<T>({
   const rowMenu = !!rowHref;
   const showMore = facets.length > 2 && !moreOpen;
   const todoItems = todo?.(baseRows, ctl);
+  // Số trên nút Cần xử lý = số dòng (một dòng dính hai việc chỉ đếm một)
+  const urgent = quickFilters.filter((f) => todoItems?.some((i) => i.key === f.key && i.tone && i.count > 0));
+  const todoTotal = urgent.length ? baseRows.filter((r) => urgent.some((f) => f.test(r))).length : 0;
   const savedViews = (trigger: React.ReactNode) => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
@@ -452,8 +458,12 @@ export function DataTable<T>({
   const bulkOn = !!bulk;
   const colCount = table.getVisibleLeafColumns().length + (rowMenu ? 1 : 0) + (bulkOn ? 1 : 0);
   const selectable = (r: T) => !!bulk && (bulk.canSelect?.(r) ?? true);
-  const pageIds = bulkOn ? table.getRowModel().rows.map((r) => r.original).filter(selectable).map((r) => bulk!.rowId(r)) : [];
-  const allOnPage = pageIds.length > 0 && pageIds.every((id) => sel.has(id));
+  const idsOf = (rows: T[]) => (bulkOn ? rows.filter(selectable).map((r) => bulk!.rowId(r)) : []);
+  // Đúng các dòng đang hiện: khi nhóm dòng, trang xếp lại theo nhóm chứ không theo thứ tự của bảng
+  const pageIds = idsOf(pageRows.map((x) => x.r.original));
+  const groupIds = (key: string) => idsOf((grouped?.all ?? []).filter((x) => x.g?.key === key).map((x) => x.r.original));
+  const allIn = (ids: string[]) => ids.length > 0 && ids.every((id) => sel.has(id));
+  const toggleAll = (ids: string[]) => setSel((x) => { const n = new Set(x), off = ids.every((id) => x.has(id)); for (const id of ids) { if (off) n.delete(id); else n.add(id); } return n; });
   const toggle = (id: string) => setSel((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const selIds = bulkOn ? data.filter((r) => sel.has(bulk!.rowId(r)) && selectable(r)).map((r) => bulk!.rowId(r)) : [];
   const BULK_CELL = cn("w-9 px-2", stickyScrollbar && PIN.first);
@@ -587,7 +597,7 @@ export function DataTable<T>({
           </Button>
         )}
         <div className="ml-auto flex items-center gap-2">
-          {todoItems && <TodoMenu items={todoItems} active={quick} onPick={(k: string) => ctl.toggleQuick(k)} />}
+          {todoItems && <TodoMenu items={todoItems} total={todoTotal} active={quick} onPick={(k: string) => ctl.toggleQuick(k)} />}
           {toolbar}
         </div>
       </div>
@@ -638,9 +648,9 @@ export function DataTable<T>({
                       type="checkbox"
                       aria-label="Chọn cả trang"
                       className="size-4 accent-primary align-middle"
-                      checked={allOnPage}
+                      checked={allIn(pageIds)}
                       disabled={!pageIds.length}
-                      onChange={() => setSel((x) => { const n = new Set(x); for (const id of pageIds) { if (allOnPage) n.delete(id); else n.add(id); } return n; })}
+                      onChange={() => toggleAll(pageIds)}
                     />
                   </TableHead>
                 )}
@@ -704,8 +714,11 @@ export function DataTable<T>({
                       g.tone === "red" ? "bg-rose-50 text-rose-700" : g.tone === "amber" ? "bg-amber-50 text-amber-700" : g.tone === "violet" ? "bg-violet-50 text-violet-700" : "bg-muted/60 text-muted-foreground",
                     )}
                   >
-                    <div className={cn("sticky left-0 w-fit px-3 py-1.5", stickyScrollbar && PIN.first)}>
-                      {g.label} <span className="font-normal normal-case tabular-nums">· {grouped?.counts.get(g.key) ?? 0}</span>
+                    <div className={cn("sticky left-0 flex w-fit items-center px-3 py-1.5", bulkOn && "pl-2", stickyScrollbar && PIN.first)}>
+                      {groupIds(g.key).length > 0 && (
+                        <input type="checkbox" aria-label="Chọn cả nhóm" title="Chọn cả nhóm" className="mr-3 size-4 accent-primary" checked={allIn(groupIds(g.key))} onChange={() => toggleAll(groupIds(g.key))} />
+                      )}
+                      {g.label} <span className="ml-1 font-normal normal-case tabular-nums">· {grouped?.counts.get(g.key) ?? 0}</span>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -799,10 +812,10 @@ function RowMenu({ href, pinned }: { href: string; pinned?: boolean }) {
 }
 
 /**
- * Nút xổ "Cần xử lý" (phương án J): số trên nút = số việc cam / đỏ đang có; nút đỏ khi có việc đỏ.
+ * Nút xổ "Cần xử lý" (phương án J): số trên nút = số dòng đang dính việc cam / đỏ; nút đỏ khi có việc đỏ.
  * Đang lọc theo 1 việc → nút hiện tên việc + số, có ✕ để bỏ lọc.
  */
-function TodoMenu({ items, active, onPick }: { items: TodoItem[]; active?: string; onPick: (key: string) => void }) {
+function TodoMenu({ items, total, active, onPick }: { items: TodoItem[]; total: number; active?: string; onPick: (key: string) => void }) {
   const cur = items.find((i) => i.key === active);
   const open = items.filter((i) => i.tone && i.count > 0);
   const bad = open.some((i) => i.tone === "bad");
@@ -821,7 +834,7 @@ function TodoMenu({ items, active, onPick }: { items: TodoItem[]; active?: strin
             )}
           >
             <Flag />
-            {cur ? <>{cur.label} · <b className="tabular-nums">{cur.count}</b></> : <>Cần xử lý{open.length > 0 && <b className="tabular-nums"> · {open.length}</b>}</>}
+            {cur ? <>{cur.label} · <b className="tabular-nums">{cur.count}</b></> : <>Cần xử lý{total > 0 && <b className="tabular-nums"> · {total}</b>}</>}
             <ChevronDown className="size-3.5 opacity-70" />
           </Button>
         </DropdownMenuTrigger>

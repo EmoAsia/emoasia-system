@@ -115,6 +115,7 @@ export async function shareInvoice(id: string): Promise<{ token?: string; error?
   if (inv.token) return { token: inv.token };
   const token = newShareToken((n) => randomBytes(n));
   await updateRow((await sql()).query, "customer_invoice", id, { token });
+  await audit(user.id, "booking", inv.bookingId, "invoice_link", { invoiceNo: inv.invoiceNo });
   touch();
   return { token };
 }

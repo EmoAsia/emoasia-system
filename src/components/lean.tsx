@@ -177,9 +177,9 @@ export function TaskRow({ kind, kindTone, who, sub, detail, due, dueTone, href, 
   );
   const grid = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 md:grid-cols-[8rem_minmax(0,11rem)_minmax(0,1fr)_10.5rem]";
   return (
-    <div className={cn("group relative border-t first:border-t-0 transition-colors hover:bg-muted/40", className)}>
-      {href ? <Link href={href} className={grid}>{inner}</Link> : <div className={grid}>{inner}</div>}
-      {action && <div className="absolute top-1/2 right-[12rem] -translate-y-1/2">{action}</div>}
+    <div className={cn("border-t first:border-t-0 transition-colors hover:bg-muted/40 md:flex md:items-center", className)}>
+      {href ? <Link href={href} className={cn(grid, "md:min-w-0 md:flex-1")}>{inner}</Link> : <div className={cn(grid, "md:min-w-0 md:flex-1")}>{inner}</div>}
+      {action !== undefined && <div className="px-4 pb-2.5 empty:hidden md:w-32 md:shrink-0 md:p-0 md:pr-3 md:empty:block">{action}</div>}
     </div>
   );
 }

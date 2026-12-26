@@ -75,7 +75,7 @@ Phiếu gửi NCC (`supplier_request`) gửi tới người liên hệ `RESERVAT
 
 `supplier_id`, `bank_name`, `account_no`, `account_name`, `branch`, `currency`, `is_default`, `verified_by_id`, `verified_at`.
 - Chỉ Kế toán / Quản lý / Quản trị xem đầy đủ và sửa; vai trò khác thấy số đã che (`****1234`).
-- Mỗi lần thêm / sửa: ghi `audit_log`, bỏ trạng thái đã xác minh, báo Kế toán. Trả NCC vào tài khoản chưa xác minh → cảnh báo.
+- Mỗi lần thêm / đổi số, ngân hàng, chủ tài khoản: ghi `audit_log`, bỏ trạng thái đã xác minh, báo Kế toán + Quản lý. Người vừa nhập không tự xác minh (`entered_by_id`, `canVerifySupplierBank`), trừ Quản lý / Quản trị. Trả NCC vào tài khoản chưa xác minh → cảnh báo.
 
 ### 3.4 `supplier_contract` — Hợp đồng / bảng giá NCC
 
@@ -252,7 +252,7 @@ Tài khoản ngân hàng NCC (nhập & xác minh trong app), guide / tài xế (
 | Quản trị, Quản lý | ✓ | ✓ | ✓ | ✓ sửa + xác minh | ✓ | ✓ | ✓ |
 | Ops Manager | ✓ | ✓ | ✓ | xem (che số) | xem | ✓ | xuất |
 | Ops | ✓ | ✓ | ✓ | xem (che số) | xem | xem | — |
-| Kế toán | ✓ | — | — | ✓ sửa + xác minh | xem | xem | xuất |
+| Kế toán | ✓ | — | — | ✓ sửa + xác minh số người khác nhập | xem | xem | xuất |
 | Sales Manager, Sales | ✓ (không ngân hàng) | — | — | — | xem | xem | — |
 | Marketing, User | — | — | — | — | — | — | — |
 

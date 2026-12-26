@@ -56,8 +56,8 @@ export async function markAllRead(userId: string) {
   await (await sql()).query("UPDATE app.notification SET read_at = now() WHERE user_id = $1 AND read_at IS NULL", [userId]);
 }
 
-/** Đường dẫn mở chuyến đi của thông báo */
-export function notificationHref(n: Pick<AppNotification, "requestId" | "bookingId" | "link"> & { kind?: AppNotification["kind"] }): string {
+/** Đường dẫn mở thông báo; không có khi tin không gắn chuyến nào (vd. request vừa chuyển cho người khác) */
+export function notificationHref(n: Pick<AppNotification, "requestId" | "bookingId" | "link"> & { kind?: AppNotification["kind"] }): string | undefined {
   if (n.link) return n.link;
   if ((n.kind === "SUPPLIER_REPLY" || n.kind === "BOOKING_CHANGED" || n.kind === "OPS_ASSIGNED") && n.bookingId) return `/bookings/${n.bookingId}/ops`;
   if (n.kind === "SETTLEMENT" && n.bookingId) return `/bookings/${n.bookingId}/payments`;
@@ -65,5 +65,5 @@ export function notificationHref(n: Pick<AppNotification, "requestId" | "booking
   if ((n.kind === "QUOTE_CONFIRMED" || n.kind === "QUOTE_VIEWED") && n.bookingId) return `/bookings/${n.bookingId}/quotes`;
   if (n.bookingId) return `/bookings/${n.bookingId}`;
   if (n.requestId) return `/requests/${n.requestId}`;
-  return `/bookings/${n.bookingId}`;
+  return undefined;
 }

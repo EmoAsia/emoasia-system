@@ -7,6 +7,7 @@ import { TravelDatesFields } from "@/components/travel-dates-fields";
 import { TourCodeField, useTourCode } from "@/components/tour-code-field";
 import { TourPackageField, type TourOption } from "../requests/tour-package-field";
 import { lookupCustomer } from "@/app/actions/requests";
+import { paxOf } from "@/lib/domain/pax-range";
 import { useEffect, useId, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -357,7 +358,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
   const [returning, setReturning] = useState<{ name: string; trips: number } | null>(null);
   /** Rời ô SĐT / email: tra khách cũ (khi chưa chọn khách) */
   const check = async (ph = phone, em = email) => setReturning(pick.kind === "none" && (ph.trim() || em.trim()) ? await lookupCustomer(ph, em) : null);
-  const code = useTourCode({ name, sales: sales.find((x) => x.id === salesId), start: travelStart, days: Number(days) || 0, pax: Number(pax) || 0 });
+  const code = useTourCode({ name, sales: sales.find((x) => x.id === salesId), start: travelStart, days: Number(days) || 0, pax: paxOf(pax) });
   /** Chọn khách có sẵn → điền theo hồ sơ (ô hồ sơ trống thì giữ thông tin lấy từ chat) */
   const pickCustomer = (v: CustomerPick) => {
     setPick(v);
@@ -548,7 +549,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
               <NationalitySelect key={nat.key} id={id("nat")} defaultValue={nat.value} />
             </Field>
             <Field label="Số khách" htmlFor={id("pax")} error={errors.pax}>
-              <Input id={id("pax")} name="pax" inputMode="numeric" value={pax} onChange={(e) => setPax(e.target.value)} />
+              <Input id={id("pax")} name="pax" value={pax} placeholder="2 hoặc 4-6" onChange={(e) => setPax(e.target.value)} />
             </Field>
             <TravelDatesFields className="gap-x-3 gap-y-3" idPrefix={`${uid}-`} start={travelStart} setStart={setTravelStart} days={days} setDays={setDays} errors={errors} />
             {tours ? (

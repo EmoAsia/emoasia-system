@@ -36,8 +36,10 @@ export default async function NotificationsPage() {
               const actor = n.actorId ? users.get(n.actorId) : undefined;
               const r = n.requestId ? d.requests.find((x) => x.id === n.requestId) : undefined;
               const b = n.bookingId ? d.bookings.find((x) => x.id === n.bookingId) : undefined;
-              return (
-                <Link key={n.id} href={notificationHref(n)} className={cn("flex gap-3 px-4 py-3 text-sm hover:bg-muted/50", !n.readAt && "bg-primary/5")}>
+              const href = notificationHref(n);
+              const cls = cn("flex gap-3 px-4 py-3 text-sm", href && "hover:bg-muted/50", !n.readAt && "bg-primary/5");
+              const row = (
+                <>
                   <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", n.readAt ? "bg-transparent" : "bg-primary")} />
                   <div className="min-w-0 flex-1">
                     <div className="text-xs text-muted-foreground">
@@ -46,8 +48,9 @@ export default async function NotificationsPage() {
                     </div>
                     <p className="mt-1 line-clamp-3 whitespace-pre-wrap">{n.body ? <NoteBody body={n.body} people={people} meId={user.id} /> : null}</p>
                   </div>
-                </Link>
+                </>
               );
+              return href ? <Link key={n.id} href={href} className={cls}>{row}</Link> : <div key={n.id} className={cls}>{row}</div>;
             })}
           </CardContent>
         </Card>

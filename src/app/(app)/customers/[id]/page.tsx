@@ -12,7 +12,7 @@ import { computeView, db } from "@/lib/data/repo";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
 import { money } from "@/lib/format";
-import { can, canSeeRequest, canViewCustomers, isSalesTeam } from "@/lib/rbac";
+import { can, canSeeRequest, canViewCustomers, isSalesTeam, chatLeadScope } from "@/lib/rbac";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { canSeeCustomer, customerOption } from "@/lib/data/customers";
@@ -53,7 +53,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             <CustomerKindBadge kind={kind} />
             {canCreate && (
               <NewRequestDialog
-                hasChat={await hasChatChannels()}
+                hasChat={!!chatLeadScope(user) && (await hasChatChannels())}
                 canAssign={can(user, "request.assign")}
                 sales={salesList}
                 me={{ id: user.id, tag: user.codeTag, salesCode: user.salesCode }}
