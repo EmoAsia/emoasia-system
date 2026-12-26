@@ -24,6 +24,7 @@ export type FormState = { error?: string; fieldErrors?: Record<string, string>; 
 const done = () => revalidatePath("/hr", "layout");
 const only = { error: "Chỉ Quản trị / Quản lý" };
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+const slipHref = (id: string) => `/hr/payslips/${id}`;
 const vndText = (n: number) => `${Math.round(n).toLocaleString("vi-VN")}đ`;
 
 /** Tạo bảng lương tháng: công theo ngày vào làm / nghỉ việc, đơn nghỉ, hoa hồng đã chốt, thưởng KPI, thuế, bảo hiểm */
@@ -136,10 +137,12 @@ export async function setPayrollStatus(payrollId: string, status: "DRAFT" | "FIN
   const r = await txOrError(s, async (q) => {
     if (sales) await lockPayrollBuild(q);
     if ((await lockPayroll(q, pr.id)) !== (status === "FINAL" ? "DRAFT" : "FINAL")) throw new PayError("Bảng lương vừa đổi trạng thái — tải lại trang");
+    const slips = await loadPayslips(q, "WHERE payroll_id = $1", [pr.id]);
+    // Mở lại: phiếu không xem được nữa nên gỡ tin chưa đọc (chốt lại sẽ báo tin mới)
+    if (!sales) await q("DELETE FROM app.notification WHERE read_at IS NULL AND link = ANY($1::text[])", [slips.map((p) => slipHref(p.id))]);
     if (sales) {
-      const slips = await loadPayslips(q, "WHERE payroll_id = $1", [pr.id]);
       if (payrollDiff(slips, await buildPayroll(q, pr.month, sales, slips)).length) throw new PayError("Số liệu đã đổi từ lần tính trước — bấm Tính lại rồi chốt");
-      for (const p of slips) await notifyHr(q, [employees.find((e) => e.id === p.employeeId)?.userId], me.id, `Đã có phiếu lương ${fmtMonth(pr.month)}`, `/hr/payslips/${p.id}`);
+      for (const p of slips) await notifyHr(q, [employees.find((e) => e.id === p.employeeId)?.userId], me.id, `Đã có phiếu lương ${fmtMonth(pr.month)}`, slipHref(p.id));
     }
     await hrUpdate(q, "hr_payroll", pr.id, { status, finalizedAt: status === "FINAL" ? new Date().toISOString() : null });
   });

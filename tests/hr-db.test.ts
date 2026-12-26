@@ -208,6 +208,8 @@ describe("bảng lương", () => {
     expect((await slipOf(id)).allowance).not.toBe(730_000);
     expect(await setPayrollStatus(id, "FINAL")).toMatchObject({ ok: true });
     expect((await notices(staff)).at(-1)).toContain("phiếu lương");
+    await setPayrollStatus(id, "DRAFT");
+    expect(await notices(staff)).toEqual([]);
   });
   it("Quản lý không tự sửa lương, phiếu lương, phép của mình; Quản trị sửa được", async () => {
     const id = await create();

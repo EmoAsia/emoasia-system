@@ -22,6 +22,7 @@ import { isOpenRequest, isWon, markCancelled } from "@/lib/domain/request-list";
 import type { User } from "@/lib/domain/types";
 import { financeEnabled } from "@/lib/features";
 import { money, moneyShort, pct } from "@/lib/format";
+import { hrData } from "@/lib/hr/repo";
 import { can, canSeeBooking, canSeeRequest, canViewRequests } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
@@ -87,17 +88,18 @@ function quotedRequestIds(d: Data): Set<string> {
   return new Set(d.quotes.filter((q) => q.status === "SENT" || q.status === "ACCEPTED" || q.customerConfirmedAt).flatMap((q) => (q.requestId ? [q.requestId] : [])));
 }
 
-/** Thẻ KPI cá nhân (doanh thu theo ngày chốt so với chỉ tiêu) */
-function KpiCard({ user, d, month }: { user: User; d: Data; month: string }) {
+/** Thẻ KPI cá nhân (doanh thu theo ngày chốt so với chỉ tiêu); số tiền thưởng chỉ hiện khi hồ sơ nhân viên bật thưởng KPI */
+async function KpiCard({ user, d, month }: { user: User; d: Data; month: string }) {
   const revenue = kpiRevenue(d.bookings, user.id, month);
   const kpi = kpiTier(revenue, d.kpiTiers);
   const target = user.kpiTarget || 120_000_000;
+  const eligible = (await hrData()).employees.some((e) => e.userId === user.id && e.kpiEligible);
   return (
     <StatCard label="KPI của tôi (theo ngày chốt)" value={moneyShort(revenue)} tone={revenue >= target ? "good" : undefined}>
       <Progress aria-label="Tiến độ KPI tháng" value={Math.min(100, (revenue / target) * 100)} />
       <div>
         {kpi.tier ? (
-          <>Đạt <b>{kpi.tier.name}</b> · thưởng {money(kpi.bonus)}đ</>
+          <>Đạt <b>{kpi.tier.name}</b>{eligible && <> · thưởng {money(kpi.bonus)}đ</>}</>
         ) : (
           revenue >= target ? <>Đạt KPI {moneyShort(target)}</> : <>Còn {moneyShort(target - revenue)} để đạt KPI {moneyShort(target)}</>
         )}
