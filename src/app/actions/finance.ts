@@ -215,6 +215,8 @@ export async function setTxnFund(ids: string[], accountId: string): Promise<{ er
   return { ok: true, count: done.length };
 }
 
+const PAYROLL_TXN = "Khoản trả lương: bấm Bỏ đã trả ở Nhân sự › Bảng lương rồi ghi lại";
+
 const EditSchema = z.object({ date, accountId: uuidOpt, categoryId: uuidOpt, method: opt, ref: opt, counterparty: opt, note: opt, recognizedMonth: month, hasInvoice: z.string().optional(), attachment: link, confirm: z.string().optional() });
 
 /**
@@ -230,6 +232,8 @@ export async function updateTxn(id: string, _: FormState, form: FormData): Promi
   const d = await db();
   const t = d.finTxns.find((x) => x.id === id && !x.voidedAt);
   if (!t) return { error: "Giao dịch vừa bị huỷ — tải lại trang" };
+  // Đổi ngày / danh mục ở đây thì lệch bảng lương, chi phí lương tính hai lần
+  if (t.payrollId) return { error: PAYROLL_TXN };
   if (t.needsConfirm) return { error: "Khoản này đang chờ xác nhận tiền về: sửa số tiền, ngày, quỹ lúc xác nhận ở Thu chi" };
   const company = t.kind === "EXPENSE" || t.kind === "INCOME";
   const ts = t.batchId && t.kind === "SUPPLIER_PAY" ? d.finTxns.filter((x) => x.batchId === t.batchId && x.kind === t.kind && !x.voidedAt && !x.needsConfirm) : [t];
@@ -297,7 +301,7 @@ export async function voidTxn(target: { id?: string; batchId?: string }, reason:
   // Khoản khách kèm phí ngân hàng công ty chịu (ghi lúc xác nhận tiền về, cùng batchId = id khoản khách): huỷ thì huỷ cả hai
   const ts = d.finTxns.filter((t) => !t.voidedAt && (target.batchId ? t.batchId === target.batchId : t.id === target.id || t.batchId === target.id));
   if (!ts.length) return { error: "Không tìm thấy giao dịch" };
-  if (ts.some((t) => t.payrollId)) return { error: "Khoản trả lương: bấm Bỏ đã trả ở Nhân sự › Bảng lương" };
+  if (ts.some((t) => t.payrollId)) return { error: PAYROLL_TXN };
   // Khoản khách kèm phí: quyền xét theo khoản khách. Tiền khách đã xác nhận thì sales không tự huỷ nữa (D26)
   if (!ts.every((t) => canVoidTxn(user, t, d.bookings.find((b) => b.id === t.bookingId)) || (!target.batchId && t.id !== target.id))) return { error: ts.every((t) => t.createdById === user.id) ? "Khoản này đã xác nhận tiền về — nhờ Kế toán huỷ" : "Chỉ người ghi, Kế toán hoặc Quản lý được huỷ giao dịch này" };
   // Chi / thu gắn booking nằm trong lãi tour đã chốt (cùng luật với lúc ghi)

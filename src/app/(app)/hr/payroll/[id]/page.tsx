@@ -2,8 +2,8 @@ import { Download } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { InfoTip } from "@/components/info-tip";
+import { Metric, MetricRow } from "@/components/lean";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { StatCard } from "@/components/stat-card";
 import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -78,13 +78,13 @@ export default async function PayrollPage({ params }: { params: Promise<{ id: st
             </ul>
           </section>
         )}
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-          <StatCard label="Thực lĩnh" value={moneyShort(paidOut)} hint={`${rows.length} nhân viên · công định mức ${pr.normDays}`} />
-          <StatCard label="Gross" value={moneyShort(t((s) => s.gross))} hint={`Lương thực tế ${moneyShort(t((s) => s.actualPay))}`} />
-          <StatCard label="Hoa hồng + KPI" value={moneyShort(t((s) => s.commission + s.kpiBonus))} />
-          <StatCard label="Bảo hiểm + thuế" value={moneyShort(t((s) => s.totalDeductions))} hint="Trừ vào lương" />
-          <StatCard label="Chi phí công ty" value={moneyShort(t((s) => s.gross + s.employerInsurance))} hint={`Gross + BH công ty đóng ${moneyShort(t((s) => s.employerInsurance))}`} info="BH công ty đóng 21,5% lương đóng BH (BHXH 17,5 · BHYT 3 · BHTN 1), chưa gồm kinh phí công đoàn. Vào Báo cáo tháng." />
-        </div>
+        <MetricRow>
+          <Metric label="Thực lĩnh" value={moneyShort(paidOut)} hint={`${rows.length} nhân viên · công định mức ${pr.normDays}`} />
+          <Metric label="Gross" value={moneyShort(t((s) => s.gross))} hint={`Lương thực tế ${moneyShort(t((s) => s.actualPay))}`} />
+          <Metric label="Hoa hồng + KPI" value={moneyShort(t((s) => s.commission + s.kpiBonus))} />
+          <Metric label="Bảo hiểm + thuế" value={moneyShort(t((s) => s.totalDeductions))} hint="Trừ vào lương" />
+          <Metric label="Chi phí công ty" value={moneyShort(t((s) => s.gross + s.employerInsurance))} hint={`Gross + BH công ty đóng ${moneyShort(t((s) => s.employerInsurance))}`} info="BH công ty đóng 21,5% lương đóng BH (BHXH 17,5 · BHYT 3 · BHTN 1), chưa gồm kinh phí công đoàn. Vào Báo cáo tháng." />
+        </MetricRow>
         <Card>
           <CardContent className="overflow-x-auto">
             <Table>
