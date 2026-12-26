@@ -49,3 +49,13 @@ Bấm lại ⋯ › *Lý do & phí huỷ* để sửa. Import không huỷ / kh�
 - **Đón / tiễn hôm nay, ngày mai** ở khối Điều hành của Dashboard: `transfersOn` (`board.ts`).
 - **Hạn chốt dịch vụ**: booking mới = ngày đến − số ngày ở Thông số kinh doanh (mặc định 7, `defaultCutOff`), dời theo ngày tour.
 - **Booking form do sales và quản lý soạn** (`canRequestServices`); điều hành xem bản đã gửi, thêm dịch vụ thì thêm thẳng ở phiếu. Chỉ đổi ghi chú chung hoặc số khách vẫn gửi cập nhật được; không đổi gì thì server từ chối.
+
+## Giấy tờ gửi khách, guide, NCC (12/2026)
+
+Dữ liệu chung: `bookingDocData` (`src/lib/booking-docs.ts`) — mỗi ngày gồm chương trình của bản chính + dịch vụ ở Phiếu điều tour; bỏ dòng đã huỷ, đang Cần huỷ, phí huỷ.
+
+- **Xác nhận cuối** `/v/<token>` (tiếng Anh): chương trình từng ngày, khách sạn mỗi đêm (tên, hạng phòng, địa chỉ, SĐT, mã đặt), chuyến bay, giờ đón, lái xe, guide, số gọi khẩn, số tiền còn lại (trừ khoản chờ Kế toán xác nhận). Không in chữ tiếng Việt của phiếu: tên lấy từ hồ sơ NCC / tên tiếng Anh ở danh mục (`customerNames`). Dòng chưa chắc chắn (`isSure`) ghi *to be confirmed*. Chương trình làm ngoài app: nút *View full itinerary* + loại dịch vụ mỗi ngày.
+- Gửi khách bằng mẫu tin có `{{voucher_link}}` (mẫu *Pre-departure*); chưa bật link thì hộp soạn tin có nút *Tạo link xác nhận cuối*. Tin có link → tự đánh dấu *đã gửi xác nhận cuối* (`recordMessage`). Tạo / tắt link: điều hành phụ trách, sales chính, sales hỗ trợ, quản lý.
+- **Phiếu guide** `/g/<token>`: mỗi phân công một link (`resource_assignment.guide_token`, nút *Gửi phiếu* ở Guide & tài xế) — chỉ những ngày người đó đi, có số lượng, ghi rõ *Bạn trả / Công ty trả* cho bữa ăn, vé; gỡ phân công thì link tắt. Link *Phiếu guide cả đoàn* dùng khi guide do NCC cử.
+- **Yêu cầu đặt** `/s/<token>` và tin gửi NCC: xe có chuyến bay trong ngày + khách sạn đón / trả, khách sạn có chia phòng (`requestExtras`); vé máy bay, tàu, du thuyền có ngày sinh + hộ chiếu khách (chỉ trên link). NCC xác nhận cả loạt bằng một mã, nhà xe tự điền lái xe (tính là đã nhận lịch). Điều hành nhận một tin gộp cho mỗi kiểu trả lời của một NCC.
+- **Đề nghị thanh toán** từ phiếu: chọn lẫn NCC thì chia theo NCC, gửi một lần (`createPaymentRequests`, một transaction); chọn *Cọc* tự điền % ở hồ sơ NCC. **Trả nhà cung cấp**: vai trò Ops mặc định xem khoản của booking mình phụ trách.

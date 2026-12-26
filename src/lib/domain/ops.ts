@@ -146,11 +146,11 @@ export function supplierChangeMessage(input: {
 
 /**
  * Đêm chưa có chỗ ngủ trong phiếu điều tour. Tính là có: khách sạn / tàu phủ đêm đó (kể cả Khách tự đặt), hoặc vé / xe đi đêm trong ngày.
- * Phiếu import còn dòng chi phí tổng, hoặc khách sạn chưa điền ngày, thì chưa xét được.
+ * Không xét khi phiếu không có khách sạn nào (khách tự lo chỗ ở), còn dòng chi phí tổng của import, hoặc khách sạn chưa điền ngày.
  */
 export function nightGaps(services: OpsService[], b: Pick<Booking, "startDate" | "endDate">): ISODate[] {
   const live = services.filter((s) => s.status !== "CANCELLED" && s.pendingAction !== "CANCEL");
-  if (!live.length || live.some((s) => isImportCostLine(s) || (s.category === "HOTEL" && !s.date))) return [];
+  if (!services.some((s) => s.category === "HOTEL" && s.status !== "CANCELLED") || live.some((s) => isImportCostLine(s) || (s.category === "HOTEL" && !s.date))) return [];
   const n = Math.min(60, diffDays(b.startDate, b.endDate));
   return Array.from({ length: Math.max(0, n) }, (_, i) => addDays(b.startDate, i)).filter((d) => !live.some((s) =>
     s.category === "HOTEL" ? !!s.date && (s.checkOut ? s.date <= d && d < s.checkOut : s.date === d)

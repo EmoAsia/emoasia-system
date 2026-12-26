@@ -1,5 +1,6 @@
 import "server-only";
-import { catalogData, type CoreDB as DB } from "./data/repo";
+import type { CoreDB as DB } from "./data/repo";
+import { sql } from "./data/sql";
 import { rowsOf } from "./data/core-cache";
 import { boardForDay } from "./domain/board";
 import type { ProductCategory } from "./domain/catalog";
@@ -52,7 +53,9 @@ export function bookingDocData(d: DB, b: Booking) {
 
 /** Tên tiếng Anh cho khách: khách sạn / tàu theo hồ sơ NCC (tên dịch vụ có khi chỉ ghi chung "KS 3 sao"), dịch vụ khác theo danh mục */
 export async function customerNames(d: DB, services: OpsService[]): Promise<(s: OpsService) => { name: string; option?: string }> {
-  const products = services.some((s) => s.productId) ? new Map((await catalogData()).products.map((p) => [p.id, p])) : undefined;
+  // Trang khách không nạp cả danh mục: chỉ đọc các dịch vụ của booking này
+  const ids = [...new Set(services.flatMap((s) => (s.productId ? [s.productId] : [])))];
+  const products = ids.length ? new Map((await (await sql()).query<{ id: string; category: string; nameEn: string | null }>(`SELECT id, category, name_en AS "nameEn" FROM app.product WHERE id = ANY($1::uuid[])`, [ids])).map((p) => [p.id, p])) : undefined;
   return (s) => {
     const p = s.productId ? products?.get(s.productId) : undefined;
     const sup = s.supplierId ? d.suppliers.find((x) => x.id === s.supplierId) : undefined;

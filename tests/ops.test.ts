@@ -109,6 +109,8 @@ describe("giờ, chỗ nghỉ, tin gửi NCC", () => {
     // Chưa đủ dữ liệu để kết luận
     expect(nightGaps([h("2027-03-10", "2027-03-11"), S({ category: "HOTEL" })], b)).toEqual([]);
     expect(nightGaps([], b)).toEqual([]);
+    // Khách tự lo chỗ ở, công ty chỉ làm xe + guide
+    expect(nightGaps([S({ category: "TRANSPORT", date: "2027-03-10" })], b)).toEqual([]);
   });
   it("số phòng đặt lệch Rooming (cộng cả 2 hạng phòng cùng đêm)", () => {
     const t = [{ room: "R1" }, { room: "R1" }, { room: "R2" }];
