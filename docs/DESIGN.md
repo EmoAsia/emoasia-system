@@ -231,7 +231,7 @@ EA{YY năm khởi hành}-{NNNN đếm lại mỗi năm}    vd: EA26-0142
 |---|---|
 | Tổng giá bán | Land tour VN + Land tour nước ngoài + Vé máy bay |
 | **Chi phí** (D6, D9, D11) | Σ thành tiền `ops_service` (không tính dịch vụ Huỷ) trong Phiếu điều tour, **gồm cả giá vốn vé máy bay**. Chưa nhập gì → chi phí = 0 |
-| Lợi nhuận | Tổng giá bán − Chi phí |
+| Lợi nhuận | Tổng giá bán + chênh tỷ giá của phần tiền khách đã về (`settings.profitRate`, mặc định theo VND thực nhận — 26/12/2026) + phí thanh toán đã thu − Chi phí (gồm phí ngân hàng). Chi tiết: `ACCOUNTING-BASIC.md` |
 | Tỷ suất LN | LN / Tổng giá bán × 100 → cảnh báo **thấp** nếu < 17% (B2C), < 15% (≥10 pax), < 12% (>20 pax); cảnh báo **cao bất thường** nếu > ngưỡng cấu hình (mặc định 40%) khi booking *Đang điều*, hoặc tour đã kết thúc mà chưa *Điều xong* (booking chưa gửi điều hành thì chi phí = 0 là bình thường) |
 | Đã thu / Còn phải thu (D10) | Σ payment khách đã trả (nhập theo số tiền thực tế) / Tổng giá bán − Đã thu |
 | Còn giữ của khách | Đã thu − Vé máy bay (tour chưa kết thúc) |
@@ -245,6 +245,7 @@ EA{YY năm khởi hành}-{NNNN đếm lại mỗi năm}    vd: EA26-0142
 - Nhãn hiển thị:
   - **Tạm tính**: tour chưa kết thúc *hoặc* điều hành chưa xác nhận điều xong.
   - **Chốt**: tour đã kết thúc **và** trạng thái điều hành = *Điều xong*. Số tiền & tỷ lệ được lưu lại (snapshot) tại thời điểm chốt.
+- Kế toán **Quyết toán tour** sau khi hoàn tất → chụp lại lãi và số tiền hoa hồng theo tiền thực về, giữ tỷ lệ lúc chốt; đã trả lương rồi thì phần chênh bù trừ kỳ sau.
 - Sửa chi phí sau khi đã chốt → booking quay về *Tạm tính*, ghi audit log, báo Quản lý.
 - Tỷ lệ hiện tại: sales_2…9 = 8% / 5% / 3%; sales_ani = 3%; sales_1 = 0%. Tỷ lệ lưu kèm booking tại thời điểm tính để đổi chính sách không làm thay đổi tháng cũ.
 

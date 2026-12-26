@@ -277,11 +277,11 @@ function CancelPolicyField({ tiers, error }: { tiers?: CancelTier[] | null; erro
       <legend className="flex items-center gap-1 text-sm font-medium">Chính sách huỷ<InfoTip>Hộp huỷ dịch vụ tự tính phí theo mốc này: đếm ngày từ hôm huỷ tới ngày dùng, nhân % với thành tiền, sửa lại được. Để trống thì hộp huỷ điền số đã trả.</InfoTip></legend>
       <input type="hidden" name="cancelPolicy" value={value} />
       {rows.map((r, i) => (
-        <div key={i} className="flex flex-wrap items-center gap-2 text-sm">
+        <div key={i} className="flex items-center gap-1.5 text-sm whitespace-nowrap">
           <span>Còn dưới</span>
-          <Input aria-label={`Số ngày, mốc ${i + 1}`} inputMode="numeric" className="h-8 w-16 px-2" value={r.under} onChange={(e) => set(i, { under: e.target.value })} />
+          <Input aria-label={`Số ngày, mốc ${i + 1}`} inputMode="numeric" className="h-8 w-14 px-2" value={r.under} onChange={(e) => set(i, { under: e.target.value })} />
           <span>ngày, phí</span>
-          <Input aria-label={`Phí %, mốc ${i + 1}`} inputMode="decimal" className="h-8 w-16 px-2" value={r.pct} onChange={(e) => set(i, { pct: e.target.value })} />
+          <Input aria-label={`Phí %, mốc ${i + 1}`} inputMode="decimal" className="h-8 w-14 px-2" value={r.pct} onChange={(e) => set(i, { pct: e.target.value })} />
           <span>%</span>
           <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Xoá mốc ${i + 1}`} onClick={() => setRows((rs) => rs.filter((_, k) => k !== i))}><Trash2 className="size-3.5" /></Button>
         </div>
