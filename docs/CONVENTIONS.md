@@ -59,7 +59,7 @@
 - Hoàn tất tour: `canCompleteOps(...).zero` = dịch vụ giá 0, phải xác nhận `zeroOk`.
 - **Giấy tờ**: `bookingDocData` cho `/v` và `/g`; phiếu guide theo phân công `resource_assignment.guide_token`; tên tiếng Anh cho khách qua `customerNames` / `serviceNameEn`; link hết hạn theo `docLinkUntil`. Đếm lượt mở link chỉ khi `isOutsideVisitor()`.
 - **Hoa hồng hiện cho ai** qua `visibleCommission(c, viewerId, all)`: sales chỉ thấy phần của mình. Chưa có chi phí (`noCost`) thì hoa hồng 0, không lấy cả giá bán làm lãi.
-- **Hoa hồng**: `commission_snapshot` chụp lúc Hoàn tất tour, chụp lại lúc Quyết toán (giữ tỷ lệ cũ); FINAL khi tour đã kết thúc; tour đã hoàn tất không đổi sales hỗ trợ.
+- **Hoa hồng**: `commission_snapshot` chụp lúc Hoàn tất tour, chụp lại lúc Quyết toán (giữ tỷ lệ cũ); tỷ lệ của tour chưa Hoàn tất theo **ngày chốt booking** — luôn qua `ratesAt(user, closedAt)`, không đọc thẳng `rateSolo`; đổi tỷ lệ ghi `app_user.rate_history` qua `changeRates` (db/0198); FINAL khi tour đã kết thúc; tour đã hoàn tất không đổi sales hỗ trợ.
 - **Bàn giao**: chuyển sales chính ở Sửa booking (`canReassignBookingSales`); khoá tài khoản còn việc thì nhắc số việc (`open-work.ts`), không tự chuyển.
 
 ## Báo giá, chương trình, tour mẫu

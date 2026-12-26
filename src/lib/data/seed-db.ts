@@ -94,7 +94,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await q("DELETE FROM app.setting");
     for (const t of ["hr_payslip", "hr_payroll", "hr_leave_adjustment", "hr_leave", "hr_employee"]) await q(`DELETE FROM app.${t}`);
 
-    await insertMany(q, "app_user", seed.users.filter((u) => !byEmail.has(u.email.toLowerCase())).map(remap));
+    await insertMany(q, "app_user", seed.users.filter((u) => !byEmail.has(u.email.toLowerCase())).map((u) => ({ ...remap(u), rateHistory: JSON.stringify(u.rateHistory ?? []) })));
     await insertMany(q, "customer", seed.customers.map(remap));
     await insertMany(q, "supplier", seed.suppliers.map((s) => ({ ...remap(s), cancelPolicy: s.cancelPolicy ? JSON.stringify(s.cancelPolicy) : undefined })));
     // NCC mẫu: liên hệ cũ → người liên hệ chính (như migration 0121) + 1 hợp đồng giả

@@ -138,7 +138,7 @@ export async function convertLegacy(form: FormData): Promise<LegacyConvert | Fai
     const d = await db();
     const p = buildImportPlan(input, {
       from, today: todayISO(),
-      users: d.users.map((u) => ({ id: u.id, name: u.name, salesCode: u.salesCode, role: u.role, rateSolo: u.rateSolo, ratePairMain: u.ratePairMain, ratePairSub: u.ratePairSub })),
+      users: d.users.map((u) => ({ id: u.id, name: u.name, salesCode: u.salesCode, role: u.role, rateSolo: u.rateSolo, ratePairMain: u.ratePairMain, ratePairSub: u.ratePairSub, rateHistory: u.rateHistory })),
     });
     const { rows, warnings } = legacyToTripRows(p);
     const file = await buildTripXlsx(await loadTripExisting(), rows);
