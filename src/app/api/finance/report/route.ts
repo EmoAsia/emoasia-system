@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
   if (!financeTabs(user, financeEnabled(d.settings)).includes(t)) return NextResponse.json({ error: "Module Tài chính đang tắt" }, { status: 404 });
   const users = new Map(d.users.map((u) => [u.id, u.name])), wb = new ExcelJS.Workbook();
   if (t === "tours") {
-    const { month, rows } = tourRows(d, user, today, { m: q.get("m") ?? undefined, st: q.get("st") ?? undefined });
+    const { month, rows } = await tourRows(user, today, { m: q.get("m") ?? undefined, st: q.get("st") ?? undefined });
     sheet(wb, "Lãi tour", [["Số booking", 13], ["Khách", 26], ["Ngày đến", 12, "date"], ["Ngày về", 12, "date"], ["Sales", 18], ["Doanh thu", 16, "money"], ["Chi phí", 16, "money"], ["Lãi", 16, "money"], ["Đã chi NCC", 16, "money"], ["Còn nợ NCC", 16, "money"], ["Trạng thái", 14]],
       rows.map((r) => [r.booking.bookingNo, r.booking.customerName, excelDate(r.booking.startDate), excelDate(r.booking.endDate), users.get(r.booking.salesId) ?? null, r.revenue, r.cost, r.profit, r.supplierPaid, r.supplierDue, `${r.booking.status === "CANCELLED" ? "Đã huỷ · " : ""}${r.closed ? "Đã chốt" : "Tạm tính"}`]));
     await audit(user.id, "export", undefined, "tour_profit", { month, rows: rows.length });

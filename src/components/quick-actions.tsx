@@ -55,7 +55,7 @@ export function QuickActionsProvider({ perms, children }: { perms: QuickPerms; c
     if (perms.request) a.push({ id: "request", label: "Request mới", hint: "Khách, nguồn, thời gian", keywords: "tao request lead moi", run: () => { setReq(null); setReqOpen(true); quickRequestContext().then((x) => x && setReq(x), (e) => { setReqOpen(false); toastActionError(e); }); } });
     if (perms.request) a.push({ id: "followup", label: "Follow-up đến hạn", hint: "Ghi lần lượt từng request quá hạn / hôm nay", keywords: "follow up lien he nhac khach", run: () => setFuOpen(true) });
     if (perms.note) a.push({ id: "note", label: "Ghi chú nội bộ", hint: "Chọn request / booking → ghi chú, gọi @người", keywords: "ghi chu note nhac", run: () => setNoteOpen(true) });
-    a.push({ id: "leave", label: "Xin nghỉ phép", hint: "Nhân sự", keywords: "nghi phep leave", run: () => router.push("/hr") });
+    a.push({ id: "leave", label: "Xin nghỉ phép", hint: "Nhân sự", keywords: "nghi phep leave", run: () => router.push("/hr?new=1") });
     return a;
   }, [perms, router]);
 

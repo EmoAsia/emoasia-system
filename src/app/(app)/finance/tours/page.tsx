@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
 export default async function ToursProfitPage({ searchParams }: { searchParams: Promise<{ m?: string; st?: string }> }) {
   const { user, d, tabs, today } = await financePage("tours");
   const sp = await searchParams;
-  const thisMonth = today.slice(0, 7), { month, st, rows } = tourRows(d, user, today, sp);
+  const thisMonth = today.slice(0, 7), { month, st, rows } = await tourRows(user, today, sp);
   const users = new Map(d.users.map((u) => [u.id, u.name]));
   const sum = rows.reduce((t, r) => ({ revenue: t.revenue + r.revenue, cost: t.cost + r.cost, profit: t.profit + r.profit, paidSup: t.paidSup + r.supplierPaid }), { revenue: 0, cost: 0, profit: 0, paidSup: 0 });
   return (

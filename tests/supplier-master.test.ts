@@ -29,12 +29,16 @@ describe("NCC chuẩn (D22)", () => {
   });
 
   it("hạn trả theo điều khoản; hạn cọc nhập tay được ưu tiên", () => {
-    expect(supplierDueDate({ paymentMethod: "AFTER_SERVICE", paymentDays: 15 }, "2027-03-20")).toBe("2027-04-04");
-    expect(supplierDueDate({ paymentMethod: "MONTHLY", paymentDays: 10 }, "2027-02-05")).toBe("2027-03-10");
-    expect(supplierDueDate({ paymentMethod: "PREPAY" }, "2027-02-05")).toBe("2027-02-05");
-    expect(supplierDueDate(undefined, "2027-02-05")).toBe("2027-02-05");
-    expect(supplierDueDate({ paymentMethod: "MONTHLY", paymentDays: 10 }, "2027-02-05", "2027-01-20")).toBe("2027-01-20");
-    expect(supplierDueDate({ paymentMethod: "MONTHLY" }, undefined)).toBeUndefined();
+    expect(supplierDueDate({ paymentMethod: "AFTER_SERVICE", paymentDays: 15 }, { date: "2027-03-20" })).toBe("2027-04-04");
+    // Khách sạn 7 đêm: "sau dịch vụ" tính từ ngày trả phòng; ở vắt tháng thì cuối tháng của ngày trả phòng
+    expect(supplierDueDate({ paymentMethod: "AFTER_SERVICE", paymentDays: 15 }, { date: "2027-03-01", checkOut: "2027-03-08" })).toBe("2027-03-23");
+    expect(supplierDueDate({ paymentMethod: "MONTHLY" }, { date: "2027-03-30", checkOut: "2027-04-02" })).toBe("2027-04-30");
+    expect(supplierDueDate({ paymentMethod: "PREPAY", paymentDays: 7 }, { date: "2027-03-10", checkOut: "2027-03-12" })).toBe("2027-03-03");
+    expect(supplierDueDate({ paymentMethod: "MONTHLY", paymentDays: 10 }, { date: "2027-02-05" })).toBe("2027-03-10");
+    expect(supplierDueDate({ paymentMethod: "PREPAY" }, { date: "2027-02-05" })).toBe("2027-02-05");
+    expect(supplierDueDate(undefined, { date: "2027-02-05" })).toBe("2027-02-05");
+    expect(supplierDueDate({ paymentMethod: "MONTHLY", paymentDays: 10 }, { date: "2027-02-05" }, "2027-01-20")).toBe("2027-01-20");
+    expect(supplierDueDate({ paymentMethod: "MONTHLY" }, {})).toBeUndefined();
   });
 
   it("tuổi nợ", () => {
@@ -80,7 +84,7 @@ describe("điều tour cần NCC & điều khoản", () => {
   });
   it("điều khoản dạng chữ + tài khoản trả tiền", () => {
     expect(paymentTermsLabel({ paymentMethod: "AFTER_SERVICE", paymentDays: 15, depositPct: 30 })).toBe("Trả sau dịch vụ 15 ngày · cọc 30%");
-    expect(paymentTermsLabel({ paymentMethod: "PREPAY", paymentDays: 5 })).toBe("Trả trước");
+    expect(paymentTermsLabel({ paymentMethod: "PREPAY", paymentDays: 5 })).toBe("Trả trước 5 ngày");
     expect(paymentTermsLabel({ paymentTerms: "CK sau tour" })).toBe("CK sau tour");
     expect(payBank([{ id: "a", isDefault: false }, { id: "b", isDefault: true }])?.id).toBe("b");
   });

@@ -2,20 +2,23 @@ import { describe, expect, it } from "vitest";
 import { changePct, monthFigures, requestFunnel, salesRowUsers } from "@/lib/domain/overview";
 import { markCancelled } from "@/lib/domain/request-list";
 import { monthPeriodKey, shiftMonth } from "@/lib/domain/period";
+import type { BookingFinance } from "@/lib/domain/finance";
+import type { Booking } from "@/lib/domain/types";
 
-const v = (status: string, closedAt: string, month: string, price: number, profit: number) => ({
-  booking: { status, closedAt },
-  finance: { price, profit },
-  commission: { month },
-});
+const v = (b: object, price: number, profit: number, revenue = price) =>
+  ({ booking: { status: "ACTIVE", opsStatus: "IN_PROGRESS", closedAt: "2026-10-01", endDate: "2026-12-20", ...b } as Booking, finance: { price, revenue, profit, cost: revenue - profit } as BookingFinance });
 
 describe("overview", () => {
-  it("monthFigures: chốt theo ngày chốt, kết thúc theo tháng hoa hồng, bỏ huỷ", () => {
-    const f = monthFigures(
-      [v("ACTIVE", "2026-12-03", "2027-01", 100, 20), v("ACTIVE", "2026-10-01", "2026-12", 50, 10), v("CANCELLED", "2026-12-05", "2026-12", 999, 99)],
-      "2026-12",
-    );
-    expect(f).toEqual({ closedCount: 1, revenueClosed: 100, endingCount: 1, revenueEnding: 50, profitEnding: 10 });
+  it("monthFigures: chốt theo ngày chốt; tour kết thúc lấy đúng tập và số của Lãi tour (chưa gửi điều hành thì chưa tính, huỷ tính phí giữ lại vào tháng huỷ)", () => {
+    const f = monthFigures([
+      v({ closedAt: "2026-12-03", endDate: "2027-01-05" }, 100, 20),
+      v({}, 50, 10),
+      v({ opsStatus: "NOT_SENT" }, 70, 70),
+      v({ opsStatus: "NOT_SENT", endDate: "2026-12-01" }, 30, 5), // đã về mà quên gửi: vẫn tính
+      v({ status: "CANCELLED", closedAt: "2026-12-05", endDate: "2027-03-01", cancelledAt: "2026-12-10" }, 999, 7, 15),
+      v({ opsStatus: "COMPLETED", closeSnapshot: { revenue: 40, cost: 30 } }, 40, 99),
+    ], "2026-12", "2026-12-15");
+    expect(f).toEqual({ closedCount: 1, revenueClosed: 100, endingCount: 4, revenueEnding: 50 + 30 + 15 + 40, profitEnding: 10 + 5 + 7 + 10, estimated: 3 });
   });
 
   it("requestFunnel: chỉ request nhận trong tháng, báo giá tính cả có báo giá đã gửi; booking huỷ không tính là chốt", () => {

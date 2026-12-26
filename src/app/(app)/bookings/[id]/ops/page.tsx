@@ -4,7 +4,8 @@ import { InfoTip } from "@/components/info-tip";
 import { bookingQuoteUrl, bookingUrl } from "@/lib/trip-nav";
 import { quotesOfOwner } from "@/lib/domain/quote-owner";
 import { VAT_LABEL } from "@/lib/domain/labels";
-import { IMPORT_COST_DESCRIPTION, guideIdOf, isImportCostLine, payeeKey, supplierDueDate } from "@/lib/domain/suppliers";
+import { IMPORT_COST_DESCRIPTION, depositMet, guideIdOf, isImportCostLine, payeeKey } from "@/lib/domain/suppliers";
+import { serviceDueDate } from "@/lib/domain/supplier-ledger";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { bankUnverified } from "@/lib/domain/supplier-alerts";
 import Link from "next/link";
@@ -141,7 +142,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const todo = services.filter((s) => s.pendingAction && s.status !== "CANCELLED");
   const cancelIds = todo.filter((s) => s.pendingAction === "CANCEL").map((s) => s.id);
   const canPay = ops || canManageFinance(user);
-  const funds = canPay ? fundOptionsOf(d) : undefined;
+  const funds = canPay ? fundOptionsOf(d, user) : undefined;
   const prepaid = prepaidFunds(d), cover = guideCover(d);
   const guideNote = guideAdvances(d.finTxns.filter((t) => t.bookingId === b.id)).filter(isUnsettled)
     .map((g) => `${d.resources.find((r) => r.id === g.resourceId)?.name ?? "Guide"} ${g.outstanding > 0 ? "còn giữ" : "chi quá, công ty nợ"} ${money(Math.abs(g.outstanding))}đ`).join(", ");
@@ -150,7 +151,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const myAssignments = d.assignments.filter((a) => a.bookingId === b.id);
   // Người đang phụ trách đã khoá / rời team vẫn hiện tên (không thì ô chọn hiện "Chưa phân công")
   const operators = d.users.filter((u) => isOpsTeam(u) || u.id === b.opsOwnerId).map((u) => ({ id: u.id, name: isOpsTeam(u) ? u.name : `${u.name} (không còn trong team Ops)` }));
-  const checklist = departureChecklist({ booking: b, travellers, flights, services, paid: f.paid, today });
+  const checklist = departureChecklist({ booking: b, travellers, flights, services, paid: f.paid, supplierPaid: paidBySvc, today });
   const passportSoon = passportExpiring(travellers, b.startDate);
   const daysToGo = diffDays(today, b.startDate);
   const groups = groupBySupplier(services);
@@ -173,6 +174,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const quotedBy = acceptedQuote ? quotedCostByService(linesWithSingles(acceptedQuote, d.quoteLines.filter((l) => l.quoteId === acceptedQuote.id)), services) : undefined;
   const quotedTotal = quotedBy ? [...quotedBy.values()].reduce((t, x) => t + x, 0) : 0;
   const linkedActual = quotedBy ? liveServices.filter((s) => quotedBy.has(s.id)).reduce((t, s) => t + serviceAmount(s), 0) : 0;
+  const depositPct = (s: OpsService) => (s.supplierId ? d.suppliers.find((x) => x.id === s.supplierId)?.depositPct : undefined);
   const canPick = ops && !canManageFinance(user) && b.opsStatus !== "NOT_SENT";
   const payPicks: PayPick[] = canPick
     ? liveServices
@@ -183,7 +185,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         .map(({ s, left }) => ({
           serviceId: s.id, description: s.description, date: s.date, left, supplierKey: payeeKey(s)!,
           supplierName: s.supplierName ?? d.suppliers.find((x) => x.id === s.supplierId)?.name ?? "NCC",
-          bankUnverified: !!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? []), dueDate: supplierDueDate(d.suppliers.find((x) => x.id === s.supplierId), s.date ?? b.startDate, s.depositDue), depositPct: d.suppliers.find((x) => x.id === s.supplierId)?.depositPct,
+          bankUnverified: !!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? []), dueDate: serviceDueDate(s, b, d.suppliers.find((x) => x.id === s.supplierId), serviceAmount(s) - left), amount: serviceAmount(s), depositPct: depositPct(s),
         }))
     : [];
   // Ngày điền sẵn khi thêm dịch vụ: khách sạn nối tiếp ngày trả phòng cuối, loại khác theo dòng cuối cùng loại; không vượt ngày về
@@ -284,7 +286,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             : <Pill tone={tone}>{text}</Pill>}
           {s.pendingAction && <div className="text-xs font-medium text-rose-700">{s.pendingAction === "CHANGE" ? "Cần đổi" : "Cần huỷ"}</div>}
           {s.reconfirmedAt && s.status === "BOOKED" && <div className="text-xs text-emerald-700">✓ Chốt lại {fmtDate(vnDay(s.reconfirmedAt)).slice(0, 5)}</div>}
-          {s.depositDue && s.status !== "CANCELLED" && <div className={cn("text-xs", s.depositDue <= today && paid + covered + (requested.get(s.id) ?? 0) < amt ? "font-medium text-rose-700" : "text-muted-foreground")}>hạn cọc {fmtDate(s.depositDue)}</div>}
+          {s.depositDue && s.status !== "CANCELLED" && !depositMet(amt, paid + covered, depositPct(s)) && <div className={cn("text-xs", s.depositDue <= today && !depositMet(amt, paid + covered + (requested.get(s.id) ?? 0), depositPct(s)) ? "font-medium text-rose-700" : "text-muted-foreground")}>hạn cọc {fmtDate(s.depositDue)}</div>}
           {s.supplierNote && <div className="max-w-40 text-xs whitespace-normal italic text-muted-foreground">“{s.supplierNote}”</div>}
         </>
       ),

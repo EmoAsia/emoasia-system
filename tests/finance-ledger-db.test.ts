@@ -126,7 +126,7 @@ describe("Excel", () => {
     const d = await db(), debts = await book("t=debts") as ExcelJS.Workbook;
     expect(total(debts, "Khách còn nợ", "Còn phải thu")).toBeCloseTo((await allBookingViews(today)).flatMap((v) => receivables(v.finance.dues, today)).reduce((t, x) => t + x.amount, 0), 0);
     expect(total(debts, "Còn nợ NCC", "Còn nợ")).toBeCloseTo(outstandingBySupplier(d.services, d.supplierPayments, d.bookings, undefined, guideCover(d)).reduce((t, g) => t + g.total, 0), 0);
-    const m = today.slice(0, 7), rows = tourRows(d, acc, today, { m }).rows;
+    const m = today.slice(0, 7), rows = (await tourRows(acc, today, { m })).rows;
     expect(rows.length).toBeGreaterThan(0);
     expect(total(await book(`t=tours&m=${m}`) as ExcelJS.Workbook, "Lãi tour", "Lãi")).toBeCloseTo(rows.reduce((t, r) => t + r.profit, 0), 0);
     S.user = sales; expect(await book("t=debts")).toBe(403); S.user = acc;

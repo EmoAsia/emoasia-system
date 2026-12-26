@@ -22,6 +22,7 @@ import { isOpenRequest, isWon, markCancelled } from "@/lib/domain/request-list";
 import type { User } from "@/lib/domain/types";
 import { financeEnabled } from "@/lib/features";
 import { money, moneyShort, pct } from "@/lib/format";
+import { hrData } from "@/lib/hr/repo";
 import { can, canSeeBooking, canSeeRequest, canViewRequests } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
@@ -87,17 +88,18 @@ function quotedRequestIds(d: Data): Set<string> {
   return new Set(d.quotes.filter((q) => q.status === "SENT" || q.status === "ACCEPTED" || q.customerConfirmedAt).flatMap((q) => (q.requestId ? [q.requestId] : [])));
 }
 
-/** Thẻ KPI cá nhân (doanh thu theo ngày chốt so với chỉ tiêu) */
-function KpiCard({ user, d, month }: { user: User; d: Data; month: string }) {
+/** Thẻ KPI cá nhân (doanh thu theo ngày chốt so với chỉ tiêu); số tiền thưởng chỉ hiện khi hồ sơ nhân viên bật thưởng KPI */
+async function KpiCard({ user, d, month }: { user: User; d: Data; month: string }) {
   const revenue = kpiRevenue(d.bookings, user.id, month);
   const kpi = kpiTier(revenue, d.kpiTiers);
   const target = user.kpiTarget || 120_000_000;
+  const eligible = (await hrData()).employees.some((e) => e.userId === user.id && e.kpiEligible);
   return (
     <StatCard label="KPI của tôi (theo ngày chốt)" value={moneyShort(revenue)} tone={revenue >= target ? "good" : undefined}>
       <Progress aria-label="Tiến độ KPI tháng" value={Math.min(100, (revenue / target) * 100)} />
       <div>
         {kpi.tier ? (
-          <>Đạt <b>{kpi.tier.name}</b> · thưởng {money(kpi.bonus)}đ</>
+          <>Đạt <b>{kpi.tier.name}</b>{eligible && <> · thưởng {money(kpi.bonus)}đ</>}</>
         ) : (
           revenue >= target ? <>Đạt KPI {moneyShort(target)}</> : <>Còn {moneyShort(target - revenue)} để đạt KPI {moneyShort(target)}</>
         )}
@@ -330,11 +332,10 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
   const prevM = shiftMonth(month, -1);
   const views = (await allBookingViews(today)).filter((v) => canSeeBooking(user, v.booking));
   const active = views.filter((v) => v.booking.status !== "CANCELLED");
-  const cur = monthFigures(views, month);
-  const last = monthFigures(views, prevM);
+  const cur = monthFigures(views, month, today);
+  const last = monthFigures(views, prevM, today);
   const ending = active.filter((v) => v.commission.month === month);
   const closed = active.filter((v) => v.booking.closedAt.startsWith(month));
-  const notCompleted = ending.filter((v) => v.booking.opsStatus !== "COMPLETED").length;
   const receivable = active.reduce((t, v) => t + Math.max(0, v.finance.receivable), 0);
   const names = new Map(d.users.map((u) => [u.id, u.name]));
   const seeReq = canViewRequests(user);
@@ -373,7 +374,7 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
         <StatCard
           label="Doanh thu tour kết thúc"
           value={moneyShort(cur.revenueEnding)}
-          info="Tour có tháng kết thúc (tháng tính hoa hồng) là tháng đang xem"
+          info="Số ở Lãi tour: tour kết thúc trong tháng, đã gửi điều hành; booking huỷ trong tháng tính phí huỷ giữ lại"
           hint={<>{cur.endingCount} tour<Dot /><Delta cur={cur.revenueEnding} prev={last.revenueEnding} month={month} /></>}
           href={toursHref}
         />
@@ -383,7 +384,7 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
           hint={
             <>
               Margin {pct(cur.revenueEnding ? (cur.profitEnding / cur.revenueEnding) * 100 : null)}
-              {notCompleted > 0 && <><Dot /><span className="text-amber-700">{notCompleted} tour chưa chốt</span></>}
+              {cur.estimated > 0 && <><Dot /><span className="text-amber-700">{cur.estimated} tour chưa chốt</span></>}
               <br />
               <Delta cur={cur.profitEnding} prev={last.profitEnding} month={month} />
             </>
@@ -548,11 +549,12 @@ async function OpsDashboard({ user, month, today }: { user: User; month: string;
     .filter((v) => v.booking.startDate > today && v.booking.opsStatus !== "NOT_SENT")
     .sort((a, b) => (a.booking.startDate < b.booking.startDate ? -1 : 1))
     .slice(0, 8);
-  const supplierDue = views.reduce((t, v) => t + Math.max(0, v.finance.supplierDue), 0);
+  // Booking đã huỷ còn dịch vụ / phí huỷ chưa trả vẫn là nợ NCC, như ở Trả NCC
+  const supplierDue = all.filter((v) => !mineOnly || v.booking.opsOwnerId === user.id).reduce((t, v) => t + v.finance.supplierDue, 0);
   const unassigned = mineOnly ? 0 : views.filter((v) => !v.booking.opsOwnerId && v.booking.opsStatus !== "NOT_SENT" && v.booking.endDate >= today).length;
   const seeMoney = can(user, "finance.view_all");
-  const cur = monthFigures(all, month);
-  const last = monthFigures(all, shiftMonth(month, -1));
+  const cur = monthFigures(all, month, today);
+  const last = monthFigures(all, shiftMonth(month, -1), today);
   // Ops: số chỉ tính tour mình phụ trách → danh sách mở ra cũng lọc theo mình
   const mineQ = mineOnly ? `&f.opsOwnerId=${user.id}` : "";
   const toursHref = financeEnabled(d.settings) && seeMoney ? `/finance/tours?m=${month}` : undefined;
@@ -573,7 +575,7 @@ async function OpsDashboard({ user, month, today }: { user: User; month: string;
           hint={pendingTours ? `${pendingTours} tour` : undefined}
           href={`/bookings?tab=all&quick=pending${mineQ}`}
         />
-        <StatCard label="Còn phải trả nhà cung cấp" value={moneyShort(supplierDue)} href={`/bookings?tab=all&quick=supplierdue${mineQ}`} />
+        <StatCard label="Còn phải trả nhà cung cấp" value={moneyShort(supplierDue)} href={mineOnly ? `/bookings?tab=all&quick=supplierdue${mineQ}` : "/operations/payables"} />
       </div>
       {seeMoney && (
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">

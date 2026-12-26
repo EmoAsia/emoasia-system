@@ -52,18 +52,19 @@ export async function deadRequestLines(q: Query, requestIds: string[]): Promise<
 }
 
 /**
- * Dịch vụ (hoặc cả booking, kèm tạm ứng guide) vừa huỷ → không chi tiền cho khoản đó nữa: đề nghị còn Chờ lập lệnh thì gỡ khoản đó ra (hết khoản → Từ chối, kèm lý do);
+ * Dịch vụ vừa huỷ → không chi tiền cho khoản đó nữa: đề nghị còn Chờ lập lệnh thì gỡ khoản đó ra (hết khoản → Từ chối, kèm lý do);
  * lệnh đã lập trên ngân hàng thì app không gỡ được → báo Kế toán dừng. Người đề nghị được báo ở cả hai trường hợp.
+ * `also`: đề nghị không gắn dịch vụ cũng rút theo — huỷ booking thì tạm ứng guide, khôi phục booking thì hoàn tiền khách.
  * Gọi trong transaction, sau khi đã khoá dòng dịch vụ (cùng thứ tự khoá với markPaid).
  */
-export async function dropFromRequests(q: Query, b: Booking, actor: { id: string }, serviceIds: string[], why: string, wholeBooking = false): Promise<void> {
-  if (!serviceIds.length && !wholeBooking) return;
+export async function dropFromRequests(q: Query, b: Booking, actor: { id: string }, serviceIds: string[], why: string, also?: "ADVANCE" | "REFUND"): Promise<void> {
+  if (!serviceIds.length && !also) return;
   const rows = await q<{ id: string; status: string; name: string | null; by: string | null; line: string; amount: number }>(
     `SELECT r.id, r.status, r.supplier_name AS name, r.requested_by_id AS by, l.id AS line, l.amount
        FROM app.payment_request_line l JOIN app.payment_request r ON r.id = l.request_id
-      WHERE r.status IN ('PENDING', 'ORDERED') AND l.booking_id = $1 AND (l.ops_service_id = ANY($2::uuid[]) OR ($3 AND r.kind = 'ADVANCE'))
+      WHERE r.status IN ('PENDING', 'ORDERED') AND l.booking_id = $1 AND (l.ops_service_id = ANY($2::uuid[]) OR r.kind = $3)
       ORDER BY r.id FOR UPDATE OF r`,
-    [b.id, serviceIds, wholeBooking],
+    [b.id, serviceIds, also ?? null],
   );
   for (const id of new Set(rows.map((r) => r.id))) {
     const mine = rows.filter((r) => r.id === id);
@@ -71,7 +72,7 @@ export async function dropFromRequests(q: Query, b: Booking, actor: { id: string
     const sum = mine.reduce((t, r) => t + Number(r.amount), 0);
     const what = `${name ?? "NCC"} ${Math.round(sum).toLocaleString("vi-VN")}đ (${b.bookingNo})`;
     if (status === "ORDERED") {
-      const text = `${why}, nhưng đã lập lệnh chi ${what} — dừng lệnh trên ngân hàng rồi Từ chối đề nghị, hoặc làm việc với NCC nếu tiền đã đi`;
+      const text = `${why}, nhưng đã lập lệnh chi ${what} — dừng lệnh trên ngân hàng rồi Từ chối đề nghị, hoặc ${also === "REFUND" ? "báo sales" : "làm việc với NCC"} nếu tiền đã đi`;
       await notifyFinance(q, b, actor, text);
       if (by) await sendNotice(q, b, actor.id, [by], text, "BOOKING_CHANGED");
       continue;

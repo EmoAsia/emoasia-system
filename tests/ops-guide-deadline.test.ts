@@ -44,10 +44,14 @@ describe("hạn giữ chỗ / hạn cọc NCC", () => {
     ];
     expect(supplierDeadlines(xs, new Map()).map((x) => [x.kind, x.serviceId, x.label])).toEqual([["HOLD", "hold", "KS B"], ["DEPOSIT", "dep", "KS A"]]);
   });
-  it("trả đủ / đã đề nghị đủ thì thôi nhắc cọc; mới trả một phần vẫn nhắc", () => {
-    const x = sv({ status: "BOOKED", depositDue: "2026-01-10" });
-    expect(supplierDeadlines([x], new Map([["s1", 1_000_000]]))).toEqual([]);
-    expect(supplierDeadlines([x], new Map([["s1", 300_000]]))).toHaveLength(1);
+  it("đủ cọc thì hết nhắc hạn cọc, nhắc phần còn lại theo điều khoản NCC", () => {
+    const x = sv({ status: "BOOKED", supplierId: "sup", depositDue: "2026-01-10", date: "2026-02-01" });
+    const due = (done: number, terms?: object) => supplierDeadlines([x], new Map([["s1", done]]), { startDate: "2026-02-01" }, () => terms as never).map((d) => d.date);
+    expect(due(1_000_000, { paymentMethod: "PREPAY", paymentDays: 7 })).toEqual([]);
+    expect(due(300_000, { paymentMethod: "PREPAY", paymentDays: 7, depositPct: 50 })).toEqual(["2026-01-10"]);
+    expect(due(500_000, { paymentMethod: "PREPAY", paymentDays: 7, depositPct: 50 })).toEqual(["2026-01-25"]);
+    // NCC chưa ghi % cọc: có trả là đã cọc; chưa ghi điều khoản thì không nhắc phần còn lại
+    expect([due(0), due(300_000)]).toEqual([["2026-01-10"], []]);
   });
 });
 

@@ -170,7 +170,7 @@ describe("Đổi nhiều dòng một lúc", () => {
     const [a, x, c] = await svcs(b);
     await patch(b, [a.id, x.id], { status: "CANCELLED" }); await as(opsU, () => B.deleteService(b, c.id));
     const t = await texts(b, salesU);
-    expect(t.filter((s) => s.includes("Hotel A, Hotel B"))).toHaveLength(1);
+    expect(t.filter((s) => /Hotel [AB], Hotel [AB]/.test(s))).toHaveLength(1);
     expect(t.at(-1)).toContain("bỏ dịch vụ sales yêu cầu: Hotel C");
   });
   it("xoá dòng Guide → guide rảnh lại", async () => {

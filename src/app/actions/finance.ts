@@ -297,6 +297,7 @@ export async function voidTxn(target: { id?: string; batchId?: string }, reason:
   // Khoản khách kèm phí ngân hàng công ty chịu (ghi lúc xác nhận tiền về, cùng batchId = id khoản khách): huỷ thì huỷ cả hai
   const ts = d.finTxns.filter((t) => !t.voidedAt && (target.batchId ? t.batchId === target.batchId : t.id === target.id || t.batchId === target.id));
   if (!ts.length) return { error: "Không tìm thấy giao dịch" };
+  if (ts.some((t) => t.payrollId)) return { error: "Khoản trả lương: bấm Bỏ đã trả ở Nhân sự › Bảng lương" };
   // Khoản khách kèm phí: quyền xét theo khoản khách. Tiền khách đã xác nhận thì sales không tự huỷ nữa (D26)
   if (!ts.every((t) => canVoidTxn(user, t, d.bookings.find((b) => b.id === t.bookingId)) || (!target.batchId && t.id !== target.id))) return { error: ts.every((t) => t.createdById === user.id) ? "Khoản này đã xác nhận tiền về — nhờ Kế toán huỷ" : "Chỉ người ghi, Kế toán hoặc Quản lý được huỷ giao dịch này" };
   // Chi / thu gắn booking nằm trong lãi tour đã chốt (cùng luật với lúc ghi)
