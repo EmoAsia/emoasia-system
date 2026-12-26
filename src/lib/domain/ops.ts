@@ -2,7 +2,8 @@ import { headCount, paxNote } from "./guests";
 import { addDays, diffDays } from "./dates";
 import { flightLabel, flightsOnDay, type Flight } from "./flights";
 import { roomingList } from "./ops-docs";
-import { isImportCostLine, payeeKey } from "./suppliers";
+import { serviceDueDate } from "./supplier-ledger";
+import { depositMet, isImportCostLine, owesSupplier, payeeKey, type PayTerms } from "./suppliers";
 import type { Booking, ISODate, OpsService, ServiceStatus, SupplierPayment, Traveller } from "./types";
 
 /**
@@ -191,6 +192,8 @@ export function departureChecklist(input: {
   flights: Pick<Flight, "direction" | "depDate" | "arrDate">[];
   services: OpsService[];
   paid: number;
+  /** Đã trả NCC theo dịch vụ (đã cọc thì hết nhắc hạn cọc) */
+  supplierPaid?: ReadonlyMap<string, number>;
   today: ISODate;
 }): CheckItem[] {
   const { booking: b, travellers, flights, services, paid, today } = input;
@@ -201,7 +204,7 @@ export function departureChecklist(input: {
   const gaps = nightGaps(services, b), rooms = roomMismatch(services, travellers, pax);
   const needPassport = live.some(needsPassport);
   const noPassport = travellers.filter((t) => !t.passportNo?.trim()).length;
-  const supplierDepositSoon = live.filter((s) => s.depositDue && diffDays(today, s.depositDue) <= 3 && s.status !== "BOOKED");
+  const supplierDepositSoon = live.filter((s) => s.depositDue && diffDays(today, s.depositDue) <= 3 && !depositMet(s.unitPrice * s.quantity, input.supplierPaid?.get(s.id) ?? 0));
   return [
     { key: "travellers", label: "Đủ danh sách khách", ok: travellers.length >= pax, detail: `${travellers.length}/${pax}` },
     ...(needPassport ? [{ key: "passports", label: "Đủ số hộ chiếu (có vé / tàu)", ok: travellers.length > 0 && noPassport === 0, detail: noPassport ? `thiếu ${noPassport}` : undefined }] : []),
@@ -251,18 +254,21 @@ export interface SupplierDeadline {
 }
 
 /**
- * Các hạn NCC của 1 booking, gần nhất trước. Hạn cọc hết tính khi đã trả đủ, hoặc phần còn lại đã nằm trong đề nghị
- * gửi kế toán (`covered` = đã chi + đang đề nghị, theo dịch vụ).
+ * Các hạn NCC của 1 booking, gần nhất trước. Hạn cọc hết tính khi đã đủ cọc; phần còn lại nhắc theo điều khoản ở hồ sơ NCC (NCC chưa ghi
+ * điều khoản, dịch vụ chưa đặt thì không nhắc). `covered` = đã chi + đang đề nghị Kế toán, theo dịch vụ.
  */
-export function supplierDeadlines(services: OpsService[], covered: ReadonlyMap<string, number>): SupplierDeadline[] {
+export function supplierDeadlines(services: OpsService[], covered: ReadonlyMap<string, number>, b?: Pick<Booking, "startDate">, termsOf?: (supplierId: string) => PayTerms | undefined): SupplierDeadline[] {
   const out: SupplierDeadline[] = [];
   for (const s of services) {
     if (s.status === "CANCELLED" || s.status === "DECLINED") continue;
     const label = s.supplierName?.trim() || s.description;
     if (s.status === "ON_HOLD" && s.holdUntil) out.push({ kind: "HOLD", date: s.holdUntil, serviceId: s.id, label });
-    if (s.depositDue && s.unitPrice * s.quantity - (covered.get(s.id) ?? 0) > 0.5) out.push({ kind: "DEPOSIT", date: s.depositDue, serviceId: s.id, label });
+    const amount = s.unitPrice * s.quantity, done = covered.get(s.id) ?? 0, terms = s.supplierId ? termsOf?.(s.supplierId) : undefined;
+    if (!owesSupplier(s) || amount - done <= 0.5) continue;
+    const date = s.depositDue && !depositMet(amount, done, terms?.depositPct) ? s.depositDue : b && terms?.paymentMethod && s.status !== "PENDING" ? serviceDueDate(s, b, terms, done) : undefined;
+    if (date) out.push({ kind: "DEPOSIT", date, serviceId: s.id, label });
   }
-  return out.sort((a, b) => a.date.localeCompare(b.date));
+  return out.sort((x, y) => x.date.localeCompare(y.date));
 }
 
 /** Giữ chỗ sắp hết hạn trong N ngày (để nhắc) */

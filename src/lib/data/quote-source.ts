@@ -2,7 +2,7 @@ import "server-only";
 import { diffDays } from "@/lib/domain/dates";
 import { BLOCK_KIND_LABEL } from "@/lib/domain/program";
 import { bookingToVnd, minMarginFor, sellingPriceRaw } from "@/lib/domain/finance";
-import { DEFAULT_CHILD_PCT, adultPriceFor, bedGuests, defaultMargins, focFor, marginForPrice, quoteTotals, type Quote, type QuoteLine } from "@/lib/domain/quote";
+import { DEFAULT_CHILD_PCT, adultPriceFor, bedGuests, childPctOf, defaultMargins, focFor, marginForPrice, quoteTotals, type Quote, type QuoteLine } from "@/lib/domain/quote";
 import { defaultRooms, shiftRooms } from "@/lib/domain/quote-auto";
 import { manualTotals, scalePaxLines } from "@/lib/domain/quote-price";
 import { lineCoster } from "@/lib/domain/quote-reprice";
@@ -157,7 +157,9 @@ export function quoteForTrip(
   sold?: Pick<Booking, "landTourVN" | "landTourIntl" | "airfare" | "currency" | "fxRate">,
 ): { quote: Quote; lines: QuoteLine[] } {
   const pax = Math.max(1, trip.adults + trip.children);
-  if (trip.adults === q.adults && trip.children === q.children && trip.startDate === q.startDate) return { quote: { ...q, ...trip }, lines: linesOf(d, q) };
+  // Bản không có giá trẻ em riêng: 3 người lớn hay 2 + 1 trẻ vẫn cùng dịch vụ, cùng giá
+  const same = trip.adults + trip.children === q.adults + q.children && (trip.children === q.children || childPctOf(q) === 100);
+  if (same && trip.startDate === q.startDate) return { quote: { ...q, ...trip }, lines: linesOf(d, q) };
   const to = { ...trip, foc: focFor(q, pax), childPct: q.childPct, pricingMode: q.pricingMode, rooms: shiftRooms(q.rooms, q, { ...q, ...trip }), singleGuests: Math.min(q.singleGuests ?? 0, pax) };
   if (q.pricingMode === "MANUAL") {
     const { money: m, ...rest } = manualTrip(q, to);

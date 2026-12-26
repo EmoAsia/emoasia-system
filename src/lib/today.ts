@@ -1,9 +1,9 @@
 import { headCount } from "./domain/guests";
-import { isImportCostLine } from "./domain/suppliers";
+import { depositMet, isImportCostLine } from "./domain/suppliers";
 import { addDays, diffDays, vnDay } from "./domain/dates";
 import { bookingUrl, quoteHref, requestUrl } from "./trip-nav";
 import type { BookingFinance } from "./domain/finance";
-import type { Booking, FollowUp, ISODate, Lead, OpsService, Traveller, User } from "./domain/types";
+import type { Booking, FollowUp, ISODate, Lead, OpsService, SupplierPayment, Traveller, User } from "./domain/types";
 import { followUpContext, noReplyStreak } from "./domain/follow-up";
 import { isOpenRequest } from "./domain/request-list";
 import { checklistDue, departureChecklist, holdExpiring, passportExpiring } from "./domain/ops";
@@ -101,6 +101,8 @@ export interface TodayInput {
   followUps?: Pick<FollowUp, "requestId" | "feedback" | "noReply">[];
   /** Dịch vụ điều hành + danh sách đoàn (để nhắc giữ chỗ, hạn cọc NCC, checklist trước khởi hành) */
   services?: OpsService[];
+  /** Đã trả NCC (đủ cọc thì hết nhắc hạn cọc) */
+  supplierPayments?: Pick<SupplierPayment, "opsServiceId" | "amount">[];
   travellers?: Pick<Traveller, "bookingId" | "name" | "passportNo" | "passportExpiry" | "visaStatus">[];
   /** Chuyến bay của đoàn (nhắc đón / tiễn, thiếu chuyến bay) */
   flights?: Flight[];
@@ -115,7 +117,9 @@ const isManager = (u: User) => managesSales(u);
 const tripHref = (b: Booking) => `/bookings/${b.id}`;
 const label = (name: string, code?: string) => (code ? `${name} · ${code}` : name);
 
-export function todayTasks({ user, today, requests, bookings, finance, quotes = [], services = [], travellers = [], flights = [], followUps = [] }: TodayInput): Task[] {
+export function todayTasks({ user, today, requests, bookings, finance, quotes = [], services = [], supplierPayments = [], travellers = [], flights = [], followUps = [] }: TodayInput): Task[] {
+  const supplierPaid = new Map<string, number>();
+  for (const p of supplierPayments) supplierPaid.set(p.opsServiceId, (supplierPaid.get(p.opsServiceId) ?? 0) + p.amount);
   const tasks: Task[] = [];
   const mgr = isManager(user);
   const isSales = user.role === "SALES";
@@ -242,7 +246,7 @@ export function todayTasks({ user, today, requests, bookings, finance, quotes = 
             key: `hold-${sv.id}`, kind: "supplier_hold", urgency: 0, due: sv.holdUntil, href: `/bookings/${b.id}/ops`,
             title: label(b.customerName, b.code), detail: `${sv.supplierName ?? "NCC"} giữ chỗ “${sv.description}” đến ${fmtDay(sv.holdUntil!)} — chốt hoặc gia hạn`,
           });
-        } else if (sv.depositDue && sv.status !== "BOOKED" && days(sv.depositDue) <= 3) {
+        } else if (sv.depositDue && days(sv.depositDue) <= 3 && !depositMet(sv.unitPrice * sv.quantity, supplierPaid.get(sv.id) ?? 0)) {
           tasks.push({
             key: `dep-${sv.id}`, kind: "supplier_hold", urgency: days(sv.depositDue) <= 0 ? 0 : 1, due: sv.depositDue, href: `/bookings/${b.id}/ops`,
             title: label(b.customerName, b.code), detail: `Hạn cọc ${sv.supplierName ?? "NCC"}: “${sv.description}”`,
@@ -251,7 +255,7 @@ export function todayTasks({ user, today, requests, bookings, finance, quotes = 
       }
       if (b.opsStatus === "IN_PROGRESS" && checklistDue(b.startDate, today, 7)) {
         const f0 = finance.get(b.id);
-        const miss = departureChecklist({ booking: b, travellers: travellers.filter((t) => t.bookingId === b.id), flights: flights.filter((x) => x.bookingId === b.id), services: svs, paid: f0?.paid ?? 0, today }).filter((c) => !c.ok);
+        const miss = departureChecklist({ booking: b, travellers: travellers.filter((t) => t.bookingId === b.id), flights: flights.filter((x) => x.bookingId === b.id), services: svs, paid: f0?.paid ?? 0, supplierPaid, today }).filter((c) => !c.ok);
         if (miss.length) {
           tasks.push({
             key: `chk-${b.id}`, kind: "checklist", urgency: days(b.startDate) <= 3 ? 0 : 1, due: b.startDate, href: `/bookings/${b.id}/ops`,

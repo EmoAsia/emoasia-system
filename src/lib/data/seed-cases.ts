@@ -485,8 +485,8 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   const bank = fundId.get("TK công ty VND")!, cash = fundId.get("Tiền mặt")!;
   for (let back = 5; back >= 0; back--) {
     const day = (n: number) => { const d = addDays(monthDay(back, 1), n - 1); return d <= today ? d : undefined; };
-    const out = (n: number, cat: string, amount: number, accountId: ID, note?: string, counterparty?: string) => { const date = day(n); if (date) txn({ kind: "EXPENSE", date, amount, accountId, categoryId: `cat:${cat}`, note, counterparty, method: accountId === cash ? "Tiền mặt" : "Chuyển khoản" }); };
-    out(5, "Thuê văn phòng", 15_000_000, bank, "Tiền thuê tháng", "Chủ nhà (mẫu)");
+    const out = (n: number, cat: string, amount: number, accountId: ID, note?: string, counterparty?: string, extra?: Partial<FinTxn>) => { const date = day(n); if (date) txn({ kind: "EXPENSE", date, amount, accountId, categoryId: `cat:${cat}`, note, counterparty, method: accountId === cash ? "Tiền mặt" : "Chuyển khoản", ...extra }); };
+    out(5, "Thuê văn phòng", 15_000_000, bank, "Tiền thuê tháng", "Chủ nhà (mẫu)", { hasInvoice: true, attachment: "https://example.com/hoa-don-thue-nha" });
     out(8, "Điện, nước, internet, điện thoại", 1_200_000 + back * 50_000, bank);
     out(10, "Phần mềm & dịch vụ online", 2_400_000, bank, "Google Workspace, hosting");
     out(12, "Quảng cáo & marketing", 8_000_000 + (back % 3) * 2_000_000, bank, "Quảng cáo mạng xã hội");

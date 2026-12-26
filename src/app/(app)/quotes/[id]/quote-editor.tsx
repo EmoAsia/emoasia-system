@@ -547,6 +547,9 @@ export function QuoteEditor({
     ...(!manual && !tourMode && !singles && lines.some((l) => l.unit === "ROOM_NIGHT" && (l.quantity || 0) % 1 !== 0)
       ? ["Đoàn lẻ khách, giá phòng đang tính ở ghép đôi: có khách ở một mình thì điền ô Khách ở phòng đơn; ở phòng triple thì bỏ qua"] : []),
     ...(doubled.length ? [`${doubled.join(", ")}: đang tính đủ phòng, mà khách ở phòng đơn đã trả nửa phòng qua phụ thu — tính trùng. Xoá trống ô Số phòng để về số tự tính`] : []),
+    // Khách sạn thường không thu trẻ ngủ chung, tàu thì có: vốn chỉ tính theo cabin
+    ...(kids && ctx.beds! < ctx.pax && lines.some((l) => l.category === "CRUISE" && l.unitCost > 0 && (l.unit === "ROOM_NIGHT" || l.perPax === 2))
+      ? ["Trẻ em ngủ chung cabin: vốn tàu chưa gồm phụ thu trẻ em, hỏi tàu rồi thêm dòng phụ thu nếu có"] : []),
     ...(!tourMode && singles && !h.singleSupplement ? [`${singles} khách ở phòng đơn nhưng chưa có mức phụ thu — công ty đang chịu phần phòng này`] : []),
     ...new Set(vehicleWarns.map((w) => `Xe “${w.line.name.split(" · ")[0]}”: ${w.text}`)),
     ...(misplaced.length ? [`Dịch vụ ở ngày chương trình không tới nơi đó: ${misplaced.join(", ")}`] : []),

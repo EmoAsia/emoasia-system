@@ -27,8 +27,10 @@ export async function bookingPanel({ user, b, r, paid, noteCount, today }: { use
 
 async function checklistOf(b: Booking, paid: number, today: string) {
   const d = await db();
+  const supplierPaid = new Map<string, number>();
+  for (const p of d.supplierPayments) supplierPaid.set(p.opsServiceId, (supplierPaid.get(p.opsServiceId) ?? 0) + p.amount);
   return departureChecklist({
-    booking: b, paid, today,
+    booking: b, paid, supplierPaid, today,
     travellers: d.travellers.filter((t) => t.bookingId === b.id),
     flights: d.flights.filter((x) => x.bookingId === b.id),
     services: d.services.filter((s) => s.bookingId === b.id),
