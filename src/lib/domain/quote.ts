@@ -246,7 +246,7 @@ export interface QuoteTotals {
   totalPrice: number;
   profit: number;
   marginPct: number | null;
-  /** Giá / khách, là giá người lớn (VND); báo giá USD: số USD × tỉ giá */
+  /** Giá / khách, là giá người lớn (VND); báo giá USD: số USD × tỷ giá */
   pricePerPax: number;
   pricePerPaxUsd: number;
   totalUsd: number;
@@ -330,7 +330,7 @@ export function quoteTotals(
     FLIGHT: sell(cost.FLIGHT, q.marginFlight),
     OVERSEAS: sell(cost.OVERSEAS, q.marginOverseas),
   };
-  // Báo khách bằng USD (mặc định) hay VND; chưa có tỉ giá thì tính VND
+  // Báo khách bằng USD (mặc định) hay VND; chưa có tỷ giá thì tính VND
   const currency: QuoteCurrency = q.currency === "VND" || !(q.usdRate > 0) ? "VND" : "USD";
   const rate = currency === "USD" ? q.usdRate : 1;
   const total = Math.round(((price.LAND + price.OVERSEAS) / g.shares + price.FLIGHT / g.payers) / rate);

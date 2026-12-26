@@ -7,7 +7,7 @@ const land: ManualPriceLine = { category: "LAND_VN", label: "Special offer for g
 const air: ManualPriceLine = { category: "FLIGHT", label: "International airfares MNL – HAN", price: 629, per: "PAX", quantity: 4 };
 
 describe("giá tay — tổng", () => {
-  it("cộng theo hạng mục, quy VND theo tỉ giá", () => {
+  it("cộng theo hạng mục, quy VND theo tỷ giá", () => {
     const t = manualTotals(q4, [land, air]);
     expect(t.total).toBe(3672);
     expect(t.perPax).toBe(918);

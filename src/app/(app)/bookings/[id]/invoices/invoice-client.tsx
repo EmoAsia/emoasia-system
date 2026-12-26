@@ -162,11 +162,11 @@ export function InvoiceEditor({
   /** Đổi tiền tệ: quy đơn giá, giảm trừ, số tiền đợt theo tỷ giá trên invoice — không thì $349 thành 349 VND */
   const changeCurrency = (to: Draft["currency"]) => {
     if (to === d.currency) return;
-    if (!(d.fxRate > 0)) return void toast.error("Nhập tỉ giá trước khi đổi tiền tệ");
+    if (!(d.fxRate > 0)) return void toast.error("Nhập tỷ giá trước khi đổi tiền tệ");
     if (payments.length && !confirm(`Khách đã trả ${f(calc.received)} cho invoice này. Vẫn đổi sang ${to}?`)) return;
     const before = d, wasDirty = dirty;
     set(invoiceInCurrency(d, to));
-    toast.success(`Đã quy đổi theo tỉ giá ${money(d.fxRate)}`, { action: { label: "Hoàn tác", onClick: () => { setD(before); setDirty(wasDirty); } } });
+    toast.success(`Đã quy đổi theo tỷ giá ${money(d.fxRate)}`, { action: { label: "Hoàn tác", onClick: () => { setD(before); setDirty(wasDirty); } } });
   };
   const url = `${typeof window === "undefined" ? "" : window.location.origin}/i/${inv.token}`;
   const docData: InvoiceDocData = invoiceDocData(
@@ -266,7 +266,7 @@ export function InvoiceEditor({
                     {INVOICE_CURRENCIES.map((c) => <option key={c}>{c}</option>)}
                   </NativeSelect>
                 </div>
-                <div className="grid gap-1.5"><Label htmlFor="inv-fx">Tỉ giá (VND/USD)</Label><AmountInput id="inv-fx" value={d.fxRate} disabled={!editable} onValue={(n) => set({ fxRate: n ?? 0 })} /></div>
+                <div className="grid gap-1.5"><Label htmlFor="inv-fx">Tỷ giá (VND/USD)</Label><AmountInput id="inv-fx" value={d.fxRate} disabled={!editable} onValue={(n) => set({ fxRate: n ?? 0 })} /></div>
               </div>
 
               <div className="space-y-2">
@@ -332,7 +332,7 @@ export function InvoiceEditor({
 
               <div className="rounded-md bg-muted/50 p-3 text-sm tabular-nums">
                 Tổng {f(calc.total)} · Cọc {f(calc.totalDeposit)} · Còn lại {f(calc.totalRemaining)}
-                {d.currency === "USD" && <span className="block text-xs text-muted-foreground">≈ {money(calc.total * d.fxRate)}đ theo tỉ giá {money(d.fxRate)}</span>}
+                {d.currency === "USD" && <span className="block text-xs text-muted-foreground">≈ {money(calc.total * d.fxRate)}đ theo tỷ giá {money(d.fxRate)}</span>}
               </div>
             </CardContent>
           </Card>

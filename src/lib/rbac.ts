@@ -223,7 +223,7 @@ export function isAdmin(user: User): boolean {
   return user.active && user.role === "ADMIN";
 }
 
-/** Thông số kinh doanh (tỉ giá, margin, cọc, thông tin công ty / invoice, nguồn request) + sửa bậc KPI (ở Hoa hồng & KPI): Quản trị + Quản lý */
+/** Thông số kinh doanh (tỷ giá, margin, cọc, thông tin công ty / invoice, nguồn request) + sửa bậc KPI (ở Hoa hồng & KPI): Quản trị + Quản lý */
 export function canManageBusinessSettings(user: User): boolean {
   return user.active && (user.role === "ADMIN" || user.role === "MANAGER");
 }

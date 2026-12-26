@@ -61,14 +61,14 @@ export async function recordTxn(q: Query, t: TxnInput): Promise<string> {
     await q("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [id]);
     if ((await q("SELECT 1 FROM app.fin_txn WHERE id = $1", [id])).length) throw new PayError("Khoản này vừa được ghi — tải lại trang để xem");
   }
-  // Tiền VND vào / ra quỹ USD: chốt tỉ giá lúc ghi — không thì số dư quỹ USD tự đổi mỗi khi sửa tỉ giá ở Thông số
+  // Tiền VND vào / ra quỹ USD: chốt tỷ giá lúc ghi — không thì số dư quỹ USD tự đổi mỗi khi sửa tỷ giá ở Thông số
   if (!t.fxRate && (t.currency ?? "VND") === "VND" && accs.some((a) => a.currency === "USD")) t = { ...t, fxRate: await usdRateNow(q) };
   for (const a of accs) if (a.supplier_id) await assertPrepaid(q, t, a.id, a.supplier_id);
   await insertRow(q, "fin_txn", { ...t, id, currency: t.currency ?? "VND", amount: Math.round(t.amount * 100) / 100 });
   return id;
 }
 
-/** Tỉ giá Thông số, đọc trong transaction ghi tiền */
+/** Tỷ giá Thông số, đọc trong transaction ghi tiền */
 async function usdRateNow(q: Query): Promise<number> {
   const [r] = await q<{ rate: number | null }>("SELECT COALESCE((SELECT (value->>'usdRate')::numeric FROM app.setting WHERE id = 1), $1::numeric) AS rate", [DEFAULT_USD_RATE]);
   return Number(r.rate);
@@ -95,7 +95,7 @@ export async function editTxns(q: Query, ids: string[], patch: TxnPatch): Promis
   for (const r of rows) {
     const own = ids.includes(r.id) ? patch : money;
     if (!Object.keys(own).length) continue;
-    // Tiền VND chuyển sang quỹ USD: chốt tỉ giá như lúc ghi
+    // Tiền VND chuyển sang quỹ USD: chốt tỷ giá như lúc ghi
     const fx = usd && r.currency === "VND" && !r.fx_rate ? { fxRate: await usdRateNow(q) } : {};
     await updateRow(q, "fin_txn", r.id, { ...nullify(own, Object.keys(own) as (keyof TxnPatch)[]), ...fx, updatedAt: new Date() });
   }

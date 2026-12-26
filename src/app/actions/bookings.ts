@@ -293,7 +293,7 @@ const PaymentSchema = z.object({
   date,
   currency: z.enum(["VND", "USD"]),
   originalAmount: z.preprocess(stripThousands, z.coerce.number().positive("Nhập số tiền")),
-  fxRate: z.preprocess((x) => (x === "" || x == null ? undefined : stripThousands(x)), z.coerce.number({ invalid_type_error: "Nhập tỉ giá" }).positive("Tỉ giá phải lớn hơn 0").optional()),
+  fxRate: z.preprocess((x) => (x === "" || x == null ? undefined : stripThousands(x)), z.coerce.number({ invalid_type_error: "Nhập tỷ giá" }).positive("Tỷ giá phải lớn hơn 0").optional()),
   method: opt,
   // Hoàn tiền là tiền ra, đi đường riêng: refundCustomer (actions/refunds.ts)
   kind: z.enum(["DEPOSIT", "BALANCE"]),

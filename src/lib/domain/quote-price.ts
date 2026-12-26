@@ -43,7 +43,7 @@ export interface ManualPriceLine {
 
 type ManualQuote = Pick<Quote, "adults" | "children" | "usdRate" | "singleSupplement" | "singleGuests"> & { currency?: QuoteCurrency };
 
-/** Tỉ giá VND / 1 đơn vị tiền của bản giá tay (USD: tỉ giá USD của báo giá) */
+/** Tỷ giá VND / 1 đơn vị tiền của bản giá tay (USD: tỷ giá USD của báo giá) */
 export const manualRate = (q: ManualQuote): number => ((q.currency ?? "USD") === "VND" ? 1 : q.usdRate || 0);
 
 export const lineTotal = (l: Pick<ManualPriceLine, "price" | "quantity">) => (l.price || 0) * (l.quantity || 0);

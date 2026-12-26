@@ -28,7 +28,7 @@ const fe = (e: z.ZodError) => Object.fromEntries(e.issues.map((i) => [String(i.p
 const RefundSchema = z.object({
   currency: z.enum(["VND", "USD"]),
   originalAmount: num("Nhập số tiền"),
-  fxRate: z.preprocess((v) => (v === "" || v == null ? undefined : stripThousands(v)), z.coerce.number({ invalid_type_error: "Nhập tỉ giá" }).positive("Tỉ giá phải lớn hơn 0").optional()),
+  fxRate: z.preprocess((v) => (v === "" || v == null ? undefined : stripThousands(v)), z.coerce.number({ invalid_type_error: "Nhập tỷ giá" }).positive("Tỷ giá phải lớn hơn 0").optional()),
   note: z.string().trim().min(2, "Nhập lý do hoàn tiền").max(500),
   payeeInfo: text,
   invoiceId: uuidOpt,

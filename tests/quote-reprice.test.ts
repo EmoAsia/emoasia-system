@@ -31,7 +31,7 @@ const L = (p: Partial<QuoteLine>): QuoteLine & { key: string } => ({ key: p.prod
 const room = L({ productId: "room", unitCost: 1_350_000, times: 2 });
 const join = L({ productId: "join", category: "JOIN_TOUR", unit: "PAX", unitCost: 990_000, quantity: 2 });
 
-describe("đổi ngày đến / số khách / tỉ giá → giá vốn theo chuyến mới", () => {
+describe("đổi ngày đến / số khách / tỷ giá → giá vốn theo chuyến mới", () => {
   it("dời sang Tết và quay lại: lấy đúng giá từng mùa", () => {
     const march = cost("2027-03-10"), tet = cost("2027-02-04");
     const out = repriceTrip([room], (l) => march(l), (l) => tet(l));
@@ -43,7 +43,7 @@ describe("đổi ngày đến / số khách / tỉ giá → giá vốn theo chuy
     const out = repriceTrip([join, { ...join, unitCost: 900_000, costManual: true }], (l) => of(l, 2), (l) => of(l, 3));
     expect(out.map((l) => l.unitCost)).toEqual([850_000, 900_000]);
   });
-  it("đổi tỉ giá: khách sạn giá USD đổi theo, dòng VND đang chờ cập nhật giá không bị đụng", () => {
+  it("đổi tỷ giá: khách sạn giá USD đổi theo, dòng VND đang chờ cập nhật giá không bị đụng", () => {
     const old = { ...room, unitCost: 1_200_000 };
     const out = repriceTrip([L({ productId: "usd", unitCost: 2_550_000 }), old], (l) => cost("2027-03-10")(l), (l) => cost("2027-03-10", 26_000)(l));
     expect(out.map((l) => l.unitCost)).toEqual([2_600_000, 1_200_000]);

@@ -226,7 +226,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
         {!supplier && (
           <Card>
             <CardHeader>
-              <CardTitle>Nhà cung cấp ({links.length})<InfoTip>NCC ★ ưu tiên được chọn sẵn khi tạo dịch vụ điều tour, kèm giá của NCC đó (USD đổi theo tỉ giá). NCC chưa có giá thì điều tour giữ giá vốn lúc báo giá.</InfoTip></CardTitle>
+              <CardTitle>Nhà cung cấp ({links.length})<InfoTip>NCC ★ ưu tiên được chọn sẵn khi tạo dịch vụ điều tour, kèm giá của NCC đó (USD đổi theo tỷ giá). NCC chưa có giá thì điều tour giữ giá vốn lúc báo giá.</InfoTip></CardTitle>
               {rates && !auto && <CardAction><LinkSupplierDialog productId={p.id} suppliers={supplierOptions} /></CardAction>}
             </CardHeader>
             <CardContent className="space-y-4">

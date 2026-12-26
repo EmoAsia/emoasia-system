@@ -330,7 +330,7 @@ export function QuoteEditor({
   /**
    * Đổi chuyến hoặc dời dòng → tính lại, chỉ các số chưa sửa tay:
    * - số khách / phòng / số ngày / ngày guide: số lượng, số xe, loại xe (quote-auto.ts);
-   * - ngày đến / số khách / tỉ giá: giá vốn theo danh mục cho chuyến mới; dòng dời ngày, đổi số đêm: giá theo ngày mới (quote-reprice.ts).
+   * - ngày đến / số khách / tỷ giá: giá vốn theo danh mục cho chuyến mới; dòng dời ngày, đổi số đêm: giá theo ngày mới (quote-reprice.ts).
    */
   const ctx = useMemo(() => autoCtx(h, days.length, lines, margins.vehicleRules), [h, days.length, lines, margins.vehicleRules]);
   const calc = useRef({ ctx, h, lines, catalogOf, holidayPct, undo: false });
@@ -352,7 +352,7 @@ export function QuoteEditor({
     const next = trip ? priced(counted(lines)) : [];
     const changed = next.filter((l) => old.get(l.key) !== l.unitCost).length, kept = next.filter((l) => l.productId && l.costManual && old.get(l.key) === l.unitCost).length;
     if (!changed) return;
-    const by = prev.h.startDate !== h.startDate ? (h.startDate ? `ngày đến ${fmtDate(h.startDate)}` : "") : prev.ctx.pax !== ctx.pax ? `đoàn ${ctx.pax} khách` : `tỉ giá ${h.usdRate.toLocaleString("vi-VN")}`;
+    const by = prev.h.startDate !== h.startDate ? (h.startDate ? `ngày đến ${fmtDate(h.startDate)}` : "") : prev.ctx.pax !== ctx.pax ? `đoàn ${ctx.pax} khách` : `tỷ giá ${h.usdRate.toLocaleString("vi-VN")}`;
     toast(`Đã lấy giá mới cho ${changed} dịch vụ${by && ` theo ${by}`}${kept ? ` · ${kept} dòng sửa tay giữ nguyên` : ""}`, {
       id: "reprice",
       action: { label: "Hoàn tác", onClick: () => { calc.current.undo = true; setH(prev.h); setLines(prev.lines); setDirty(true); } },
@@ -1083,7 +1083,7 @@ export function QuoteEditor({
     [partyShort(h), split.foc && `${split.foc} miễn phí`].filter(Boolean).join(", "),
     `${h.rooms} phòng`,
     `lãi ${h.marginLand}%`,
-    `tỉ giá ${h.usdRate.toLocaleString("vi-VN")}`,
+    `tỷ giá ${h.usdRate.toLocaleString("vi-VN")}`,
     `cọc ${depositPct}%`,
   ].join(" · ");
   const pctInput = (v: number, set: (n: number) => void, warn?: boolean, label?: string) => (
@@ -1152,7 +1152,7 @@ export function QuoteEditor({
             <SetFld label="Lãi tour NN">{pctInput(h.marginOverseas, (v) => setHeader({ marginOverseas: v }), false, "% lãi tour nước ngoài")}</SetFld>
           </>
         )}
-        <SetFld label="Tỉ giá USD"><MoneyInput lazy aria-label="Tỉ giá USD" value={h.usdRate} disabled={!editable} onChange={(v) => v > 0 && setHeader({ usdRate: v })} className="h-9 w-28" /></SetFld>
+        <SetFld label="Tỷ giá USD"><MoneyInput lazy aria-label="Tỷ giá USD" value={h.usdRate} disabled={!editable} onChange={(v) => v > 0 && setHeader({ usdRate: v })} className="h-9 w-28" /></SetFld>
         <SetFld label="Cọc">
           <span className="flex items-center gap-1">
             <Input aria-label="% cọc" type="number" {...selectAllProps} inputMode="decimal" min={0} max={100} value={h.depositPercent ?? ""} placeholder={`${margins.depositPercent ?? 30}`} disabled={!editable}
@@ -1847,7 +1847,7 @@ function ManualFooter({ t, usdRate, price }: { t: ReturnType<typeof manualTotals
       {!!price?.sold && cell("Giá hiện tại", fmtMoney(price.now, price.currency), diff !== 0 && <span className={cn("ml-1 text-xs font-semibold", diff > 0 ? "text-amber-300" : "text-emerald-300")}>{diff > 0 ? "+" : "−"}{fmtMoney(Math.abs(diff), price.currency)}</span>)}
       {cell(`Tổng đoàn · ${t.pax} khách`, fmtMoney(t.total, cur))}
       {cell("/ khách", fmtMoney(t.perPax, cur), undefined, "max-sm:hidden")}
-      {cur !== "VND" && usdRate > 0 && cell(`Quy đổi · tỉ giá ${usdRate.toLocaleString("vi-VN")}`, `${money(t.totalPrice)}đ`, undefined, "max-sm:hidden")}
+      {cur !== "VND" && usdRate > 0 && cell(`Quy đổi · tỷ giá ${usdRate.toLocaleString("vi-VN")}`, `${money(t.totalPrice)}đ`, undefined, "max-sm:hidden")}
       <span className="flex-1" />
       {t.total <= 0 ? <span className="rounded-full bg-amber-300 px-3 py-1 text-sm font-semibold text-amber-950">Chưa nhập giá</span>
         : <span className="rounded-full bg-white/15 px-3 py-1 text-sm">Giá tay</span>}
@@ -2150,7 +2150,7 @@ function NumInput({ value, onChange, step = 1, min = 0, className, disabled, ari
   );
 }
 
-/** Ô tiền: hiện có dấu chấm nghìn, nhận "1.250.000", "950k", "1,2tr". `lazy`: áp dụng khi Enter / rời ô (tỉ giá: gõ từng số không tính lại cả bảng) */
+/** Ô tiền: hiện có dấu chấm nghìn, nhận "1.250.000", "950k", "1,2tr". `lazy`: áp dụng khi Enter / rời ô (tỷ giá: gõ từng số không tính lại cả bảng) */
 function MoneyInput({ value, onChange, disabled, className, ariaLabel, "aria-label": al, lazy }: { value: number; onChange: (v: number) => void; disabled?: boolean; className?: string; ariaLabel?: string; "aria-label"?: string; lazy?: boolean }) {
   const [text, setText] = useState<string | null>(null);
   /** Chữ đang gõ dở / không đọc được → undefined: giữ số cũ */
