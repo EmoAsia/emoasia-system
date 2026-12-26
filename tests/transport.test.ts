@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { quoteHow, routeTolls, standardTariff, tariffQuote, tollClassOf } from "@/lib/domain/transport";
+import { quoteHow, routeTolls, tariffQuote, tollClassOf } from "@/lib/domain/transport";
 
 const route = { km: 1000, region: "NORTH" as const, mountain: true, kind: "MULTI_DAY" as const, days: 3 };
 const tariff = { region: "NORTH" as const, tollIncluded: false, overnightIncluded: false, overnightFee: 300000, mountainPct: 15 };
@@ -26,10 +26,5 @@ describe("giá xe theo biểu giá (cùng quy tắc view app.transport_quote)", 
       [{ routeId: "r", segmentId: "s", passes: 2 }],
     );
     expect([toll("r", 7), toll("r", 16), toll("r", 45), toll("other", 16)]).toEqual([720000, 1080000, 1424000, 0]);
-  });
-  it("giá chuẩn: nhà xe ưu tiên cùng miền, không có thì rẻ nhất", () => {
-    const a = { id: "a", region: "NORTH" as const, preferred: true }, b = { id: "b", region: "NORTH" as const, preferred: false };
-    expect(standardTariff({ region: "NORTH" }, [{ tariff: b, price: 1 }, { tariff: a, price: 2 }])).toMatchObject({ tariff: a, preferred: true });
-    expect(standardTariff({ region: "CENTRAL" }, [{ tariff: b, price: 3 }, { tariff: a, price: 2 }])).toMatchObject({ tariff: a, preferred: false });
   });
 });

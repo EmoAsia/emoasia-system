@@ -111,7 +111,6 @@ export async function recentBatches(limit = 10): Promise<ImportBatchRow[]> {
 export async function writeRoutes(q: Query, routes: RouteOp[], codes: string[]) {
   if (!routes.length) return;
   const taken = new Set(codes.map((c) => c.toUpperCase()));
-  const created: string[] = [];
   for (const r of routes) {
     let id = r.id;
     const v = { ...(r.region ? { region: r.region } : {}), ...(r.km ? { km: r.km } : {}), ...(r.maxSeats ? { maxSeats: r.maxSeats } : {}) };
@@ -122,7 +121,6 @@ export async function writeRoutes(q: Query, routes: RouteOp[], codes: string[]) 
       for (let i = 2; taken.has(code) || (await transportCodeClash(q, code)); i++) code = `${base.slice(0, 36)}-${i}`;
       taken.add(code);
       id = await insertRow(q, "transport_route", { code, name: r.name, kind: "DAY", active: true, ...v });
-      created.push(id);
     }
     for (const p of r.prices) {
       await q("DELETE FROM app.transport_std_price WHERE route_id = $1 AND vehicle_type_id = $2", [id, p.vehicleTypeId]);
@@ -130,5 +128,4 @@ export async function writeRoutes(q: Query, routes: RouteOp[], codes: string[]) 
     }
   }
   await syncTransportCatalog(q);
-  for (const id of created) await q("UPDATE app.product SET quote_sort = (SELECT coalesce(max(quote_sort), 0) + 10 FROM app.product) WHERE transport_route_id = $1 AND quote_sort IS NULL", [id]);
 }

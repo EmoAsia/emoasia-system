@@ -6,6 +6,7 @@ import { lockPrices, priceLog } from "@/lib/data/price-write";
 import { audit, dbWithCatalog } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
+import { isAutoPriced, type Product } from "@/lib/domain/catalog";
 import { todayISO } from "@/lib/domain/dates";
 import { lowPrice, planYearPrice, priceEditError } from "@/lib/domain/price-edit";
 import { canEditSupplierRates } from "@/lib/rbac";
@@ -26,6 +27,9 @@ async function guard() {
   return { user, error: null as string | null };
 }
 
+/** Xe theo tuyến + phụ phí xe: nhà xe cung cấp và ưu tiên do biểu giá quyết định, sửa tay sẽ mất ở lần tính lại sau */
+const autoError = (p?: Pick<Product, "transportRouteId" | "transportFee">) => (p && isAutoPriced(p) ? "Nhà xe của tuyến lấy theo biểu giá, sửa ở tab Biểu giá xe của nhà xe" : undefined);
+
 /** Gắn NCC vào dịch vụ chung (hoặc sửa mã bên NCC / ưu tiên). Ưu tiên = bỏ ưu tiên của NCC khác cho dịch vụ đó. */
 export async function linkSupplierProduct(input: { supplierId: string; productId: string; preferred?: boolean; supplierRef?: string }): Promise<{ ok?: boolean; error?: string }> {
   const { user, error } = await guard();
@@ -34,6 +38,8 @@ export async function linkSupplierProduct(input: { supplierId: string; productId
   const sup = d.suppliers.find((x) => x.id === input.supplierId);
   const prod = d.products.find((x) => x.id === input.productId);
   if (!sup || !prod) return { error: "Không tìm thấy NCC / dịch vụ" };
+  const auto = autoError(prod);
+  if (auto) return { error: auto };
   if (prod.supplierId) return { error: `“${prod.name}” là dịch vụ riêng của một NCC — không gắn NCC khác` };
   const ref = input.supplierRef?.trim().slice(0, 200) || null;
   const old = d.supplierProducts.find((x) => x.supplierId === sup.id && x.productId === prod.id);
@@ -51,8 +57,10 @@ export async function linkSupplierProduct(input: { supplierId: string; productId
 export async function setPreferredSupplier(linkId: string, preferred: boolean): Promise<{ ok?: boolean; error?: string }> {
   const { user, error } = await guard();
   if (error) return { error };
-  const link = (await dbWithCatalog()).supplierProducts.find((x) => x.id === linkId);
+  const d = await dbWithCatalog(), link = d.supplierProducts.find((x) => x.id === linkId);
   if (!link) return { error: "Không tìm thấy" };
+  const auto = autoError(d.products.find((x) => x.id === link.productId));
+  if (auto) return { error: auto };
   await (await sql()).tx(async (q) => {
     if (preferred) await q("UPDATE app.supplier_product SET preferred = false WHERE product_id = $1 AND preferred", [link.productId]);
     await updateRow(q, "supplier_product", linkId, { preferred, active: true });
@@ -66,8 +74,10 @@ export async function setPreferredSupplier(linkId: string, preferred: boolean): 
 export async function unlinkSupplierProduct(linkId: string): Promise<{ ok?: boolean; error?: string }> {
   const { user, error } = await guard();
   if (error) return { error };
-  const link = (await dbWithCatalog()).supplierProducts.find((x) => x.id === linkId);
+  const d = await dbWithCatalog(), link = d.supplierProducts.find((x) => x.id === linkId);
   if (!link) return { error: "Không tìm thấy" };
+  const auto = autoError(d.products.find((x) => x.id === link.productId));
+  if (auto) return { error: auto };
   await updateRow((await sql()).query, "supplier_product", linkId, { active: false, preferred: false });
   await audit(user.id, "supplier", link.supplierId, "product_unlink", { productId: link.productId });
   touch(link.supplierId, link.productId);
