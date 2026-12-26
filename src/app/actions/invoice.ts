@@ -181,9 +181,14 @@ export async function markInvoiceSent(id: string, mode: DocMode): Promise<{ n?: 
   if (error || !inv || !b || !user) return { error };
   if (inv.status === "VOID") return { error: "Invoice đã huỷ" };
   if (!DOC_MODES.includes(mode)) return { error: "Chọn Invoice hoặc Receipt" };
-  const r = await recordInvoiceSent(user, b, inv, mode);
-  if (r.added) touch();
-  return r;
+  try {
+    const r = await recordInvoiceSent(user, b, inv, mode);
+    if (r.added) touch();
+    return r;
+  } catch (e) {
+    if (e instanceof PayError) return { error: e.message }; // người khác vừa huỷ
+    throw e;
+  }
 }
 
 /** Huỷ invoice (giữ lại để tra cứu, không còn tính vào lịch thu) / khôi phục */
