@@ -7,7 +7,9 @@ type Def = [ProductCategory, Region, string, Unit, number, { vehicle?: string; k
   /** Năm có giá, so với năm nay (mặc định [-1, 1]) — [-1, 0] = chưa có giá năm sau, [-1, -1] = đã hết giá */
   span?: [number, number]; usd?: boolean; note?: string;
   /** Dòng giá thứ hai cùng kỳ, khác tiền (nhập trùng, cần rà) */
-  clash?: number }?];
+  clash?: number;
+  /** Giá NCC báo chưa gồm VAT */
+  noVat?: boolean }?];
 
 const SUPPLIERS: Omit<Supplier, "id">[] = [
   { code: "TRN-HANOI-MINHPHAT", types: ["TRANSPORT"], paymentMethod: "MONTHLY", paymentDays: 10, name: "Xe Minh Phát", category: "TRANSPORT", region: "NORTH", contactName: "Anh Tuấn", phone: "0900 000 123", paymentTerms: "Thanh toán sau tour 7 ngày", active: true },
@@ -40,7 +42,7 @@ const PRODUCTS: Def[] = [
   ["HOTEL", "CENTRAL", "Hội An Riverside Retreat – Superior", "ROOM_NIGHT", 1_250_000, { peak: 1_450_000 }],
   ["GUIDE", "NORTH", "Guide tiếng Anh cả ngày", "DAY", 800_000, { tet: 1_200_000 }],
   ["GUIDE", "CENTRAL", "Guide tiếng Anh cả ngày", "DAY", 750_000],
-  ["MEAL", "NORTH", "Bữa trưa nhà hàng địa phương", "MEAL", 250_000],
+  ["MEAL", "NORTH", "Bữa trưa nhà hàng địa phương", "MEAL", 250_000, { noVat: true }],
   ["TICKET", "NORTH", "Vé cáp treo Fansipan", "TICKET", 800_000],
   ["TICKET", "NORTH", "Vé thuyền Tràng An", "TICKET", 250_000],
   ["TICKET", "NORTH", "Thuyền Tam Cốc", "ITEM", 500_000, { perPax: 2 }],
@@ -96,7 +98,7 @@ export function seedCatalog(id: (p: string) => string, year: number): { supplier
       }
     }
     const add = (season: Season, from: string, to: string, c: number, dayType: DayType = "ALL", pax?: [number, number]) =>
-      productPrices.push({ id: id("prc"), productId: p.id, season, validFrom: from, validTo: to, dayType, cost: c, minPax: pax?.[0], maxPax: pax?.[1], currency: o.usd ? "USD" : "VND", ...(o.note ? { note: o.note } : {}) });
+      productPrices.push({ id: id("prc"), productId: p.id, season, validFrom: from, validTo: to, dayType, cost: c, minPax: pax?.[0], maxPax: pax?.[1], currency: o.usd ? "USD" : "VND", ...(o.note ? { note: o.note } : {}), ...(o.noVat ? { vatIncluded: false } : {}) });
     for (const y of years) {
       add("NORMAL", `${y}-01-01`, `${y}-12-31`, cost);
       if (o.weekend) add("NORMAL", `${y}-01-01`, `${y}-12-31`, o.weekend, "WEEKEND");
