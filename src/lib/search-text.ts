@@ -18,6 +18,6 @@ export function textMatcher(query: string): (hay: string) => boolean {
   const phone = phoneNeedle(query.trim());
   return (hay) => {
     const h = fold(hay);
-    return words.every((w) => h.includes(w)) || (!!phone && h.replace(/\D/g, "").includes(phone));
+    return words.every((w) => h.includes(w)) || (!!phone && (h.match(/[\d+().\-\s]{6,}/g) ?? []).some((x) => x.replace(/\D/g, "").includes(phone)));
   };
 }
