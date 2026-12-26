@@ -47,7 +47,7 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
         )}
 
         <Card className="gap-3">
-          <CardHeader>
+          <CardHeader className="max-sm:flex max-sm:flex-col">
             <CardTitle>Danh sách đoàn ({travellers.length}/{pax})<InfoTip>Xin thông tin đoàn ngay khi khách cọc, nhập ở đây trước khi gửi điều hành (thiếu thì bổ sung sau). Họ tên đúng như hộ chiếu — dùng cho vé, tàu, du thuyền, khách sạn.</InfoTip></CardTitle>
             <CardDescription className="space-x-2 empty:hidden">
               {travellers.length < pax && <span className="text-amber-700 dark:text-amber-300">Còn thiếu {pax - travellers.length} khách.</span>}

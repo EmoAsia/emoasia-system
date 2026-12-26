@@ -18,7 +18,7 @@ describe("tổng trên trang khách = giá booking = invoice", () => {
       const p = pricesInBooking({ currency: "USD", fxRate: q.usdRate }, quoteForBooking(q, [], ls));
       expect(sellingPriceRaw(p)).toBe(shown(q, ls));
       const b = { startDate: "2027-03-10", endDate: "2027-03-14", adults: pax, children: 0, ...p, currency: "USD" as const, fxRate: q.usdRate };
-      expect(invoiceTotals({ lines: defaultInvoiceLines(b, q.usdRate, "USD"), depositLandPct: 30, depositOtherPct: 100 }).total).toBeCloseTo(shown(q, ls), 1);
+      expect(invoiceTotals({ currency: "USD", lines: defaultInvoiceLines(b, q.usdRate, "USD"), depositLandPct: 30, depositOtherPct: 100 }).total).toBeCloseTo(shown(q, ls), 1);
     }
   });
   it("tỷ giá booking khác tỷ giá báo giá: số USD khách đã đồng ý không đổi", () => {
