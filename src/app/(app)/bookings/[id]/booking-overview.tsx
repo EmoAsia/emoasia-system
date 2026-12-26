@@ -9,7 +9,7 @@ import { computeView, db } from "@/lib/data/repo";
 import { headCount, partyText } from "@/lib/domain/guests";
 import { returningLabel } from "@/lib/domain/customer";
 import { paymentForm } from "@/lib/data/customer-pay";
-import { bookingMoney } from "@/lib/booking-money";
+import { bookingMoney, gapMoney } from "@/lib/booking-money";
 import { diffDays, fmtDate, fmtMonth } from "@/lib/domain/dates";
 import { isAwaitingConfirm } from "@/lib/domain/finance/txn";
 import { fmtInv, priceGap } from "@/lib/domain/invoice";
@@ -120,7 +120,8 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
             ]}
           />
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
-            {dues.slice(0, 3).map((x) => (
+            {/* Phần chưa có invoice đã nằm trong “Invoice lệch giá bán” */}
+            {dues.filter((x) => gap === undefined || !x.id.endsWith(":rest")).slice(0, 3).map((x) => (
               <span key={x.id} className={cn("inline-flex items-center gap-1.5 before:size-1.5 before:rounded-full before:bg-current", x.waiting ? "text-amber-700" : x.state === "OVERDUE" ? "text-rose-700" : x.state === "DUE_SOON" && "text-amber-700")}>
                 {x.label} {fmtInv(x.currency, x.owed)} {x.waiting ? "chờ kế toán xác nhận" : x.state === "OVERDUE" ? `quá hạn ${diffDays(x.dueDate, today)} ngày` : `hạn ${ddmm(x.dueDate)}`}
               </span>
@@ -128,7 +129,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
             {waitingSum > 0 && !dues.some((x) => x.waiting) && <span className="text-amber-700">Chờ kế toán xác nhận {money(waitingSum)}</span>}
             {flaggedSum > 0 && <span className="text-rose-700">Kế toán chưa thấy tiền {money(flaggedSum)}</span>}
             {invoices.length === 0 && f.price > 0 && <span>Chưa có invoice</span>}
-            {gap !== undefined && <Link href={bookingUrl(b, "payments")} className="font-medium text-amber-700 hover:underline">Invoice lệch giá bán {gap > 0 ? "+" : "−"}{money(Math.abs(gap))}</Link>}
+            {gap !== undefined && <Link href={bookingUrl(b, "payments")} className="font-medium text-amber-700 hover:underline">Invoice lệch giá bán {gapMoney(b, gap, f.price).gap}</Link>}
             {invoices.length === 1 ? (
               <Link href={`/bookings/${b.id}/invoices/${invoices[0].id}`} className="font-medium text-primary hover:underline">Invoice {invoices[0].invoiceNo} →</Link>
             ) : (

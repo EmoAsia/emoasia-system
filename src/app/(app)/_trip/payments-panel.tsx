@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { CoreDB as DB } from "@/lib/data/repo";
 import { paymentForm } from "@/lib/data/customer-pay";
-import { bookingMoney } from "@/lib/booking-money";
+import { bookingMoney, gapMoney } from "@/lib/booking-money";
 import { fmtDate } from "@/lib/domain/dates";
 import type { BookingFinance } from "@/lib/domain/finance";
 import { changedSinceSent, fmtInv, invoiceRate, invoiceTotals, linesFromBooking, priceGap, sameInvoiceLines } from "@/lib/domain/invoice";
@@ -209,7 +209,7 @@ export async function PaymentsPanel({
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-amber-700">
               <span className="flex min-w-0 basis-full items-start gap-1.5 @lg:flex-1 @lg:basis-0">
                 <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
-                <span>Tổng các invoice ≈ {money(finance.price + gap)}đ, giá bán booking {money(finance.price)}đ (lệch {gap > 0 ? "+" : ""}{money(gap)}đ)</span>
+                <span>{gapMoney(b, gap, finance.price).text}</span>
               </span>
               {only && synced && synced.lines.length > 0 && !sameInvoiceLines(only.inv.lines, synced.lines) && (
                 <SyncInvoiceButton

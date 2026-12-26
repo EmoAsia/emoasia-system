@@ -1,4 +1,4 @@
-import { bookingRate, priceHint, sellingPriceRaw, type BookingFinance } from "./domain/finance";
+import { bookingRate, priceHint, sellingPriceRaw, vndToBooking, type BookingFinance } from "./domain/finance";
 import type { Booking } from "./domain/types";
 import { money, moneyCur } from "./format";
 
@@ -34,4 +34,11 @@ export function bookingMoney(b: Booking, f: BookingFinance): Record<"price" | "p
       info: Math.abs(diff) > 1 ? `Khách phải trả theo invoice, lệch ${gap(diff)} so với giá bán (giảm trừ, phát sinh, số lẻ làm tròn).` : undefined,
     },
   };
+}
+
+/** Tổng invoice lệch giá bán, theo tiền tệ booking ("lệch −247 USD"); `gap`, `priceVnd` quy VND (`priceGap`) */
+export function gapMoney(b: Pick<Booking, "currency" | "fxRate">, gap: number, priceVnd: number): { gap: string; text: string } {
+  const m = (vnd: number) => moneyCur(vndToBooking(b, vnd), b.currency);
+  const diff = `${gap > 0 ? "+" : "−"}${m(Math.abs(gap))}`;
+  return { gap: diff, text: `Tổng các invoice ${m(priceVnd + gap)}, giá bán booking ${m(priceVnd)} (lệch ${diff})` };
 }

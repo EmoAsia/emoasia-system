@@ -1,3 +1,4 @@
+import { gapMoney } from "@/lib/booking-money";
 import { describe, expect, it } from "vitest";
 import {
   changedSinceSent, computeInvoice, defaultInstallments, defaultInvoiceLines, fmtInv, fmtUsd, invoiceInCurrency, invoiceNumber, invoicePayments, invoiceTotals, keepPaidInstallments, lineTotal, nextInvoiceNumber, priceGap, receivedUsd, uninvoiced,
@@ -184,5 +185,8 @@ describe("invoice khách — liên kết", () => {
     expect(priceGap(100_000_000, 100_000_000)).toBeUndefined();
     expect(priceGap(100_300_000, 100_000_000)).toBeUndefined();
     expect(priceGap(98_000_000, 100_000_000)).toBe(-2_000_000);
+    // Booking USD nói bằng USD như giá bán ngay cạnh đó
+    expect(gapMoney({ currency: "USD", fxRate: 25_500 }, -6_298_500, 34_986_000)).toEqual({ gap: "−247 USD", text: "Tổng các invoice 1,125 USD, giá bán booking 1,372 USD (lệch −247 USD)" });
+    expect(gapMoney({ currency: "VND" }, 2_000_000, 100_000_000).gap).toBe("+2.000.000đ");
   });
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { InfoTip } from "@/components/info-tip";
+import { gapMoney } from "@/lib/booking-money";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -401,7 +402,7 @@ export function InvoiceEditor({
               {gap !== undefined && (
                 <p className="flex items-start gap-1.5 text-xs text-amber-700">
                   <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
-                  Tổng các invoice của booking ≈ {money(otherInvoicesVnd + thisVnd)}đ, giá bán booking {money(booking.price)}đ (lệch {gap > 0 ? "+" : ""}{money(gap)}đ).
+                  {gapMoney(booking, gap, booking.price).text}
                 </p>
               )}
             </CardContent>
