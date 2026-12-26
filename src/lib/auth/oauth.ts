@@ -34,16 +34,20 @@ export interface OAuthClient {
   hasSecret: boolean;
 }
 
-/** Địa chỉ chuyển về hợp lệ: https (không fragment), hoặc http về máy mình (localhost / 127.0.0.1 — app chạy trên máy) */
-export function validRedirectUri(uri: unknown): uri is string {
-  if (typeof uri !== "string" || uri.length > 500) return false;
+/** Ứng dụng AI được phép nhận quyền: tên lấy theo tên miền nhận quyền, không theo tên ứng dụng tự khai (ai cũng đăng ký được) */
+const KNOWN_APPS: Record<string, string> = { "claude.ai": "Claude", "claude.com": "Claude", "chatgpt.com": "ChatGPT", "chat.openai.com": "ChatGPT" };
+const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
+
+/** Nơi nhận quyền: ứng dụng đã biết, hoặc chương trình trên chính máy người dùng (Claude Code…). Không phải hai loại này → undefined */
+export function redirectTarget(uri: unknown): { app: string; local: boolean } | undefined {
+  if (typeof uri !== "string" || uri.length > 500) return undefined;
   try {
     const u = new URL(uri);
-    if (u.hash) return false;
-    if (u.protocol === "https:") return true;
-    return u.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
+    if (u.hash || u.username || u.password) return undefined;
+    if (u.protocol === "https:" && !u.port && Object.hasOwn(KNOWN_APPS, u.hostname)) return { app: KNOWN_APPS[u.hostname], local: false };
+    return u.protocol === "http:" && LOCAL_HOSTS.includes(u.hostname) ? { app: "Ứng dụng trên máy này", local: true } : undefined;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
@@ -51,7 +55,7 @@ export function validRedirectUri(uri: unknown): uri is string {
 export async function registerClient(q: Query, meta: Record<string, unknown>) {
   const uris = meta.redirect_uris;
   if (!Array.isArray(uris) || uris.length === 0 || uris.length > 10) throw new OAuthError("invalid_redirect_uri", "redirect_uris phải là danh sách 1–10 địa chỉ");
-  if (!uris.every(validRedirectUri)) throw new OAuthError("invalid_redirect_uri", "redirect_uri phải là https (hoặc http://localhost)");
+  if (!uris.every(redirectTarget)) throw new OAuthError("invalid_redirect_uri", "Chỉ nhận Claude, ChatGPT hoặc ứng dụng trên máy (http://localhost)");
   const method = meta.token_endpoint_auth_method ?? "none";
   if (method !== "none" && method !== "client_secret_post" && method !== "client_secret_basic") {
     throw new OAuthError("invalid_client_metadata", "token_endpoint_auth_method không hỗ trợ");
@@ -76,6 +80,13 @@ export async function registerClient(q: Query, meta: Record<string, unknown>) {
     response_types: ["code"],
     token_endpoint_auth_method: method,
   };
+}
+
+/** Cron hằng ngày: xoá mã cho phép đã hết hạn, ứng dụng 30 ngày không có kết nối nào hoạt động */
+export async function cleanupOAuth(q: Query) {
+  await q("DELETE FROM app.oauth_code WHERE expires_at < now() - interval '1 day'");
+  await q(`DELETE FROM app.oauth_client c WHERE c.created_at < now() - interval '30 days' AND NOT EXISTS (
+    SELECT 1 FROM app.api_token t WHERE t.client_id = c.id AND ((t.revoked_at IS NULL AND t.expires_at > now()) OR coalesce(t.last_used_at, t.created_at) > now() - interval '30 days'))`);
 }
 
 export async function getClient(q: Query, id: string | null | undefined): Promise<OAuthClient | null> {
@@ -136,7 +147,7 @@ const respond = (t: { access: string; refresh: string }): TokenResponse => ({
 export async function exchangeCode(
   q: Query,
   v: { code?: string; clientId?: string; clientSecret?: string; redirectUri?: string; codeVerifier?: string },
-): Promise<{ tokens: TokenResponse; tokenId: string; userId: string }> {
+): Promise<{ tokens: TokenResponse; tokenId: string; userId: string; app: string }> {
   const client = await authenticateClient(q, v.clientId, v.clientSecret);
   if (!v.code || !v.codeVerifier) throw new OAuthError("invalid_request", "Thiếu code hoặc code_verifier");
   const [c] = await q<{ user_id: string; redirect_uri: string; code_challenge: string; client_id: string }>(
@@ -155,16 +166,16 @@ export async function exchangeCode(
       WHERE user_id = $1 AND client_id = $2 AND revoked_at IS NULL`,
     [c.user_id, client.id],
   );
-  const t = issue();
+  const t = issue(), app = redirectTarget(c.redirect_uri)?.app ?? client.name;
   const [row] = await q<{ id: string }>(
     `INSERT INTO app.api_token (user_id, name, token_hash, prefix, created_by_id, claimed_at, valid_days, client_id, refresh_hash,
                                 access_expires_at, expires_at)
      VALUES ($1, $2, $3, $4, $1, now(), ${OAUTH_CONNECTION_DAYS}, $5, $6,
              now() + make_interval(secs => ${OAUTH_ACCESS_SECONDS}), now() + make_interval(days => ${OAUTH_CONNECTION_DAYS}))
      RETURNING id`,
-    [c.user_id, client.name, sha256(t.access), prefixOf(t.access), client.id, sha256(t.refresh)],
+    [c.user_id, app, sha256(t.access), prefixOf(t.access), client.id, sha256(t.refresh)],
   );
-  return { tokens: respond(t), tokenId: row.id, userId: c.user_id };
+  return { tokens: respond(t), tokenId: row.id, userId: c.user_id, app };
 }
 
 /** Làm mới (grant refresh_token): cấp cặp token mới, refresh token cũ hết dùng được; gia hạn kết nối */
@@ -245,17 +256,20 @@ export async function checkAuthorize(
 ): Promise<
   | { kind: "fatal"; message: string }
   | { kind: "redirect"; url: string }
-  | { kind: "ok"; client: OAuthClient; redirectUri: string; codeChallenge: string; state?: string; resource?: string }
+  | { kind: "ok"; client: OAuthClient; app: string; local: boolean; redirectUri: string; codeChallenge: string; state?: string; resource?: string }
 > {
   const client = await getClient(q, p.client_id);
   if (!client) return { kind: "fatal", message: "Ứng dụng chưa đăng ký (client_id không đúng). Thêm lại connector trong Claude / ChatGPT." };
   const redirectUri = p.redirect_uri ?? (client.redirectUris.length === 1 ? client.redirectUris[0] : undefined);
   if (!redirectUri || !client.redirectUris.includes(redirectUri)) return { kind: "fatal", message: "Địa chỉ chuyển về (redirect_uri) không khớp ứng dụng đã đăng ký." };
+  // Kiểm lại cả ứng dụng đăng ký từ trước khi có danh sách này
+  const target = redirectTarget(redirectUri);
+  if (!target) return { kind: "fatal", message: "Ứng dụng này không nằm trong danh sách được kết nối (Claude, ChatGPT). Không tiếp tục, báo Quản trị nếu bạn không tự mở trang này." };
   const fail = (error: string, description: string) => ({ kind: "redirect" as const, url: redirectWith(redirectUri, { error, error_description: description, state: p.state }) });
   if (p.response_type !== "code") return fail("unsupported_response_type", "Chỉ hỗ trợ response_type=code");
   if (!p.code_challenge || p.code_challenge_method !== "S256" || !/^[A-Za-z0-9_-]{43,128}$/.test(p.code_challenge)) {
     return fail("invalid_request", "Cần PKCE (code_challenge_method=S256)");
   }
   if (!validResource(p.resource, origin)) return fail("invalid_target", "resource không phải MCP của EmoAsia");
-  return { kind: "ok", client, redirectUri, codeChallenge: p.code_challenge, state: p.state, resource: p.resource };
+  return { kind: "ok", client, ...target, redirectUri, codeChallenge: p.code_challenge, state: p.state, resource: p.resource };
 }

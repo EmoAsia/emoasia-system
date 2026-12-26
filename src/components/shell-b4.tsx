@@ -148,7 +148,7 @@ function TopBar({ sections, gear, personal, user, nav, active }: {
             })}
             {user.aiConnect && <DropdownMenuItem asChild><Link href="/ai-connect"><Bot /> Kết nối AI</Link></DropdownMenuItem>}
             <DropdownMenuItem asChild><Link href="/help"><CircleHelp /> Hướng dẫn nhanh</Link></DropdownMenuItem>
-            {!user.impersonating && <DropdownMenuItem asChild><Link href="/change-password"><KeyRound /> Đổi mật khẩu</Link></DropdownMenuItem>}
+            {!user.impersonating && <DropdownMenuItem asChild><Link href="/account"><KeyRound /> Mật khẩu & thiết bị</Link></DropdownMenuItem>}
             {user.canReset && (
               <DropdownMenuItem onSelect={() => confirm("Xoá toàn bộ dữ liệu và nạp lại dữ liệu mẫu?") && resetDemoData()}>
                 <RotateCcw /> Reset dữ liệu mẫu

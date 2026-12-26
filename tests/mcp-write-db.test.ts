@@ -81,6 +81,14 @@ describe("ghi chú nội bộ", () => {
     await expect(addInternalNote(ctx(sales), tx, { requestIdOrCode: "REQ-A", bookingIdOrCode: "BK-A", body: "x" })).rejects.toThrow(ToolError);
     expect(await q("SELECT 1 FROM app.internal_note")).toHaveLength(1);
   });
+  it("Marketing thấy request nhưng không ghi được vào booking, không nhận @nhắc ở booking — như giao diện", async () => {
+    const mk = await user("mk@x", "Mkt Dung", "MARKETING");
+    d.users.push(mk);
+    await expect(addInternalNote(ctx(mk), tx, { bookingIdOrCode: "BK-A", body: "x" })).rejects.toThrow(ToolError);
+    expect(await addInternalNote(ctx(mk), tx, { requestIdOrCode: "REQ-A", body: "khách từ quảng cáo" })).toMatchObject({ ok: true });
+    expect(await addInternalNote(ctx(sales), tx, { bookingIdOrCode: "BK-A", body: "@Mkt Dung xem" })).toMatchObject({ mentioned: 0 });
+    d.users.pop();
+  });
 });
 
 describe("tạo request", () => {

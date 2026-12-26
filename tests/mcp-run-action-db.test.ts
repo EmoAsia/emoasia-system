@@ -126,3 +126,19 @@ describe("tạo mới chỉ gửi ô bắt buộc", () => {
     expect(await q("SELECT currency FROM app.booking WHERE code = 'MCP-DIRECT-1'")).toEqual([{ currency: "VND" }]);
   });
 });
+
+describe("không báo xong khi chưa ghi gì", () => {
+  it("tài khoản còn mật khẩu tạm: thao tác bị chuyển trang → báo lỗi, không ghi", async () => {
+    const id = await request({ salesId: sales.id });
+    await q("UPDATE app.app_user SET must_change_password = true WHERE id = $1", [sales.id]);
+    await expect(run("add_document", { requestId: id }, { kind: "PROGRAM", url: "https://example.com/a" }, sales)).rejects.toThrow("đăng nhập lại");
+    await q("UPDATE app.app_user SET must_change_password = false WHERE id = $1", [sales.id]);
+    expect(await q("SELECT 1 FROM app.document_link WHERE request_id = $1", [id])).toEqual([]);
+    expect(await run("create_quote", { requestId: id }, {}, sales)).toMatchObject({ ok: true, url: expect.stringContaining(`/requests/${id}/quotes`) });
+  });
+  it("AI gửi lại chữ đã bị che → từ chối, số thật của khách không mất", async () => {
+    const id = await request({ salesId: sales.id, customerNotes: "+44 7700 900999" });
+    await expect(run("update_request", { requestId: id }, { customerNotes: "Gọi [SĐT ẩn] buổi sáng" }, sales)).rejects.toThrow("đã ẩn");
+    expect(await q("SELECT customer_notes AS n FROM app.request WHERE id = $1", [id])).toEqual([{ n: "+44 7700 900999" }]);
+  });
+});

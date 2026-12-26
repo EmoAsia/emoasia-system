@@ -21,7 +21,7 @@ export async function answerOAuth(form: FormData) {
   if (check.kind === "fatal") throw new Error(check.message);
   if (check.kind === "redirect") redirect(check.url);
   if (form.get("decision") !== "allow") {
-    await audit(user.id, "mcp", undefined, "oauth_deny", { clientId: check.client.id });
+    await audit(user.id, "mcp", undefined, "oauth_deny", { clientId: check.client.id, client: check.app });
     redirect(redirectWith(check.redirectUri, { error: "access_denied", error_description: "Người dùng không cho phép", state: check.state }));
   }
   const d = await db();
@@ -31,6 +31,6 @@ export async function answerOAuth(form: FormData) {
   const code = await createAuthCode(q, {
     clientId: check.client.id, userId: user.id, redirectUri: check.redirectUri, codeChallenge: check.codeChallenge, resource: check.resource,
   });
-  await audit(user.id, "mcp", undefined, "oauth_allow", { clientId: check.client.id, client: check.client.name });
+  await audit(user.id, "mcp", undefined, "oauth_allow", { clientId: check.client.id, client: check.app });
   redirect(redirectWith(check.redirectUri, { code, state: check.state }));
 }
