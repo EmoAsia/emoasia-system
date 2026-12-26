@@ -1387,7 +1387,6 @@ export function QuoteEditor({
                 const stale = age === undefined || age > 30;
                 return <><span aria-hidden>·</span><span className={cn("rounded-full px-2 text-xs font-medium", stale ? "bg-amber-100 text-amber-900" : "bg-muted text-muted-foreground")}>
                   {age === undefined ? "Chưa kiểm giá" : `Giá kiểm lại ${age === 0 ? "hôm nay" : `${age} ngày trước`}`}
-                  {editable && stale && <> · <button type="button" onClick={refreshPrices} className="font-semibold underline underline-offset-2">Cập nhật giá</button></>}
                 </span></>;
               })()}
               {!editable && <span className="inline-flex items-center gap-1 text-xs"><Lock className="size-3" /> Chỉ xem</span>}

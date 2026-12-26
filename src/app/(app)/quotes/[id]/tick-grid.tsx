@@ -1076,6 +1076,7 @@ export function TickGrid({
           <ChevronDown className={cn("size-4 shrink-0 transition-transform", setOpen && "rotate-180")} />
         </button>
       )}
+      {!full && !settings && <h3 className="text-sm font-semibold">Dịch vụ</h3>}
       <InfoTip>Tick để chọn dịch vụ. Ô Ngày gõ 1-3, 5 hoặc chọn trong danh sách. Ô viền vàng là số đã sửa tay, xoá trống để về số tự tính / giá danh mục. Chip vàng là ngày còn thiếu, bấm nếu không cần. Phím F phóng to.</InfoTip>
       {booking && (
         <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", booking.sentLabel ? "bg-amber-100 text-amber-900" : "bg-muted text-muted-foreground")}>
