@@ -129,7 +129,7 @@ export function ConfirmCheck({ text }: { text?: string }) {
 
 /** Ô không lưu nháp: ẩn, file, mật khẩu, giấy tờ / tài khoản */
 const SKIP_TYPES = new Set(["hidden", "file", "password", "submit", "button"]);
-const SENSITIVE = /pass|cccd|idcard|account|bank|token|secret/i;
+const SENSITIVE = /pass|cccd|idcard|idnumber|account|bank|token|secret/i;
 type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 const draftable = (el: Element): el is Field =>
   (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) &&

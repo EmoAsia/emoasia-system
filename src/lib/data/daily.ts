@@ -1,7 +1,7 @@
 import "server-only";
 import { cleanupOAuth } from "../auth/oauth";
 import { todayISO } from "../domain/dates";
-import { runHrDaily } from "../hr/daily";
+import { runContractDaily, runHrDaily } from "../hr/daily";
 import { runPayrollDaily } from "../hr/payroll-daily";
 import { alertSilentChannels } from "../integrations/catch-up";
 import { processChatEvents } from "../integrations/process";
@@ -42,6 +42,7 @@ export async function runDailyJobs(): Promise<{ failed: string[] }> {
   ));
   await step("silent_channels", alertSilentChannels);
   await step("hr", () => runHrDaily(todayISO()));
+  await step("contracts", () => runContractDaily(todayISO()));
   await step("payroll", () => runPayrollDaily(todayISO()));
   return { failed };
 }

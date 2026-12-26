@@ -3,13 +3,14 @@
 import { confirmDialog } from "@/components/confirm-dialog";
 import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
-  addLeaveAdjustment, cancelLeave, decideLeave, deleteLeaveAdjustment, deleteSalary, requestLeave, saveEmployee, saveSalary,
+  addLeaveAdjustment, cancelLeave, decideLeave, deleteLeaveAdjustment, deleteSalary, employeeProfile, requestLeave, saveEmployee, saveSalary,
 } from "@/app/actions/hr";
 import { ActionDialog, toastNotice } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
+import { InfoTip } from "@/components/info-tip";
 import { MoneyInput } from "@/components/money-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useRun as useSafeRun } from "@/components/use-run";
 import { fmtDate, fmtMonth, todayISO, vnDay } from "@/lib/domain/dates";
 import { probationEndOf, saturdayPlan, type WorkCalendar } from "@/lib/hr/calendar";
+import type { EmployeeProfile } from "@/lib/hr/contract";
 import { DEPARTMENT_LABEL, DEPARTMENTS, LEAVE_LIMIT, LEAVE_TYPES, leaveTypeText, type Employee, type LeaveAdjustment, type LeaveType, type SalaryLevel } from "@/lib/hr/domain";
 import { leaveUsable, partDays, planLeave, type LeaveBook } from "@/lib/hr/leave";
 import { TAX_METHOD_LABEL, TAX_METHODS } from "@/lib/hr/statutory";
@@ -223,6 +225,39 @@ export function AdjustmentDialog({ employee, years, left, rows }: { employee: { 
 
 /* ---------------- Hồ sơ nhân viên ---------------- */
 
+const Head = ({ children, info }: { children: string; info?: string }) => <h4 className="col-span-full mt-2 flex items-center border-b pb-1 text-sm font-semibold first:mt-0">{children}{info && <InfoTip>{info}</InfoTip>}</h4>;
+
+/** Thông tin cá nhân: tải khi mở form, có số CCCD và số tài khoản nên không gửi kèm danh sách nhân viên. Chưa tải xong thì không có ô nào để không ghi đè trống */
+function PersonalFields({ employeeId, err }: { employeeId?: string; err: Record<string, string> }) {
+  const [p, setP] = useState<EmployeeProfile | undefined>(employeeId ? undefined : {}), [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!employeeId) return;
+    let on = true;
+    employeeProfile(employeeId).then((r) => { if (on) { if ("error" in r) setFailed(true); else setP(r); } }, () => on && setFailed(true));
+    return () => { on = false; };
+  }, [employeeId]);
+  if (!p) return <p className="col-span-full text-sm text-muted-foreground" role="status">{failed ? "Không tải được thông tin cá nhân. Lưu lúc này thì phần cá nhân giữ nguyên." : "Đang tải thông tin cá nhân…"}</p>;
+  // Đã lưu mà không đọc được (bản thử không có khoá): không cho ô trống để khỏi xoá nhầm
+  const secret = (id: string, name: "idNumber" | "bankAccount", label: string) => (
+    <Field htmlFor={id} label={label} error={err[name]} info="Lưu mã hoá, chỉ Quản lý và Quản trị thấy đủ">
+      {p.locked && !p[name] ? <p className="text-sm text-muted-foreground">Bản thử không đọc được số đã lưu</p> : <Input id={id} name={name} autoComplete="off" defaultValue={p[name]} />}
+    </Field>
+  );
+  return (
+    <>
+      <Field htmlFor="hr-birthDate" label="Ngày sinh" error={err.birthDate}><Input id="hr-birthDate" name="birthDate" type="date" defaultValue={p.birthDate} /></Field>
+      <Field htmlFor="hr-gender" label="Giới tính" error={err.gender}><NativeSelect id="hr-gender" name="gender" defaultValue={p.gender ?? ""}><option value="">Chưa có</option><option value="M">Nam</option><option value="F">Nữ</option></NativeSelect></Field>
+      {secret("hr-idNumber", "idNumber", "Số CCCD")}
+      <Field htmlFor="hr-idIssuedOn" label="Ngày cấp CCCD" error={err.idIssuedOn}><Input id="hr-idIssuedOn" name="idIssuedOn" type="date" defaultValue={p.idIssuedOn} /></Field>
+      <Field htmlFor="hr-phone" label="Điện thoại" error={err.phone}><Input id="hr-phone" name="phone" inputMode="tel" defaultValue={p.phone} /></Field>
+      <Field htmlFor="hr-address" label="Nơi cư trú" error={err.address}><Input id="hr-address" name="address" defaultValue={p.address} /></Field>
+      <Field htmlFor="hr-taxCode" label="Mã số thuế" error={err.taxCode}><Input id="hr-taxCode" name="taxCode" inputMode="numeric" defaultValue={p.taxCode} /></Field>
+      <Field htmlFor="hr-socialInsuranceNo" label="Số sổ BHXH" error={err.socialInsuranceNo}><Input id="hr-socialInsuranceNo" name="socialInsuranceNo" inputMode="numeric" defaultValue={p.socialInsuranceNo} /></Field>
+      {secret("hr-bankAccount", "bankAccount", "Số tài khoản")}
+    </>
+  );
+}
+
 function SalaryFields({ level, err }: { level?: SalaryLevel; err: Record<string, string> }) {
   return (
     <>
@@ -230,6 +265,7 @@ function SalaryFields({ level, err }: { level?: SalaryLevel; err: Record<string,
       <Field htmlFor="hr-insuranceBase" label="Lương đóng bảo hiểm" error={err.insuranceBase} info="Trống = chưa đóng bảo hiểm"><MoneyInput id="hr-insuranceBase" name="insuranceBase" defaultValue={level?.insuranceBase} /></Field>
       <Field htmlFor="hr-allowance" label="Phụ cấp cố định" error={err.allowance} info="Đủ công nhận đủ; nghỉ không lương hoặc làm chưa đủ tháng thì tính theo công thực tế"><MoneyInput id="hr-allowance" name="allowance" defaultValue={level?.allowance || undefined} /></Field>
       <Field htmlFor="hr-allowanceNontax" label="Phụ cấp miễn thuế" error={err.allowanceNontax} info="Phần nằm trong phụ cấp cố định không tính thuế TNCN, vd. tiền ăn giữa ca tới 1.200.000 / tháng"><MoneyInput id="hr-allowanceNontax" name="allowanceNontax" defaultValue={level?.allowanceNontax || undefined} /></Field>
+      <Field htmlFor="hr-allowanceNote" label="Phụ cấp gồm" error={err.allowanceNote} info="Ghi vào hợp đồng, vd. tiền ăn giữa ca 730.000, điện thoại 300.000" className="col-span-full"><Input id="hr-allowanceNote" name="allowanceNote" defaultValue={level?.allowanceNote} /></Field>
     </>
   );
 }
@@ -248,7 +284,7 @@ function ProbationFields({ e, err, probation }: { e?: Employee; err: Record<stri
   );
 }
 
-export function EmployeeDialog({ employee: e, users, probation }: { employee?: Employee; users: { id: string; name: string; email: string }[]; probation: { days: number; pct: number } }) {
+export function EmployeeDialog({ employee: e, users, people, probation }: { employee?: Employee; users: { id: string; name: string; email: string }[]; people: { id: string; fullName: string }[]; probation: { days: number; pct: number } }) {
   return (
     <ActionDialog
       trigger={
@@ -261,6 +297,7 @@ export function EmployeeDialog({ employee: e, users, probation }: { employee?: E
     >
       {(err) => (
         <>
+          <Head>Công việc</Head>
           <Field htmlFor="hr-fullName" label="Họ tên" error={err.fullName}><Input id="hr-fullName" name="fullName" defaultValue={e?.fullName} required /></Field>
           <Field htmlFor="hr-userId" label="Tài khoản đăng nhập" error={err.userId} info="Để tự xin nghỉ, xem phiếu lương và tính hoa hồng, KPI vào lương">
             <NativeSelect id="hr-userId" name="userId" defaultValue={e?.userId ?? ""}>
@@ -276,7 +313,14 @@ export function EmployeeDialog({ employee: e, users, probation }: { employee?: E
           </Field>
           <Field htmlFor="hr-title" label="Chức danh" error={err.title}><Input id="hr-title" name="title" defaultValue={e?.title} /></Field>
           <Field htmlFor="hr-grade" label="Bậc" error={err.grade}><Input id="hr-grade" name="grade" defaultValue={e?.grade} /></Field>
+          <Field htmlFor="hr-managerId" label="Quản lý trực tiếp" error={err.managerId} info="Ghi vào hợp đồng" className="col-span-full">
+            <NativeSelect id="hr-managerId" name="managerId" defaultValue={e?.managerId ?? ""}>
+              <option value="">Không có</option>
+              {people.filter((p) => p.id !== e?.id).map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
+            </NativeSelect>
+          </Field>
           <ProbationFields e={e} err={err} probation={probation} />
+          <Head>Lương, thuế</Head>
           {!e && <SalaryFields err={err} />}
           <Field htmlFor="hr-taxMethod" label="Thuế TNCN" error={err.taxMethod} info="Luỹ tiến: hợp đồng từ 3 tháng. Khấu trừ 10%: thử việc ký riêng hoặc hợp đồng dưới 3 tháng, từ 5.000.000 mỗi lần trả. Không khấu trừ: có cam kết thu nhập">
             <NativeSelect id="hr-taxMethod" name="taxMethod" defaultValue={e?.taxMethod ?? "PROGRESSIVE"}>
@@ -284,13 +328,14 @@ export function EmployeeDialog({ employee: e, users, probation }: { employee?: E
             </NativeSelect>
           </Field>
           <Field htmlFor="hr-dependents" label="Người phụ thuộc" error={err.dependents}><Input id="hr-dependents" name="dependents" type="number" min="0" defaultValue={e?.dependents ?? 0} /></Field>
-          <Field htmlFor="hr-bankName" label="Ngân hàng" error={err.bankName}><Input id="hr-bankName" name="bankName" defaultValue={e?.bankName} /></Field>
-          <Field htmlFor="hr-bankAccount" label="Số tài khoản" error={err.bankAccount}><Input id="hr-bankAccount" name="bankAccount" inputMode="numeric" defaultValue={e?.bankAccount} /></Field>
-          <Field htmlFor="hr-bankHolder" label="Chủ tài khoản" error={err.bankHolder} info="Trống = họ tên nhân viên"><Input id="hr-bankHolder" name="bankHolder" defaultValue={e?.bankHolder} /></Field>
-          <Field htmlFor="hr-note" label="Ghi chú" error={err.note} className="col-span-full"><Textarea id="hr-note" name="note" rows={2} defaultValue={e?.note} /></Field>
           <label className="col-span-full flex items-center gap-2 text-sm">
             <input type="checkbox" name="kpiEligible" defaultChecked={e?.kpiEligible ?? false} /> Được thưởng KPI doanh thu
           </label>
+          <Head info="Dùng cho hợp đồng và chuyển lương">Cá nhân</Head>
+          <PersonalFields employeeId={e?.id} err={err} />
+          <Field htmlFor="hr-bankName" label="Ngân hàng" error={err.bankName}><Input id="hr-bankName" name="bankName" defaultValue={e?.bankName} /></Field>
+          <Field htmlFor="hr-bankHolder" label="Chủ tài khoản" error={err.bankHolder} info="Trống = họ tên nhân viên"><Input id="hr-bankHolder" name="bankHolder" defaultValue={e?.bankHolder} /></Field>
+          <Field htmlFor="hr-note" label="Ghi chú" error={err.note} className="col-span-full"><Textarea id="hr-note" name="note" rows={2} defaultValue={e?.note} /></Field>
         </>
       )}
     </ActionDialog>
@@ -320,7 +365,7 @@ export function SalaryDialog({ employee, levels, months }: { employee: { id: str
                 <span className="min-w-0 flex-1">
                   <b className="tabular-nums">{l.baseSalary.toLocaleString("vi-VN")}</b>
                   <span className="block text-xs text-muted-foreground">
-                    {[l.insuranceBase ? `BH ${l.insuranceBase.toLocaleString("vi-VN")}` : "Chưa đóng BH", l.allowance ? `Phụ cấp ${l.allowance.toLocaleString("vi-VN")}` : "", l.note].filter(Boolean).join(" · ")}
+                    {[l.insuranceBase ? `BH ${l.insuranceBase.toLocaleString("vi-VN")}` : "Chưa đóng BH", l.allowance ? `Phụ cấp ${l.allowance.toLocaleString("vi-VN")}${l.allowanceNote ? ` (${l.allowanceNote})` : ""}` : "", l.note].filter(Boolean).join(" · ")}
                   </span>
                 </span>
                 {levels.length > 1 && <Button type="button" size="icon" variant="ghost" className="size-7" disabled={pending} aria-label={`Xoá mức từ ${fmtMonth(l.fromMonth)}`} onClick={() => confirmDialog(`Xoá mức lương từ ${fmtMonth(l.fromMonth)}?`, "Xoá").then((ok) => { if (ok) run(() => deleteSalary(l.id), "Đã xoá"); })}><Trash2 /></Button>}

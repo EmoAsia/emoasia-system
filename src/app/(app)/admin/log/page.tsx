@@ -40,14 +40,14 @@ export default async function AdminLogPage({ searchParams }: { searchParams: Pro
   // Đăng nhập sai: chưa biết ai ngồi trước máy, tên là tài khoản bị thử
   const nameOf = (id?: string) => (id ? d.users.find((u) => u.id === id)?.name : undefined) ?? "—";
   const kind = (r: LogRow) =>
-    r.entity === "auth" ? "auth" : r.entity === "app_user" ? "users" : r.entity === "impersonation" ? "as" : r.entity === "supplier" ? "bank" : r.entity === "booking" ? "links"
+    r.entity === "auth" ? "auth" : r.entity === "app_user" ? "users" : r.entity === "impersonation" ? "as" : r.entity === "supplier" ? "bank" : r.entity === "hr_contract" ? "contracts" : r.entity === "booking" ? "links"
     : r.entity === "mcp" || r.entity === "api_token" ? "ai" : ["import", "export", "catalog"].includes(r.entity) ? "data" : "settings";
   const label = (r: LogRow) => LOG_TYPES.find((t) => t.id === kind(r))!.label;
   const alarm = (r: LogRow) => ["locked", "ip_blocked", "google_denied"].includes(r.action);
   return (
     <>
       <PageHeader title="Nhật ký" crumbs={[{ href: "/admin/users", label: "Quản trị" }]}
-        info="Đăng nhập, tài khoản & quyền, đăng nhập thay, cài đặt, xuất / nhập dữ liệu, ngân hàng NCC, link công khai, kết nối AI. Thay đổi trong từng request, booking, NCC xem ở Activity log tại chỗ. Từng lần AI gọi chỉ hiện khi chọn AI." />
+        info="Đăng nhập, tài khoản & quyền, đăng nhập thay, cài đặt, xuất / nhập dữ liệu, hợp đồng nhân viên, ngân hàng NCC, link công khai, kết nối AI. Thay đổi trong từng request, booking, NCC xem ở Activity log tại chỗ. Từng lần AI gọi chỉ hiện khi chọn AI." />
       <PageBody>
         <div className="flex flex-wrap items-center gap-2">
           <Link href={href({ type: undefined })} className={chipCls(!type)}>Tất cả</Link>

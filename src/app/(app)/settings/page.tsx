@@ -11,6 +11,7 @@ import { requireUser } from "@/lib/session";
 import { pickTab } from "@/lib/tabs";
 import { todayISO } from "@/lib/domain/dates";
 import { CityList } from "./city-list";
+import { ContractSettingsForm } from "./contract-settings";
 import { HolidayList } from "./holiday-list";
 import { HrRulesForm } from "./hr-settings";
 import { CompanySettingsForm, ListSettingsForm, PricingSettingsForm } from "./settings-forms";
@@ -22,7 +23,7 @@ export const metadata = { title: "Thông số kinh doanh" };
 const TABS = ["pricing", "company", "hr", "lists"] as const;
 
 /**
- * Quản lý › Thông số kinh doanh (Quản trị + Quản lý), chia tab: Giá & báo giá (+ quy tắc chọn xe) · Công ty & invoice · Nhân sự (thứ 7, phép năm, trả lương, thử việc, ngày lễ) · Danh mục chọn.
+ * Quản lý › Thông số kinh doanh (Quản trị + Quản lý), chia tab: Giá & báo giá (+ quy tắc chọn xe) · Công ty & invoice · Nhân sự (thứ 7, phép năm, trả lương, thử việc, hợp đồng, ngày lễ) · Danh mục chọn.
  * Bậc thưởng KPI ở Hoa hồng & KPI; việc hệ thống (người dùng, tính năng, tích hợp, import) ở nhóm Quản trị (/admin/*).
  */
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
@@ -70,6 +71,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <Card>
               <CardHeader><CardTitle>Lịch làm việc, phép năm, trả lương</CardTitle></CardHeader>
               <CardContent><HrRulesForm s={d.settings.hr ?? {}} month={todayISO().slice(0, 7)} /></CardContent>
+            </Card>
+            <Card>
+              <CardHeader><CardTitle>Hợp đồng lao động<InfoTip>Tự điền vào hợp đồng nhân viên. Lời văn sửa ở Mẫu nội dung › Hợp đồng.</InfoTip></CardTitle></CardHeader>
+              <CardContent><ContractSettingsForm s={d.settings.contract ?? {}} company={{ name: d.settings.companyName, address: d.settings.companyAddress, phone: d.settings.companyPhone }} /></CardContent>
             </Card>
             <HolidayList edit />
           </TabsContent>

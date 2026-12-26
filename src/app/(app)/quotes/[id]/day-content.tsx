@@ -1,11 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useTextFormat } from "@/components/use-text-format";
 import { cn } from "@/lib/utils";
 import { formatDayImages, parseDayImages, plainText } from "@/lib/domain/program";
 
@@ -29,45 +30,13 @@ export function DayContent({
   snippets: Snippet[];
   rows?: number;
 }) {
-  const ref = useRef<HTMLTextAreaElement>(null);
+  const { ref, wrap, list, insert } = useTextFormat(value, onChange);
   const [imgOpen, setImgOpen] = useState(false);
   const [url, setUrl] = useState("");
   const [cap, setCap] = useState("");
   const words = plainText(value).trim().split(/\s+/).filter(Boolean).length;
   const imgs = parseDayImages(images);
 
-  /** Bọc / chèn tại vị trí con trỏ rồi đặt lại vùng chọn */
-  const apply = (fn: (sel: string, before: string, after: string) => { text: string; start: number; end: number }) => {
-    const el = ref.current;
-    const a = el?.selectionStart ?? value.length;
-    const b = el?.selectionEnd ?? value.length;
-    const r = fn(value.slice(a, b), value.slice(0, a), value.slice(b));
-    onChange(r.text);
-    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(r.start, r.end); });
-  };
-  const wrap = (mark: string) => apply((sel, before, after) => {
-    // Giữ dấu danh sách ("- ") ngoài phần bôi đậm / nghiêng
-    const lead = sel.match(/^\s*[-•]\s+/)?.[0] ?? "";
-    const t = sel.slice(lead.length) || "text";
-    const pre = `${before}${lead}${mark}`;
-    return { text: `${pre}${t}${mark}${after}`, start: pre.length, end: pre.length + t.length };
-  });
-  const list = () => apply((sel, before, after) => {
-    // Đưa vùng chọn về đầu / cuối dòng rồi thêm "- " cho từng dòng
-    const ls = before.lastIndexOf("\n") + 1;
-    const nl = after.indexOf("\n");
-    const le = nl < 0 ? after.length : nl;
-    const block = before.slice(ls) + sel + after.slice(0, le);
-    const out = block.split("\n").map((x) => (/^\s*[-•]\s+/.test(x) ? x : `- ${x}`)).join("\n");
-    const text = before.slice(0, ls) + out + after.slice(le);
-    return { text, start: ls, end: ls + out.length };
-  });
-  const insert = (t: string) => apply((_sel, before, after) => {
-    const pre = before && !before.endsWith("\n\n") ? (before.endsWith("\n") ? "\n" : "\n\n") : "";
-    const text = `${before}${pre}${t.trim()}${after}`;
-    const at = before.length + pre.length + t.trim().length;
-    return { text, start: at, end: at };
-  });
   const groups = [...new Set(snippets.map((s) => s.group ?? ""))];
   const btn = "rounded px-2 py-1 text-sm hover:bg-muted disabled:opacity-50";
 
@@ -76,7 +45,7 @@ export function DayContent({
       <div className="flex flex-wrap items-center gap-0.5 border-b bg-muted/30 px-2 py-1">
         <button type="button" className={cn(btn, "font-bold")} disabled={disabled} onClick={() => wrap("**")} aria-label="Đậm" title="Đậm">B</button>
         <button type="button" className={cn(btn, "italic")} disabled={disabled} onClick={() => wrap("*")} aria-label="Nghiêng" title="Nghiêng">I</button>
-        <button type="button" className={btn} disabled={disabled} onClick={list}>• Danh sách</button>
+        <button type="button" className={btn} disabled={disabled} onClick={() => list()}>• Danh sách</button>
         <Popover>
           <PopoverTrigger asChild><button type="button" className={btn} disabled={disabled || !snippets.length}>+ Đoạn mẫu</button></PopoverTrigger>
           <PopoverContent align="start" className="max-h-80 w-96 overflow-auto p-1">

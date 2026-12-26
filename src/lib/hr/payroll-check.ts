@@ -44,7 +44,7 @@ export function payrollWarnings(i: {
 
   const minus = i.slips.filter((s) => s.net < 0);
   add(minus.length, `Thực lĩnh âm, không chuyển khoản và không tự trừ sang kỳ sau: ${names(minus)}`);
-  const noBank = i.slips.filter((s) => s.net > 0 && !emp.get(s.employeeId)?.bankAccount);
+  const noBank = i.slips.filter((s) => s.net > 0 && !emp.get(s.employeeId)?.hasBank);
   add(noBank.length, `Thiếu số tài khoản: ${names(noBank)}`, "/hr/employees");
   return out;
 }

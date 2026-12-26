@@ -9,8 +9,9 @@ export const LOG_TYPES = [
   { id: "auth", label: "Đăng nhập", where: "a.entity = 'auth'" },
   { id: "users", label: "Tài khoản & quyền", where: "a.entity = 'app_user'" },
   { id: "as", label: "Đăng nhập thay", where: "a.entity = 'impersonation' AND a.action = 'start'" },
-  { id: "settings", label: "Cài đặt", where: "a.entity IN ('setting', 'integration', 'pancake_staff', 'kpi_tier', 'fin_account', 'holiday')" },
+  { id: "settings", label: "Cài đặt", where: "a.entity IN ('setting', 'integration', 'pancake_staff', 'kpi_tier', 'fin_account', 'holiday', 'hr_contract_template')" },
   { id: "data", label: "Xuất / nhập dữ liệu", where: "(a.entity IN ('import', 'export') OR (a.entity = 'catalog' AND a.action LIKE 'import%'))" },
+  { id: "contracts", label: "Hợp đồng nhân viên", where: "a.entity = 'hr_contract'" },
   { id: "bank", label: "Ngân hàng NCC", where: "a.entity = 'supplier' AND a.action LIKE 'bank%'" },
   { id: "links", label: "Link công khai", where: "a.entity = 'booking' AND a.action LIKE '%link%'" },
   { id: "ai", label: "AI", where: "a.entity IN ('mcp', 'api_token')" },
@@ -45,6 +46,21 @@ const TEXT: Record<string, string> = {
   "setting.ai_access": "Đổi quyền AI theo vai trò",
   "setting.vehicle_rules": "Đổi quy tắc chọn xe",
   "setting.hr": "Đổi quy định làm việc, phép năm, trả lương",
+  "setting.contract": "Đổi thông số hợp đồng lao động",
+  "hr_contract_template.create": "Thêm mẫu hợp đồng",
+  "hr_contract_template.update": "Sửa thông tin mẫu hợp đồng",
+  "hr_contract_template.edit": "Sửa lời văn mẫu hợp đồng",
+  "hr_contract.create": "Lập hợp đồng",
+  "hr_contract.info": "Sửa số, ngày, thời hạn hợp đồng",
+  "hr_contract.override": "Sửa riêng một mục của hợp đồng",
+  "hr_contract.override_off": "Bỏ sửa riêng một mục của hợp đồng",
+  "hr_contract.edit": "Sửa riêng lời văn hợp đồng",
+  "hr_contract.edit_off": "Bỏ sửa riêng lời văn hợp đồng",
+  "hr_contract.sign": "Đánh dấu hợp đồng đã ký",
+  "hr_contract.scan": "Gắn bản scan hợp đồng",
+  "hr_contract.export": "Tải hợp đồng dạng Word",
+  "hr_contract.cancel": "Huỷ hợp đồng đã ký",
+  "hr_contract.delete": "Xoá hợp đồng nháp",
   "holiday.create": "Thêm ngày lễ",
   "holiday.update": "Sửa ngày lễ",
   "holiday.delete": "Xoá ngày lễ",
@@ -101,5 +117,5 @@ export function logText(r: LogRow, target?: string): string {
   }
   if (key === "setting.update") return `Đổi thông số: ${Object.keys((dt.to ?? {}) as object).join(", ")}`;
   if (r.entity === "mcp" && !r.action.startsWith("oauth")) return `AI gọi ${s("action") ?? r.action}${dt.ok === false ? " · lỗi" : ""}`;
-  return [TEXT[key] ?? `${r.entity} · ${r.action}`, target, s("client") ?? (r.entity === "api_token" || r.entity === "integration" ? s("name") : undefined), r.entity === "supplier" ? s("account") : undefined, r.entity === "holiday" ? ((dt.to as { name?: string } | undefined)?.name ?? s("name") ?? s("year")) : undefined].filter(Boolean).join(" · ");
+  return [TEXT[key] ?? `${r.entity} · ${r.action}`, target, s("client") ?? (r.entity === "api_token" || r.entity === "integration" || r.entity === "hr_contract_template" ? s("name") : undefined), r.entity === "hr_contract" ? s("number") : undefined, r.entity === "supplier" ? s("account") : undefined, r.entity === "holiday" ? ((dt.to as { name?: string } | undefined)?.name ?? s("name") ?? s("year")) : undefined].filter(Boolean).join(" · ");
 }

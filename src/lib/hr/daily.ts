@@ -1,14 +1,34 @@
 import "server-only";
 import { diffDays, fmtDate, fmtMonth } from "../domain/dates";
 import { expiryOf, hasChoice, satDeadline, saturdayPlan, shiftDay, shiftMonth } from "./calendar";
+import { MAX_FIXED_TERMS, contractAlert, fixedTerms, lastLabor, type ContractSettings } from "./contract";
+import { loadContracts } from "./contract-data";
 import { isEmployed } from "./domain";
 import { bookOf, leaveLeft } from "./leave";
 import { remindOnce } from "./notify";
+import { encryptOldAccounts } from "./private";
+import { payrollTeam } from "./payroll-daily";
 import { hrSql, loadAdjustments, loadCalendar, loadEmployees, loadLeaves } from "./repo";
 import { fillSaturdays } from "./schedule-data";
 
 /** Nhắc trước hạn bấy nhiêu ngày, rồi nhắc lại đúng hạn */
 const REMIND_BEFORE = 3;
+
+/** Nhắc Quản lý: sắp hết thử việc mà chưa ký hợp đồng lao động, hợp đồng sắp hết hạn. Mỗi mốc một lần, cron lỡ thì hôm sau nhắc bù */
+export async function runContractDaily(today: string): Promise<void> {
+  await (await hrSql()).tx(async (q) => {
+    await encryptOldAccounts(q);
+    const contracts = await loadContracts(q), { managers } = await payrollTeam(q);
+    const [s] = await q<{ c: ContractSettings | null }>("SELECT value -> 'contract' AS c FROM app.setting WHERE id = 1");
+    for (const e of await loadEmployees(q)) {
+      const alert = contractAlert(e, contracts, today, s?.c ?? {}), last = lastLabor(contracts, e.id);
+      if (!alert) continue;
+      const text = !last ? `${e.fullName} hết thử việc ${fmtDate(e.probationEnd)}: báo kết quả và ký hợp đồng lao động`
+        : `Hợp đồng ${last.number} của ${e.fullName} hết hạn ${fmtDate(last.endDate)}${fixedTerms(contracts, e.id) >= MAX_FIXED_TERMS ? `. Đã ký ${fixedTerms(contracts, e.id)} lần xác định thời hạn, ký tiếp phải là không xác định thời hạn` : ""}`;
+      for (const m of managers) await remindOnce(q, m, text, `/hr/employees?hd=${e.id}`);
+    }
+  });
+}
 
 /** Việc nhân sự mỗi ngày: nhắc đăng ký thứ 7, xếp cho người chưa đăng ký khi vào tháng, nhắc phép năm cũ sắp hết hạn */
 export async function runHrDaily(today: string): Promise<void> {

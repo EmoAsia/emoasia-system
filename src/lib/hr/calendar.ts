@@ -51,11 +51,13 @@ export interface HrRule {
   /** Hồ sơ mới: số ngày thử việc, % lương trong lúc thử việc (từng người sửa được) */
   probationDays: number;
   probationPct: number;
+  /** Tour về sau ngày nghỉ việc: trả bao nhiêu % hoa hồng (theo quy định của tháng nghỉ việc) */
+  leaverPct: number;
 }
 /** Giá trị ban đầu khi chưa ai sửa ở Thông số kinh doanh */
 export const DEFAULT_RULE: HrRule = {
   satOff: 2, satWork: 1, satDeadline: 25, leavePerMonth: 1, leaveCutoff: 15, leaveExpiryMonth: 3, seniorityYears: 5, probationLeave: false, holidayPct: 300,
-  payDay: 10, closeDay: 8, probationDays: 60, probationPct: 85,
+  payDay: 10, closeDay: 8, probationDays: 60, probationPct: 85, leaverPct: 100,
 };
 export interface HrSettings {
   /** Tháng bắt đầu tính phép trong app; phép còn từ trước nhập bằng ± Phép */

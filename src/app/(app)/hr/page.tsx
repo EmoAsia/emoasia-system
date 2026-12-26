@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
-import { Metric, MetricRow, Section } from "@/components/lean";
+import { ListBox, Metric, MetricRow, Section } from "@/components/lean";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { ToneBadge } from "@/components/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,6 +9,8 @@ import { fmtDate, fmtMonth, todayISO, vnDay } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
 import { canManageHR } from "@/lib/hr/access";
 import { eachDay, expiryOf, hasChoice, isSaturday, lastDayOf, leaveStartOf, satDeadline, saturdayPlan, shiftMonth } from "@/lib/hr/calendar";
+import { CONTRACT_KIND_LABEL, contractPeriod } from "@/lib/hr/contract";
+import { contractLists } from "@/lib/hr/contract-data";
 import { DEPARTMENT_LABEL, LEAVE_STATUS_LABEL, isEmployed, type Leave } from "@/lib/hr/domain";
 import { bookOf, leaveLeft, leaveUsable, leaveYear } from "@/lib/hr/leave";
 import { hrData } from "@/lib/hr/repo";
@@ -23,7 +25,7 @@ export const metadata = { title: "Nhân sự của tôi" };
 export default async function MyHrPage({ searchParams }: { searchParams: Promise<{ new?: string; y?: string }> }) {
   const user = await requireUser();
   const today = todayISO();
-  const { employees, leaves, adjustments, payrolls, payslips, saturdays, cal } = await hrData();
+  const [{ employees, leaves, adjustments, payrolls, payslips, saturdays, cal }, { contracts }] = await Promise.all([hrData(), contractLists()]);
   const query = await searchParams;
   const me = employees.find((e) => e.userId === user.id);
 
@@ -68,6 +70,7 @@ export default async function MyHrPage({ searchParams }: { searchParams: Promise
   const shown = new Map(payrolls.filter((p) => p.status !== "DRAFT").map((p) => [p.id, p]));
   const mySlips = payslips.flatMap((p) => { const pr = shown.get(p.payrollId); return p.employeeId === me.id && pr ? [{ p, pr }] : []; }).sort((x, y) => y.pr.month.localeCompare(x.pr.month));
   const cancel = (l: Leave) => (l.status === "PENDING" || (l.status === "APPROVED" && l.startDate > today)) && <CancelLeaveButton leaveId={l.id} />;
+  const signed = contracts.filter((c) => c.employeeId === me.id && c.status === "SIGNED");
   const note = (l: Leave) => l.decisionNote && <span className="block text-xs text-muted-foreground">↳ {l.decisionNote}</span>;
 
   return (
@@ -203,7 +206,21 @@ export default async function MyHrPage({ searchParams }: { searchParams: Promise
           </CardContent>
         </Card>
         </div>
-        <LeaveYear cal={cal} book={book} year={year} today={today} href={(y) => `/hr?y=${y}`} />
+        <div className="min-w-0 space-y-6">
+          <LeaveYear cal={cal} book={book} year={year} today={today} href={(y) => `/hr?y=${y}`} />
+          {signed.length > 0 && (
+            <Section title="Hợp đồng" count={signed.length}>
+              <ListBox className="divide-y">
+                {signed.map((c) => (
+                  <Link key={c.id} href={`/hr/contracts/${c.id}`} className="flex items-center justify-between gap-3 px-3 py-2 text-sm hover:bg-muted">
+                    <span className="min-w-0"><b className="font-medium">{CONTRACT_KIND_LABEL[c.kind]}</b><span className="block text-xs text-muted-foreground">{c.number} · ký {fmtDate(c.signedOn)}</span></span>
+                    <span className="shrink-0 text-muted-foreground">{contractPeriod(c)}</span>
+                  </Link>
+                ))}
+              </ListBox>
+            </Section>
+          )}
+        </div>
         </div>
       </PageBody>
     </>

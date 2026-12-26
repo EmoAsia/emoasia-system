@@ -1,11 +1,41 @@
 import "server-only";
-import type { Sql } from "../data/sql";
+import { encryptSecret, encryptionAvailable } from "../crypto";
+import { patchSettings } from "../data/settings-store";
+import type { Query, Sql } from "../data/sql";
 import { todayISO } from "../domain/dates";
-import { lastDayOf, leaveDays, normDays, saturdayPlan, shiftMonth } from "./calendar";
+import { lastDayOf, leaveDays, normDays, saturdayPlan, shiftDay, shiftMonth } from "./calendar";
+import type { ContractKind } from "./contract";
+import { freezeContract, loadTemplates, nextNumber, viewContract } from "./contract-data";
 import type { LeaveType } from "./domain";
 import { buildPayroll, payrollSales, refreshDraft, writePayroll } from "./payroll-data";
 import { hrInsert, loadCalendar, loadEmployees } from "./repo";
 import { fillSaturdays, recountLeaves, saveSaturdayRow } from "./schedule-data";
+
+const bank = (no: string) => (encryptionAvailable() ? { bankAccountEnc: encryptSecret(no) } : { bankAccount: no });
+const idCard = (no: string) => (encryptionAvailable() ? { idNumberEnc: encryptSecret(no) } : {});
+
+/** Hợp đồng mẫu: không thời hạn nhưng lương đã đổi (cần phụ lục), ký 2 lần xác định thời hạn sắp hết hạn, có phụ lục hoa hồng, nháp có chỗ sửa riêng, thử việc còn thiếu thông tin */
+async function seedContracts(q: Query, p: { staff: string[]; trial: string; ending: string; today: string; year: number }) {
+  await patchSettings(q, () => ({ contract: { legalName: "CÔNG TY TNHH MẪU", companyTaxCode: "0000000000", legalAddress: "Số 1 đường Mẫu, Hà Nội", legalPhone: "024 0000 0000", rep: "Nguyễn Văn Mẫu", repTitle: "Giám đốc", signPlace: "Hà Nội", workFrom: "08:30", workTo: "17:30", lunchFrom: "12:00", lunchTo: "13:00", leaveNotice: 3 } }));
+  const templates = await loadTemplates(q);
+  const make = async (employeeId: string, kind: ContractKind, docDate: string, o: Record<string, unknown> = {}, sign = true) => {
+    const id = await hrInsert(q, "hr_contract", { employeeId, kind, docDate, templateId: templates.find((t) => t.kind === kind)!.id, number: await nextNumber(q, kind, docDate.slice(0, 4)), ...o });
+    if (sign) await freezeContract(q, (await viewContract(q, id))!, docDate);
+    return id;
+  };
+  const [first, second, third, fourth] = p.staff, ends = shiftDay(p.today, 20);
+  await q("UPDATE app.hr_employee SET manager_id = $1 WHERE id = ANY($2::uuid[])", [first, p.staff.slice(1)]);
+  await make(first, "LABOR", `${p.year - 1}-02-01`, { startDate: `${p.year - 1}-02-01`, termMonths: 0 });
+  const from = shiftDay(ends, -364), before = shiftDay(from, -365);
+  await make(second, "LABOR", before, { startDate: before, endDate: shiftDay(from, -1) });
+  await make(second, "LABOR", from, { startDate: from, endDate: ends });
+  const main = await make(third, "LABOR", `${p.year}-01-02`, { startDate: `${p.year}-01-02`, termMonths: 24 });
+  await make(third, "COMMISSION", `${p.year}-01-02`, { parentId: main });
+  const labor = templates.find((t) => t.kind === "LABOR")!, term = labor.sections.find((s) => s.body.includes("{{term}}"))!;
+  await make(fourth, "LABOR", p.today, { startDate: p.today, termMonths: 12, vars: JSON.stringify({ title: "Trưởng nhóm" }), edits: JSON.stringify({ [term.id]: { title: term.title, body: `${term.body} Hai bên đánh giá lại sau 6 tháng.`, base: { title: term.title, body: term.body } } }) }, false);
+  await make(p.ending, "PROBATION", (await loadEmployees(q)).find((e) => e.id === p.ending)!.startDate!);
+  await make(p.trial, "PROBATION", p.today, {}, false);
+}
 
 /**
  * Dữ liệu HR GIẢ cho demo / chạy local: hồ sơ từ tài khoản sẵn có + vài hồ sơ không có tài khoản cho ca khó
@@ -38,6 +68,7 @@ export async function seedHr(s: Sql) {
       if (days > 0) await hrInsert(q, "hr_leave", { employeeId, type, ...range, days, reason, handover: o.handover, status });
     };
 
+    const staff: string[] = [];
     let i = 0;
     for (const u of users) {
       if (u.email.endsWith("@example.com")) continue; // đối tác, không phải nhân viên
@@ -49,10 +80,13 @@ export async function seedHr(s: Sql) {
           userId: u.id, fullName: name, email: u.email, department: dept[u.role] ?? "OTHER", title: title[u.role] ?? "Quản lý",
           startDate: `${year - 1 - (i % 3 === 0 ? 5 : 0)}-${String((i % 8) + 1).padStart(2, "0")}-01`, dependents: i % 3 === 1 ? 1 : 0, kpiEligible: u.role === "SALES" || u.role === "SALES_MANAGER",
           // Một người thiếu tài khoản ngân hàng để thấy cảnh báo khi chốt lương
-          ...(i === 4 ? {} : { bankName: "Ngân hàng mẫu", bankAccount: `000${1_000_000 + i}`, bankHolder: name }),
+          ...(i === 4 ? {} : { bankName: "Ngân hàng mẫu", ...bank(`000${1_000_000 + i}`), bankHolder: name }),
+          // Hồ sơ cá nhân: vài người đủ để lập hợp đồng, còn lại thiếu
+          ...(i <= 4 ? { birthDate: `199${i}-0${i}-15`, gender: i % 2 ? "F" : "M", phone: `09000000${10 + i}`, address: `Số ${i} đường Mẫu, Hà Nội`, taxCode: `800000000${i}`, idIssuedOn: `2022-0${i}-10`, ...idCard(`00000000000${i}`) } : {}),
         },
-        { baseSalary: base, insuranceBase: 5_700_000, allowance: 1_200_000, allowanceNontax: 730_000, note: "Lúc vào làm" },
+        { baseSalary: base, insuranceBase: 5_700_000, allowance: 1_200_000, allowanceNontax: 730_000, allowanceNote: "tiền ăn giữa ca, điện thoại", note: "Lúc vào làm" },
       );
+      if (i <= 4) staff.push(id);
       if (i === 1) await hrInsert(q, "hr_salary", { employeeId: id, fromMonth: cur, baseSalary: 28_000_000, insuranceBase: 8_000_000, allowance: 1_500_000, allowanceNontax: 1_200_000, note: "Điều chỉnh hằng năm" });
       // Đơn nghỉ: chờ duyệt (tuần tới), bị từ chối, đã huỷ, đã duyệt
       if (i === 2) await leave(id, "ANNUAL", soon(9), soon(11), "PENDING", "Nghỉ phép năm", { handover: "Đồng nghiệp cùng team trực thay" });
@@ -63,8 +97,8 @@ export async function seedHr(s: Sql) {
       if (i % 2 === 1) await leave(id, i % 4 === 1 ? "ANNUAL" : "UNPAID", `${prev}-${10 + i}`, `${prev}-${10 + i}`, "APPROVED", "Việc gia đình", { handover: "Bàn giao khách cho đồng nghiệp" });
     }
     const pay = { baseSalary: 9_000_000, insuranceBase: 5_700_000, allowance: 730_000, allowanceNontax: 730_000 };
-    await employee({ fullName: "Nhân viên mẫu A", department: "OPERATIONS", title: "Điều hành tour", startDate: `${cur}-15`, probationEnd: `${year + 1}-03-31`, taxMethod: "FLAT10" }, { ...pay, insuranceBase: null }, cur);
-    await employee({ fullName: "Nhân viên mẫu B", department: "SALES", title: "Nhân viên Sales", startDate: `${prev}-01`, probationEnd: `${cur}-10` }, { ...pay, insuranceBase: null }, prev);
+    const trial = await employee({ fullName: "Nhân viên mẫu A", department: "OPERATIONS", title: "Điều hành tour", startDate: `${cur}-15`, probationEnd: `${year + 1}-03-31`, taxMethod: "FLAT10" }, { ...pay, insuranceBase: null }, cur);
+    const ending = await employee({ fullName: "Nhân viên mẫu B", department: "SALES", title: "Nhân viên Sales", startDate: `${prev}-01`, probationEnd: `${cur}-10` }, { ...pay, insuranceBase: null }, prev);
     await employee({ fullName: "Nhân viên mẫu C", department: "MARKETING", title: "Marketing", startDate: `${year - 2}-05-01`, endDate: `${cur}-20` }, pay);
     const longLeave = await employee({ fullName: "Nhân viên mẫu D", department: "OPERATIONS", title: "Điều hành tour", startDate: `${year - 6}-05-01` }, pay);
     await leave(longLeave, "UNPAID", `${prev}-03`, `${prev}-22`, "APPROVED", "Chăm người thân ốm");
@@ -81,6 +115,8 @@ export async function seedHr(s: Sql) {
     // Tháng trước có ngày lễ thì một người đi làm ngày lễ (trả thêm %)
     const fest = [...cal.holidays].filter((d) => d.startsWith(prev)).sort()[0];
     if (fest) await hrInsert(q, "hr_holiday_work", { employeeId: longLeave, date: fest, days: 1, note: "Trực điều hành" });
+
+    await seedContracts(q, { staff, trial, ending, today, year });
 
     // Tháng trước đã trả (có lịch sử), tháng này còn nháp để thử sửa / tính lại / chốt
     const work = await loadCalendar(q);
