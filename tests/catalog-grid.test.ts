@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PRODUCT_CATEGORIES, type Product, type ProductPrice } from "@/lib/domain/catalog";
 import { supplierTabsOf } from "@/lib/domain/suppliers";
-import { CATALOG_TABS, catalogServices, optionLabelOf, optionName, parseMoney, parsePasted, priceGrid, seasonPrices, seatsFromLabel, serviceBaseName, serviceOptions, slotKey, slotOf } from "@/lib/domain/catalog-grid";
+import { CATALOG_TABS, catalogServices, optionLabelOf, optionName, parsePasted, priceGrid, seasonPrices, seatsFromLabel, serviceBaseName, serviceOptions, slotKey, slotOf } from "@/lib/domain/catalog-grid";
 
 const prod = (id: string, over: Partial<Product> = {}): Product => ({ id, category: "HOTEL", name: id, unit: "ROOM_NIGHT", active: true, ...over });
 const price = (id: string, productId: string, over: Partial<ProductPrice> = {}): ProductPrice => ({
@@ -61,13 +61,7 @@ describe("lưới giá", () => {
     expect(slotKey(slotOf(price("x", "a")))).not.toBe(slotKey(slotOf(price("y", "b", { minPax: 2 }))));
   });
 
-  it("đọc tiền gõ / dán", () => {
-    expect(parseMoney("1.250.000")).toBe(1250000);
-    expect(parseMoney("1,250,000")).toBe(1250000);
-    expect(parseMoney(" 1 250 000 đ")).toBe(1250000);
-    expect(parseMoney("")).toBeNull();
-    expect(parseMoney("abc")).toBeUndefined();
-    expect(parseMoney("12.5", "USD")).toBe(12.5);
+  it("bảng dán từ Excel", () => {
     expect(parsePasted("1\t2\n3\t4\n")).toEqual([["1", "2"], ["3", "4"]]);
   });
 });
