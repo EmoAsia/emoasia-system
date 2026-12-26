@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { fmtDate } from "@/lib/domain/dates";
 import { money, moneyCur } from "@/lib/format";
+import { textMatcher } from "@/lib/search-text";
 import { cn } from "@/lib/utils";
 import { AddPaymentDialog, type PaymentFormProps } from "../bookings/[id]/booking-actions";
 import { useSelection } from "./cash-client";
@@ -281,9 +282,8 @@ export function RecordIncomeButton({ bookings, methods, today, funds, canConfirm
   const [q, setQ] = useState("");
   const [b, setB] = useState<PickBooking | null>(null);
   const [check, setCheck] = useState<IncomingRow[]>();
-  const norm = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const nq = norm(q.trim());
-  const list = (nq ? bookings.filter((x) => norm(`${x.no} ${x.code ?? ""} ${x.customer}`).includes(nq)) : bookings.filter((x) => x.receivable > 0)).slice(0, 30);
+  const hit = textMatcher(q);
+  const list = (q.trim() ? bookings.filter((x) => hit(`${x.no} ${x.code ?? ""} ${x.customer}`)) : bookings.filter((x) => x.receivable > 0)).slice(0, 30);
   return (
     <>
       {open === undefined && <Button size="sm" onClick={() => { setQ(""); setPickOpen(true); }}><Banknote /> Ghi tiền về</Button>}
@@ -297,7 +297,7 @@ export function RecordIncomeButton({ bookings, methods, today, funds, canConfirm
             <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
             <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Số booking, tên khách, code…" className="pl-8" aria-label="Tìm booking" />
           </div>
-          {!nq && <p className="text-xs text-muted-foreground">Booking còn phải thu</p>}
+          {!q.trim() && <p className="text-xs text-muted-foreground">Booking còn phải thu</p>}
           <ul className="max-h-80 divide-y overflow-y-auto rounded-lg border text-sm">
             {list.length === 0 && <li className="px-3 py-6 text-center text-muted-foreground">Không có booking nào khớp</li>}
             {list.map((x) => (

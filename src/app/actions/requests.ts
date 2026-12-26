@@ -9,6 +9,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { quotesEnabled } from "@/lib/features";
 import { copyQuoteTo, opsServicesForQuote } from "@/lib/data/quote-copy";
+import { quoteForTrip } from "@/lib/data/quote-source";
 import { insertServicesWithForm } from "@/lib/data/booking-form";
 import { citiesData } from "@/lib/data/cities";
 import { audit, db, dbWithCatalog, getBooking, getRequest, getUser, impersonatorTag } from "@/lib/data/repo";
@@ -32,6 +33,7 @@ import { tripDatesError } from "@/lib/domain/trip-change";
 import { FOLLOW_UP_EDIT_HOURS, canEditFollowUpEntry } from "@/lib/domain/follow-up";
 import { can, canEditBookingSales, canEditRequest, canLinkTrips, canSeeRequest, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
+import { mayHandleChat } from "@/lib/integrations/leads";
 
 export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; notice?: string };
 
@@ -107,7 +109,7 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
   let match = false;
   // Chọn hội thoại Pancake trong form → gắn luôn (chỉ hội thoại chưa gắn request)
   const chatId = String(form.get("chatId") ?? "").trim();
-  if (chatId && (!/^[0-9a-f-]{36}$/i.test(chatId) || user.role === "OPERATOR" || user.role === "ACCOUNTANT")) return { error: "Hội thoại Pancake không hợp lệ" };
+  if (chatId && (!/^[0-9a-f-]{36}$/i.test(chatId) || !(await mayHandleChat(user, chatId)))) return { error: "Hội thoại này không gán cho bạn trên Pancake — bỏ chọn rồi lưu lại" };
   let chatTaken = false;
   const id = await s.tx(async (q) => {
     const { salesId: _s, code: _c, nationality, ...input } = v;
@@ -226,11 +228,14 @@ export async function updateRequest(id: string, _: FormState, form: FormData): P
   return { ok: true, notice: contactConflictNotice(conflicts) };
 }
 
-/** Giá trị các ô lúc mở form (ô ẩn `was`) — đọc bằng đúng schema của form để so được */
+/** Giá trị các ô lúc mở form (ô ẩn `was`) — đọc bằng đúng schema của form để so được. Ô cũ sai định dạng (dữ liệu import) = coi như trống */
 function openedWith(form: FormData) {
   try {
-    const x = RequestSchema.safeParse(JSON.parse(String(form.get("was") ?? "")));
-    return x.success ? requestInput(x.data) : undefined;
+    const raw = JSON.parse(String(form.get("was") ?? ""));
+    const x = RequestSchema.safeParse(raw);
+    if (x.success) return requestInput(x.data);
+    const y = RequestSchema.safeParse({ ...raw, ...Object.fromEntries(x.error.issues.map((i) => [i.path[0], undefined])), customerName: String(raw.customerName ?? "").padEnd(2) });
+    return y.success ? requestInput(y.data) : undefined;
   } catch {
     return undefined;
   }
@@ -255,6 +260,7 @@ export async function assignRequestSales(id: string, salesId: string | null): Pr
   return { ok: true };
 }
 
+const PAST_DATE = "Ngày hẹn phải từ hôm nay";
 const lostFields = { lostCode: z.enum(LOST_CODES).optional().or(z.literal("").transform(() => undefined)), lostReason: opt };
 const StatusSchema = z.object({ status: z.enum(REQUEST_STATUSES), nextFollowUpAt: optDate, ...lostFields });
 
@@ -278,8 +284,13 @@ export async function setRequestStatus(id: string, _: FormState, form: FormData)
     if (!cur) return "Không tìm thấy request";
     // Đã có booking: trạng thái đi theo booking (giao diện cũng ẩn nút) — đổi ở đây thì booking đang chạy mà request lại Không chốt / đang mở
     if (cur.bookingId && status !== "WON") return "Request đã chốt booking — không đổi trạng thái ở request";
-    await saveState(q, id, cur.state, stateAfter(cur.state, status, v, todayISO()), "status", log);
+    // Để nguyên ngày đang quá hạn thì được, chọn ngày mới phải từ hôm nay
+    if (v.nextFollowUpAt && v.nextFollowUpAt < todayISO() && v.nextFollowUpAt !== cur.state.nextFollowUpAt) return PAST_DATE;
+    // Cùng trạng thái = chỉ dời hẹn (nhật ký không ghi "Mới → Mới")
+    const action = status === cur.state.status && status !== "LOST" ? "reschedule" : "status";
+    await saveState(q, id, cur.state, stateAfter(cur.state, status, v, todayISO()), action, log);
   });
+  if (err === PAST_DATE) return { fieldErrors: { nextFollowUpAt: err } };
   if (err) return { error: err };
   touch(id);
   return { ok: true, batch };
@@ -310,7 +321,7 @@ export async function addFollowUp(requestId: string, _: FormState, form: FormDat
   const lost = outcome === "LOST" ? lostError(lostCode, v.feedback) : undefined;
   if (lost) return { fieldErrors: { ...lost, ...(lost.lostReason ? { feedback: lost.lostReason } : {}) } };
   const today = todayISO();
-  if (v.nextFollowUpAt && v.nextFollowUpAt < today && outcome === "CONTINUE") return { fieldErrors: { nextFollowUpAt: "Ngày hẹn phải từ hôm nay" } };
+  if (v.nextFollowUpAt && v.nextFollowUpAt < today && outcome === "CONTINUE") return { fieldErrors: { nextFollowUpAt: PAST_DATE } };
   const batch = newBatch(), tag = await impersonatorTag();
   const done = await (await sql()).tx(async (q) => {
     const fu = await writeFollowUp(q, user, r.id, { ...v, nextFollowUpAt: outcome === "WON" ? today : v.nextFollowUpAt }, today, { batch, detail: tag });
@@ -484,11 +495,13 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
       await updateRow(q, "quote", quote.id, { status: "ACCEPTED" });
       await q("UPDATE app.quote SET status = 'DECLINED' WHERE request_id = $1 AND booking_id IS NULL AND id <> $2 AND status IN ('SENT', 'ACCEPTED')", [r.id, quote.id]);
       // Chép thành chương trình của booking (bản chính); từ đây sửa chương trình ở booking, request giữ nguyên lịch sử
-      const copy = await copyQuoteTo(q, d, { ...quote, status: "ACCEPTED" }, { bookingId: id });
+      // Số khách / ngày đến lúc chốt khác báo giá → dịch vụ, giá vốn tính lại theo chuyến thật
+      const trip = quoteForTrip(d, quote, { adults: v.adults, children: v.children, startDate: v.startDate });
+      const copy = await copyQuoteTo(q, d, { ...trip.quote, status: "ACCEPTED" }, { bookingId: id }, trip.lines);
       await updateRow(q, "booking", id, { acceptedQuoteId: copy.id });
       // Bản giá tay không có dịch vụ danh mục → không sinh dòng Phiếu điều tour
       if (quote.pricingMode !== "MANUAL") {
-        const services = opsServicesForQuote(d, quote, copy.lines, v.startDate, v.adults + v.children, cities);
+        const services = opsServicesForQuote(d, trip.quote, copy.lines, v.startDate, v.adults + v.children, cities);
         await insertServicesWithForm(q, id, services);
       }
     }
@@ -530,7 +543,8 @@ export async function linkRequestBooking(requestId: string, bookingId: string): 
     const [free] = await q("SELECT 1 FROM app.booking WHERE id = $1 AND request_id IS NULL FOR UPDATE", [b.id]);
     if (!free) return false;
     await updateRow(q, "booking", b.id, { requestId: r.id });
-    await updateRow(q, "request", r.id, { bookingId: b.id, status: "WON", lostCode: null, lostReason: null, lostAt: null, nextFollowUpAt: null });
+    // Request chưa chia sales → tính cho sales chính của booking (tỷ lệ chốt theo sales)
+    await updateRow(q, "request", r.id, { bookingId: b.id, status: "WON", lostCode: null, lostReason: null, lostAt: null, nextFollowUpAt: null, ...(r.salesId ? {} : { salesId: b.salesId }) });
     await q("UPDATE app.document_link SET booking_id = $1 WHERE request_id = $2 AND booking_id IS NULL", [b.id, r.id]);
     return true;
   });
@@ -610,6 +624,9 @@ export async function changeRequestCustomer(requestId: string, _: FormState, for
   const d = await db();
   const r = d.requests.find((x) => x.id === requestId);
   if (!r || !canSeeRequest(user, r) || !canEditRequest(user, r)) return { error: "Bạn không có quyền sửa request này" };
+  // Đổi khách ghi đè cả tên / liên hệ của booking → phải sửa được booking đó
+  const booked = r.bookingId ? await getBooking(r.bookingId) : undefined;
+  if (booked && !canEditBookingSales(user, booked)) return { error: "Request đã chốt booking — người phụ trách booking đổi khách" };
   const toId = String(form.get("customerId") ?? "").trim();
   const to = d.customers.find((c) => c.id === toId);
   if (!to || !canSeeCustomer(user, to.id, d.requests)) return { fieldErrors: { customerId: "Chọn khách hàng" } };

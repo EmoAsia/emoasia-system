@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayDate, defaultMargins, markupFromMargin, defaultQuantity, insertDay, quoteBadge, quoteTotals, removeDay, type QuoteLine } from "@/lib/domain/quote";
+import { dayDate, defaultMargins, markupFromMargin, defaultQuantity, quoteBadge, quoteTotals, type QuoteLine } from "@/lib/domain/quote";
 
 const L = (p: Partial<QuoteLine>): QuoteLine => ({ sort: 0, category: "TRANSPORT", name: "x", unit: "VEHICLE_TRIP", unitCost: 0, quantity: 1, times: 1, ...p });
 const q = { adults: 4, children: 0, marginLand: 17, marginFlight: 8, marginOverseas: 10, usdRate: 25_000 };
@@ -12,11 +12,12 @@ describe("báo giá", () => {
       L({ category: "FLIGHT", unit: "PAX", unitCost: 2_000_000, quantity: 4 }), // 8tr
     ]);
     expect(t.cost).toEqual({ LAND: 11_300_000, FLIGHT: 8_000_000, OVERSEAS: 0 });
-    // land 11.3tr / 0.83 = 13.614.457,8 ; vé 8tr / 0.92 = 8.695.652,2 ; tổng 22.310.110 / 4 = 5.577.527,5 → 5.577.528 (làm tròn như sheet)
-    expect(t.pricePerPax).toBe(5_577_528);
-    expect(t.totalPrice).toBe(22_310_110);
-    expect(t.pricePerPaxUsd).toBe(223); // 5.577.527,5 / 25.000 = 223,1 → 223
-    expect(t.profit).toBe(22_310_110 - 19_300_000);
+    // land 11.3tr / 0.83 = 13.614.457,8 ; vé 8tr / 0.92 = 8.695.652,2 ; tổng 22.310.110 / 4 = 5.577.527,5 → / 25.000 = 223,1 → 223 USD
+    expect(t.pricePerPaxUsd).toBe(223);
+    expect(t.totalUsd).toBe(223 * 4);
+    expect(t.pricePerPax).toBe(223 * 25_000);
+    expect(t.totalPrice).toBe(223 * 4 * 25_000);
+    expect(t.profit).toBe(22_300_000 - 19_300_000);
     expect(t.byDay.get(1)).toBe(8_100_000);
   });
   it("cảnh báo margin thấp và dòng chưa có giá", () => {
@@ -40,18 +41,7 @@ describe("báo giá", () => {
     expect(defaultQuantity("ROOM_NIGHT", { adults: 3, children: 1, rooms: 2 })).toBe(2);
     expect(defaultQuantity("VEHICLE_TRIP", { adults: 3, children: 1, rooms: 2 })).toBe(1);
   });
-  it("ngày tự tính theo ngày đến; chèn / bỏ ngày dồn số ngày và dịch vụ", () => {
-    expect(dayDate("2027-01-30", 3)).toBe("2027-02-01");
-    const days = [1, 2, 3].map((n) => ({ dayNo: n, title: `D${n}` }));
-    const lines = [L({ dayNo: 1 }), L({ dayNo: 2, name: "d2" }), L({ dayNo: 3, name: "d3" }), L({ dayNo: null, name: "all" })];
-    const r = removeDay(days, lines, 2);
-    expect(r.days.map((d) => d.title)).toEqual(["D1", "D3"]);
-    expect(r.days.map((d) => d.dayNo)).toEqual([1, 2]);
-    expect(r.lines.map((l) => [l.name, l.dayNo])).toEqual([["x", 1], ["d3", 2], ["all", null]]);
-    const i = insertDay(days, lines, 1);
-    expect(i.days.map((d) => [d.dayNo, d.title])).toEqual([[1, "D1"], [2, undefined], [3, "D2"], [4, "D3"]]);
-    expect(i.lines.find((l) => l.name === "d3")?.dayNo).toBe(4);
-  });
+  it("ngày tự tính theo ngày đến", () => expect(dayDate("2027-01-30", 3)).toBe("2027-02-01"));
 });
 
 describe("nhãn báo giá trên danh sách", () => {

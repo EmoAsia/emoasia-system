@@ -59,7 +59,7 @@ describe("cỡ nhóm — dọn dữ liệu", () => {
 
 const land: ManualPriceLine = { category: "LAND_VN", label: "Special offer", price: 289, per: "PAX", quantity: 4 };
 const air: ManualPriceLine = { category: "FLIGHT", label: "Airfares MNL – HAN", price: 629, per: "PAX", quantity: 4 };
-const m4 = { ...q4, pricePerPaxUsd: 0, pricingMode: "MANUAL" as const, currency: "USD" as const, priceLines: [land, air] };
+const m4 = { ...q4, pricingMode: "MANUAL" as const, currency: "USD" as const, priceLines: [land, air] };
 
 describe("cỡ nhóm — giá tay", () => {
   it("tách land / vé máy bay của nhóm đang báo", () => {
@@ -88,7 +88,7 @@ describe("cỡ nhóm — giá tay", () => {
 describe("cỡ nhóm — từ danh mục trên chương trình", () => {
   it("land / khách các cỡ + vé máy bay + Total nhóm đang báo", () => {
     const t = quoteTotals(q4, lines);
-    const rows = programPriceTable({ ...q4, pricePerPaxUsd: t.pricePerPaxUsd, paxTiers: [{ pax: 8, price: 300, auto: true }] }, lines);
+    const rows = programPriceTable({ ...q4, paxTiers: [{ pax: 8, price: 300, auto: true }] }, lines);
     expect(rows.map((r) => r.label)).toEqual(["Land tour – group of 4", "Land tour – group of 8", "Airfares", "Total package – group of 4"]);
     expect(rows.at(-1)?.value).toBe(`${t.pricePerPaxUsd} USD / person`);
   });

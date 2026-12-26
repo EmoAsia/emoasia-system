@@ -1,9 +1,9 @@
 import { FLIGHT_DIRECTION_LABEL, flightLabel, flightTravellers } from "@/lib/domain/flights";
 import { notFound } from "next/navigation";
 import { ServiceStatusBadge } from "@/components/status-badge";
-import { bookingDocData, findByToken } from "@/lib/booking-docs";
+import { bookingDocData, docLinkUntil, findByToken } from "@/lib/booking-docs";
 import { db } from "@/lib/data/repo";
-import { fmtDate } from "@/lib/domain/dates";
+import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
 
 export const metadata = { title: "Phiếu guide", robots: { index: false } };
@@ -16,13 +16,16 @@ export default async function GuideSheetPage({ params }: { params: Promise<{ tok
   const d = await db();
   const b = findByToken(d, "guide", (await params).token);
   if (!b) notFound();
-  if (b.status === "CANCELLED") {
+  const expired = docLinkUntil("guide", b) < todayISO();
+  if (b.status === "CANCELLED" || expired) {
     const op = d.users.find((u) => u.id === b.opsOwnerId);
     return (
       <main className="mx-auto max-w-2xl space-y-4 px-4 py-6 text-sm">
         <p className="font-semibold text-primary">EmoAsia Travel · Phiếu guide</p>
         <h1 className="text-xl font-semibold">{b.customerName} · <span className="font-mono">{b.code}</span></h1>
-        <p className="rounded-xl bg-rose-50 px-4 py-3 font-medium text-rose-800">Đoàn đã huỷ ({fmtDate(b.startDate)} → {fmtDate(b.endDate)}). Không đón khách, không dùng các mã đặt chỗ cũ.</p>
+        {expired
+          ? <p className="rounded-xl bg-amber-50 px-4 py-3 font-medium text-amber-900">Link đã hết hạn (đoàn {fmtDate(b.startDate)} → {fmtDate(b.endDate)}). Cần xem lại thì liên hệ điều hành.</p>
+          : <p className="rounded-xl bg-rose-50 px-4 py-3 font-medium text-rose-800">Đoàn đã huỷ ({fmtDate(b.startDate)} → {fmtDate(b.endDate)}). Không đón khách, không dùng các mã đặt chỗ cũ.</p>}
         {op && <p>Điều hành: <b>{op.name}</b> {tel(op.whatsapp)}</p>}
       </main>
     );

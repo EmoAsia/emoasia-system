@@ -306,7 +306,7 @@ async function SalesDashboard({ user, month, today }: { user: User; month: strin
                 ))}
                 <TableRow>
                   <TableCell className="px-6">
-                    <Link href="/requests?quick=fu_due" className="hover:underline">Follow-up đến hạn</Link>
+                    <Link href="/requests?tab=open&quick=fu_due" className="hover:underline">Follow-up đến hạn</Link>
                   </TableCell>
                   <TableCell className="pr-6 text-right tabular-nums"><Warn n={fuDue} /></TableCell>
                 </TableRow>

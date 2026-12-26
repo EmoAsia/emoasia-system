@@ -30,7 +30,7 @@ export interface WorkResult {
 const MAX = 500;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-async function work(user: User, ids: string[], run: (q: Query, r: Lead, log: StateLog & { batch: string }) => Promise<string | boolean>): Promise<WorkResult> {
+async function work(user: User, ids: string[], run: (q: Query, r: Lead, log: StateLog & { userId: string; batch: string }) => Promise<string | boolean>): Promise<WorkResult> {
   const uniq = [...new Set(Array.isArray(ids) ? ids.map(String) : [])];
   if (!uniq.length) return { error: "Chưa chọn request" };
   if (uniq.length > MAX) return { error: `Mỗi lần tối đa ${MAX} request` };

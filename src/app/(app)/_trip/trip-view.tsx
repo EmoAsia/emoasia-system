@@ -179,11 +179,11 @@ export async function TripView({ id, section, scope, content, quoteId }: {
           title={<span className="flex items-center gap-2">Khách {otherTrips.length ? <Pill tone="violet">Khách quay lại · {otherTrips.length} chuyến khác</Pill> : <Pill>Khách mới</Pill>}</span>}
           action={
             <>
-              {editReq && (
+              {editReq && (!bk || canEditBookingSales(user, bk)) && (
                 <ChangeCustomerDialog
                   requestId={r.id}
                   current={customer ? { id: customer.id, name: customer.name, otherTrips: otherTrips.length } : undefined}
-                  hasBooking={false}
+                  hasBooking={!!bk}
                 />
               )}
               {customer && canViewCustomers(user) && <Button asChild variant="ghost" size="sm"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button>}
@@ -521,7 +521,8 @@ export async function TripView({ id, section, scope, content, quoteId }: {
               {!bk && (stage === "LEAD" || stage === "QUOTE") && editReq && user.role !== "MARKETING" && (
                 <ConvertDialog
                   usdRate={d.settings.usdRate}
-                  key={bookable.map((x) => x.id + (x.agreed ?? "")).join() || "manual"}
+                  // Sửa request / gửi RV mới → hộp thoại điền lại theo số liệu mới
+                  key={JSON.stringify([bookable.map((x) => [x.id, x.agreed]), r.customerName, r.travelStart, r.days, r.pax, r.code, r.salesId, rCus.nationality])}
                   r={rCus}
                   label="Tạo booking"
                   variant="outline"

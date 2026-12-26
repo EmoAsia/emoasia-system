@@ -28,7 +28,7 @@ describe("dịch vụ từ tour", () => {
   const groups = groupProducts(products);
   const byId = new Map(groups.flatMap((g) => g.options.map((o) => [o.product.id, g] as const)));
   const prices: Record<string, number> = { x7: 1_000, x16: 1_600, xL: 3_000, tk: 200 };
-  const opts = { pax: 6, rooms: 3, priceOf: (id: string) => prices[id], groupOf: (id: string) => byId.get(id) };
+  const opts = { pax: 6, rooms: 3, costOf: (l: { productId?: string | null }) => prices[l.productId ?? ""], groupOf: (id: string) => byId.get(id) };
 
   it("số lượng NULL tự tính, số đặt sẵn giữ nguyên; giá theo danh mục", () => {
     const out = linesFromTour(

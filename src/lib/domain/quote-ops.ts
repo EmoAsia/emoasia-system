@@ -1,6 +1,6 @@
 import { PRODUCT_TO_SERVICE, defaultSupplierFor, priceVnd, supplierPriceFor, type Product, type ProductPrice, type Supplier, type SupplierProduct } from "./catalog";
 import { addDays } from "./dates";
-import { costRooms, kmCost } from "./quote-auto";
+import { costCabins, costRooms, kmCost } from "./quote-auto";
 import { selectableSupplier } from "./suppliers";
 import { serviceAmount } from "./finance";
 import { lineAmount, type QuoteLine } from "./quote";
@@ -10,7 +10,7 @@ import type { ISODate, OpsService, ServiceCategory } from "./types";
 function fullRooms(l: Pick<QuoteLine, "category" | "unit" | "perPax" | "quantity">, stay?: { pax: number; rooms: number; singles: number }): number {
   const n = l.quantity || 0;
   if (!stay || stay.singles <= 0 || stay.pax <= 1) return Math.ceil(n);
-  const auto = l.unit === "ROOM_NIGHT" ? costRooms(stay.pax, stay.rooms, stay.singles) : l.category === "CRUISE" && l.perPax === 2 ? costRooms(stay.pax, Math.ceil(stay.pax / 2)) : undefined;
+  const auto = l.unit === "ROOM_NIGHT" ? costRooms(stay.pax, stay.rooms, stay.singles) : l.category === "CRUISE" && l.perPax === 2 ? costCabins(stay.pax, stay.rooms, stay.singles) : undefined;
   return Math.ceil(n === auto ? n + stay.singles / 2 : n);
 }
 

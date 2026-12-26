@@ -8,7 +8,7 @@ import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { quoteBadge } from "@/lib/domain/quote";
 import { canEditRequest } from "@/lib/rbac";
 import { noReplyStreak } from "@/lib/domain/follow-up";
-import { can, canLinkTrips, canMessageCustomer, canSeeRequest, canViewQuotes, canViewRequests, isSalesTeam } from "@/lib/rbac";
+import { can, canLinkTrips, canMessageCustomer, canSeeRequest, canViewQuotes, canViewRequests, isSalesTeam, chatLeadScope } from "@/lib/rbac";
 import Link from "next/link";
 import { Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -114,7 +114,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
           )}
           {can(user, "request.create") ? (
             <NewRequestDialog
-              hasChat={await hasChatChannels()}
+              hasChat={!!chatLeadScope(user) && (await hasChatChannels())}
               canAssign={can(user, "request.assign")}
               sales={d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }))}
               me={{ id: user.id, tag: user.codeTag, salesCode: user.salesCode }}
