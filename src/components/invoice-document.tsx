@@ -42,13 +42,22 @@ export function InvoiceDocument({
   const isVoid = voidInvoice || !!data.bookingCancelled;
   const schedule = isVoid ? [] : t.installments.filter((x) => x.amount > 0);
   const totals: [string, number, boolean][] = [["Total Cost (1) + (2)", t.subtotal, false]];
-  if (!data.bookingCancelled) {
-    const deposit = t.totalDeposit > 0;
+  const depositPct = () => {
     // Số tiền cọc sales tự ghi khác % cọc → chỉ in tổng cọc, khớp lịch thanh toán bên dưới
-    if (deposit && Math.abs(t.totalDeposit - t.depositLand - t.depositOther) <= 0.5) {
-      totals.push([`Deposit: ${data.depositLandPct}% amount of land tour`, t.depositLand, false]);
-      if (t.other) totals.push([`Deposit: ${data.depositOtherPct}% payment for other services (airfare…)`, t.depositOther, false]);
-    }
+    if (Math.abs(t.totalDeposit - (t.depositFee ?? 0) - t.depositLand - t.depositOther) > 0.5) return;
+    totals.push([`Deposit: ${data.depositLandPct}% amount of land tour`, t.depositLand, false]);
+    if (t.other) totals.push([`Deposit: ${data.depositOtherPct}% payment for other services (airfare…)`, t.depositOther, false]);
+    if (t.depositFee) totals.push(["Payment fee on deposit", t.depositFee, false]);
+  };
+  if (data.bookingCancelled) {
+    // Không mời trả nữa
+  } else if (t.fee) {
+    // Có phí thanh toán: cộng ra tổng phải trả trước rồi mới chia cọc / còn lại, vì cọc đã gồm phí của phần cọc
+    totals.push(...data.adjustments.map((a) => [a.label, a.amount, false] as [string, number, boolean]), ["TOTAL AMOUNT", t.total, true]);
+    if (t.totalDeposit > 0) { depositPct(); totals.push(["TOTAL DEPOSIT", t.totalDeposit, true], ["REMAINING BALANCE", t.totalRemaining, true]); }
+  } else {
+    const deposit = t.totalDeposit > 0;
+    if (deposit) depositPct();
     if (deposit) totals.push(["TOTAL DEPOSIT", t.totalDeposit, true], ["REMAINING BALANCE", t.remaining, true]);
     totals.push(...data.adjustments.map((a) => [a.label, a.amount, false] as [string, number, boolean]));
     if (data.adjustments.length) totals.push([deposit ? "TOTAL REMAINING BALANCE" : "TOTAL AMOUNT", t.totalRemaining, true]);

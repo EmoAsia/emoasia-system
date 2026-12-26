@@ -30,14 +30,14 @@ export function bookingMoney(b: Booking, f: BookingFinance): Record<"price" | "p
     },
     due: {
       label: over ? "Khách trả thừa" : "Còn phải thu", value: show(over ? f.overpaid : f.receivable), hint: (over ? f.overpaid : f.receivable) > 0 ? vnd(over ? f.overpaid : f.receivable) : undefined,
-      info: Math.abs(diff) > 1 ? `Khách phải trả theo invoice, lệch ${gap(diff)} so với giá bán (giảm trừ, phát sinh, số lẻ làm tròn).` : undefined,
+      info: Math.abs(diff) > 1 ? `Khách phải trả theo invoice, lệch ${gap(diff)} so với giá bán (phí thanh toán, giảm trừ, phát sinh, số lẻ làm tròn).` : undefined,
     },
   };
 }
 
 /** Lãi tour gồm những gì, khi khác giá bán trừ chi phí (có chênh tỷ giá, thu khác); undefined = không cần giải thích */
 export function profitInfo(b: Booking, f: BookingFinance): string | undefined {
-  const parts = [f.fxProfit && `chênh tỷ giá tiền khách đã về ${gap(f.fxProfit)}`, f.extraIncome && `thu khác ${gap(f.extraIncome)}`].filter(Boolean);
+  const parts = [f.feeProfit && `phí thanh toán khách đã trả ${gap(f.feeProfit)}`, f.fxProfit && `chênh tỷ giá tiền khách đã về ${gap(f.fxProfit)}`, f.extraIncome && `thu khác ${gap(f.extraIncome)}`].filter(Boolean);
   if (!parts.length) return undefined;
   return `${b.status === "CANCELLED" ? "Phí huỷ" : "Giá bán"} ${money(f.sold)}đ − chi phí ${money(f.cost)}đ, ${parts.join(", ")}`;
 }

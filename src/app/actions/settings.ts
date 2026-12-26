@@ -191,6 +191,34 @@ export async function saveVehicleRules(_: FormState, form: FormData): Promise<Fo
   return { ok: true };
 }
 
+const FeeSchema = z.object({
+  fees: z.array(z.object({
+    method: z.string().trim().min(1).max(100),
+    pct: z.number({ invalid_type_error: "Nhập % từ 0 đến 20" }).min(0, "Nhập % từ 0 đến 20").max(20, "Nhập % từ 0 đến 20"),
+    fixed: z.number({ invalid_type_error: "Số cố định từ 0 đến 10.000.000" }).min(0, "Số cố định từ 0 đến 10.000.000").max(10_000_000, "Số cố định từ 0 đến 10.000.000"),
+  })).max(50),
+  auto: z.string().max(100),
+});
+
+/** Phí thanh toán thu thêm khách theo phương thức, và phương thức tự thêm vào invoice mới (Quản trị + Quản lý) */
+export async function savePaymentFees(_: FormState, form: FormData): Promise<FormState> {
+  const me = await requireUser();
+  if (!canManageBusinessSettings(me)) return { error: "Chỉ Quản trị / Quản lý được sửa thông số kinh doanh" };
+  const blocked = await forbidWhileImpersonating();
+  if (blocked) return { error: blocked };
+  let raw: unknown;
+  try { raw = JSON.parse(String(form.get("paymentFees") ?? "")); } catch { return { fieldErrors: { paymentFees: "Dữ liệu không hợp lệ" } }; }
+  const p = FeeSchema.safeParse(raw);
+  if (!p.success) return { fieldErrors: { paymentFees: p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ" } };
+  const paymentFees = p.data.fees.filter((x) => x.pct > 0 || x.fixed > 0);
+  if (p.data.auto && !paymentFees.some((x) => x.method === p.data.auto)) return { fieldErrors: { paymentFees: `${p.data.auto} chưa có mức phí — nhập phí hoặc chọn Không tự thêm` } };
+  const patch = { paymentFees, invoiceFeeMethod: p.data.auto };
+  const old = await patchSettings(() => patch);
+  await audit(me.id, "setting", undefined, "payment_fees", { from: { paymentFees: old.paymentFees ?? null, invoiceFeeMethod: old.invoiceFeeMethod ?? null }, to: patch });
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
 /** Bật / tắt tính năng (feature flag) — chỉ Quản trị */
 export async function saveFeatures(_: FormState, form: FormData): Promise<FormState> {
   const me = await requireUser();

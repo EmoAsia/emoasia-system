@@ -39,6 +39,8 @@ export interface CustomerAr {
   credited: number;
   /** Chênh tỷ giá = thực thu − đã thu theo tỷ giá booking / invoice */
   fxDiff: number;
+  /** Phí thanh toán khách đã trả (theo tỷ lệ phần invoice đã thu), nằm trong `credited` — thu thêm ngoài giá bán */
+  feesIn: number;
   /** Tỷ giá khách trả so với tỷ giá booking / invoice (1 = bằng nhau), bình quân mọi khoản đã thu, chưa kể hoàn */
   inRate: number;
 }
@@ -69,7 +71,7 @@ export function customerAr(b: ArBooking, invoices: CustomerInvoice[], payments: 
   if (b.status === "CANCELLED") {
     for (const p of payments) credits.set(p, credit(p));
     const credited = Math.round([...credits.values()].reduce((t, n) => t + n, 0));
-    return { dues: [], receivable: 0, overpaid: 0, overdue: 0, credited, fxDiff: Math.round(cash) - credited, inRate: inRate() };
+    return { dues: [], receivable: 0, overpaid: 0, overdue: 0, credited, fxDiff: Math.round(cash) - credited, feesIn: 0, inRate: inRate() };
   }
 
   const views = bookingInvoiceCalcs(b, invoices, payments, today).filter((v) => v.inv.status !== "VOID").sort((x, y) => Number(y.inv.status === "SENT") - Number(x.inv.status === "SENT"));
@@ -137,6 +139,11 @@ export function customerAr(b: ArBooking, invoices: CustomerInvoice[], payments: 
 
   // Đang giữ chỗ: khách chưa chốt nên chưa nợ ai, đợt cọc qua ngày không phải nợ quá hạn (hạn giữ chỗ mới là mốc phải xử lý)
   const holding = isHolding(b);
+  const feesIn = views.reduce((t, { inv, calc }) => {
+    if (!calc.fee) return t;
+    const got = dues.reduce((s, x) => s + (x.invoiceId === inv.id ? x.covered : 0), 0);
+    return t + calc.fee * vndPerUnit(b, inv) * Math.min(1, got / (calc.total * vndPerUnit(b, inv) || 1));
+  }, 0);
   const out = dues.map(({ rate, ...x }): ArDue => {
     const days = diffDays(today, x.dueDate);
     const done = x.remaining <= 0.5;
@@ -147,6 +154,6 @@ export function customerAr(b: ArBooking, invoices: CustomerInvoice[], payments: 
   const small = (n: number) => (isSmallRest(price, n, usdRate) ? 0 : Math.round(n));
   return {
     dues: out, receivable: sum(out), overpaid: small(Math.max(0, spare)), overdue: sum(late), overdueSince: late[0]?.dueDate,
-    credited: Math.round(credited), fxDiff: Math.round(cash - credited), inRate: inRate(),
+    credited: Math.round(credited), fxDiff: Math.round(cash - credited), feesIn: Math.round(feesIn), inRate: inRate(),
   };
 }

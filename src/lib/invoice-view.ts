@@ -1,4 +1,4 @@
-import { computeInvoice, invoicePayments, type CustomerInvoice, type InvoiceCalc, type InvoiceDocData, type DocMode } from "./domain/invoice";
+import { computeInvoice, invoicePayments, resolvedAdjustments, type CustomerInvoice, type InvoiceCalc, type InvoiceDocData, type DocMode } from "./domain/invoice";
 import type { ArDue } from "./domain/receivable";
 import type { Booking, ISODate, Payment } from "./domain/types";
 
@@ -47,7 +47,7 @@ export function invoiceDocData(
     lines: inv.lines,
     depositLandPct: inv.depositLandPct,
     depositOtherPct: inv.depositOtherPct,
-    adjustments: inv.adjustments,
+    adjustments: resolvedAdjustments(inv, v.calc),
     notes: inv.notes,
     calc: verifying.size ? { ...v.calc, installments: v.calc.installments.map((x) => (verifying.has(`${inv.id}:${x.id}`) ? { ...x, verifying: true } : x)) } : v.calc,
     status: inv.status,

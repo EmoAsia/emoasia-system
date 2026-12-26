@@ -26,6 +26,7 @@ import type { User } from "@/lib/domain/types";
 import { receivableList, searchBookings } from "@/lib/mcp/tools";
 import { actAs } from "@/lib/session";
 import { todayTasks } from "@/lib/today";
+import { noInvoiceFee } from "./no-fee";
 
 vi.setConfig({ testTimeout: 30_000 });
 const T = todayISO(), M = T.slice(0, 7);
@@ -60,6 +61,7 @@ const figures = async () => {
 
 beforeAll(async () => {
   const d = await db();
+  await noInvoiceFee();
   const pick = (role: string, team?: string) => d.users.filter((u) => u.active && u.role === role && (!team || (u.teams ?? []).includes(team as never)));
   Object.assign(U, { manager: pick("MANAGER")[0], sales: pick("SALES", "SALES")[0], sales2: pick("SALES", "SALES")[1], ops: pick("OPERATOR", "OPS")[0], acc: pick("ACCOUNTANT")[0] });
   fund = d.finAccounts.find((a) => a.active && a.currency === "VND" && !a.supplierId)!.id;

@@ -120,7 +120,9 @@ const SETTINGS: Settings = {
   companyEmail: "sales@emoasiatravel.com",
   companyWebsite: "www.emoasiatravel.com",
   invoicePaymentInfo: "Bank transfer: [Demo bank account — replace in Settings]\nOnline card payment (OnePay) / Wise: link sent by your sales consultant\nPlease include the booking code in the transfer note.",
-  paymentMethods: ["Wise", "9pay", "Western Union", "Bank Transfer (cty)", "Bank Transfer (cá nhân)", "Tiền mặt", "PayPal"],
+  paymentFees: [{ method: "OnePay", pct: 3.5, fixed: 0 }],
+  invoiceFeeMethod: "OnePay",
+  paymentMethods: ["OnePay", "Wise", "9pay", "Western Union", "Bank Transfer (cty)", "Bank Transfer (cá nhân)", "Tiền mặt", "PayPal"],
   fundHolders: ["Công ty", "Kế toán", "Thủ quỹ"],
 };
 

@@ -28,6 +28,7 @@
 - Tiền vào do người không có quyền tài chính ghi (tiền khách, NCC hoàn, guide hoàn ứng) chờ Kế toán xác nhận (`needs_confirm`, `isLive` loại ra).
 - Nhận thiếu do phí: phí ghi `EXPENSE` danh mục `BANK_FEE`, `batch_id` = id khoản khách.
 - **Invoice**: `token` có sẵn từ lúc tạo; đã gửi hay chưa tính theo `versions` (`recordInvoiceSent`, `recordInvoicesInMessage`), sửa sau khi gửi hiện "Đã sửa sau vN". `saveInvoice` nhận `updatedAt`. Số USD 2 số lẻ qua `roundInv` / `lineTotal(l, currency)`. Biến tiền trong mẫu tin lấy qua `bookingMoneyVars`.
+- **Phí thanh toán** trên invoice (`InvoiceAdjustment.fee`): số tiền lấy từ `calc.fee`, không đọc `amount` đã lưu; so invoice với giá bán dùng `goodsTotal(calc)`; in / lưu qua `resolvedAdjustments`. Test tính tay theo giá bán gọi `noInvoiceFee()` (`tests/no-fee.ts`) vì dữ liệu mẫu tự thêm phí OnePay.
 - **Hoàn tiền khách** đi `src/app/actions/refunds.ts` (đề nghị `REFUND`, `assertRefundable`); `addPayment` không nhận hoàn.
 
 ## Tiền ra, NCC, guide

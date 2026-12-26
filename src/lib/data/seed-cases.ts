@@ -8,7 +8,7 @@ import { PRODUCT_TO_SERVICE, catalogCost, type Product, type Region } from "../d
 import { buildTourCode, nextBookingNo, salesTag } from "../domain/code";
 import { phoneKey } from "../domain/customer";
 import { addDays } from "../domain/dates";
-import { defaultInstallments, defaultInvoiceLines, invoiceNumber, invoiceTotals, type CustomerInvoice, type Installment } from "../domain/invoice";
+import { defaultInstallments, defaultInvoiceLines, invoiceNumber, invoiceTotals, feeLine, resolvedAdjustments, type CustomerInvoice, type Installment } from "../domain/invoice";
 import { quoteTotals, singleSupplementCost, singleSupplementSell, type Quote, type QuoteLine } from "../domain/quote";
 import { costRooms } from "../domain/quote-auto";
 import { IMPORT_COST_DESCRIPTION } from "../domain/suppliers";
@@ -184,17 +184,18 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   // ---------- Invoice + thanh toán + trả NCC ----------
   let tokenNo = 0;
   const token = () => `SeedInvoice${String(++tokenNo).padStart(2, "0")}abcdefgh234`;
-  const mkInvoice = (b: Booking, issued: ISODate, o: { currency?: "USD" | "VND"; sent?: boolean; installments?: Installment[]; no?: number; by?: ID } = {}) => {
+  const mkInvoice = (b: Booking, issued: ISODate, o: { currency?: "USD" | "VND"; sent?: boolean; installments?: Installment[]; no?: number; by?: ID; /** Khách trả bằng OnePay: có dòng phí thanh toán */ onepay?: boolean } = {}) => {
     const cur = o.currency ?? "USD";
     const inv: CustomerInvoice = {
       id: id("inv"), bookingId: b.id, invoiceNo: invoiceNumber(b.bookingNo, o.no ?? 1), issuedDate: issued, currency: cur, fxRate: rate,
       lines: defaultInvoiceLines(b, rate, cur), depositLandPct: 30, depositOtherPct: 100, installments: o.installments ?? defaultInstallments(issued, b.startDate),
-      adjustments: [], docMode: "INVOICE", versions: [], status: o.sent === false ? "DRAFT" : "SENT", token: token(),
+      adjustments: o.onepay ? [feeLine(db.settings.paymentFees, "OnePay")!] : [], docMode: "INVOICE", versions: [], status: o.sent === false ? "DRAFT" : "SENT", token: token(),
       sentAt: o.sent === false ? undefined : at(issued, "04:00"), viewCount: o.sent === false ? 0 : 1, createdById: o.by ?? b.salesId,
       firstViewedAt: o.sent === false ? undefined : at(issued, "10:00"), lastViewedAt: o.sent === false ? undefined : at(issued, "10:00"),
     };
     db.customerInvoices.push(inv);
     const t = invoiceTotals(inv);
+    inv.adjustments = resolvedAdjustments(inv, t);
     return { inv, deposit: t.totalDeposit, remaining: t.totalRemaining };
   };
   // Quỹ mẫu (module Tài chính) — tên trùng với "tài khoản" ghi ở các khoản thu / trả dưới đây
@@ -364,7 +365,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   // C6. Đang đi tour hôm nay — guide được tạm ứng, sẽ thu hộ phần còn lại
   {
     const { b } = mkTrip({ name: "Ms. Emily Davis", nationality: "United States", phone: "+1 212 555 0175", email: "emily.davis@example.com", sales: U.sales3, ops: U.ops2, source: "Website", received: -50, closed: -40, start: -3, adults: 3, plan: CENTRAL_5, margin: 0.23, status: "ACTIVE", opsStatus: "IN_PROGRESS" });
-    const { inv, deposit } = mkInvoice(b, T(-40));
+    const { inv, deposit } = mkInvoice(b, T(-40), { onepay: true });
     usd(b, inv.id, T(-38), deposit, "DEPOSIT", "OnePay", "OnePay");
     assign(b, centralGuide.id, centralDriver.id);
     Object.assign(b, { finalConfirmationAt: at(T(-5)) });

@@ -19,6 +19,7 @@ import { addDays, todayISO } from "@/lib/domain/dates";
 import { fundBalances } from "@/lib/domain/finance/txn";
 import type { User } from "@/lib/domain/types";
 import { bookingInvoiceCalcs } from "@/lib/invoice-view";
+import { noInvoiceFee } from "./no-fee";
 
 vi.setConfig({ testTimeout: 60_000 });
 const q = async <T = Record<string, unknown>,>(t: string, p?: unknown[]) => (await sql()).query<T>(t, p);
@@ -43,6 +44,7 @@ async function report(b: string, o: Record<string, unknown>) {
 
 beforeAll(async () => {
   const d = await db();
+  await noInvoiceFee();
   const admin = d.users.find((u) => u.role === "ADMIN")!;
   const mk = async (role: string, teams: string[]) => { const id = await insert("app_user", { email: `mi${++n}@x`, name: `MI${n}`, role, teams }); return (await db()).users.find((u) => u.id === id)!; };
   U = { admin, acc: await mk("ACCOUNTANT", []), sales: await mk("SALES", ["SALES"]) };

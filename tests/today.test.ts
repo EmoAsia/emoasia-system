@@ -40,7 +40,7 @@ const bk = (p: Partial<Booking>): Booking => ({
   startDate: "2026-12-20", endDate: "2026-12-25", status: "ACTIVE", landTourVN: 0, landTourIntl: 0, airfare: 0, opsStatus: "NOT_SENT", ...p,
 });
 const fin = (p: Partial<BookingFinance>): BookingFinance => ({
-  price: 100, sold: 100, fxProfit: 0, unbooked: 0, drift: 0, inRate: 1, revenue: 100, awaiting: 0, refundDue: 0, cost: 0, profit: 100, marginPct: 100, minMargin: 17, marginFlag: null, paid: 0, receivable: 100, dues: [], overpaid: 0, overdue: 0, credited: 0, fxDiff: 0, holding: 0,
+  price: 100, sold: 100, fxProfit: 0, feeProfit: 0, feesIn: 0, unbooked: 0, drift: 0, inRate: 1, revenue: 100, awaiting: 0, refundDue: 0, cost: 0, profit: 100, marginPct: 100, minMargin: 17, marginFlag: null, paid: 0, receivable: 100, dues: [], overpaid: 0, overdue: 0, credited: 0, fxDiff: 0, holding: 0,
   supplierPaid: 0, supplierDue: 0, supplierOver: 0, ended: false, pendingServices: 0, ...p,
 });
 
