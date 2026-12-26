@@ -1,38 +1,41 @@
 "use server";
 
-import { createGuideAdvanceRequest } from "@/lib/data/payment-requests";
-
 /**
  * Module Tài chính (docs/ACCOUNTING-BASIC.md): form "+ Thu / chi", huỷ giao dịch / lô trả gộp,
- * quỹ & số dư đầu kỳ, danh mục thu chi, số HĐ VAT đầu ra. Mọi khoản tiền ghi qua recordTxn() (lib/data/fin-txn.ts).
+ * quỹ & số dư đầu kỳ, trả trước NCC, danh mục thu chi, số HĐ VAT đầu ra. Mọi khoản tiền ghi qua recordTxn() (lib/data/fin-txn.ts).
+ * Hoàn tiền khách, NCC hoàn: actions/refunds.ts; tạm ứng + quyết toán guide: actions/guide-settle.ts.
  */
 import { findBookingByRef } from "@/lib/domain/code";
 import { stripThousands } from "@/lib/domain/money-text";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { recordTxn, sentBefore, voidTxns } from "@/lib/data/fin-txn";
-import { fundError } from "@/lib/data/funds";
-import { assertPayable, PayError, txOrError } from "@/lib/data/pay-guard";
+import { ensurePrepaidFund, fundError } from "@/lib/data/funds";
+import { assertPayable, assertRefundable, assertSupplierRefund, guideHeld, lockBookings, PayError, txOrError } from "@/lib/data/pay-guard";
 import { claimForOnlyInvoice } from "@/lib/data/customer-pay";
 import { rowsOf } from "@/lib/data/core-cache";
 import { audit, computeView, db } from "@/lib/data/repo";
 import { confirmed, customerPayWarning } from "@/lib/domain/pay-check";
 import { insertRow, updateRow } from "@/lib/data/rows";
-import { sql } from "@/lib/data/sql";
+import { sql, type Query } from "@/lib/data/sql";
 import { notifyUnverifiedPay, unverifiedBankSuppliers } from "@/lib/data/supplier-pay-guard";
+import { notifySales, sendNotice } from "@/lib/data/trip-notify";
 import { TXN_KIND_LABEL } from "@/lib/domain/labels";
 import { serviceAmount } from "@/lib/domain/finance";
 import { FIN_ACCOUNT_KINDS, PL_GROUPS, TXN_KINDS, type TxnKind } from "@/lib/domain/finance/types";
 import { missingPayee } from "@/lib/domain/suppliers";
 import { todayISO } from "@/lib/domain/dates";
-import { canManageFinance, canManageFunds, canOperateBooking, canVoidTxn } from "@/lib/rbac";
+import type { FinTxn } from "@/lib/domain/finance/types";
+import type { Booking } from "@/lib/domain/types";
+import { canManageFinance, canManageFunds, canVoidTxn } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
 export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean };
 
 const opt = z.string().trim().max(500).optional().transform((v) => (v ? v : undefined));
 const uuidOpt = z.string().uuid().optional().or(z.literal("")).transform((v) => v || undefined);
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày");
+/** Ngày tiền đã vào / ra: gõ nhầm năm là khoản đó mất khỏi báo cáo tháng */
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày").refine((v) => v <= todayISO(), "Ngày không sau hôm nay");
 
 function fe(e: z.ZodError) {
   const out: Record<string, string> = {};
@@ -72,7 +75,7 @@ const TxnSchema = z.object({
 });
 
 /** Cần chọn quỹ (tiền thật vào / ra quỹ nào) */
-const NEEDS_FUND: TxnKind[] = ["CUSTOMER_IN", "CUSTOMER_REFUND", "SUPPLIER_PAY", "EXPENSE", "INCOME", "TRANSFER", "GUIDE_ADVANCE", "GUIDE_RETURN"];
+const NEEDS_FUND: TxnKind[] = ["CUSTOMER_IN", "CUSTOMER_REFUND", "SUPPLIER_PAY", "SUPPLIER_REFUND", "EXPENSE", "INCOME", "TRANSFER", "GUIDE_ADVANCE", "GUIDE_RETURN"];
 
 /** Form "+ Thu / chi" ở Tài chính › Thu chi */
 export async function saveTxn(_: FormState, form: FormData): Promise<FormState> {
@@ -106,7 +109,6 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
     case "CUSTOMER_IN":
     case "CUSTOMER_REFUND":
       if (!bk) return { fieldErrors: { bookingCode: "Nhập số booking" } };
-      if (v.date > todayISO()) return { fieldErrors: { date: "Ngày trả không sau hôm nay" } };
       {
         const odd = customerPayWarning({ kind: v.kind, date: v.date, amount, currency: v.currency, originalAmount: v.currency === "USD" ? v.amount : undefined }, rowsOf(d.finTxns, "bookingId", bk.id).filter((x) => !x.voidedAt), computeView(d, bk).finance, bk.status === "CANCELLED");
         if (odd && !confirmed(v.confirm, odd)) return { fieldErrors: { confirm: odd } };
@@ -118,10 +120,15 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
       const paid = d.supplierPayments.filter((x) => x.opsServiceId === sv.id).reduce((t, x) => t + x.amount, 0);
       if (amount > serviceAmount(sv) - paid + 0.5) return { fieldErrors: { amount: `Dịch vụ chỉ còn phải trả ${Math.round(serviceAmount(sv) - paid).toLocaleString("vi-VN")}đ` } };
       bookingId = sv.bookingId;
-      unverified = await unverifiedBankSuppliers([sv.supplierId]);
+      // Trả bằng tiền trả trước thì không chuyển khoản nữa
+      unverified = fund(v.accountId)?.supplierId ? [] : await unverifiedBankSuppliers([sv.supplierId]);
       if (unverified.length && v.confirmUnverified !== "on") return { error: "Tài khoản ngân hàng của NCC chưa được xác minh — tick xác nhận để vẫn ghi" };
       break;
     }
+    case "SUPPLIER_REFUND":
+      if (!sv) return { fieldErrors: { serviceId: "Chọn dịch vụ NCC hoàn tiền" } };
+      bookingId = sv.bookingId;
+      break;
     case "EXPENSE":
     case "INCOME": {
       const c = d.finCategories.find((x) => x.id === v.categoryId && x.active);
@@ -140,24 +147,34 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
     case "GUIDE_RETURN":
       if (!d.resources.some((r) => r.id === v.resourceId && r.kind === "GUIDE")) return { fieldErrors: { resourceId: "Chọn guide" } };
       if (sv) bookingId = sv.bookingId;
+      // Tiền guide quyết toán theo từng tour; guide chi phải thành chi phí của một dịch vụ
+      if (!bookingId) return { fieldErrors: { bookingCode: "Nhập số booking" } };
+      if (v.kind === "GUIDE_SPEND" && !sv) return { fieldErrors: { serviceId: "Chọn dịch vụ guide đã trả" } };
       break;
   }
   const s = await sql();
   const res = await txOrError(s, async (q) => {
-    if (sv && (v.kind === "SUPPLIER_PAY" || v.kind === "GUIDE_SPEND")) await assertPayable(q, [{ serviceId: sv.id, amount }]);
+    if (sv && (v.kind === "SUPPLIER_PAY" || v.kind === "GUIDE_SPEND")) await assertPayable(q, [{ serviceId: sv.id, amount }], { byGuide: v.kind === "GUIDE_SPEND" });
+    if (sv && v.kind === "SUPPLIER_REFUND") await assertSupplierRefund(q, sv.id, amount);
+    if (v.kind === "CUSTOMER_REFUND") await assertRefundable(q, bookingId!, { amount, currency: v.currency, originalAmount: v.currency === "USD" ? v.amount : undefined });
+    if (v.kind === "GUIDE_RETURN") {
+      await lockBookings(q, [bookingId!]);
+      const held = await guideHeld(q, bookingId!, v.resourceId!);
+      if (amount > held + 0.5) throw new PayError(`Guide chỉ còn giữ ${Math.max(0, Math.round(held)).toLocaleString("vi-VN")}đ của tour này`);
+    }
     const txnId = await recordTxn(q, {
       id: v.opId, kind: v.kind, date: v.date, amount, currency: v.currency, originalAmount: v.currency === "USD" ? v.amount : undefined, fxRate: v.currency === "USD" ? fx : undefined,
       accountId: v.accountId, toAccountId: v.kind === "TRANSFER" ? v.toAccountId : undefined,
       categoryId: v.kind === "EXPENSE" || v.kind === "INCOME" ? v.categoryId : undefined,
-      bookingId, opsServiceId: v.kind === "SUPPLIER_PAY" || v.kind === "GUIDE_SPEND" ? sv?.id : undefined,
+      bookingId, opsServiceId: v.kind === "SUPPLIER_PAY" || v.kind === "SUPPLIER_REFUND" || v.kind === "GUIDE_SPEND" ? sv?.id : undefined,
       resourceId: v.kind.startsWith("GUIDE_") ? v.resourceId : undefined,
       payKind: v.kind === "CUSTOMER_IN" ? v.payKind ?? "BALANCE" : undefined,
       method: v.method, ref: v.ref, counterparty: v.counterparty, note: v.note, createdById: user.id,
       ...(v.kind === "EXPENSE" || v.kind === "INCOME" ? { recognizedMonth: v.recognizedMonth, hasInvoice: v.hasInvoice === "on" } : {}),
     });
     if (isCustomer && bookingId) await claimForOnlyInvoice(q, bookingId);
-    if (v.kind === "SUPPLIER_PAY" && sv) {
-      await insertRow(q, "ops_log", { bookingId: sv.bookingId, date: todayISO(), content: `Trả NCC ${sv.supplierName ?? ""}: ${sv.description} · ${amount.toLocaleString("vi-VN")}đ (Tài chính)`, byId: user.id });
+    if ((v.kind === "SUPPLIER_PAY" || v.kind === "SUPPLIER_REFUND") && sv) {
+      await insertRow(q, "ops_log", { bookingId: sv.bookingId, date: todayISO(), content: `${TXN_KIND_LABEL[v.kind]} ${sv.supplierName ?? ""}: ${sv.description} · ${amount.toLocaleString("vi-VN")}đ (Tài chính)`, byId: user.id });
     }
     return txnId;
   });
@@ -183,7 +200,8 @@ export async function setTxnFund(ids: string[], accountId: string): Promise<{ er
   // Tiền VND vào quỹ USD: chốt tỉ giá lúc ghi như recordTxn
   const done = await (await sql()).query<{ id: string }>(
     `UPDATE app.fin_txn SET account_id = $2, fx_rate = CASE WHEN $3 AND currency = 'VND' THEN COALESCE(fx_rate, $4) ELSE fx_rate END, updated_at = now()
-      WHERE id = ANY($1::uuid[]) AND account_id IS NULL AND voided_at IS NULL AND NOT needs_confirm AND kind NOT IN ('GUIDE_SPEND', 'TRANSFER') RETURNING id`,
+      WHERE id = ANY($1::uuid[]) AND account_id IS NULL AND voided_at IS NULL AND NOT needs_confirm AND kind NOT IN ('GUIDE_SPEND', 'TRANSFER')
+        AND NOT (kind = 'CUSTOMER_IN' AND resource_id IS NOT NULL) RETURNING id`,
     [ids, accountId, usd, d.settings.usdRate],
   );
   if (!done.length) return { error: "Giao dịch đã có quỹ hoặc vừa bị huỷ — tải lại trang" };
@@ -192,10 +210,24 @@ export async function setTxnFund(ids: string[], accountId: string): Promise<{ er
   return { ok: true };
 }
 
-/** Huỷ một giao dịch hoặc cả lô trả gộp (không xoá cứng; ghi lý do + nhật ký) */
+/** Đề nghị "Đã chi" mà mọi khoản chi bị huỷ → quay về Chờ ngân hàng duyệt (chi lại đúng quỹ / ngày, hoặc từ chối); báo người đề nghị */
+async function reopenRequests(q: Query, ts: FinTxn[], bookings: Map<string, Booking>, actorId: string, why: string) {
+  const ids = [...new Set(ts.map((t) => t.paymentRequestId).filter((x): x is string => !!x))];
+  if (!ids.length) return;
+  const back = await q<{ id: string; supplier_name: string | null; amount: number; requested_by_id: string | null }>(
+    `UPDATE app.payment_request p SET status = 'ORDERED', paid_by_id = NULL, paid_at = NULL, paid_date = NULL, paid_account_id = NULL
+      WHERE p.id = ANY($1::uuid[]) AND p.status = 'PAID' AND NOT EXISTS (SELECT 1 FROM app.fin_txn t WHERE t.payment_request_id = p.id AND t.voided_at IS NULL)
+      RETURNING p.id, p.supplier_name, p.amount, p.requested_by_id`, [ids]);
+  for (const r of back) {
+    const b = bookings.get(ts.find((t) => t.paymentRequestId === r.id && t.bookingId)?.bookingId ?? "");
+    if (b && r.requested_by_id) await sendNotice(q, b, actorId, [r.requested_by_id], `Khoản chi ${r.supplier_name ?? ""} ${Math.round(Number(r.amount)).toLocaleString("vi-VN")}đ đã huỷ, đề nghị quay về Chờ ngân hàng duyệt: ${why}`, "BOOKING_CHANGED");
+  }
+}
+
+/** Huỷ một giao dịch hoặc cả lô trả gộp (không xoá cứng; ghi lý do + nhật ký, báo người đã ghi) */
 export async function voidTxn(target: { id?: string; batchId?: string }, reason: string): Promise<{ error?: string; ok?: boolean; count?: number }> {
   const user = await requireUser();
-  const why = reason.trim();
+  const why = reason.trim().slice(0, 500);
   if (!why) return { error: "Nhập lý do huỷ" };
   const d = await db();
   // Khoản khách kèm phí ngân hàng công ty chịu (ghi lúc xác nhận tiền về, cùng batchId = id khoản khách): huỷ thì huỷ cả hai
@@ -206,18 +238,59 @@ export async function voidTxn(target: { id?: string; batchId?: string }, reason:
   // Chi / thu gắn booking nằm trong lãi tour đã chốt (cùng luật với lúc ghi)
   const closed = ts.find((t) => (t.kind === "EXPENSE" || t.kind === "INCOME") && t.bookingId && d.bookings.find((b) => b.id === t.bookingId)?.opsStatus === "COMPLETED");
   if (closed) return { error: `Tour ${d.bookings.find((b) => b.id === closed.bookingId)?.bookingNo} đã hoàn tất — mở lại tour trước khi huỷ khoản này` };
+  const bookings = new Map(d.bookings.map((b) => [b.id, b]));
   const s = await sql();
-  const n = await s.tx(async (q) => {
-    const count = await voidTxns(q, ts.map((t) => t.id), user.id, why.slice(0, 500));
+  const res = await txOrError(s, async (q) => {
+    const count = await voidTxns(q, ts.map((t) => t.id), user.id, why);
+    if (!count) throw new PayError("Giao dịch vừa được người khác huỷ — tải lại trang");
     for (const bookingId of new Set(ts.map((t) => t.bookingId).filter((x): x is string => !!x))) {
-      const sum = ts.filter((t) => t.bookingId === bookingId).reduce((a, t) => a + t.amount, 0);
-      await insertRow(q, "ops_log", { bookingId, date: todayISO(), content: `Huỷ giao dịch ${sum.toLocaleString("vi-VN")}đ: ${why}`, byId: user.id });
+      const mine = ts.filter((t) => t.bookingId === bookingId), b = bookings.get(bookingId);
+      // Phí ngân hàng đi kèm khoản khách không phải khoản người dùng bấm huỷ
+      const main = mine.filter((t) => target.batchId || t.id === target.id);
+      const text = `Huỷ ${TXN_KIND_LABEL[main[0].kind].toLowerCase()} ${main.reduce((a, t) => a + t.amount, 0).toLocaleString("vi-VN")}đ: ${why}`;
+      await insertRow(q, "ops_log", { bookingId, date: todayISO(), content: text, byId: user.id });
+      if (!b) continue;
+      if (mine.some((t) => t.kind === "CUSTOMER_IN" || t.kind === "CUSTOMER_REFUND")) await notifySales(q, b, user, `${user.name} · ${text} (${b.bookingNo})`);
+      else await sendNotice(q, b, user.id, mine.map((t) => t.createdById ?? ""), `${user.name} · ${text} (${b.bookingNo})`, "BOOKING_CHANGED");
     }
+    await reopenRequests(q, ts, bookings, user.id, why);
     return count;
   });
+  if ("error" in res) return { error: res.error };
   await audit(user.id, "fin_txn", target.id, target.batchId ? "void_batch" : "void", { batchId: target.batchId, ids: ts.map((t) => t.id), total: ts.reduce((a, t) => a + t.amount, 0), reason: why });
   touch();
-  return { ok: true, count: n };
+  return { ok: true, count: res.value };
+}
+
+const PrepaidSchema = z.object({
+  direction: z.enum(["IN", "OUT"]),
+  date,
+  amount: z.preprocess(stripThousands, z.coerce.number({ invalid_type_error: "Nhập số" }).positive("Nhập số tiền")),
+  accountId: z.string().uuid("Chọn quỹ"),
+  method: opt,
+  note: opt,
+});
+
+/** Trả trước NCC: nạp từ quỹ công ty (IN) hoặc NCC chuyển trả lại (OUT) — chuyển quỹ, không phải chi phí */
+export async function movePrepaid(supplierId: string, _: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!canManageFinance(user)) return { error: "Chỉ Kế toán / Quản lý ghi trả trước NCC" };
+  const p = PrepaidSchema.safeParse(Object.fromEntries(form));
+  if (!p.success) return { fieldErrors: fe(p.error) };
+  const v = p.data;
+  const d = await db();
+  const s = d.suppliers.find((x) => x.id === supplierId);
+  if (!s) return { error: "Không tìm thấy NCC" };
+  if (!d.finAccounts.some((a) => a.id === v.accountId && a.active && !a.supplierId)) return { fieldErrors: { accountId: "Chọn quỹ" } };
+  const res = await txOrError(await sql(), async (q) => {
+    const prepaid = await ensurePrepaidFund(q, s.id);
+    const [from, to] = v.direction === "IN" ? [v.accountId, prepaid] : [prepaid, v.accountId];
+    return recordTxn(q, { kind: "TRANSFER", date: v.date, amount: Math.round(v.amount), accountId: from, toAccountId: to, counterparty: s.name, method: v.method, note: v.note, createdById: user.id });
+  });
+  if ("error" in res) return { fieldErrors: { amount: res.error } };
+  await audit(user.id, "supplier", s.id, v.direction === "IN" ? "prepaid_in" : "prepaid_out", { amount: v.amount, date: v.date });
+  touch();
+  return { ok: true };
 }
 
 const FundSchema = z.object({
@@ -239,6 +312,7 @@ export async function saveFund(fundId: string | null, _: FormState, form: FormDa
   if (!p.success) return { fieldErrors: fe(p.error) };
   const v = p.data;
   const d = await db();
+  if (fundId && d.finAccounts.some((a) => a.id === fundId && a.supplierId)) return { error: "Quỹ trả trước quản lý ở hồ sơ NCC › Công nợ" };
   if (d.finAccounts.some((a) => a.id !== fundId && a.name.toLowerCase() === v.name.toLowerCase())) return { fieldErrors: { name: "Đã có quỹ trùng tên" } };
   // Người giữ chọn từ danh sách cấu hình; tên cũ đang gán (đã bỏ khỏi danh sách) vẫn giữ được
   const keptHolder = fundId ? d.finAccounts.find((a) => a.id === fundId)?.holder : undefined;
@@ -303,62 +377,6 @@ export async function setVatInvoiceNo(bookingId: string, _: FormState, form: For
   if (!b) return { error: "Không tìm thấy booking" };
   await updateRow((await sql()).query, "booking", b.id, { vatInvoiceNo: no || null });
   await audit(user.id, "booking", b.id, "vat_invoice_no", { from: b.vatInvoiceNo ?? null, to: no || null });
-  touch();
-  return { ok: true };
-}
-
-// ---------------- Tạm ứng guide ghi từ phiếu điều tour (điều hành phụ trách hoặc Kế toán) ----------------
-
-const GuideTxnSchema = z.object({
-  kind: z.enum(["GUIDE_ADVANCE", "GUIDE_RETURN", "GUIDE_SPEND"]),
-  date,
-  resourceId: z.string().uuid("Chọn guide"),
-  accountId: uuidOpt,
-  amount: z.preprocess(stripThousands, z.coerce.number({ invalid_type_error: "Nhập số" }).positive("Nhập số tiền")),
-  method: opt,
-  note: opt,
-});
-
-export async function saveGuideTxn(bookingId: string, _: FormState, form: FormData): Promise<FormState> {
-  const user = await requireUser();
-  const d = await db();
-  const b = d.bookings.find((x) => x.id === bookingId);
-  if (!b) return { error: "Không tìm thấy booking" };
-  if (!(canOperateBooking(user, b) || canManageFinance(user))) return { error: "Chỉ điều hành phụ trách hoặc Kế toán ghi được tạm ứng guide" };
-  const p = GuideTxnSchema.safeParse(Object.fromEntries(form));
-  if (!p.success) return { fieldErrors: fe(p.error) };
-  const v = p.data;
-  if (!d.resources.some((r) => r.id === v.resourceId && r.kind === "GUIDE")) return { fieldErrors: { resourceId: "Chọn guide" } };
-  // D26: điều hành (không có quyền tài chính) tạm ứng guide → đề nghị thanh toán, Kế toán chi
-  if (v.kind === "GUIDE_ADVANCE" && !canManageFinance(user)) {
-    const guideName = d.resources.find((r) => r.id === v.resourceId)?.name ?? "guide";
-    const rid = await (await sql()).tx((q) => createGuideAdvanceRequest(q, b, user.id, { resourceId: v.resourceId, amount: v.amount, note: v.note, guideName }));
-    await audit(user.id, "payment_request", rid, "create", { kind: "ADVANCE", amount: v.amount, bookingId: b.id });
-    touch();
-    return { ok: true };
-  }
-  if (v.kind === "GUIDE_RETURN" && !canManageFinance(user)) return { error: "Hoàn ứng do Kế toán ghi khi nhận tiền" };
-  if (v.kind !== "GUIDE_SPEND" && !v.accountId) return { fieldErrors: { accountId: "Chọn quỹ" } };
-  if (v.accountId && !d.finAccounts.some((a) => a.id === v.accountId && a.active)) return { fieldErrors: { accountId: "Quỹ không hợp lệ" } };
-  const res = await txOrError(await sql(), async (q) => {
-    if (v.kind === "GUIDE_RETURN" || (v.kind === "GUIDE_SPEND" && !canManageFinance(user))) {
-      // Không quá số guide đang giữ của tour này, tính lại sau khi khoá
-      await q("SELECT id FROM app.booking WHERE id = $1 FOR UPDATE", [b.id]);
-      const [h] = await q<{ n: number }>(`SELECT coalesce(sum(CASE kind WHEN 'GUIDE_ADVANCE' THEN amount ELSE -amount END), 0) AS n FROM app.fin_txn
-        WHERE booking_id = $1 AND resource_id = $2 AND kind IN ('GUIDE_ADVANCE', 'GUIDE_SPEND', 'GUIDE_RETURN') AND voided_at IS NULL`, [b.id, v.resourceId]);
-      if (v.amount > Number(h.n) + 0.5) throw new PayError(`Guide chỉ còn giữ ${Math.max(0, Math.round(Number(h.n))).toLocaleString("vi-VN")}đ của tour này`);
-    }
-    const txnId = await recordTxn(q, {
-      kind: v.kind, date: v.date, amount: Math.round(v.amount), resourceId: v.resourceId, bookingId: b.id,
-      accountId: v.kind === "GUIDE_SPEND" ? undefined : v.accountId, method: v.method, note: v.note,
-      createdById: user.id,
-    });
-    const guide = d.resources.find((r) => r.id === v.resourceId)?.name ?? "guide";
-    await insertRow(q, "ops_log", { bookingId: b.id, date: todayISO(), content: `${TXN_KIND_LABEL[v.kind]} ${guide}: ${Math.round(v.amount).toLocaleString("vi-VN")}đ`, byId: user.id });
-    return txnId;
-  });
-  if ("error" in res) return { fieldErrors: { amount: res.error } };
-  await audit(user.id, "fin_txn", res.value, "create", { kind: v.kind, amount: v.amount, bookingId: b.id, resourceId: v.resourceId });
   touch();
   return { ok: true };
 }

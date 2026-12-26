@@ -339,6 +339,7 @@ export interface SupplierPayment {
   id: ID;
   opsServiceId: ID;
   date: ISODate;
+  /** Âm = NCC hoàn lại */
   amount: number;
   note?: string;
   method?: string;

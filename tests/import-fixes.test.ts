@@ -230,7 +230,7 @@ const price = (id: string, productId: string, over: Partial<ProductPrice> = {}):
 function cat(over: Partial<Existing> = {}): Existing {
   return { suppliers: [HOTEL], contacts: [], contracts: [], products: [svc("a", "Vé A")], links: [], prices: [], cities: [], ...over };
 }
-const RC = { routes: [] as TransportRoute[], vehicles: [], prices: [] };
+const RC = { routes: [] as TransportRoute[], vehicles: [], rates: [], prices: [] };
 const simple = (rows: Partial<Record<SimpleTab, Record<string, ExportCell>[]>>) => Object.fromEntries((Object.keys(rows) as SimpleTab[]).map((t) => [t, sheet(rows[t]!.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v === null || v === undefined ? "" : String(v)]))), SIMPLE_COLUMNS[t].map((c) => c.key))]));
 const again = (e: Existing, edit: (r: Record<SimpleTab, Record<string, ExportCell>[]>) => void = () => {}, rc: Parameters<typeof expandSimple>[3] = RC) => { const r = exportSimpleRows(e, rc, TODAY); edit(r); return expandSimple(simple(r), {}, e, rc, TODAY); };
 
@@ -247,7 +247,7 @@ describe("danh mục 3 sheet gọn", () => {
   it("hai phòng đang dùng cùng tên, ghi tên trơn → lỗi, không tạo phòng thứ ba", () => {
     const e = cat({ products: [room("d1", "Deluxe"), room("d2", "Deluxe")] });
     expect(again(e).issues).toEqual([]);
-    const x = again(e, (r) => { r.ROOMS = [{ ...r.ROOMS[0], "loại phòng": "Deluxe", thường: 5 }]; });
+    const x = again(e, (r) => { r.ROOMS = [{ ...r.ROOMS[0], "loại phòng": "Deluxe", thường: 500_000 }]; });
     expect(x.issues.map((i) => i.message)).toEqual([expect.stringMatching(/2 phòng/)]);
     expect(x.book.PRODUCTS).toBeUndefined();
   });
@@ -256,10 +256,12 @@ describe("danh mục 3 sheet gọn", () => {
     expect(again(e).book.RATES).toBeUndefined();
     expect(again(e, (r) => { r.SERVICES.reverse(); }).book.RATES).toBeUndefined();
   });
-  it("hai dịch vụ trùng hẳn tên: bỏ bớt 1 dòng trong file → lỗi, không ghi nhầm giá", () => {
-    const e = cat({ products: [svc("z", "Vé B"), svc("y", "Vé B")], prices: [price("1", "z", { cost: 111 }), price("2", "y", { cost: 222 })] });
+  it("hai dịch vụ trùng hẳn tên: file xuất nhận đúng dịch vụ theo mã ẩn; file không có mã mà thiếu dòng → lỗi, không ghi nhầm giá", () => {
+    const e = cat({ products: [svc("z", "Vé B"), svc("y", "Vé B")], prices: [price("1", "z", { cost: 111_000 }), price("2", "y", { cost: 222_000 })] });
     expect(again(e).issues).toEqual([]);
-    const x = again(e, (r) => { r.SERVICES.shift(); });
+    const y = again(e, (r) => { r.SERVICES = r.SERVICES.filter((v) => v["giá vốn"] === 222_000).map((v) => ({ ...v, "giá vốn": 230_000 })); });
+    expect([y.issues, y.book.RATES!.rows.map((r) => [r.product_code, r.cost])]).toEqual([[], [["TKT-Y", "230000"]]]);
+    const x = again(e, (r) => { r.SERVICES.shift(); r.SERVICES[0]._goc = null; });
     expect(x.issues.map((i) => i.message)).toEqual([expect.stringMatching(/2 dịch vụ/)]);
     expect(x.book.RATES).toBeUndefined();
   });
@@ -277,6 +279,88 @@ describe("danh mục 3 sheet gọn", () => {
     const rc = { ...RC, routes: [rt("r1", "Hà Nội – Sapa", []), rt("r2", "Hà Nội – Lào Cai", ["Hà Nội - Sapa"])] };
     const x = again(cat(), (r) => { r.ROUTES = [{ tuyến: "Hà Nội – Sapa", km: 320 }]; }, rc);
     expect(x.routes.map((r) => [r.id, r.km])).toEqual([["r1", 320]]);
+  });
+});
+
+describe("file xuất nhập lại: chỉ ghi chỗ đã sửa (cột ẩn _goc)", () => {
+  const D = { products: [room("dlx", "Deluxe"), svc("a", "Vé A")] };
+  /** Xuất từ `was`, sửa file, nhập khi app đang là `now` */
+  const later = (was: Existing, now: Existing, edit: (r: Record<SimpleTab, Record<string, ExportCell>[]>) => void) => {
+    const r = exportSimpleRows(was, RC, TODAY); edit(r);
+    const x = expandSimple(simple(r), {}, now, RC, TODAY);
+    return { x, p: planTemplateImport(x.book, now, TODAY) };
+  };
+  const costs = (p: ReturnType<typeof planTemplateImport>, code: string) => p.ops.rates.find((g) => g.productCode === code)?.rows.map((r) => [r.values.validFrom, r.values.validTo, Number(r.values.cost)]);
+
+  it("app sửa giá sau khi xuất: dòng không sửa không trả giá về cũ; ô sửa đè lên giá mới thì cảnh báo", () => {
+    const was = cat({ ...D, prices: [price("1", "a", { cost: 800_000 }), price("2", "dlx", { cost: 1_000_000 })] });
+    const now = cat({ ...D, prices: [price("1", "a", { cost: 850_000 }), price("2", "dlx", { cost: 1_100_000 })] });
+    expect(later(was, now, () => {}).x.book).toEqual({});
+    const { x, p } = later(was, now, (r) => { r.ROOMS[0]["thường"] = 1_050_000; });
+    expect(costs(p, "TKT-A")).toBeUndefined();
+    expect(costs(p, "HTL-A-DLX")).toEqual([["2026-01-01", "2026-12-31", 1_050_000]]);
+    expect(x.issues.map((i) => [i.level, i.message])).toEqual([["warning", expect.stringMatching(/1\.100\.000.*1\.000\.000/)]]);
+  });
+  it("phòng trùng giá: thứ tự dòng trong DB đổi vẫn không ghi đè; ghi số khác thì chỉ giữ số mới", () => {
+    const two = [price("1", "dlx", { cost: 7_400_000 }), price("2", "dlx", { cost: 2_100_000 })], e = cat({ ...D, prices: two }), rev = cat({ ...D, prices: [...two].reverse() });
+    expect([exportSimpleRows(e, RC, TODAY).ROOMS[0]["thường"], exportSimpleRows(rev, RC, TODAY).ROOMS[0]["thường"]]).toEqual([7_400_000, 7_400_000]);
+    const noOrigin = (r: Record<SimpleTab, Record<string, ExportCell>[]>) => { r.ROOMS[0]._goc = null; };
+    expect(later(e, rev, noOrigin).x.book.RATES).toBeUndefined();
+    expect(costs(later(e, rev, (r) => { r.ROOMS[0]["thường"] = 5_000_000; }).p, "HTL-A-DLX")).toEqual([["2026-01-01", "2026-12-31", 5_000_000]]);
+  });
+  it("sửa đến ngày = đổi hạn khung giá đó, không thêm dòng trùng; khung cũ còn trong file thì báo", () => {
+    const e = cat({ ...D, prices: [price("1", "dlx", { cost: 950_000 }), price("2", "dlx", { cost: 1_200_000, dayType: "WEEKEND" })] });
+    for (const origin of [true, false]) {
+      const { x, p } = later(e, e, (r) => { Object.assign(r.ROOMS[0], { "đến ngày": "2027-12-31", thường: 900_000, ...(origin ? {} : { _goc: null }) }); });
+      expect(x.issues).toEqual([]);
+      expect(costs(p, "HTL-A-DLX")!.sort()).toEqual([["2026-01-01", "2027-12-31", 1_200_000], ["2026-01-01", "2027-12-31", 900_000]]);
+      expect(p.tabs.ROOMS!.changes[0].fields!.find((f) => f.to === "900.000")).toMatchObject({ from: "950.000 (01/01/2026 – 31/12/2026)" });
+    }
+    expect(later(e, e, (r) => { r.ROOMS.push({ ...r.ROOMS[0], "đến ngày": "2027-12-31", thường: 900_000 }); }).x.issues).toEqual([expect.objectContaining({ level: "error", row: 3, message: expect.stringMatching(/cùng ngày bắt đầu/) })]);
+    // Dòng chép sang năm sau: thêm khung mới, giữ khung cũ
+    expect(costs(later(e, e, (r) => { r.ROOMS.push({ ...r.ROOMS[0], "từ ngày": "2027-01-01", "đến ngày": "2027-12-31" }); }).p, "HTL-A-DLX")).toHaveLength(4);
+  });
+  it("bảng chênh lệch: giá cũ → giá mới đúng dòng, đếm theo dòng sheet, cảnh báo gõ thừa số 0", () => {
+    const e = cat({ ...D, prices: [price("1", "dlx", { cost: 1_350_000 }), price("2", "dlx", { season: "PEAK", validFrom: "2026-12-20", cost: 1_800_000 })] });
+    const { p } = later(e, e, (r) => { r.ROOMS[0]["thường"] = 13_500_000; });
+    expect(p.tabs.RATES).toBeUndefined();
+    expect(p.tabs.ROOMS).toMatchObject({ create: 0, update: 1, changes: [{ row: 2, kind: "update", fields: [{ field: "Thường 01/01/2026 – 31/12/2026", from: "1.350.000", to: "13.500.000" }] }] });
+    expect(p.issues).toContainEqual(expect.objectContaining({ level: "warning", tab: "ROOMS", row: 2, message: expect.stringMatching(/\+900%/) }));
+    expect(p.ops.rates[0].changes).toEqual([{ label: "Thường 01/01/2026 – 31/12/2026", from: "1.350.000", to: "13.500.000" }]);
+    expect(later(e, e, (r) => { r.ROOMS[0]["thường"] = 950; }).x.issues).toEqual([expect.objectContaining({ level: "error", message: expect.stringMatching(/950\.000/) })]);
+  });
+  it("giá USD, giá theo số khách: ghi rõ ở cột ghi chú, không nhận giá VND chồng lên giá USD", () => {
+    const e = cat({ ...D, prices: [price("1", "dlx", { cost: 95, currency: "USD" }), price("2", "a", { cost: 850_000 }), price("3", "a", { cost: 990_000, minPax: 1, maxPax: 2 })] });
+    const r = exportSimpleRows(e, RC, TODAY);
+    expect([r.ROOMS[0]["ghi chú"], r.SERVICES[0]["ghi chú"]]).toEqual([expect.stringMatching(/USD 95/), expect.stringMatching(/1–2 khách 990\.000/)]);
+    expect(later(e, e, (x) => { x.ROOMS[0]["thường"] = 2_200_000; }).x.issues).toEqual([expect.objectContaining({ level: "error", message: expect.stringMatching(/USD/) })]);
+    expect(later(e, e, (x) => { x.SERVICES[0]["giá vốn"] = 860_000; }).x.issues).toEqual([expect.objectContaining({ level: "warning" })]);
+  });
+  it("giá từ ngày muộn hơn = giá mới từ ngày đó, giá cũ giữ nguyên", () => {
+    const e = cat({ ...D, prices: [price("1", "a", { validTo: "2027-12-31", cost: 250_000 })] });
+    const { x, p } = later(e, e, (r) => { Object.assign(r.SERVICES[0], { "giá vốn": 280_000, "giá từ ngày": "2027-07-01" }); });
+    expect(x.issues).toEqual([]);
+    expect(costs(p, "TKT-A")).toEqual([["2026-01-01", "2027-12-31", 250_000], ["2027-07-01", "2027-12-31", 280_000]]);
+    expect(later(e, e, (r) => { Object.assign(r.SERVICES[0], { "giá vốn": 280_000, "giá từ ngày": "2025-07-01" }); }).x.issues[0].level).toBe("error");
+  });
+  it("phòng / dịch vụ đang ngưng mà file ghi tới → dùng lại, thấy trong bảng chênh lệch", () => {
+    const e = cat({ products: [room("dlx", "Deluxe", { active: false }), svc("a", "Vé A", { active: false })], prices: [price("1", "a")] });
+    const x = expandSimple(simple({ ROOMS: [{ ncc: "Khách sạn A", "loại phòng": "Deluxe", thường: 900_000, "từ ngày": "2026-01-01", "đến ngày": "2026-12-31" }], SERVICES: [{ loại: "Vé thắng cảnh", tên: "Vé A", "giá vốn": 120_000 }] }), {}, e, RC, TODAY);
+    const p = planTemplateImport(x.book, e, TODAY);
+    expect(errs({ issues: [...x.issues, ...p.issues] })).toEqual([]);
+    expect(p.ops.products.map((o) => [o.id, o.values.active])).toEqual([["dlx", true], ["a", true]]);
+    expect(p.tabs.ROOMS!.changes[0].fields!.map((f) => f.field)).toContain("active");
+  });
+  it("phòng giá 0: file vừa xuất nhập lại được", () => {
+    const e = cat({ ...D, prices: [price("1", "dlx", { cost: 0 })] });
+    expect(later(e, e, (r) => { r.ROOMS[0]["cao điểm"] = 500_000; }).x.issues).toEqual([]);
+  });
+  it("sheet Xe: ghi giá trọn 1 loại xe cho tuyến đang theo km → các loại xe khác giữ giá đang tính", () => {
+    const vs = [7, 16, 45].map((n) => ({ id: `v${n}`, name: `${n} chỗ`, seats: n, active: true, autoPick: true })) as unknown as typeof RC.vehicles;
+    const rc = { routes: [{ id: "r1", code: "HN-NB", name: "Hà Nội – Ninh Bình", aliases: [], active: true, region: "NORTH", km: 220 }] as unknown as TransportRoute[], vehicles: vs, prices: [], rates: [["v7", 8_000], ["v16", 10_000], ["v45", 19_000]].map(([vehicleTypeId, perKm]) => ({ region: "NORTH", vehicleTypeId, perKm })) } as unknown as Parameters<typeof expandSimple>[3];
+    const x = again(cat(), (r) => { r.ROUTES[0]["giá trọn 16 chỗ"] = 2_300_000; }, rc);
+    expect(x.routes[0].prices).toEqual([{ vehicleTypeId: "v16", price: 2_300_000 }, { vehicleTypeId: "v7", price: 1_760_000 }, { vehicleTypeId: "v45", price: 4_180_000 }]);
+    expect(x.routeTab!.changes[0].fields).toContainEqual({ field: "cách tính", from: "theo km", to: expect.stringMatching(/7 chỗ 1\.760\.000/) });
   });
 });
 
