@@ -114,7 +114,7 @@ Giữ bảng, thêm cột:
 |---|---|
 | `supplier_id` | Trống = **giá chuẩn**; có = **giá NCC** |
 | `contract_id` | Hợp đồng nguồn của giá NCC |
-| `currency` | `VND` (mặc định) / `USD` — báo giá quy đổi theo tỉ giá của báo giá rồi chụp lại |
+| `currency` | `VND` (mặc định) / `USD` — báo giá quy đổi theo tỷ giá của báo giá rồi chụp lại |
 | `pax_type` | `ALL` · `ADULT` (dòng cũ có thể là `CHILD` · `INFANT`: chỉ lưu, không dùng tính tiền — giá trẻ em theo % của báo giá, form chỉ còn Mọi khách / Người lớn) |
 | `vat_included` | `TRUE` / `FALSE` / trống (chưa rõ) |
 
@@ -263,7 +263,7 @@ Mọi kiểm tra ở server (`src/lib/rbac.ts`: thêm `canEditSupplierRates`, `c
 | GĐ | Nội dung | Migration |
 |---|---|---|
 | **1. NCC chuẩn** | Cột mới của `supplier` + `supplier_contact` / `supplier_bank_account` / `supplier_contract`; chép dữ liệu cột cũ sang; trang `/suppliers` + chi tiết; Tạo NCC nhanh; bắt buộc `supplier_id` khi xác nhận dịch vụ / trả NCC; công cụ **gộp tên NCC gõ tay** (xem trước, ghi `audit_log`) | `0121_supplier_master.sql` — **xong** |
-| **2. Dịch vụ & giá NCC** | `product.code / service_code / option_label / name_en / vehicle_seats`; `supplier_product`; cột mới `product_price`; `priceFor` theo NCC + loại khách + tiền tệ; tab Giá NCC; tự điền NCC + giá khi tạo phiếu điều tour; `groupProducts` theo `service_code`; khách sạn theo hạng phòng trong báo giá | `0122_catalog_rates.sql` — **xong** (thẻ *Nhà cung cấp* ở trang dịch vụ; tab *Dịch vụ & giá* ở hồ sơ NCC sửa giá ngay trong bảng — quyền Ops Manager / Quản lý; bản chốt báo giá → phiếu điều tour chọn NCC mặc định + giá NCC, USD đổi theo tỉ giá, không có giá NCC thì giữ giá vốn báo giá) |
+| **2. Dịch vụ & giá NCC** | `product.code / service_code / option_label / name_en / vehicle_seats`; `supplier_product`; cột mới `product_price`; `priceFor` theo NCC + loại khách + tiền tệ; tab Giá NCC; tự điền NCC + giá khi tạo phiếu điều tour; `groupProducts` theo `service_code`; khách sạn theo hạng phòng trong báo giá | `0122_catalog_rates.sql` — **xong** (thẻ *Nhà cung cấp* ở trang dịch vụ; tab *Dịch vụ & giá* ở hồ sơ NCC sửa giá ngay trong bảng — quyền Ops Manager / Quản lý; bản chốt báo giá → phiếu điều tour chọn NCC mặc định + giá NCC, USD đổi theo tỷ giá, không có giá NCC thì giữ giá vốn báo giá) |
 | **3. Import / xuất theo mẫu** | `import_batch`; đọc `.xlsx` (thêm thư viện đọc Excel); chạy thử / bảng chênh lệch / nhập; Tải mẫu + Xuất dữ liệu; bỏ hai bộ import cũ (`SHEET-NCC`, `SHEET-GIA`). Production đang là môi trường thử → **làm sạch danh mục thử rồi nhập lại theo mẫu** (sẽ liệt kê số dòng sẽ xoá và xin xác nhận trước) | `0123_import_batch.sql` — **xong** (trang `/catalog/import`: Tải mẫu / Xuất dữ liệu `/api/catalog/template[?data=1]`, chạy thử → nhập; code `src/lib/import/catalog-template.ts` (thuần, test `tests/catalog-template-import.test.ts`), `xlsx.ts` (exceljs), `catalog-template-write.ts`, `src/app/actions/catalog-template.ts`; bộ cũ chỉ còn phần GUIDE). Làm sạch danh mục thử trên production: chờ có file thật |
 | **4. Công nợ & cảnh báo** ✅ | Tuổi nợ theo NCC ở *Trả NCC* (Chưa đến hạn / 1–30 / 31–60 / >60, lọc NCC quá hạn); ~~mục Cần xử lý ở `/suppliers` + banner ở Hôm nay~~ (đã gỡ 12/2026 vì làm chậm trang, cùng trang Hôm nay) (Ops Manager / Quản lý thấy hết, Kế toán thấy mục TK): hợp đồng hết hạn ≤ 60 ngày chưa gia hạn (hoặc đã hết mà NCC còn dùng), giá hết ≤ 30 ngày chưa có kỳ sau, giá vượt hạn hợp đồng, NCC đang dùng (dịch vụ 90 ngày gần đây / còn nợ) thiếu liên hệ / điều khoản / TK, NCC còn nợ mà TK chưa xác minh, lựa chọn cần rà. **Chặn mềm** khi trả vào TK chưa xác minh: phải tick xác nhận (server kiểm tra lại), ghi `audit_log` và báo Kế toán — `src/lib/domain/supplier-alerts.ts` (còn `bankUnverified`, `agingBySupplier`), `src/lib/data/supplier-pay-guard.ts` | — |
 
@@ -283,7 +283,7 @@ Người dùng chọn cách A + C (bỏ cách "thuộc tính tự sinh tổ hợ
 1. Guide / tài xế giữ ở `resource` để phân công; tiền trả qua NCC liên kết (`resource.supplier_id`).
 2. Giá NCC + hợp đồng: Ops Manager được sửa (người đàm phán); giá chuẩn chỉ Quản lý / Quản trị.
 3. NCC chuyển sang menu Điều hành; Danh mục & giá giữ ở Quản lý.
-4. Giá USD của NCC quy đổi theo tỉ giá của báo giá lúc chọn; phiếu điều tour vẫn ghi VND (ghi chú giá gốc). Ghi công nợ theo USD để sau.
+4. Giá USD của NCC quy đổi theo tỷ giá của báo giá lúc chọn; phiếu điều tour vẫn ghi VND (ghi chú giá gốc). Ghi công nợ theo USD để sau.
 5. Không nhập ngân hàng qua file; không tự ngưng dòng vắng mặt trong file.
 6. Chưa làm: allotment phòng / hạn release, giá theo từng thứ trong tuần, hoa hồng NCC, đọc thẳng Google Sheets qua API (có thể thêm sau GĐ3 — cùng parser, chỉ khác nguồn).
 

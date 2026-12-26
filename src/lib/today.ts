@@ -1,5 +1,6 @@
 import { headCount } from "./domain/guests";
-import { pct } from "./format";
+import { money, pct } from "./format";
+import { fmtInv } from "./domain/invoice";
 import { depositMet, isImportCostLine } from "./domain/suppliers";
 import { addDays, diffDays, vnDay } from "./domain/dates";
 import { bookingUrl, quoteHref, requestUrl } from "./trip-nav";
@@ -198,11 +199,12 @@ export function todayTasks({ user, today, requests, bookings, finance, quotes = 
       const open = (f?.dues ?? []).filter((x) => x.state !== "PAID" && !x.waiting && days(x.dueDate) <= 3);
       if (open.length === 0 || (mgr && !isSales && !open.some((x) => x.state === "OVERDUE"))) continue;
       const first = open[0];
-      const amount = open.reduce((t, x) => t + x.remaining, 0);
+      // Invoice USD: nói đúng số USD khách đang thấy trên invoice
+      const amount = open.every((x) => x.currency === "USD") ? fmtInv("USD", open.reduce((t, x) => t + x.owed, 0)) : `${money(open.reduce((t, x) => t + x.remaining, 0))}đ`;
       tasks.push({
         key: `pay-${b.id}`, kind: "payment", urgency: days(first.dueDate) < 0 ? 0 : 1, due: first.dueDate, href: tripHref(b),
         title: label(b.customerName, b.code),
-        detail: `${first.label}: còn ${Math.round(amount).toLocaleString("vi-VN")}đ`,
+        detail: `${first.label}: còn ${amount}`,
       });
     }
   }

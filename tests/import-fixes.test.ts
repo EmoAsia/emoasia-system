@@ -50,7 +50,7 @@ describe("số", () => {
     expect(parseMoney("0,125")).toBe(0.125);
     for (const bad of ["1.23.456", "1.2.3", "10000.000", "1,2345,678"]) expect(parseMoney(bad), bad).toBeNull();
   });
-  it("ô số lẻ của Excel (công thức chia, tỉ giá 3 số lẻ) đọc đúng, không thành số nghìn lần", async () => {
+  it("ô số lẻ của Excel (công thức chia, tỷ giá 3 số lẻ) đọc đúng, không thành số nghìn lần", async () => {
     const { book } = await payments((ws) => {
       ws.addRow([BK.code, "2026-11-06", 1_000_000 / 3, "", "DEPOSIT"]);
       ws.addRow([BK.code, "2026-11-07", 1234.567, "USD", "BALANCE"]);

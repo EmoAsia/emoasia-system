@@ -61,7 +61,7 @@ function splitPrice(rows: PriceRow[], tierCount: number, pax: number): Pick<Pric
   const rest = tierMode ? rows.slice(tierCount) : rows;
   const tiers: TierRow[] = tierRows.map((r) => {
     const n = Number(/(\d+)\s*$/.exec(r.label)?.[1] ?? 0);
-    return { label: n ? plural(n, "traveller") : r.label, value: perPerson(r.value), me: !!r.highlight };
+    return { label: r.who ?? (n ? plural(n, "traveller") : r.label), value: perPerson(r.value), me: !!r.highlight };
   });
   const totalRow = rest.find((r) => r.total) ?? (tierMode ? tierRows.find((r) => r.highlight) : rest.length === 1 ? rest[0] : undefined);
   const extras = rest.filter((r) => r !== totalRow).map((r) => ({ label: r.label, value: r.value, sub: r.sub, instead: r.instead }));

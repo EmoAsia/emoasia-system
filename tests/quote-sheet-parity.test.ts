@@ -22,7 +22,7 @@ describe("làm tròn giá", () => {
     const t = quoteTotals({ ...q, currency: "VND" }, land);
     expect(t).toMatchObject({ pricePerPax: 2_083_333, totalPrice: 2_083_333 * 6, pricePerPaxUsd: 83 });
   });
-  it("chưa có tỉ giá: tính VND, không chia cho 0", () => expect(quoteTotals({ ...q, usdRate: 0 }, land)).toMatchObject({ pricePerPax: 2_083_333, pricePerPaxUsd: 0 }));
+  it("chưa có tỷ giá: tính VND, không chia cho 0", () => expect(quoteTotals({ ...q, usdRate: 0 }, land)).toMatchObject({ pricePerPax: 2_083_333, pricePerPaxUsd: 0 }));
   it("toUsd", () => {
     expect(toUsd(2_510_000, 25_000)).toBe(100);
     expect(toUsd(100, 0)).toBe(0);

@@ -140,7 +140,7 @@ export const TRIP_COLUMNS: Record<TripTab, TripColumn[]> = {
     C("date", "date", { required: true }),
     C("amount", "money", { required: true, help: "Số tiền theo currency, luôn dương (hoàn tiền: kind REFUND)" }),
     C("currency", "enum", { ref: "currency", list: TRIP_REF_LISTS.currency, help: "Trống = VND" }),
-    C("fx_rate", "money", { help: "Tỉ giá khi USD; trống = tỉ giá trong Thông số kinh doanh" }),
+    C("fx_rate", "money", { help: "Tỷ giá khi USD; trống = tỷ giá trong Thông số kinh doanh" }),
     C("kind", "enum", { required: true, ref: "payment_kind", list: PAYMENT_KINDS }),
     C("method", "text", { ref: "payment_method" }),
     C("account", "text", { ref: "account", help: "Tên quỹ nhận tiền" }),
@@ -822,7 +822,7 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
       let rate = 1;
       if (currency === "USD") {
         rate = (fx.v as number | null) ?? ex.usdRate;
-        if (!fx.v) c.warn(`USD không có fx_rate — dùng tỉ giá ${ex.usdRate}`);
+        if (!fx.v) c.warn(`USD không có fx_rate — dùng tỷ giá ${ex.usdRate}`);
         if (!(rate >= MIN_USD_RATE)) { c.err(`fx_rate ${rate} không hợp lệ (VND / 1 USD, vd 25400)`); continue; }
       }
       const accName = present.has("account") ? (r.account ?? "").trim() : "";

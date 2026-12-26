@@ -38,7 +38,7 @@ export const copyChildPct = (src: Pick<Quote, "children" | "childPct">, settings
 type PriceData = Pick<DB, "products" | "productPrices" | "settings">;
 type QuoteData = PriceData & Pick<DB, "quoteDays" | "quoteLines">;
 
-/** Giá vốn danh mục của dòng cho 1 chuyến (ngày đến + tỉ giá), dùng chung với màn soạn và lúc lưu */
+/** Giá vốn danh mục của dòng cho 1 chuyến (ngày đến + tỷ giá), dùng chung với màn soạn và lúc lưu */
 export function costerFor(d: PriceData, trip: { startDate?: ISODate; usdRate: number }) {
   const by = pricesByProduct(d.productPrices), products = new Map(d.products.map((p) => [p.id, p]));
   const of = lineCoster({
@@ -149,7 +149,7 @@ export function draftFromOther(d: DB, src: Quote, customerName: string | undefin
 
 /**
  * Chốt booking với số khách / ngày đến khác báo giá: bản chính của booking, Booking form và phiếu điều tour tính lại cho chuyến thật.
- * Khác RV mới: giữ tỉ giá, mức phụ thu và giá cỡ nhóm đã gửi; giá bán là giá vừa chốt với khách (`sold`), vốn đổi thì % lãi đổi —
+ * Khác RV mới: giữ tỷ giá, mức phụ thu và giá cỡ nhóm đã gửi; giá bán là giá vừa chốt với khách (`sold`), vốn đổi thì % lãi đổi —
  * khách mở lại link vẫn thấy đúng giá đã đồng ý. Chốt dưới vốn thì để giá tính lại (booking hiện cảnh báo lệch giá).
  */
 export function quoteForTrip(

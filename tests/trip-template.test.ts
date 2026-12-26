@@ -97,10 +97,10 @@ describe("mẫu request / booking: tạo mới", () => {
     expect(b.values).toMatchObject({ status: "ACTIVE", children: 0, landTourVN: 12_000_000, opsStatus: "COMPLETED", sentToOpsAt: "2026-11-01", opsCompletedAt: "2026-12-24" });
     expect(b.values.commissionSnapshot).toMatchObject({ profit: 4_000_000, mainAmount: 320_000, mainRate: 0.08, supportAmount: 0, finalizedAt: "2026-12-24" });
   });
-  it("tiền: VND + quỹ, USD theo tỉ giá mặc định (cảnh báo)", () => {
+  it("tiền: VND + quỹ, USD theo tỷ giá mặc định (cảnh báo)", () => {
     expect(p.ops.payments[0].values).toMatchObject({ kind: "CUSTOMER_IN", payKind: "DEPOSIT", amount: 3_000_000, currency: "VND", accountId: "a1" });
     expect(p.ops.payments[1].values).toMatchObject({ amount: 2_500_000, currency: "USD", originalAmount: 100, fxRate: 25_000 });
-    expect(p.issues.some((i) => i.tab === "PAYMENTS" && /tỉ giá/.test(i.message))).toBe(true);
+    expect(p.issues.some((i) => i.tab === "PAYMENTS" && /tỷ giá/.test(i.message))).toBe(true);
   });
   it("chi phí: NCC theo mã", () => {
     expect(p.ops.costs[0].values).toMatchObject({ description: "Khách sạn", category: "HOTEL", unitPrice: 2_000_000, quantity: 2, status: "BOOKED", supplierId: "s1", supplierName: "Khách sạn A" });

@@ -31,7 +31,7 @@ const L = (p: Partial<QuoteLine>): QuoteLine & { key: string } => ({ key: p.prod
 const room = L({ productId: "room", unitCost: 1_350_000, times: 2 });
 const join = L({ productId: "join", category: "JOIN_TOUR", unit: "PAX", unitCost: 990_000, quantity: 2 });
 
-describe("đổi ngày đến / số khách / tỉ giá → giá vốn theo chuyến mới", () => {
+describe("đổi ngày đến / số khách / tỷ giá → giá vốn theo chuyến mới", () => {
   it("dời sang Tết và quay lại: lấy đúng giá từng mùa", () => {
     const march = cost("2027-03-10"), tet = cost("2027-02-04");
     const out = repriceTrip([room], (l) => march(l), (l) => tet(l));
@@ -43,7 +43,7 @@ describe("đổi ngày đến / số khách / tỉ giá → giá vốn theo chuy
     const out = repriceTrip([join, { ...join, unitCost: 900_000, costManual: true }], (l) => of(l, 2), (l) => of(l, 3));
     expect(out.map((l) => l.unitCost)).toEqual([850_000, 900_000]);
   });
-  it("đổi tỉ giá: khách sạn giá USD đổi theo, dòng VND đang chờ cập nhật giá không bị đụng", () => {
+  it("đổi tỷ giá: khách sạn giá USD đổi theo, dòng VND đang chờ cập nhật giá không bị đụng", () => {
     const old = { ...room, unitCost: 1_200_000 };
     const out = repriceTrip([L({ productId: "usd", unitCost: 2_550_000 }), old], (l) => cost("2027-03-10")(l), (l) => cost("2027-03-10", 26_000)(l));
     expect(out.map((l) => l.unitCost)).toEqual([2_600_000, 1_200_000]);
@@ -135,6 +135,9 @@ describe("giá cỡ nhóm cùng mặt bằng với đoàn đang báo", () => {
     expect(w[1]).toContain("chưa có giá Đón sân bay · 29 chỗ");
     expect(tierWarnings({ pax: 2, landUsd: 294 }, [{ pax: 4, price: 320 }], new Map(), q.usdRate)).toEqual(["Nhóm 4 khách (USD 320) đắt hơn nhóm 2 khách (USD 294)"]);
     expect(tierWarnings({ pax: 2, landUsd: 294 }, [{ pax: 4, price: 250 }], new Map(), q.usdRate)).toEqual([]);
+    // Đoàn có trẻ em giá riêng: không so với cỡ nhóm toàn người lớn, các cỡ nhóm vẫn so với nhau
+    expect(tierWarnings({ pax: 3, landUsd: 0 }, [{ pax: 2, price: 301 }, { pax: 4, price: 291 }], new Map(), q.usdRate)).toEqual([]);
+    expect(tierWarnings({ pax: 3, landUsd: 0 }, [{ pax: 2, price: 290 }, { pax: 4, price: 301 }], new Map(), q.usdRate)).toHaveLength(1);
   });
   it("tổng gửi khách không đổi khi thêm cỡ nhóm; chốt cỡ nhóm đúng giá / khách × số khách", () => {
     const seven = { ...q, adults: 7, rooms: 4 }, lines = [L({ unitCost: 1_000_000, quantity: 3.5, times: 5 }), L({ category: "FLIGHT", unit: "PAX", unitCost: 1_234_567, quantity: 7 })];

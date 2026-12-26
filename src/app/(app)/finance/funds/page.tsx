@@ -33,7 +33,7 @@ export default async function FundsPage() {
         {byHolder.rows.length > 0 && (
           <Card className="gap-3">
             <CardHeader>
-              <CardTitle>Số dư theo người giữ<InfoTip>Cộng số dư các quỹ theo người giữ, loại quỹ và tiền tệ. Tổng quy VND dùng tỉ giá trong Thông số kinh doanh ({money(d.settings.usdRate)}).</InfoTip></CardTitle>
+              <CardTitle>Số dư theo người giữ<InfoTip>Cộng số dư các quỹ theo người giữ, loại quỹ và tiền tệ. Tổng quy VND dùng tỷ giá trong Thông số kinh doanh ({money(d.settings.usdRate)}).</InfoTip></CardTitle>
             </CardHeader>
             <CardContent className="overflow-x-auto px-0">
               <Table className="min-w-[40rem]">
