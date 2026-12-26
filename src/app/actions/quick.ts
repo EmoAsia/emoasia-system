@@ -78,7 +78,7 @@ export async function peekTrip(href: string): Promise<PeekData | null> {
     const todo: string[] = [];
     if (f.refundDue > 0) todo.push(`Còn phải hoàn khách ${money(f.refundDue)}đ`);
     if (isHolding(b)) todo.push(`${holdText(b.holdUntil!, today)}: chốt, gia hạn hoặc huỷ`);
-    if (isSale(b) && f.receivable > 0 && b.startDate <= addDays(today, 14)) todo.push(`Còn phải thu ${money(f.receivable)}đ — khởi hành ${fmtDate(b.startDate)}`);
+    if (isSale(b) && f.receivable > 0 && b.startDate <= addDays(today, 14)) todo.push(`Còn phải thu ${money(f.receivable)}đ — đến ${fmtDate(b.startDate)}`);
     if (b.opsStatus === "NOT_SENT" && b.status !== "CANCELLED") todo.push("Chưa gửi điều hành");
     if (live.length > booked && b.opsStatus !== "NOT_SENT") todo.push(`${live.length - booked} dịch vụ chưa xác nhận`);
     return {

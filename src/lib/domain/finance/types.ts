@@ -1,6 +1,6 @@
 import type { ID, ISODate, PaymentKind } from "../types";
 
-/** Tỉ giá khi Thông số chưa có */
+/** Tỷ giá khi Thông số chưa có */
 export const DEFAULT_USD_RATE = 25_500;
 
 /** Loại giao dịch tiền — bảng `fin_txn` (docs/ACCOUNTING-BASIC.md) */

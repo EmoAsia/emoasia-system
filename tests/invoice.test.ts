@@ -79,7 +79,7 @@ describe("invoice khách — đợt thanh toán", () => {
     expect(c.installments.every((x) => x.state === "PAID")).toBe(true);
     expect(c.receipts.map((r) => [r.amount, r.refund])).toEqual([[1200, false], [100, true]]);
   });
-  it("invoice VND: khoản USD quy theo tỉ giá đã ghi (amount VND)", () => {
+  it("invoice VND: khoản USD quy theo tỷ giá đã ghi (amount VND)", () => {
     const c = computeInvoice(
       { ...base, currency: "VND", lines: [{ group: "PACKAGE", description: "Tour", pax: 2, unitPrice: 10_000_000 }], depositLandPct: 30, installments: [] },
       { payments: [{ date: "2026-11-02", kind: "DEPOSIT", currency: "USD", originalAmount: 240, amount: 6_000_000 }], arrival: "2026-12-22", today: "2026-11-05" },

@@ -120,7 +120,7 @@ export function paymentInCurrency(p: PayLike, cur: InvoiceCurrency, fxRate: numb
   return p.kind === "REFUND" ? -v : v;
 }
 
-/** Tiền khách đã trả quy USD: khoản USD lấy đúng số USD; khoản VND chia tỉ giá của invoice */
+/** Tiền khách đã trả quy USD: khoản USD lấy đúng số USD; khoản VND chia tỷ giá của invoice */
 export function receivedUsd(payments: PayLike[], fxRate: number): number {
   return roundInv("USD", payments.reduce((t, p) => t + paymentInCurrency(p, "USD", fxRate), 0));
 }
@@ -382,7 +382,7 @@ export function defaultInvoiceLines(
   return lines;
 }
 
-/** Đổi tiền tệ invoice: quy đơn giá, giảm trừ / phụ thu, số tiền đợt cố định theo tỉ giá invoice (USD 2 số lẻ; USD có số lẻ ra VND thì làm tròn nghìn) */
+/** Đổi tiền tệ invoice: quy đơn giá, giảm trừ / phụ thu, số tiền đợt cố định theo tỷ giá invoice (USD 2 số lẻ; USD có số lẻ ra VND thì làm tròn nghìn) */
 export function invoiceInCurrency<T extends Pick<CustomerInvoice, "currency" | "fxRate" | "lines" | "adjustments" | "installments">>(inv: T, to: InvoiceCurrency): T {
   if (inv.currency === to) return inv;
   const conv = (n: number) => (to === "USD" ? Math.round((n / inv.fxRate) * 100) / 100 : Number.isInteger(n) ? Math.round(n * inv.fxRate) : Math.round((n * inv.fxRate) / 1000) * 1000);

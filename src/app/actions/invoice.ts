@@ -96,7 +96,7 @@ const SaveSchema = z.object({
   title: z.string().trim().max(200).optional(),
   issuedDate: date,
   currency: z.enum(INVOICE_CURRENCIES),
-  fxRate: z.number().positive("Tỉ giá > 0"),
+  fxRate: z.number().positive("Tỷ giá > 0"),
   billTo: z.object({
     name: z.string().trim().max(200),
     email: z.string().trim().max(200).optional(),

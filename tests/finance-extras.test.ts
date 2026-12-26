@@ -59,7 +59,7 @@ describe("số dư theo người giữ", () => {
     expect(r.rows.map((x) => [x.holder, x.totalVnd])).toEqual([["A", 50_100], ["B", 10], [undefined, 50]]);
     expect(r.total.totalVnd).toBe(50_160);
   });
-  it("USD ghi với tỉ giá lúc ghi: số dư quỹ USD không đổi theo tỉ giá cài đặt", () => {
+  it("USD ghi với tỷ giá lúc ghi: số dư quỹ USD không đổi theo tỷ giá cài đặt", () => {
     const usd = acc({ id: "u", currency: "USD" });
     const t = tx({ kind: "INCOME", accountId: "u", currency: "USD", originalAmount: 100, fxRate: 25_000, amount: 2_500_000 });
     expect(fundBalances([usd], [t], 30_000)[0].balance).toBe(100);

@@ -54,6 +54,7 @@ describe("giá trẻ em trong báo giá", () => {
     const rows = programPriceTable(q, land);
     expect(rows.map((r) => r.value)).toEqual(["240 USD / person", "150 USD / person", "120 USD / person", "600 USD"]);
     expect(rows[2]).toMatchObject({ label: "Child (4–9 years) × 1", instead: true });
+    expect(rows.map((r) => r.who)).toEqual(["2 adults + 1 child", undefined, undefined, undefined]);
     expect(mainSplit(q, land).groupTotal).toBe(600);
   });
   it("mọi đoàn, mọi %: trang khách = booking = invoice, lãi không đổi quá số lẻ làm tròn", () => {

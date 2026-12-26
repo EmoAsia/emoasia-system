@@ -117,7 +117,7 @@ export async function saveUser(userId: string | null, _: FormState, form: FormDa
 }
 
 const SettingsSchema = z.object({
-  usdRate: numIn("Tỉ giá VND / 1 USD, vd. 26000", 1000, 1_000_000),
+  usdRate: numIn("Tỷ giá VND / 1 USD, vd. 26000", 1000, 1_000_000),
   highMarginThreshold: pct,
   minMarginB2C: pct,
   minMarginGroup10: pct,

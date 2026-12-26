@@ -14,7 +14,7 @@ function splitForInvoice(q: InvoiceQuote): InvoiceSplit {
   return { childPct, foc, single: guests > 0 && (q.singleSupplement ?? 0) > 0 ? { guests, vnd: q.singleSupplement!, usd: toUsd(q.singleSupplement!, q.usdRate) } : undefined };
 }
 
-/** Tỉ giá + % cọc cho invoice: theo báo giá khách chốt (nếu có), không thì theo Thông số kinh doanh */
+/** Tỷ giá + % cọc cho invoice: theo báo giá khách chốt (nếu có), không thì theo Thông số kinh doanh */
 export function invoiceDefaults(settings: Pick<Settings, "usdRate" | "depositPercent">, quote?: InvoiceQuote) {
   return { usdRate: quote?.usdRate || settings.usdRate, depositPercent: quote?.depositPercent ?? settings.depositPercent, split: quote && splitForInvoice(quote) };
 }

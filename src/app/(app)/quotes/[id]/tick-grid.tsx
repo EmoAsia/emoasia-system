@@ -99,7 +99,7 @@ const captionOf = (p?: Product) => (p ? [p.vehicleSeats ? `${p.vehicleSeats} ch�
  * - Gom theo hạng mục: hàng = dịch vụ (chia theo vùng / thành phố), cột = ngày; khách sạn 1 dòng / thành phố nghỉ đêm.
  * - Gom theo ngày: mỗi ngày 1 khối, ô thiếu có ô chọn ngay trong ngày.
  * - Bữa sáng / trưa / tối bấm được ngay trên lưới (đồng bộ với chương trình). Ô thiếu bấm "Không cần".
- * - Chip cài đặt (khách, % lãi, tỉ giá…) + thanh tổng dính đáy (cỡ nhóm, chỗ thiếu); Toàn màn hình (phím F).
+ * - Chip cài đặt (khách, % lãi, tỷ giá…) + thanh tổng dính đáy (cỡ nhóm, chỗ thiếu); Toàn màn hình (phím F).
  */
 /** Sửa mọi dòng (ngày) của 1 hàng; hàm = tính riêng từng dòng (đổi km khi mỗi ngày một giá) */
 type PriceNoteOf = (l: QuoteLine) => { oldYear?: number; noTet?: boolean; tariff?: boolean; holiday?: HolidayRate; noVat?: boolean } | undefined;

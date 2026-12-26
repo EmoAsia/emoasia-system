@@ -42,7 +42,7 @@ describe("Thông số kinh doanh", () => {
     ]));
     expect(await setting()).toMatchObject({ companyName: "CTY A", usdRate: 25900, vehicleRules: [{ seats: 16 }], features: { quotes: true, finance: true } });
   });
-  it("tỉ giá có dấu nghìn, % dấu phẩy đọc đúng; ô trống / chữ báo lỗi, không thành 0", async () => {
+  it("tỷ giá có dấu nghìn, % dấu phẩy đọc đúng; ô trống / chữ báo lỗi, không thành 0", async () => {
     expect(await as("ADMIN", () => S.saveSettings({}, fd({ usdRate: "26.000", minMarginB2C: "17,5", minMarginGroup10: "12.345" })))).toMatchObject({ ok: true });
     expect(await setting()).toMatchObject({ usdRate: 26000, minMarginB2C: 17.5 });
     const r = await as("ADMIN", () => S.saveSettings({}, fd({ usdRate: "26", minMarginB2C: "", depositPercent: "ba mươi" })));

@@ -207,7 +207,7 @@ export async function savePrice(productId: string, id: string | undefined, _: Ac
   if (costIn.data === null) return { fieldErrors: { cost: "Nhập giá" } };
   const cost = costIn.data, low = lowPrice(cost, p.data.currency);
   if (low) return { fieldErrors: { cost: low } };
-  // Giá chuẩn dùng để báo giá (VND); USD chỉ cho giá NCC — báo giá / điều tour quy đổi theo tỉ giá
+  // Giá chuẩn dùng để báo giá (VND); USD chỉ cho giá NCC — báo giá / điều tour quy đổi theo tỷ giá
   if (!sid && !product!.supplierId && p.data.currency === "USD") return { fieldErrors: { currency: "Giá chuẩn ghi VND; USD chỉ dùng cho giá NCC" } };
   const q = (await sql()).query;
   const row = { ...p.data, cost, supplierId: sid }, at = priceLog({ ...p.data, minPax: undefined, maxPax: undefined, supplierId: sid });

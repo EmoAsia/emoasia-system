@@ -15,7 +15,7 @@ export function PricingSettingsForm({ s }: { s: Settings }) {
     <InlineActionForm action={saveSettings} submitLabel="Lưu giá & báo giá" className="max-w-3xl sm:grid-cols-2">
       {(e) => (
         <>
-          <Field label="Tỉ giá USD → VND" htmlFor="usdRate" error={e.usdRate}><Input id="usdRate" name="usdRate" inputMode="numeric" defaultValue={s.usdRate} /></Field>
+          <Field label="Tỷ giá USD → VND" htmlFor="usdRate" error={e.usdRate}><Input id="usdRate" name="usdRate" inputMode="numeric" defaultValue={s.usdRate} /></Field>
           <Field label="Ngưỡng cảnh báo margin cao (%)" htmlFor="highMarginThreshold" error={e.highMarginThreshold} info="Khi booking đang điều mà margin vượt ngưỡng → nghi chưa nhập đủ chi phí">
             <Input id="highMarginThreshold" name="highMarginThreshold" inputMode="decimal" defaultValue={s.highMarginThreshold} />
           </Field>

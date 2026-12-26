@@ -43,7 +43,7 @@ export interface ManualPriceLine {
 
 type ManualQuote = Pick<Quote, "adults" | "children" | "usdRate" | "singleSupplement" | "singleGuests"> & { currency?: QuoteCurrency };
 
-/** Tỉ giá VND / 1 đơn vị tiền của bản giá tay (USD: tỉ giá USD của báo giá) */
+/** Tỷ giá VND / 1 đơn vị tiền của bản giá tay (USD: tỷ giá USD của báo giá) */
 export const manualRate = (q: ManualQuote): number => ((q.currency ?? "USD") === "VND" ? 1 : q.usdRate || 0);
 
 export const lineTotal = (l: Pick<ManualPriceLine, "price" | "quantity">) => (l.price || 0) * (l.quantity || 0);
@@ -129,6 +129,8 @@ export interface PriceRow {
   sub?: string;
   /** Nhóm đang báo trong bảng giá theo cỡ nhóm */
   highlight?: boolean;
+  /** Nhóm đang báo có trẻ em trả giá riêng: "2 adults + 1 child" — giá người lớn thấp hơn cỡ nhóm toàn người lớn */
+  who?: string;
   /** Giá thay cho giá người lớn (trẻ em), không phải khoản cộng thêm */
   instead?: boolean;
 }
