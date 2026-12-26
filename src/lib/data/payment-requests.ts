@@ -1,6 +1,7 @@
 import { cache } from "react";
 import type { PaymentRequest, PaymentRequestLine } from "@/lib/domain/payment-request";
 import type { Booking } from "@/lib/domain/types";
+import { assertRefundable } from "./pay-guard";
 import { fromRow, insertRow } from "./rows";
 import { sql, type Query } from "./sql";
 import { notifyFinance, sendNotice } from "./trip-notify";
@@ -12,35 +13,46 @@ export const payRequestsData = cache(async (): Promise<{ requests: PaymentReques
   const s = await sql();
   const [requests, lines] = await Promise.all([
     s.query(`SELECT *, ${["requested_at", "ordered_at", "paid_at", "rejected_at"].map(ts).join(", ")} FROM app.payment_request p ORDER BY p.requested_at`).then((r) =>
-      r.map((x) => { const v = fromRow<PaymentRequest>(x); return { ...v, amount: Number(v.amount), attachments: Array.isArray(v.attachments) ? v.attachments : [] }; }),
+      r.map((x) => { const v = fromRow<PaymentRequest>(x); return { ...v, amount: Number(v.amount), originalAmount: v.originalAmount === undefined ? undefined : Number(v.originalAmount), fxRate: v.fxRate === undefined ? undefined : Number(v.fxRate), attachments: Array.isArray(v.attachments) ? v.attachments : [] }; }),
     ),
     s.query("SELECT * FROM app.payment_request_line").then((r) => r.map((x) => { const v = fromRow<PaymentRequestLine>(x); return { ...v, amount: Number(v.amount) }; })),
   ]);
   return { requests, lines };
 });
 
-/** Tạm ứng guide (điều hành không có quyền tài chính) → đề nghị loại ADVANCE */
-export async function createGuideAdvanceRequest(q: Query, b: Booking, userId: string, v: { resourceId: string; amount: number; note?: string; guideName: string }) {
-  const rid = await insertRow(q, "payment_request", { resourceId: v.resourceId, supplierName: v.guideName, kind: "ADVANCE", amount: Math.round(v.amount), note: v.note, requestedById: userId, dueDate: b.startDate });
-  await insertRow(q, "payment_request_line", { requestId: rid, bookingId: b.id, amount: Math.round(v.amount) });
-  await notifyFinance(q, b, { id: userId }, `Đề nghị tạm ứng guide ${v.guideName} ${`${Math.round(v.amount).toLocaleString("vi-VN")}đ`} (${b.bookingNo}) — chờ lập lệnh`);
+const vnd = (n: number) => `${Math.round(n).toLocaleString("vi-VN")}đ`;
+
+/** Tạm ứng guide / chi bù sau quyết toán (điều hành không có quyền tài chính) → đề nghị gửi Kế toán */
+export async function createGuideRequest(q: Query, b: Booking, userId: string, v: { kind: "ADVANCE" | "SETTLE"; resourceId: string; amount: number; note?: string; payeeInfo?: string; guideName: string }) {
+  const amount = Math.round(v.amount);
+  const rid = await insertRow(q, "payment_request", { resourceId: v.resourceId, supplierName: v.guideName, kind: v.kind, amount, note: v.note, payeeInfo: v.payeeInfo, requestedById: userId, dueDate: v.kind === "ADVANCE" ? b.startDate : undefined });
+  await insertRow(q, "payment_request_line", { requestId: rid, bookingId: b.id, amount });
+  await notifyFinance(q, b, { id: userId }, `${v.kind === "ADVANCE" ? "Đề nghị tạm ứng guide" : "Đề nghị chi bù guide"} ${v.guideName} ${vnd(amount)} (${b.bookingNo}) — chờ lập lệnh`);
   return rid;
 }
 
+/** Hoàn tiền khách (sales không có quyền tài chính) → đề nghị gửi Kế toán; không vượt số khách đã trả */
+export async function createRefundRequest(q: Query, b: Booking, user: { id: string; name: string }, v: { id?: string; amount: number; currency: "VND" | "USD"; originalAmount?: number; fxRate?: number; invoiceId?: string; payeeInfo: string; note: string }) {
+  await assertRefundable(q, b.id, v);
+  const rid = await insertRow(q, "payment_request", { id: v.id, supplierName: b.customerName, kind: "REFUND", amount: v.amount, currency: v.currency, originalAmount: v.originalAmount, fxRate: v.fxRate, invoiceId: v.invoiceId, payeeInfo: v.payeeInfo, note: v.note, requestedById: user.id });
+  await insertRow(q, "payment_request_line", { requestId: rid, bookingId: b.id, amount: v.amount });
+  await notifyFinance(q, b, user, `${user.name} đề nghị hoàn tiền khách ${v.currency === "USD" ? `${v.originalAmount?.toLocaleString("en-US")} USD` : vnd(v.amount)} (${b.bookingNo}) — chờ lập lệnh`);
+  return rid;
+}
 
-/** Khoản trong đề nghị không nên chi nữa: dịch vụ đã huỷ / đang Cần huỷ, tạm ứng guide cho booking đã huỷ */
+/** Khoản trong đề nghị không nên chi nữa: dịch vụ đã huỷ / đang Cần huỷ, tạm ứng guide cho booking đã huỷ (hoàn khách, chi bù guide vẫn chi) */
 export async function deadRequestLines(q: Query, requestIds: string[]): Promise<{ requestId: string; text: string }[]> {
   const rows = await q<{ request_id: string; booking_no: string; description: string | null }>(
     `SELECT DISTINCT l.request_id, b.booking_no, s.description
-       FROM app.payment_request_line l JOIN app.booking b ON b.id = l.booking_id LEFT JOIN app.ops_service s ON s.id = l.ops_service_id
-      WHERE l.request_id = ANY($1::uuid[]) AND (s.status = 'CANCELLED' OR s.pending_action = 'CANCEL' OR (l.ops_service_id IS NULL AND b.status = 'CANCELLED'))`,
+       FROM app.payment_request_line l JOIN app.payment_request r ON r.id = l.request_id JOIN app.booking b ON b.id = l.booking_id LEFT JOIN app.ops_service s ON s.id = l.ops_service_id
+      WHERE l.request_id = ANY($1::uuid[]) AND (s.status = 'CANCELLED' OR s.pending_action = 'CANCEL' OR (r.kind = 'ADVANCE' AND b.status = 'CANCELLED'))`,
     [requestIds],
   );
   return rows.map((r) => ({ requestId: r.request_id, text: r.description ? `“${r.description}” (${r.booking_no}) đã huỷ` : `Booking ${r.booking_no} đã huỷ` }));
 }
 
 /**
- * Dịch vụ (hoặc cả booking) vừa huỷ → không chi tiền cho khoản đó nữa: đề nghị còn Chờ lập lệnh thì gỡ khoản đó ra (hết khoản → Từ chối, kèm lý do);
+ * Dịch vụ (hoặc cả booking, kèm tạm ứng guide) vừa huỷ → không chi tiền cho khoản đó nữa: đề nghị còn Chờ lập lệnh thì gỡ khoản đó ra (hết khoản → Từ chối, kèm lý do);
  * lệnh đã lập trên ngân hàng thì app không gỡ được → báo Kế toán dừng. Người đề nghị được báo ở cả hai trường hợp.
  * Gọi trong transaction, sau khi đã khoá dòng dịch vụ (cùng thứ tự khoá với markPaid).
  */
@@ -49,7 +61,7 @@ export async function dropFromRequests(q: Query, b: Booking, actor: { id: string
   const rows = await q<{ id: string; status: string; name: string | null; by: string | null; line: string; amount: number }>(
     `SELECT r.id, r.status, r.supplier_name AS name, r.requested_by_id AS by, l.id AS line, l.amount
        FROM app.payment_request_line l JOIN app.payment_request r ON r.id = l.request_id
-      WHERE r.status IN ('PENDING', 'ORDERED') AND l.booking_id = $1 AND (l.ops_service_id = ANY($2::uuid[]) OR ($3 AND l.ops_service_id IS NULL))
+      WHERE r.status IN ('PENDING', 'ORDERED') AND l.booking_id = $1 AND (l.ops_service_id = ANY($2::uuid[]) OR ($3 AND r.kind = 'ADVANCE'))
       ORDER BY r.id FOR UPDATE OF r`,
     [b.id, serviceIds, wholeBooking],
   );

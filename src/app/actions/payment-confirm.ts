@@ -7,18 +7,19 @@ import { fundError } from "@/lib/data/funds";
 import { PayError, txOrError } from "@/lib/data/pay-guard";
 import { audit, db } from "@/lib/data/repo";
 import { fromRow, updateRow } from "@/lib/data/rows";
-import { sql } from "@/lib/data/sql";
-import { notifySales } from "@/lib/data/trip-notify";
+import { sql, type Query } from "@/lib/data/sql";
+import { notifySales, sendNotice } from "@/lib/data/trip-notify";
 import { todayISO } from "@/lib/domain/dates";
 import type { FinTxn } from "@/lib/domain/finance/types";
-import type { User } from "@/lib/domain/types";
+import { TXN_KIND_LABEL } from "@/lib/domain/labels";
+import type { Booking, User } from "@/lib/domain/types";
 import { txnMoney } from "@/lib/domain/pay-check";
 import { canManageFinance } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
 /**
- * D26 — Kế toán xác nhận tiền khách sales đã báo (đối chiếu sao kê): "Xác nhận tiền về" → tính vào đã thu, quỹ, đợt invoice;
- * "Chưa thấy tiền" (kèm lý do) → báo sales, khoản vẫn chờ (sales huỷ / ghi lại).
+ * D26 — Kế toán xác nhận tiền vào do sales / điều hành báo (tiền khách, NCC hoàn, guide hoàn ứng; đối chiếu sao kê):
+ * "Xác nhận tiền về" → tính vào số liệu, quỹ, đợt invoice; "Chưa thấy tiền" (kèm lý do) → báo người ghi, khoản vẫn chờ (huỷ / ghi lại).
  */
 async function pending(user: User, ids: string[]) {
   if (!canManageFinance(user)) return { error: "Bạn không có quyền" };
@@ -27,6 +28,11 @@ async function pending(user: User, ids: string[]) {
   if (txns.length === 0) return { error: "Không có khoản nào đang chờ" };
   return { d, txns };
 }
+
+/** Tiền khách báo sales của booking, khoản khác (NCC hoàn, guide hoàn ứng) báo người đã ghi */
+const tell = (q: Query, b: Booking, t: Pick<FinTxn, "kind" | "createdById">, actor: { id: string }, text: string) =>
+  t.kind === "CUSTOMER_IN" ? notifySales(q, b, actor, text) : sendNotice(q, b, actor.id, [t.createdById ?? ""], text, "BOOKING_CHANGED");
+const what = (t: Pick<FinTxn, "kind">) => (t.kind === "CUSTOMER_IN" ? "" : `${TXN_KIND_LABEL[t.kind]} `);
 
 const ConfirmSchema = z.array(z.object({
   id: z.string().uuid(),
@@ -60,9 +66,11 @@ export async function confirmCustomerPayments(input: ConfirmItem[]): Promise<{ e
     for (const t of rows) {
       const x = items.get(t.id)!;
       const b = d.bookings.find((y) => y.id === t.bookingId);
-      const accountId = x.accountId ?? t.accountId;
-      // Guide thu hộ (resourceId): tiền ở guide, chưa vào quỹ nào
-      const noFund = t.resourceId ? undefined : fundError(d, accountId);
+      // Guide thu hộ: tiền ở guide, chưa vào quỹ nào. NCC giữ lại tiền hoàn: đã ghi quỹ trả trước của NCC đó, không đổi quỹ
+      const atGuide = t.kind === "CUSTOMER_IN" && !!t.resourceId;
+      const kept = d.finAccounts.find((a) => a.id === t.accountId)?.supplierId;
+      const accountId = atGuide ? undefined : kept ? t.accountId : x.accountId ?? t.accountId;
+      const noFund = atGuide ? undefined : fundError(d, accountId, kept);
       if (noFund) throw new PayError(`${b?.bookingNo ?? "Khoản thu"}: ${noFund.toLowerCase()}`);
       const date = x.date ?? t.date;
       if (date > today) throw new PayError("Ngày về không sau hôm nay");
@@ -70,8 +78,10 @@ export async function confirmCustomerPayments(input: ConfirmItem[]): Promise<{ e
       const fx = usd ? x.fxRate ?? t.fxRate ?? d.settings.usdRate : undefined;
       const said = usd ? Number(t.originalAmount ?? 0) : Number(t.amount);
       const got = x.received ?? said;
+      // Số hoàn ứng / NCC hoàn đã kiểm theo số đang giữ lúc ghi: nhận nhiều hơn thì ghi lại cho đúng
+      if (t.kind !== "CUSTOMER_IN" && got > said) throw new PayError(`${TXN_KIND_LABEL[t.kind]} ${b?.bookingNo ?? ""}: nhận nhiều hơn số đã báo — huỷ khoản này rồi ghi lại`);
       const lack = round2(said - got);
-      const fee = t.kind === "CUSTOMER_IN" && lack > 0 && (x.short ?? "FEE") === "FEE" ? lack : 0;
+      const fee = t.kind === "CUSTOMER_IN" && !atGuide && lack > 0 && (x.short ?? "FEE") === "FEE" ? lack : 0;
       const value = fee ? said : got;
       const fund = d.finAccounts.find((a) => a.id === accountId);
       await updateRow(q, "fin_txn", t.id, {
@@ -89,8 +99,8 @@ export async function confirmCustomerPayments(input: ConfirmItem[]): Promise<{ e
           bookingId: open ? b.id : undefined, batchId: t.id, method: t.method, note: `Phí nhận tiền khách ${b?.bookingNo ?? ""}`.trim(), createdById: user.id,
         });
       }
-      const change = fee ? `, phí ngân hàng ${text(fee)} công ty chịu` : lack > 0 ? ` (sales báo ${text(said)}), khách còn thiếu ${text(lack)}` : lack < 0 ? ` (sales báo ${text(said)})` : "";
-      if (b) await notifySales(q, b, user, `${user.name} xác nhận tiền về ${text(value)}${change} (${b.bookingNo})`);
+      const change = fee ? `, phí ngân hàng ${text(fee)} công ty chịu` : lack > 0 ? ` (đã báo ${text(said)})${t.kind === "CUSTOMER_IN" ? `, khách còn thiếu ${text(lack)}` : ""}` : lack < 0 ? ` (đã báo ${text(said)})` : "";
+      if (b) await tell(q, b, t, user, `${user.name} xác nhận tiền về ${what(t)}${text(value)}${change} (${b.bookingNo})`);
       log.push({ bookingId: t.bookingId, detail: { id: t.id, amount: value, currency: cur, accountId, ...(got !== said || (usd && fx !== t.fxRate) || date !== t.date ? { said, got, fee: fee || undefined, fxRate: fx, date } : {}) } });
     }
     return rows.length;
@@ -113,7 +123,7 @@ export async function flagCustomerPayments(ids: string[], reason: string): Promi
     const done = txns.filter((t) => rows.some((x) => x.id === t.id));
     for (const t of done) {
       const b = d.bookings.find((x) => x.id === t.bookingId);
-      if (b) await notifySales(q, b, user, `Kế toán chưa thấy tiền ${txnMoney(t)} (${b.bookingNo}): ${note}`);
+      if (b) await tell(q, b, t, user, `Kế toán chưa thấy tiền ${what(t)}${txnMoney(t)} (${b.bookingNo}): ${note}`);
     }
     return done;
   });

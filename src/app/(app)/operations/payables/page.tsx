@@ -2,18 +2,20 @@ import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { db } from "@/lib/data/repo";
-import { fundOptions } from "@/lib/data/funds";
+import { fundOptionsOf, prepaidFunds } from "@/lib/data/funds";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { bookingContact, guideIdOf, payBank, paymentTermsLabel } from "@/lib/domain/suppliers";
 import { addDays, todayISO } from "@/lib/domain/dates";
-import { outstandingBySupplier } from "@/lib/domain/supplier-ledger";
+import { coverByGuide, guideCover } from "@/lib/domain/finance/guide";
+import { outstandingBySupplier, supplierOverpaid } from "@/lib/domain/supplier-ledger";
+import { SupplierRefundList } from "../../_trip/supplier-refunds";
 import { agingBySupplier, bankUnverified } from "@/lib/domain/supplier-alerts";
 import { moneyShort } from "@/lib/format";
 import { can, canEditOps, canManageFinance, canOperateBooking, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { PayablesBoard, type PayGroup } from "./payables-client";
 import { payRequestsData } from "@/lib/data/payment-requests";
-import { requestedByService } from "@/lib/domain/payment-request";
+import { isOpenRequest, requestedByService } from "@/lib/domain/payment-request";
 
 export const metadata = { title: "Trả nhà cung cấp" };
 export const dynamic = "force-dynamic";
@@ -26,12 +28,19 @@ export default async function PayablesPage({ searchParams }: { searchParams: Pro
   const d = await db();
   const today = todayISO();
   // Ops: chỉ khoản của booking mình phụ trách; kế toán / quản lý thấy hết
-  const visible = d.bookings.filter((b) => canSeeBooking(user, b));
+  const visible = d.bookings.filter((b) => canSeeBooking(user, b)), seen = new Set(visible.map((b) => b.id));
   const ex = await supplierExtras();
   const pr = await payRequestsData();
   const requested = requestedByService(pr.requests, pr.lines);
   const supById = new Map(d.suppliers.map((x) => [x.id, x]));
-  const raw = outstandingBySupplier(d.services.filter((s) => visible.some((b) => b.id === s.bookingId)), d.supplierPayments, visible, (id) => supById.get(id));
+  const services = d.services.filter((s) => seen.has(s.bookingId));
+  const raw = outstandingBySupplier(services, d.supplierPayments, visible, (id) => supById.get(id), guideCover(d));
+  const over = supplierOverpaid(services, d.supplierPayments, visible);
+  const funds = fundOptionsOf(d), prepaid = prepaidFunds(d);
+  // Tạm ứng guide đang chờ kế toán chi: dòng của guide coi như đang đề nghị, không đề nghị thêm lần nữa
+  const lineOf = new Map(raw.flatMap((g) => g.items).map((i) => [i.service.id, i]));
+  const openAdvance = pr.requests.filter((r) => r.kind === "ADVANCE" && isOpenRequest(r)).flatMap((r) => pr.lines.filter((l) => l.requestId === r.id).map((l) => ({ resourceId: r.resourceId, bookingId: l.bookingId, amount: l.amount })));
+  for (const [id, n] of coverByGuide(services, (s) => (lineOf.get(s.id)?.due ?? 0) - (requested.get(s.id) ?? 0), openAdvance)) requested.set(id, (requested.get(id) ?? 0) + n);
   const groups: PayGroup[] = raw.map((g) => {
     const guideId = guideIdOf(g.key);
     const guide = guideId ? d.resources.find((x) => x.id === guideId) : undefined;
@@ -42,6 +51,7 @@ export default async function PayablesPage({ searchParams }: { searchParams: Pro
     return {
       key: g.key, name: g.name, phone: contact?.phone ?? sup?.phone ?? guide?.phone, bank: bankText, terms: sup ? paymentTermsLabel(sup) : undefined, total: g.total,
       bankUnverified: !!sup && bankUnverified(ex.banksOf.get(sup.id) ?? []),
+      prepaid: g.supplierId && (prepaid.get(g.supplierId)?.balance ?? 0) > 0.5 ? prepaid.get(g.supplierId) : undefined, guideId,
       items: g.items.map((i) => ({
         canPay: canManageFinance(user) || canOperateBooking(user, i.booking),
         serviceId: i.service.id, bookingId: i.booking.id, code: i.booking.code, customer: i.booking.customerName, description: i.service.description,
@@ -53,7 +63,8 @@ export default async function PayablesPage({ searchParams }: { searchParams: Pro
   const sum = (xs: typeof all) => xs.reduce((t, x) => t + x.due, 0);
   const overdue = all.filter((x) => x.dueDate && x.dueDate < today);
   const week = all.filter((x) => x.dueDate && x.dueDate >= today && x.dueDate <= addDays(today, 7));
-  const noInvoice = d.services.filter((s) => { const b = visible.find((x) => x.id === s.bookingId); return !!b && s.status === "BOOKED" && !s.invoiceReceivedAt && b.opsStatus !== "NOT_SENT" && (s.date ?? "9") < today; }).length;
+  const byId = new Map(visible.map((b) => [b.id, b]));
+  const noInvoice = services.filter((s) => { const b = byId.get(s.bookingId); return !!b && s.status === "BOOKED" && !s.invoiceReceivedAt && b.opsStatus !== "NOT_SENT" && (s.date ?? "9") < today; }).length;
   return (
     <>
       <PageHeader info={<>Hạn = hạn cọc NCC nếu có, không thì tính theo điều khoản thanh toán của NCC (trả sau N ngày, gộp cuối tháng…), chưa có điều khoản thì là ngày dùng dịch vụ. Điều hành chọn các khoản của một NCC (nhiều booking) rồi gửi kế toán một đề nghị thanh toán; kế toán lập lệnh và ghi đã chi ở Thu chi.</>} title="Trả nhà cung cấp" />
@@ -64,7 +75,8 @@ export default async function PayablesPage({ searchParams }: { searchParams: Pro
           <StatCard label="Đến hạn 7 ngày tới" value={moneyShort(sum(week))} tone={week.length ? "warn" : undefined} hint={`${week.length} khoản`} />
           <StatCard label="Dịch vụ đã dùng chưa có hoá đơn" value={noInvoice} tone={noInvoice ? "warn" : "good"} info="Đã xác nhận, ngày dịch vụ đã qua" />
         </div>
-        <PayablesBoard aging={agingBySupplier(raw, today)} groups={groups} today={today} canPay={canEditOps(user) || canManageFinance(user)} direct={canManageFinance(user)} openKey={openKey} funds={await fundOptions()} methods={d.settings.paymentMethods} />
+        <SupplierRefundList d={d} user={user} rows={over} funds={funds} today={today} showBooking />
+        <PayablesBoard aging={agingBySupplier(raw, today)} groups={groups} today={today} canPay={canEditOps(user) || canManageFinance(user)} direct={canManageFinance(user)} openKey={openKey} funds={funds} methods={d.settings.paymentMethods} />
       </PageBody>
     </>
   );

@@ -19,7 +19,11 @@ import { PRODUCT_CATEGORY_LABEL, REGION_LABEL, UNIT_LABEL, isAutoPriced, supplie
 import { todayISO } from "@/lib/domain/dates";
 import { serviceAmount } from "@/lib/domain/finance";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
-import { outstandingBySupplier } from "@/lib/domain/supplier-ledger";
+import { isLive } from "@/lib/domain/finance/txn";
+import { outstandingBySupplier, supplierOverpaid } from "@/lib/domain/supplier-ledger";
+import { ListBox, Section } from "@/components/lean";
+import { fundOptionsOf, prepaidFunds } from "@/lib/data/funds";
+import { SupplierRefundList } from "../../_trip/supplier-refunds";
 import {
   CONTACT_ROLE_LABEL, SUPPLIER_STATUS_LABEL, SUPPLIER_TYPE_LABEL, agingBuckets, contractState, maskAccount, missingInfo, paymentTermsLabel, supplierStatus, supplierTypes,
   type ContactRole, type SupplierStatus,
@@ -30,7 +34,7 @@ import { money, moneyCur, moneyShort } from "@/lib/format";
 import { showNum } from "@/lib/num-text";
 import { cn } from "@/lib/utils";
 import {
-  canChangeSupplierCode, canEditSupplierRates, canEditSuppliers, canManageSupplierBank, canManageSupplierStatus, canSeeBooking, canSeeSupplierBank, canVerifySupplierBank, canViewCatalog, canViewSuppliers, canViewTransport,
+  can, canChangeSupplierCode, canEditOps, canManageFinance, canEditSupplierRates, canEditSuppliers, canManageSupplierBank, canManageSupplierStatus, canSeeBooking, canSeeSupplierBank, canVerifySupplierBank, canViewCatalog, canViewSuppliers, canViewTransport,
 } from "@/lib/rbac";
 import { optionLabelOf, priceGrid, serviceBaseName } from "@/lib/domain/catalog-grid";
 import { OptionsGrid } from "../../catalog/[id]/options-grid";
@@ -40,7 +44,7 @@ import { bookingUrl } from "@/lib/trip-nav";
 import { YearPills, YearPriceCell } from "@/components/year-price";
 import { LinkActions, LinkSupplierDialog, type ProductOption } from "@/components/supplier-rates";
 import {
-  BankActions, BankDialog, ContactDialog, ContactRow, ContractDialog, DeleteContractButton, StatusBadge, StatusMenu, SupplierDialog, type BankView,
+  BankActions, BankDialog, PrepaidDialog, ContactDialog, ContactRow, ContractDialog, DeleteContractButton, StatusBadge, StatusMenu, SupplierDialog, type BankView,
 } from "../supplier-client";
 
 export const dynamic = "force-dynamic";
@@ -133,6 +137,10 @@ export default async function SupplierPage({ params, searchParams }: { params: P
   const owed = outstandingBySupplier(services, d.supplierPayments, [...visible.values()], () => s).find((g) => g.supplierId === s.id);
   const items = owed?.items ?? [];
   const aging = agingBuckets(items, today);
+  const seeDebt = canEditOps(user) || can(user, "finance.view_all");
+  const prepaid = seeDebt ? prepaidFunds(d).get(s.id) : undefined;
+  const prepaidMoves = prepaid ? d.finTxns.filter((t) => isLive(t) && (t.accountId === prepaid.id || t.toAccountId === prepaid.id)).sort((a, c) => c.date.localeCompare(a.date)).slice(0, 20) : [];
+  const over = seeDebt ? supplierOverpaid(services, d.supplierPayments, [...visible.values()]) : [];
   const paidRows = d.supplierPayments.filter((p) => services.some((x) => x.id === p.opsServiceId)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 20);
 
   const history = (await auditFor([s.id])).reverse().slice(0, 50);
@@ -164,7 +172,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
         {status === "BLOCKED" && <p className="rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-900 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200">NCC đang bị chặn — không chọn được ở phiếu điều tour.</p>}
 
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard label="Còn phải trả" value={moneyShort(owed?.total ?? 0)} hint={`${items.length} khoản`} />
+          <StatCard label="Còn phải trả" value={moneyShort(owed?.total ?? 0)} hint={<>{items.length} khoản{prepaid && prepaid.balance > 0.5 && <> · trả trước còn {moneyShort(prepaid.balance)}</>}{over.length > 0 && <> · phải hoàn {moneyShort(over.reduce((t, x) => t + x.over, 0))}</>}</>} />
           <StatCard label="Quá hạn" value={moneyShort(aging.d1_30 + aging.d31_60 + aging.d60)} tone={aging.d1_30 + aging.d31_60 + aging.d60 ? "bad" : "good"} />
           <StatCard label="Booking" value={bookingRows.length} hint={`${services.length} dịch vụ`} />
           <StatCard label="Dịch vụ trong danh mục" value={products.filter((p) => p.active).length} />
@@ -349,6 +357,25 @@ export default async function SupplierPage({ params, searchParams }: { params: P
           </TabsContent>
 
           <TabsContent value="payables" className="space-y-4">
+            {(prepaid || canManageFinance(user)) && fundOptionsOf(d) && (
+              <Section title="Trả trước" count={`còn ${money(prepaid?.balance ?? 0)}đ`} info="Tiền công ty đang để ở NCC: đặt trước, hoặc NCC giữ lại sau khi huỷ dịch vụ. Khi trả NCC này, chọn quỹ Trả trước để trừ dần."
+                action={canManageFinance(user) && <PrepaidDialog supplierId={s.id} name={s.name} balance={prepaid?.balance ?? 0} funds={fundOptionsOf(d)} methods={d.settings.paymentMethods} today={today} />}>
+                {prepaidMoves.length > 0 && (
+                  <ListBox>
+                    {prepaidMoves.map((t) => {
+                      const into = t.toAccountId === prepaid!.id || t.kind === "SUPPLIER_REFUND", sv = t.opsServiceId ? services.find((x) => x.id === t.opsServiceId) : undefined;
+                      return (
+                        <div key={t.id} className="flex justify-between gap-3 border-t px-4 py-2 text-sm first:border-t-0">
+                          <span className="min-w-0">{dmy(t.date)} · {t.kind === "TRANSFER" ? (into ? "Nạp trả trước" : "NCC trả lại") : t.kind === "SUPPLIER_REFUND" ? "Giữ lại từ" : "Trừ vào"} {sv && `${visible.get(sv.bookingId)?.code ?? ""} · ${sv.description}`}{t.note && <span className="text-muted-foreground"> · {t.note}</span>}</span>
+                          <span className={into ? "text-emerald-700 tabular-nums" : "tabular-nums"}>{into ? "+" : "−"}{money(t.amount)}</span>
+                        </div>
+                      );
+                    })}
+                  </ListBox>
+                )}
+              </Section>
+            )}
+            <SupplierRefundList d={d} user={user} rows={over} funds={fundOptionsOf(d)} today={today} showBooking />
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <StatCard label="Chưa đến hạn" value={moneyShort(aging.notDue)} />
               <StatCard label="Quá hạn 1–30 ngày" value={moneyShort(aging.d1_30)} tone={aging.d1_30 ? "warn" : undefined} />
@@ -389,7 +416,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
                     {paidRows.map((p) => {
                       const sv = services.find((x) => x.id === p.opsServiceId);
                       const b = sv ? visible.get(sv.bookingId) : undefined;
-                      return <li key={p.id} className="flex justify-between gap-2"><span>{dmy(p.date)} · {b?.code} · {sv?.description}</span><span className="tabular-nums">{money(p.amount)}</span></li>;
+                      return <li key={p.id} className="flex justify-between gap-2"><span>{dmy(p.date)} · {b?.code} · {sv?.description}{p.amount < 0 && " · NCC hoàn"}</span><span className={p.amount < 0 ? "text-emerald-700 tabular-nums" : "tabular-nums"}>{p.amount < 0 ? "−" : ""}{money(Math.abs(p.amount))}</span></li>;
                     })}
                   </ul>
                 </CardContent>

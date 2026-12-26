@@ -1,12 +1,14 @@
 import { FinanceNav } from "../_lib/finance-nav";
 import { financePage } from "../_lib/context";
 import { CategoryDialog, FundDialog } from "../_lib/finance-client";
+import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
+import { ListBox, Section } from "@/components/lean";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { fmtDate } from "@/lib/domain/dates";
-import { balancesByHolder, fundBalances } from "@/lib/domain/finance/txn";
+import { balancesByHolder, fundBalances, isPrepaid } from "@/lib/domain/finance/txn";
 import { PL_GROUPS } from "@/lib/domain/finance/types";
 import { FIN_ACCOUNT_KIND_LABEL, PL_GROUP_LABEL } from "@/lib/domain/labels";
 import { money } from "@/lib/format";
@@ -19,7 +21,8 @@ export default async function FundsPage() {
   const { d, tabs } = await financePage("funds");
   const all = fundBalances(d.finAccounts, d.finTxns, d.settings.usdRate);
   const balances = new Map(all.map((b) => [b.account.id, b]));
-  const byHolder = balancesByHolder(all.filter((b) => b.account.active || b.balance !== 0), d.settings.usdRate);
+  const prepaid = all.filter((b) => isPrepaid(b.account)).sort((a, b) => b.balance - a.balance);
+  const byHolder = balancesByHolder(all.filter((b) => !isPrepaid(b.account) && (b.account.active || b.balance !== 0)), d.settings.usdRate);
   const used = new Map<string, number>();
   for (const t of d.finTxns) if (t.categoryId && !t.voidedAt) used.set(t.categoryId, (used.get(t.categoryId) ?? 0) + 1);
   return (
@@ -81,7 +84,7 @@ export default async function FundsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {d.finAccounts.map((a) => (
+                {d.finAccounts.filter((a) => !isPrepaid(a)).map((a) => (
                   <TableRow key={a.id} className={cn(!a.active && "text-muted-foreground")}>
                     <TableCell className="pl-6 font-medium">{a.name}{!a.active && <span className="ml-1 text-xs font-normal">(ngưng)</span>}</TableCell>
                     <TableCell>{FIN_ACCOUNT_KIND_LABEL[a.kind]} · {a.currency}</TableCell>
@@ -98,6 +101,18 @@ export default async function FundsPage() {
             </Table>
           </CardContent>
         </Card>
+
+        {prepaid.length > 0 && (
+          <Section title="Trả trước NCC" count={`${money(prepaid.reduce((t, b) => t + b.balance, 0))}đ`} info="Tiền đang nằm ở nhà cung cấp (đặt trước, NCC giữ lại sau khi huỷ). Không cộng vào tiền công ty; dùng khi trả đúng NCC đó. Nạp thêm / rút về ở hồ sơ NCC › Công nợ.">
+            <ListBox>
+              {prepaid.map((b) => (
+                <Link key={b.account.id} href={`/suppliers/${b.account.supplierId}?tab=payables`} className="flex items-center justify-between gap-3 border-t px-4 py-2.5 text-sm first:border-t-0 hover:bg-muted/40">
+                  <span className="font-medium">{b.account.name}</span><span className="tabular-nums">{money(b.balance)}</span>
+                </Link>
+              ))}
+            </ListBox>
+          </Section>
+        )}
 
         <Card className="gap-3">
           <CardHeader>
