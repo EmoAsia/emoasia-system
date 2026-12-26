@@ -1,5 +1,4 @@
-import { Lock, MessageSquareText } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Lock } from "lucide-react";
 import { cookies } from "next/headers";
 import { PanelSheetButton, SidePanelFrame } from "@/components/side-panel";
 import { PANEL_COOKIE, parsePanelPref } from "@/lib/side-panel";
@@ -116,7 +115,6 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
                   phone={b.phone ?? r?.phone}
                   email={b.email ?? r?.email}
                   target={{ bookingId: b.id }}
-                  trigger={sendOk ? undefined : <Button size="sm"><MessageSquareText /> Tin nhắn mẫu</Button>}
                 />
               )}
               {editBk && b.opsStatus !== "COMPLETED" && <BookingMoreMenu c={cancelInfo(d, b)} />}
