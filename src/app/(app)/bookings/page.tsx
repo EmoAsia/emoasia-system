@@ -7,6 +7,7 @@ import { scheduleStatus, type PaymentDue } from "@/lib/domain/schedule";
 import { can, canSeeBooking, canSeeProfit, isOpsTeam, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { BOOKING_COLUMNS, bookingColumn, payPart } from "@/lib/domain/booking-list";
+import { depositState } from "@/lib/domain/booking-state";
 import { bookingToVnd, sellingPriceRaw } from "@/lib/domain/finance";
 import { BookingsTable, type BookingRow } from "./bookings-table";
 import { NewBookingDialog } from "./new-booking-dialog";
@@ -42,8 +43,8 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
       const showProfit = canSeeProfit(user, b);
       // Ops thấy giá bán (người dùng chốt 12/2026); tiền thu / đợt cọc không có cột cho Ops nên không gửi xuống
       const money = <T,>(v: T, none: T): T => (showProfit ? v : none);
-      // Đợt thanh toán đã quá hạn mà chưa thu đủ (theo invoice)
-      const late = b.status === "CANCELLED" ? [] : scheduleStatus(duesBy.get(b.id) ?? [], f.paid, today).filter((x) => x.state === "OVERDUE");
+      // Đợt thanh toán đã quá hạn mà chưa thu đủ (theo invoice); khoản sales đã báo, chờ Kế toán xác nhận thì không giục khách nữa
+      const late = b.status === "CANCELLED" ? [] : scheduleStatus(duesBy.get(b.id) ?? [], f.paid + f.awaiting, today).filter((x) => x.state === "OVERDUE");
       return {
         id: b.id,
         href: bookingUrl(b),
@@ -60,6 +61,9 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         pax: b.adults + b.children,
         nationality: b.nationality ?? "",
         status: b.status,
+        depositState: depositState(f),
+        awaiting: money(f.awaiting, 0),
+        refundDue: money(f.refundDue, 0),
         opsStatus: b.opsStatus,
         price: f.price,
         // Các cột tiền quy VND (cộng tổng được); tiền tệ gốc + tỷ giá ở cột riêng

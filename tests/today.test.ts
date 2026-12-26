@@ -36,10 +36,10 @@ const user = (p: Partial<User>): User =>
 const lead = (p: Partial<Lead>): Lead => ({ id: "r", customerName: "A", receivedAt: "2026-11-01", status: "QUOTED", ...p });
 const bk = (p: Partial<Booking>): Booking => ({
   id: "b", bookingNo: "EA26-0001", code: "X", requestId: "r", salesId: "u", customerName: "A", adults: 2, children: 0, closedAt: "2026-11-01",
-  startDate: "2026-12-20", endDate: "2026-12-25", status: "RECEIVED", landTourVN: 0, landTourIntl: 0, airfare: 0, opsStatus: "NOT_SENT", ...p,
+  startDate: "2026-12-20", endDate: "2026-12-25", status: "ACTIVE", landTourVN: 0, landTourIntl: 0, airfare: 0, opsStatus: "NOT_SENT", ...p,
 });
 const fin = (p: Partial<BookingFinance>): BookingFinance => ({
-  price: 100, cost: 0, profit: 100, marginPct: 100, minMargin: 17, marginFlag: null, paid: 0, receivable: 100, holding: 0,
+  price: 100, revenue: 100, awaiting: 0, refundDue: 0, cost: 0, profit: 100, marginPct: 100, minMargin: 17, marginFlag: null, paid: 0, receivable: 100, holding: 0,
   supplierPaid: 0, supplierDue: 0, ended: false, pendingServices: 0, ...p,
 });
 
@@ -194,14 +194,5 @@ describe("việc hôm nay", () => {
     expect(dueLabel(today, today)?.text).toBe("Hôm nay");
     expect(dueLabel("2026-12-01", today)?.text).toBe("Ngày mai");
     expect(dueLabel("2026-12-03", today)?.text).toBe("Còn 3 ngày");
-  });
-});
-
-import { autoBookingStatus } from "@/lib/domain/auto-status";
-describe("tự chuyển trạng thái", () => {
-  it("Received + tour đã kết thúc → Done; Pending không tự chuyển", () => {
-    expect(autoBookingStatus({ status: "RECEIVED", endDate: "2026-11-29" }, "2026-11-30")).toBe("DONE");
-    expect(autoBookingStatus({ status: "RECEIVED", endDate: "2026-11-30" }, "2026-11-30")).toBeNull();
-    expect(autoBookingStatus({ status: "PENDING", endDate: "2026-11-01" }, "2026-11-30")).toBeNull();
   });
 });

@@ -16,6 +16,8 @@ import { forbidWhileImpersonating, impersonation, requireUser } from "@/lib/sess
 const MAX_FAILED = 5;
 /** Mỗi IP (cả văn phòng chung một IP), mọi email cộng lại */
 const MAX_FAILED_IP = 40;
+/** Mỗi email, mọi nơi cộng lại: chặn dò mật khẩu bằng nhiều IP. Cao hơn hẳn MAX_FAILED để vài người phá không khoá được cả tài khoản */
+const MAX_FAILED_EMAIL = 60;
 const LOCK_MINUTES = 15;
 
 /** Production không bao giờ bật, kể cả khi còn sót DEMO_LOGIN */
@@ -59,6 +61,7 @@ export async function signInWithPassword(_: LoginState, form: FormData): Promise
   }
   const tries = await hit(query, pair, MAX_FAILED, LOCK_MINUTES);
   if (tries.over) return { error: LOCKED };
+  if ((await hit(query, `login-email:${email}`, MAX_FAILED_EMAIL, LOCK_MINUTES)).over) return { error: LOCKED };
   const [row] = await query<AuthRow>(
     `SELECT id, name, active, login_methods, password_hash, must_change_password
      FROM app.app_user WHERE lower(email) = $1`,
@@ -72,7 +75,7 @@ export async function signInWithPassword(_: LoginState, form: FormData): Promise
     if (u && lock) await notifyRoles(query, ["ADMIN"], u.id, `${u.name} bị tạm khoá đăng nhập ${LOCK_MINUTES} phút: sai mật khẩu ${MAX_FAILED} lần${ip ? ` từ ${ip}` : ""}`, "/admin/log?type=auth");
     return { error: lock ? LOCKED : GENERIC };
   }
-  await settle(query, pair, place);
+  await settle(query, [pair, `login-email:${email}`], place);
   await createSession(u.id, "password");
   // Phải đổi mật khẩu trước: giữ trang cần quay lại cho bước đổi mật khẩu
   redirect(u.must_change_password ? "/change-password" : ((await takeReturn()) ?? "/"));

@@ -15,8 +15,8 @@ export async function hit(q: Query, key: string, max: number, minutes: number): 
   return { hits: r.hits, over: r.hits > max };
 }
 
-/** Lượt vừa rồi thành công: xoá bộ đếm của `clear`, trả lại 1 lượt cho `refund` */
-export async function settle(q: Query, clear: string, refund?: string) {
-  await q("DELETE FROM app.rate_limit WHERE key = $1", [clear]);
+/** Lượt vừa rồi thành công: xoá các bộ đếm `clear`, trả lại 1 lượt cho `refund` */
+export async function settle(q: Query, clear: string[], refund?: string) {
+  await q("DELETE FROM app.rate_limit WHERE key = ANY($1)", [clear]);
   if (refund) await q("UPDATE app.rate_limit SET hits = greatest(hits - 1, 0) WHERE key = $1", [refund]);
 }

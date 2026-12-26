@@ -14,6 +14,17 @@ export interface RequestDueInput {
 
 export const isOpenRequest = (r: { status: RequestStatus }) => r.status !== "WON" && r.status !== "LOST";
 
+/**
+ * Request chốt được = đã chốt và booking không huỷ. Trong DB request vẫn giữ WON khi booking huỷ (để khôi phục booking vẫn đúng),
+ * nên số liệu chốt phải qua `markCancelled` (gắn cờ theo booking) + `isWon`, không so thẳng status.
+ */
+export interface WonInput { status: string; bookingCancelled?: boolean }
+export const isWon = (r: WonInput) => r.status === "WON" && !r.bookingCancelled;
+export function markCancelled<R extends { bookingId?: string }>(requests: R[], bookings: { id: string; status: string }[]): (R & { bookingCancelled?: boolean })[] {
+  const off = new Set(bookings.filter((b) => b.status === "CANCELLED").map((b) => b.id));
+  return requests.map((r) => (r.bookingId && off.has(r.bookingId) ? { ...r, bookingCancelled: true } : r));
+}
+
 export type NextActionTone = "red" | "amber";
 export interface NextAction {
   label: string;

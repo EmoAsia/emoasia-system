@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { changePct, monthFigures, requestFunnel, salesRowUsers } from "@/lib/domain/overview";
+import { markCancelled } from "@/lib/domain/request-list";
 import { monthPeriodKey, shiftMonth } from "@/lib/domain/period";
 
 const v = (status: string, closedAt: string, month: string, price: number, profit: number) => ({
@@ -11,21 +12,22 @@ const v = (status: string, closedAt: string, month: string, price: number, profi
 describe("overview", () => {
   it("monthFigures: chốt theo ngày chốt, kết thúc theo tháng hoa hồng, bỏ huỷ", () => {
     const f = monthFigures(
-      [v("RECEIVED", "2026-12-03", "2027-01", 100, 20), v("DONE", "2026-10-01", "2026-12", 50, 10), v("CANCELLED", "2026-12-05", "2026-12", 999, 99)],
+      [v("ACTIVE", "2026-12-03", "2027-01", 100, 20), v("ACTIVE", "2026-10-01", "2026-12", 50, 10), v("CANCELLED", "2026-12-05", "2026-12", 999, 99)],
       "2026-12",
     );
     expect(f).toEqual({ closedCount: 1, revenueClosed: 100, endingCount: 1, revenueEnding: 50, profitEnding: 10 });
   });
 
-  it("requestFunnel: chỉ request nhận trong tháng, báo giá tính cả có báo giá đã gửi", () => {
+  it("requestFunnel: chỉ request nhận trong tháng, báo giá tính cả có báo giá đã gửi; booking huỷ không tính là chốt", () => {
     const reqs = [
       { id: "a", status: "NEW" as const, receivedAt: "2026-12-01" },
       { id: "b", status: "CONTACTED" as const, receivedAt: "2026-12-02" },
       { id: "c", status: "WON" as const, receivedAt: "2026-12-03" },
       { id: "d", status: "LOST" as const, receivedAt: "2026-12-04" },
       { id: "e", status: "WON" as const, receivedAt: "2026-11-30" },
+      { id: "f", status: "WON" as const, receivedAt: "2026-12-05", bookingId: "x" },
     ];
-    expect(requestFunnel(reqs, "2026-12", new Set(["d"]))).toEqual({ received: 4, contacted: 3, quoted: 2, won: 1, lost: 1, open: 2 });
+    expect(requestFunnel(markCancelled(reqs, [{ id: "x", status: "CANCELLED" }]), "2026-12", new Set(["d"]))).toEqual({ received: 5, contacted: 4, quoted: 3, won: 1, lost: 1, cancelled: 1, open: 2 });
   });
 
   it("changePct + tháng", () => {

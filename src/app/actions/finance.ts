@@ -143,10 +143,6 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
     if (v.kind === "SUPPLIER_PAY" && sv) {
       await insertRow(q, "ops_log", { bookingId: sv.bookingId, date: todayISO(), content: `Trả NCC ${sv.supplierName ?? ""}: ${sv.description} · ${amount.toLocaleString("vi-VN")}đ (Tài chính)`, byId: user.id });
     }
-    if (v.kind === "CUSTOMER_IN" && bookingId && v.payKind === "DEPOSIT") {
-      const b = d.bookings.find((x) => x.id === bookingId);
-      if (b?.status === "PENDING") await updateRow(q, "booking", b.id, { status: "RECEIVED" });
-    }
     return txnId;
   });
   if ("error" in res) return { fieldErrors: { amount: res.error } };
@@ -170,6 +166,9 @@ export async function voidTxn(target: { id?: string; batchId?: string }, reason:
   if (!ts.length) return { error: "Không tìm thấy giao dịch" };
   // D26: tiền khách đã được Kế toán xác nhận — sales không tự huỷ nữa (cùng luật với deletePayment)
   if (!canManageFinance(user) && ts.some((t) => (t.kind === "CUSTOMER_IN" || t.kind === "CUSTOMER_REFUND") && !t.needsConfirm)) return { error: "Khoản này đã xác nhận tiền về — nhờ Kế toán huỷ" };
+  // Chi / thu gắn booking nằm trong lãi tour đã chốt (cùng luật với lúc ghi)
+  const closed = ts.find((t) => (t.kind === "EXPENSE" || t.kind === "INCOME") && t.bookingId && d.bookings.find((b) => b.id === t.bookingId)?.opsStatus === "COMPLETED");
+  if (closed) return { error: `Tour ${d.bookings.find((b) => b.id === closed.bookingId)?.bookingNo} đã hoàn tất — mở lại tour trước khi huỷ khoản này` };
   if (!ts.every((t) => canVoidTxn(user, t))) return { error: "Chỉ người ghi hoặc Quản lý được huỷ giao dịch này" };
   const s = await sql();
   const n = await s.tx(async (q) => {

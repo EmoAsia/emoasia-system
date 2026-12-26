@@ -111,7 +111,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
       description: "Tìm booking (tour đã chốt) theo tên khách, mã, quốc tịch; lọc trạng thái và ngày khởi hành. Có giá / đã thu / còn phải thu nếu người dùng được xem tài chính booking đó.",
       inputSchema: {
         query: z.string().max(200).optional(),
-        status: z.array(z.enum(BOOKING_STATUSES)).optional().describe("PENDING chờ · RECEIVED đã nhận · DONE xong · CANCELLED huỷ"),
+        status: z.array(z.enum(BOOKING_STATUSES)).optional().describe("ACTIVE đang chạy · CANCELLED đã huỷ"),
         startFrom: DATE.optional().describe("Khởi hành từ ngày"),
         startTo: DATE.optional().describe("Khởi hành đến ngày"),
         limit: z.number().int().min(1).max(50).optional(),

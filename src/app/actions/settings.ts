@@ -244,7 +244,8 @@ export async function setTempPassword(userId: string): Promise<TempPasswordState
   const methods = [...new Set([...u.loginMethods, "password"])];
   const { query } = await sql();
   await query(`UPDATE app.app_user SET password_hash = $2, must_change_password = true, login_methods = $3 WHERE id = $1`, [u.id, await hashPassword(temp), methods]);
-  await query("DELETE FROM app.rate_limit WHERE starts_with(key, $1)", [`login:${u.email.toLowerCase()}:`]);
+  const email = u.email.toLowerCase();
+  await query("DELETE FROM app.rate_limit WHERE starts_with(key, $1) OR key = $2", [`login:${email}:`, `login-email:${email}`]);
   await revokeUserSessions(u.id);
   await revokeUserApiTokens(query, u.id, me.id);
   await audit(me.id, "app_user", u.id, "temp_password_set");

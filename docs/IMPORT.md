@@ -55,7 +55,7 @@ Quy tắc chung:
 - Request ↔ booking ghép theo code, dự phòng theo khách (SĐT / email / tên) + cùng sales khi code đổi sau khi chốt.
 - Trạng thái request: có booking → WON; booking huỷ → LOST; Follow up 2026 (*Confirmed* → WON, *Booked with others* / *no reply* → LOST, *Follow up N* → FOLLOW_UP);
   còn lại đã qua ngày đi hoặc > 90 ngày không hoạt động → LOST; ≤ 3 ngày → NEW; khác → CONTACTED.
-- Booking: Done → DONE; Cancel → CANCELLED; Operating / Booked / Received → RECEIVED; Pending → PENDING. Giữ đúng **Tổng giá bán** (chênh dồn vào Land tour VN).
+- Booking: Cancel → CANCELLED, còn lại → ACTIVE (đã cọc hay chưa suy từ tiền — [`BOOKING.md`](BOOKING.md)). Booking có sẵn trong app: import không đổi trạng thái, huỷ / khôi phục trong app. Giữ đúng **Tổng giá bán** (chênh dồn vào Land tour VN).
 - Tiền: cọc (số tiền / ngày / phương thức); tour đã kết thúc coi như đã thu đủ phần còn lại (dòng BALANCE).
 - Chi phí: 1 dòng COSTS "Chi phí chuẩn (import)" / booking; tour sắp đi điều hành nhập chi tiết sau (trang Điều hành gợi ý xoá dòng này khi thêm chi tiết).
 - Tour đã kết thúc: điều hành COMPLETED, **hoa hồng chốt đúng số trên sheet**.

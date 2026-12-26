@@ -5,7 +5,8 @@ import { fundOptionsOf } from "@/lib/data/funds";
 import { hasChatChannels } from "@/lib/integrations/leads";
 import { tourOptions } from "@/lib/data/tours";
 import { addDays, fmtDate, todayISO } from "@/lib/domain/dates";
-import { BOOKING_STATUS_LABEL, OPS_STATUS_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
+import { DEPOSIT_STATE_LABEL, depositState } from "@/lib/domain/booking-state";
+import { OPS_STATUS_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { money } from "@/lib/format";
 import { can, canEditOps, canEditRequest, canRecordPayment, canSeeBooking, canSeeTrip, canViewCustomers, canViewSuppliers, isSalesTeam } from "@/lib/rbac";
 import { canSeeCustomer } from "@/lib/data/customers";
@@ -84,13 +85,14 @@ export async function peekTrip(href: string): Promise<PeekData | null> {
     const live = d.services.filter((s) => s.bookingId === b.id && s.status !== "CANCELLED");
     const booked = live.filter((s) => s.status === "BOOKED").length;
     const todo: string[] = [];
+    if (f.refundDue > 0) todo.push(`Còn phải hoàn khách ${money(f.refundDue)}đ`);
     if (b.status !== "CANCELLED" && f.receivable > 0 && b.startDate <= addDays(today, 14)) todo.push(`Còn phải thu ${money(f.receivable)}đ — khởi hành ${fmtDate(b.startDate)}`);
     if (b.opsStatus === "NOT_SENT" && b.status !== "CANCELLED") todo.push("Chưa gửi điều hành");
     if (live.length > booked && b.opsStatus !== "NOT_SENT") todo.push(`${live.length - booked} dịch vụ chưa xác nhận`);
     return {
       href: `/bookings/${b.id}`, kind: "booking", title: b.customerName,
       sub: [b.bookingNo, b.code, `${fmtDate(b.startDate)} → ${fmtDate(b.endDate)}`, b.adults + b.children ? `${b.adults + b.children} khách` : ""].filter(Boolean).join(" · "),
-      status: `${BOOKING_STATUS_LABEL[b.status]} · ${OPS_STATUS_LABEL[b.opsStatus]}`,
+      status: b.status === "CANCELLED" ? "Đã huỷ" : `${DEPOSIT_STATE_LABEL[depositState(f)]} · ${OPS_STATUS_LABEL[b.opsStatus]}`,
       facts: [
         { label: "Sales", value: users.get(b.salesId) ?? "—" },
         { label: "Điều hành", value: b.opsOwnerId ? users.get(b.opsOwnerId) ?? "—" : "Chưa gán", tone: b.opsOwnerId ? undefined : "amber" },

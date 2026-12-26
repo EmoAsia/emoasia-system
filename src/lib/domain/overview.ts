@@ -1,3 +1,4 @@
+import { isWon } from "./request-list";
 import type { RequestStatus } from "./types";
 
 /** Số liệu tháng cho trang Tổng quan — hàm thuần để so với tháng trước */
@@ -15,6 +16,8 @@ interface RequestLike {
   id: string;
   status: RequestStatus;
   receivedAt: string;
+  /** Đã chốt nhưng booking huỷ (`markCancelled`) */
+  bookingCancelled?: boolean;
 }
 
 export interface MonthFigures {
@@ -45,6 +48,8 @@ export interface Funnel {
   quoted: number;
   won: number;
   lost: number;
+  /** Đã chốt rồi booking huỷ — không tính vào chốt */
+  cancelled: number;
   open: number;
 }
 
@@ -55,15 +60,17 @@ export interface Funnel {
 export function requestFunnel(requests: RequestLike[], month: string, quotedIds: Set<string> = new Set()): Funnel {
   const reqs = requests.filter((r) => r.receivedAt.startsWith(month));
   const quoted = (r: RequestLike) => ["QUOTED", "FOLLOW_UP", "WON"].includes(r.status) || quotedIds.has(r.id);
-  const won = reqs.filter((r) => r.status === "WON").length;
+  const won = reqs.filter(isWon).length;
   const lost = reqs.filter((r) => r.status === "LOST").length;
+  const cancelled = reqs.filter((r) => r.status === "WON").length - won;
   return {
     received: reqs.length,
     contacted: reqs.filter((r) => r.status !== "NEW").length,
     quoted: reqs.filter(quoted).length,
     won,
     lost,
-    open: reqs.length - won - lost,
+    cancelled,
+    open: reqs.length - won - lost - cancelled,
   };
 }
 

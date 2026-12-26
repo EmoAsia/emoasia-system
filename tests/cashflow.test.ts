@@ -10,7 +10,7 @@ describe("công nợ & dòng tiền", () => {
     expect(agingBucket(61)).toBe("D60P");
   });
   it("phải thu theo lịch; phần chưa lên lịch tính hạn ngày khởi hành", () => {
-    const r = receivables({ id: "b", status: "RECEIVED", startDate: "2027-01-10" }, 100, 10, [
+    const r = receivables({ id: "b", status: "ACTIVE", startDate: "2027-01-10" }, 100, 10, [
       { id: "d1", bookingId: "b", label: "Cọc", dueDate: "2026-11-10", amount: 30 },
       { id: "d2", bookingId: "b", label: "Còn lại", dueDate: "2027-01-10", amount: 50 },
     ], today);

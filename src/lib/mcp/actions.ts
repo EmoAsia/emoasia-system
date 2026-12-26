@@ -17,7 +17,7 @@ import { createTour, duplicateTour, saveQuoteAsTour, saveTour, type SaveTourInpu
 import { saveFlight } from "@/app/actions/trip-info";
 import { saveFormItem } from "@/app/actions/booking-form";
 import {
-  addOpsLog, addTraveller, changeBookingCode, completeOps, reopenOps, saveService, sendToOps, setBookingStatus, updateBooking, updateGuestInfo,
+  addOpsLog, addTraveller, changeBookingCode, completeOps, reopenOps, saveService, sendToOps, updateBooking, updateGuestInfo,
   updateOpsInfo, updateTraveller,
 } from "@/app/actions/bookings";
 import type { DB } from "@/lib/data/seed";
@@ -49,7 +49,6 @@ const RUN: Record<ActionName, Run> = {
   link_request_booking: (a) => linkRequestBooking(S(a.requestId), S(a.bookingId)),
 
   update_booking: (a, f) => updateBooking(S(a.bookingId), st, f),
-  set_booking_status: (a, f) => setBookingStatus(S(a.bookingId), st, f),
   change_booking_code: (a, f) => changeBookingCode(S(a.bookingId), st, f),
   send_to_ops: (a) => sendToOps(S(a.bookingId), S(a.ownerId)),
   update_guest_info: (a, f) => updateGuestInfo(S(a.bookingId), st, f),
