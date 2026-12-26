@@ -112,7 +112,7 @@ export function tierWarnings(main: { pax: number; landUsd: number }, tiers: PaxT
   for (const t of cleanTiers(tiers, main.pax)) {
     const r = calc.get(t.pax);
     const usd = t.auto ? r?.landPerPaxUsd ?? 0 : t.price;
-    if (r?.missing.length) out.push(`Nhóm ${t.pax} khách: chưa có giá ${r.missing.join(", ")}${t.auto ? " — không hiện cho khách" : ""}`);
+    if (r?.missing.length) out.push(`Nhóm ${t.pax} khách: chưa có giá ${[...new Set(r.missing)].join(", ")}${t.auto ? " — không hiện cho khách" : ""}`);
     if (r?.missing.length && t.auto) continue;
     prices.push({ pax: t.pax, usd });
     const m = r && !t.auto ? overrideMargin(r, t.price, usdRate) : null;

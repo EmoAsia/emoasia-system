@@ -75,6 +75,18 @@ export async function attachChat(
   };
 }
 
+/**
+ * Khoá hội thoại cùng các hội thoại khác của người đó, theo thứ tự id — gọi đầu transaction, trước khoá tạo khách: hai người xử lý
+ * comment và inbox của cùng một khách cùng lúc thì người sau chờ, không khoá chéo nhau.
+ */
+export async function lockPersonChats(q: Query, conversationId: string): Promise<void> {
+  await q(
+    `SELECT o.id FROM app.chat_conversation c JOIN app.chat_conversation o ON o.id = c.id OR ${SAME_PERSON("c", "o")}
+      WHERE c.id = $1::uuid ORDER BY o.id FOR UPDATE OF o`,
+    [conversationId],
+  );
+}
+
 /** Hội thoại khác của cùng một người (vừa comment vừa inbox) còn chưa gắn chuyến nào → gắn luôn vào request này */
 export async function attachSamePerson(q: Query, user: Pick<User, "id" | "name">, conversationId: string, requestId: string): Promise<AttachedChat[]> {
   const rows = await q<{ id: string }>(

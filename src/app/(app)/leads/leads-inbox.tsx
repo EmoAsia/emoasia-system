@@ -88,8 +88,8 @@ export interface LeadDetail {
   match?: CustomerMatch;
   /** Hội thoại khác của cùng người trên trang này (vừa comment vừa inbox) */
   samePerson?: { free: string[]; linked?: { requestId: string; code: string; sales?: string; linkable: boolean } };
-  /** Chuyến đang gắn; hội thoại Mới mà có chuyến = khách quay lại */
-  linked?: { href: string; chatHref: string; code: string; name: string; status: string; salesName?: string; lost: boolean };
+  /** Chuyến đang gắn; hội thoại Mới mà có chuyến = khách quay lại. Không có `href`: chuyến của sales khác, người xem không mở được */
+  linked?: { href?: string; chatHref?: string; id: string; code: string; name: string; status: string; salesName?: string; lost: boolean };
   ignoredReason?: string;
   /** Người được gán trên Pancake */
   assignees: string[];
@@ -610,7 +610,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
           {d.linked && (
             <div className="space-y-2 rounded-lg border p-3">
               <p className="text-xs text-muted-foreground">{d.status === "LEAD" ? "Đã tạo request" : "Đã gắn vào request"}</p>
-              <Link href={d.linked.href} className="block font-mono font-medium hover:underline">{d.linked.code || "—"}</Link>
+              {d.linked.href ? <Link href={d.linked.href} className="block font-mono font-medium hover:underline">{d.linked.code || "—"}</Link> : <p className="font-mono font-medium">{d.linked.code || "—"}</p>}
               <p>{d.linked.name}</p>
               <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
                 <dt className="text-muted-foreground">Trạng thái</dt><dd>{d.linked.status}</dd>
@@ -618,8 +618,8 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
                 {d.handledBy && (<><dt className="text-muted-foreground">Xử lý</dt><dd>{d.handledBy} · {d.handledAt}</dd></>)}
               </dl>
               <div className="flex flex-wrap gap-2 pt-1">
-                <Button asChild size="sm"><Link href={d.linked.href}>Mở request</Link></Button>
-                <Button asChild size="sm" variant="outline"><Link href={d.linked.chatHref}>Chat trong chuyến đi</Link></Button>
+                {d.linked.href && <Button asChild size="sm"><Link href={d.linked.href}>Mở chuyến</Link></Button>}
+                {d.linked.chatHref && <Button asChild size="sm" variant="outline"><Link href={d.linked.chatHref}>Chat trong chuyến đi</Link></Button>}
                 <InfoTip>Khách nhắn thêm trong hội thoại này thì tin tự vào mục Chat của chuyến đi, sales phụ trách nhận thông báo.</InfoTip>
               </div>
             </div>
@@ -649,11 +649,11 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
             {d.status === "NEW" && d.linked && (
               <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-500/10 dark:text-amber-100">
                 <p>
-                  Khách quay lại. Chuyến trước: <Link href={d.linked.href} className="font-mono font-medium hover:underline">{d.linked.code || d.linked.name}</Link> · {d.linked.status}
+                  Khách quay lại. Chuyến trước: {d.linked.href ? <Link href={d.linked.href} className="font-mono font-medium hover:underline">{d.linked.code || d.linked.name}</Link> : <span className="font-mono font-medium">{d.linked.code || d.linked.name}</span>} · {d.linked.status}
                   {d.linked.salesName && <> · {d.linked.salesName}</>}
                 </p>
-                {d.linked.lost && (
-                  <Button type="button" size="sm" variant="outline" className="h-7 bg-card" disabled={pending} onClick={() => link(d.linked!.href, d.linked!.code || d.linked!.name)}>
+                {d.linked.lost && d.linked.href && (
+                  <Button type="button" size="sm" variant="outline" className="h-7 bg-card" disabled={pending} onClick={() => link(d.linked!.id, d.linked!.code || d.linked!.name)}>
                     <RotateCcw /> Mở lại request cũ
                   </Button>
                 )}

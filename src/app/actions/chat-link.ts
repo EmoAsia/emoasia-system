@@ -12,10 +12,10 @@ import { parsePancakeConversationRef } from "@/lib/integrations/pancake";
 import { channelToken } from "@/lib/integrations/store";
 import { mayHandleChat } from "@/lib/integrations/leads";
 import { samePhone } from "@/lib/domain/customer";
-import { can, canLinkChat, canSeeTrip, chatLeadScope } from "@/lib/rbac";
+import { can, canLinkChat, canSeeBooking, canSeeTrip, chatLeadScope } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
-import { requestUrl } from "@/lib/trip-nav";
+import { tripUrl } from "@/lib/trip-nav";
 
 type Result = { ok?: boolean; error?: string };
 const NOT_MINE = "Hội thoại này không gán cho bạn trên Pancake";
@@ -83,7 +83,7 @@ async function withRequestInfo(user: User, items: LinkableChat[]): Promise<Linka
     return {
       ...c,
       requestCode: b?.code ?? c.requestCode,
-      requestHref: canSeeTrip(user, r, b) ? requestUrl(r) : undefined,
+      requestHref: canSeeTrip(user, r, b) ? tripUrl(r, b, !!b && canSeeBooking(user, b)) : undefined,
       requestSales: d.users.find((u) => u.id === (b?.salesId ?? r.salesId))?.name,
       requestStatus: b ? (b.status === "CANCELLED" ? "Booking đã huỷ" : "Đã chốt booking") : REQUEST_STATUS_LABEL[r.status],
     };

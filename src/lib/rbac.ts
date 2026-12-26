@@ -247,10 +247,6 @@ export function canEditSupplierRates(user: User): boolean {
 export function canEditServiceOptions(user: User, product: { supplierId?: string }): boolean {
   return canManageCatalog(user) || (!!product.supplierId && canEditSupplierRates(user));
 }
-/** Rà lựa chọn tạo nhanh (bỏ cờ cần rà, gộp / ngưng): Quản lý / Quản trị + Ops Manager */
-export function canReviewOptions(user: User): boolean {
-  return canEditSupplierRates(user);
-}
 /** Xe & tuyến (biểu giá nhà xe, so giá): như trang NCC — không cho Sales */
 export function canViewTransport(user: User): boolean {
   return canViewSuppliers(user) && user.role !== "SALES" && user.role !== "SALES_MANAGER";

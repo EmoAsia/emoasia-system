@@ -176,7 +176,8 @@ type CovLine = Pick<QuoteLine, "dayNo" | "category" | "unit" | "times"> & { name
 
 /**
  * Độ phủ từng ngày cho mỗi nhóm (key của GRID_SECTIONS). Mảng dài nDays + 1: phần tử cuối = cột "Cả tour".
- * - Khách sạn: đêm 1…N−1 có nơi nghỉ (cityId) cần chỗ ngủ — khách sạn → ok, du thuyền ngủ đêm → inc, không có → gap.
+ * - Khách sạn: đêm 1…N−1 cần chỗ ngủ, kể cả đêm chưa chọn nơi nghỉ (chương trình trống tinh, chưa ngày nào có thành phố, thì chưa nhắc)
+ *   — khách sạn → ok, du thuyền ngủ đêm → inc, không có → gap.
  * - Bữa ăn: bữa trưa / tối trong chương trình cần dịch vụ ăn — dòng bữa → ok, tour ghép / du thuyền → inc, không có → gap.
  *   Chỉ có bữa sáng: theo khách sạn đêm trước → inc.
  * - Guide: dòng guide → ok, tour ghép / du thuyền → inc.
@@ -188,6 +189,7 @@ export function coverage(days: CovDay[], lines: CovLine[], skips: CoverageSkip[]
     lines.some((l) => cats.includes(l.category) && (!pred || pred(l)) && lineDays(l, n).includes(d));
   const wholeOf = (cats: ProductCategory[]) => lines.some((l) => cats.includes(l.category) && !l.dayNo);
   const out: Record<string, Cover[]> = {};
+  const placed = days.some((x) => x.cityId);
   for (const s of GRID_SECTIONS) {
     const arr: Cover[] = [];
     for (const day of days) {
@@ -196,7 +198,7 @@ export function coverage(days: CovDay[], lines: CovLine[], skips: CoverageSkip[]
       const aboard = (x: number) => lines.some((l) => l.category === "CRUISE" && sleepNights(l, n).includes(x));
       const pkg = on(["JOIN_TOUR", "CRUISE"], d) || aboard(d);
       if (s.key === "hotel") {
-        const needNight = d < n && !!day.cityId;
+        const needNight = d < n && placed;
         if (on(["HOTEL"], d, isNightly)) c = "ok";
         else if (aboard(d)) c = "inc";
         else if (needNight) c = "gap";
@@ -220,10 +222,18 @@ export function coverage(days: CovDay[], lines: CovLine[], skips: CoverageSkip[]
   return out;
 }
 
+/** `noStay`: đêm thiếu khách sạn vì chương trình chưa chọn nơi nghỉ (Overnight) */
+export interface CoverageGap {
+  section: string;
+  dayNo: number;
+  noStay?: boolean;
+}
+
 /** Ngày còn thiếu (để hiện "KS đêm 14", "bữa ngày 1") */
-export function coverageGaps(cov: Record<string, Cover[]>): { section: string; dayNo: number }[] {
-  const out: { section: string; dayNo: number }[] = [];
-  for (const [k, arr] of Object.entries(cov)) arr.forEach((c, i) => c === "gap" && i < arr.length - 1 && out.push({ section: k, dayNo: i + 1 }));
+export function coverageGaps(cov: Record<string, Cover[]>, days: Pick<CovDay, "dayNo" | "cityId">[]): CoverageGap[] {
+  const out: CoverageGap[] = [];
+  const noStay = new Set(days.filter((d) => !d.cityId).map((d) => d.dayNo));
+  for (const [k, arr] of Object.entries(cov)) arr.forEach((c, i) => c === "gap" && i < arr.length - 1 && out.push({ section: k, dayNo: i + 1, ...(k === "hotel" && noStay.has(i + 1) ? { noStay: true } : {}) }));
   return out;
 }
 
@@ -233,8 +243,8 @@ export const cleanSkips = (skips: CoverageSkip[], nDays: number) => skips.filter
 export const SECTION_SHORT: Record<string, string> = { transport: "xe", hotel: "khách sạn", guide: "guide", meal: "bữa", ticket: "vé", misc: "khoản khác", flight: "vé máy bay", overseas: "tour nước ngoài" };
 
 /** "khách sạn đêm ngày 3, bữa ngày 1" — tóm tắt ô thiếu cho cảnh báo gửi khách */
-export function gapSummary(gaps: { section: string; dayNo: number }[]): string {
-  return gaps.map((g) => (g.section === "hotel" ? `khách sạn đêm ngày ${g.dayNo}` : `${SECTION_SHORT[g.section] ?? g.section} ngày ${g.dayNo}`)).join(", ");
+export function gapSummary(gaps: CoverageGap[]): string {
+  return gaps.map((g) => (g.noStay ? `đêm ngày ${g.dayNo} chưa chọn nơi nghỉ` : g.section === "hotel" ? `khách sạn đêm ngày ${g.dayNo}` : `${SECTION_SHORT[g.section] ?? g.section} ngày ${g.dayNo}`)).join(", ");
 }
 
 /** Thành phố nghỉ đêm mà 1 hàng khách sạn đang phục vụ (thành phố của đa số đêm) */

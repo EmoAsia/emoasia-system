@@ -21,9 +21,9 @@ import { defaultChatSource, leadThread } from "@/lib/integrations/link";
 import { adsSource, daysFromTag, findEmails, findPhones, refFromTags, replyWindow } from "@/lib/integrations/pancake";
 import { processChatEvents } from "@/lib/integrations/process";
 import { refreshPancakeTags } from "@/lib/integrations/tags";
-import { canLinkChat, canReplyChat, chatLeadScope, isAdmin, isSalesTeam } from "@/lib/rbac";
+import { canLinkChat, canReplyChat, canSeeBooking, canSeeTrip, chatLeadScope, isAdmin, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
-import { requestUrl } from "@/lib/trip-nav";
+import { tripUrl } from "@/lib/trip-nav";
 import { LeadsInbox, type InboxItem, type LeadDetail } from "./leads-inbox";
 
 export const metadata = { title: "Pancake Leads" };
@@ -111,11 +111,13 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       const open = lead.status === "NEW" || lead.status === "IGNORED";
       const linked = lead.requestId ? d.requests.find((r) => r.id === lead.requestId) : undefined;
       const linkedBooking = linked?.bookingId ? bookingById.get(linked.bookingId) : undefined;
+      const sees = !!linkedBooking && canSeeBooking(user, linkedBooking);
       const customerTexts = conv.messages.filter((m) => m.fromCustomer && m.body).map((m) => m.body!);
       const thread = leadThread(conv.messages, lead.handledAt);
       // Vừa comment vừa inbox: cùng một người trên Facebook thì đi chung một request
       const people = open ? await samePersonChats(lead.id) : [];
       const other = people.map((p) => (p.status === "NEW" ? undefined : d.requests.find((r) => r.id === p.requestId))).find(Boolean);
+      const match = open ? matchCustomer(user, d, { phone: lead.phone, email: lead.email }, todayISO()) : undefined;
       const nb = neighbors(items.map((i) => i.id), selectedId);
       const w = replyWindow(conv.type, conv.lastCustomerMessageAt, now);
       const replyOn = chatReplyEnabled(d.settings);
@@ -146,7 +148,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         receivedAt: thread.receivedAt ?? todayISO(),
         today: todayISO(),
         customerNotes: thread.customerNotes,
-        match: open ? matchCustomer(user, d, { phone: lead.phone, email: lead.email }, todayISO()) : undefined,
+        // Chuyến trước của chính hội thoại này đã có khung riêng
+        match: match && { ...match, trips: match.trips.filter((t) => t.requestId !== linked?.id) },
         samePerson: people.length
           ? {
               free: people.filter((p) => !p.requestId).map((p) => p.type),
@@ -155,8 +158,9 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
           : undefined,
         linked: linked
           ? {
-              href: requestUrl(linked),
-              chatHref: requestUrl(linked, "chat"),
+              // Chuyến của sales khác (chat Pancake gán cho mình): chỉ cho biết ai phụ trách
+              ...(canSeeTrip(user, linked, linkedBooking) ? { href: tripUrl(linked, linkedBooking, sees), chatHref: tripUrl(linked, linkedBooking, sees, "chat") } : {}),
+              id: linked.id,
               code: linked.code ?? "",
               name: linked.customerName,
               status: linkedBooking ? (linkedBooking.status === "CANCELLED" ? "Booking đã huỷ" : linkedBooking.endDate < todayISO() ? "Đã đi" : "Đã chốt booking") : REQUEST_STATUS_LABEL[linked.status],

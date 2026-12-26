@@ -43,6 +43,9 @@ export const requestUrl = (r: { id: string; bookingId?: string | null }, section
   return bookingUrl({ id: r.bookingId }, section);
 };
 
+/** Nơi mở 1 chuyến đi theo quyền người xem: `seesBooking` = xem được booking (request bàn giao booking cho sales khác thì chỉ còn mở được hồ sơ request) */
+export const tripUrl = (r: { id: string }, b: { id: string } | undefined, seesBooking: boolean, section?: "chat") => (b && seesBooking ? bookingUrl(b, section) : leadUrl(r, section));
+
 /** Mục Thanh toán của booking (cả booking cũ không có request) */
 export const paymentsUrl = (b: { id: string }) => bookingUrl(b, "payments");
 

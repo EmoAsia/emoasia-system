@@ -623,7 +623,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             <CardContent className="space-y-2 text-sm">
               <p><span className="text-muted-foreground">Phone: </span>{b.phone ?? "—"}</p>
               <p><span className="text-muted-foreground">Email: </span>{b.email ?? "—"}</p>
-              <p><span className="text-muted-foreground">Khách đã trả: </span>{money(f.paid)} · <span className="text-muted-foreground">còn lại </span>{money(f.receivable)}</p>
+              <p><span className="text-muted-foreground">Khách đã trả: </span>{money(f.credited)} · <span className="text-muted-foreground">còn lại </span>{money(f.receivable)}</p>
               {program && (
                 <a href={program.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:underline"><ExternalLink className="size-3.5" /> Chương trình {program.label}</a>
               )}

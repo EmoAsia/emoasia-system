@@ -104,7 +104,7 @@ export function CustomerPicker({
           <Button asChild type="button" variant="ghost" size="sm">
             <Link href={`/customers/${c.id}`} target="_blank">Hồ sơ</Link>
           </Button>
-          <Button id={id} type="button" variant="outline" size="sm" onClick={() => onChange({ kind: "none" })}>
+          <Button id={id} type="button" variant="outline" size="sm" aria-label="Đổi khách hàng" onClick={() => onChange({ kind: "none" })}>
             Đổi
           </Button>
         </div>
@@ -119,7 +119,7 @@ export function CustomerPicker({
         <span className="flex-1">
           <b>Khách mới</b> — {newHint}
         </span>
-        <Button id={id} type="button" variant="outline" size="sm" onClick={() => onChange({ kind: "none" })}>
+        <Button id={id} type="button" variant="outline" size="sm" aria-label="Chọn khách có sẵn" onClick={() => onChange({ kind: "none" })}>
           Chọn khách có sẵn
         </Button>
       </div>

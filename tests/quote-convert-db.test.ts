@@ -7,8 +7,9 @@ vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async 
 vi.mock("next/navigation", () => ({ redirect: (u: string) => { throw new Error(`REDIRECT ${u}`); }, notFound: () => { throw new Error("404"); } }));
 import { saveQuote } from "@/app/actions/quotes";
 import { convertToBooking } from "@/app/actions/requests";
-import { db } from "@/lib/data/repo";
+import { db, dbWithCatalog } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
+import { quoteForTrip } from "@/lib/data/quote-source";
 import { todayISO } from "@/lib/domain/dates";
 import { sellingPrice } from "@/lib/domain/finance";
 import { quoteForBooking } from "@/lib/quote-booking";
@@ -103,5 +104,13 @@ describe("chốt booking từ báo giá", () => {
     const c = await convert(r, x, { adults: 2, startDate: "2027-03-10", endDate: "2027-03-12", pick: (p) => p });
     expect(c.main.totalCost).toBe(1_350_000 * 2 + 5_000_000 + 990_000 * 2 + 500_000 + 80_000 * 2);
     expect(sellingPrice(c.b)).toBe(c.main.totalPrice);
+  });
+  it("bản giá tay cũ: đơn giá đã thoả thuận × số khách mới, ngày và số khách theo chuyến thật", async () => {
+    const { x } = await quote("giatay");
+    const d = await dbWithCatalog(), src = d.quotes.find((y) => y.id === x)!;
+    const manual = { ...src, pricingMode: "MANUAL" as const, priceLines: [{ category: "LAND_VN" as const, price: 500, per: "PAX" as const, quantity: 2 }, { category: "OTHER" as const, price: 100, per: "GROUP" as const, quantity: 1 }] };
+    const r = quoteForTrip(d, manual, { adults: 3, children: 0, startDate: "2027-03-12" });
+    expect(r.quote).toMatchObject({ adults: 3, startDate: "2027-03-12", totalPrice: (3 * 500 + 100) * 25_500 });
+    expect(r.quote.priceLines!.map((l) => l.quantity)).toEqual([3, 1]);
   });
 });
