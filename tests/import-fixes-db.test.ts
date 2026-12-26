@@ -46,7 +46,7 @@ describe("xuất → nhập lại file không sửa = không đổi gì (dữ li
       const ex = await loadExisting();
       const [td, std] = await Promise.all([transportData(), transportStd()]);
       const { PRODUCTS: _p, RATES: _r, SUPPLIER_PRODUCTS: _l, ...rest } = exportTemplateRows(ex);
-      return previewTemplateImport(form(await buildTemplateXlsx(ex.cities, { ...rest, ...exportSimpleRows(ex, { routes: td.routes, vehicles: td.vehicles, prices: std.prices }, TODAY) })));
+      return previewTemplateImport(form(await buildTemplateXlsx(ex.cities, { ...rest, ...exportSimpleRows(ex, { routes: td.routes, vehicles: td.vehicles, ...std }, TODAY) })));
     });
     if (!p.ok) throw new Error(p.error);
     expect(p.issues.filter((i) => i.level === "error")).toEqual([]);
@@ -88,6 +88,28 @@ describe("ghi", () => {
     p.ops.payments[0].values.amount = 0;
     await expect(writeTripPlan(p, { userId: admin })).rejects.toThrow();
     expect(await q("SELECT 1 FROM app.request WHERE code = 'ZZ-ATOMIC' UNION ALL SELECT 1 FROM app.customer WHERE name = 'Demo Atomic'")).toEqual([]);
+  });
+});
+
+describe("danh mục: 3 sheet gọn ghi vào database", () => {
+  const data = async () => { const ex = await loadExisting(), [td, std] = await Promise.all([transportData(), transportStd()]); return { ex, rows: exportSimpleRows(ex, { routes: td.routes, vehicles: td.vehicles, ...std }, TODAY) }; };
+  it("sửa giá 1 phòng, thêm dịch vụ mới: bảng kết quả đủ 3 sheet; dịch vụ mới hiện ở bảng tính giá; nhật ký có giá trước, sau", async () => {
+    const { ex, rows } = await as(data);
+    const i = rows.ROOMS.findIndex((r) => Number(r["thường"]) > 1_000_000), was = Number(rows.ROOMS[i]["thường"]);
+    rows.ROOMS[i]["thường"] = was + 50_000;
+    rows.SERVICES.push({ loại: "Vé thắng cảnh", tên: "ZZ vé một", "giá vốn": 90_000 }, { loại: "Vé thắng cảnh", tên: "ZZ vé hai", "giá vốn": 95_000 });
+    const [f, g] = [await buildTemplateXlsx(ex.cities, rows), await buildTemplateXlsx(ex.cities, rows)];
+    const p = await as(() => previewTemplateImport(form(f)));
+    if (!p.ok) throw new Error(p.error);
+    expect(p.issues.filter((x) => x.level === "error")).toEqual([]);
+    expect(p.tabs.ROOMS).toMatchObject({ read: rows.ROOMS.length, create: 0, update: 1, unchanged: rows.ROOMS.length - 1, changes: [{ row: i + 2, fields: [{ from: was.toLocaleString("vi-VN"), to: (was + 50_000).toLocaleString("vi-VN") }] }] });
+    expect(p.tabs.SERVICES).toMatchObject({ read: rows.SERVICES.length, create: 2, update: 0 });
+    expect(p.tabs.ROUTES).toMatchObject({ read: rows.ROUTES.length, create: 0, update: 0 });
+    expect(await as(() => runTemplateImport(form(g)))).toMatchObject({ ok: true, summary: { ROOMS: { update: 1 }, SERVICES: { create: 2 } } });
+    const sorts = (await q<{ s: number }>("SELECT quote_sort AS s FROM app.product WHERE name LIKE 'ZZ vé %' ORDER BY name DESC")).map((x) => x.s);
+    expect(sorts[1]).toBe(sorts[0] + 10);
+    const [log] = await q<{ d: { changes: unknown[] } }>("SELECT detail AS d FROM app.audit_log WHERE action = 'price.import' AND detail->'changes'->0->>'from' = $1", [was.toLocaleString("vi-VN")]);
+    expect(log.d.changes).toHaveLength(1);
   });
 });
 

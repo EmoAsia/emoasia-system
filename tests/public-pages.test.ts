@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { firstName, renderTemplate, whatsappLink } from "@/lib/domain/message";
 import { textToHtml } from "@/lib/domain/email";
 import { includedFromLines } from "@/lib/domain/included";
-import { plainText, quoteValidUntil, richInline } from "@/lib/domain/program";
+import { depositText, plainText, quoteValidUntil, richInline } from "@/lib/domain/program";
+import { readFileSync, readdirSync } from "node:fs";
 import { programChanges } from "@/lib/domain/program-diff";
 import { isLinkPreviewBot } from "@/lib/domain/preview-bot";
 import { programPriceTable } from "@/lib/domain/quote-tiers";
@@ -13,6 +14,18 @@ describe("trang và tin gửi khách", () => {
     // 01:30 ngày 10/12 giờ VN = 18:30 ngày 09/12 UTC
     expect(quoteValidUntil(undefined, "2026-12-09T18:30:00.000Z", 14)).toBe("2026-12-24");
     expect(quoteValidUntil(undefined, "2026-12-10", 14)).toBe("2026-12-24");
+  });
+  it("ngày của mốc thời gian lấy theo giờ Việt Nam (vnDay), không cắt chuỗi UTC", () => {
+    const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f));
+    const cut = /\b\w*(sentAt|SentAt|confirmedAt|ConfirmedAt|iewedAt|createdAt|updatedAt|checkedAt|CheckedAt)[!?]?\.slice\(0, ?10\)/g;
+    // quoteSentAt của request là cột kiểu ngày
+    const bad = files.flatMap((f) => [...readFileSync(`src/${f}`, "utf8").matchAll(cut)].filter((m) => !m[0].startsWith("quoteSentAt")).map((m) => `${f}: ${m[0]}`));
+    expect(bad).toEqual([]);
+  });
+  it("câu cọc: 100% là trả đủ, 0% là trả khi đến", () => {
+    expect([depositText(30, false), depositText(30, true), depositText(100, true), depositText(0, false), depositText(0, true)]).toEqual([
+      "Deposit 30% to confirm · balance on arrival", "Deposit 30% of land tour + 100% of airfare to confirm · balance on arrival", "Full payment to confirm", "Payment on arrival", "100% of airfare to confirm · balance on arrival",
+    ]);
   });
   it("hạng sao 4* / 5* không bị hiểu là chữ nghiêng", () => {
     const s = "Choose a 4* hotel or a 5* resort";

@@ -7,8 +7,8 @@ vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async 
 vi.mock("next/navigation", () => ({ redirect: (u: string) => { throw new Error(`REDIRECT ${u}`); }, notFound: () => { throw new Error("404"); } }));
 import { askProgramChange, confirmProgram } from "@/app/actions/program";
 import { saveTemplate } from "@/app/actions/messages";
-import { createQuote, saveQuote, sendQuote, shareQuote } from "@/app/actions/quotes";
-import { createTour, deleteTour, duplicateTour, saveTour } from "@/app/actions/tours";
+import { createQuote, createQuoteFrom, saveQuote, sendQuote, shareQuote } from "@/app/actions/quotes";
+import { createTour, deleteTour, duplicateTour, saveQuoteAsTour, saveTour } from "@/app/actions/tours";
 import { db, dbWithCatalog } from "@/lib/data/repo";
 import { DEMO_TOKENS } from "@/lib/data/seed";
 import { sql } from "@/lib/data/sql";
@@ -99,6 +99,8 @@ describe("khách nhắn từ link chương trình", () => {
     expect(await state()).toBe("OPEN");
     expect(await confirmProgram({ token, name: "Emma", note: "1 twin room, vegetarian" })).toEqual({ ok: true });
     expect((await notes()).at(-1)!.body).toBe("Khách xác nhận RV1: 1 twin room, vegetarian");
+    // Sales đọc được lời nhắn ngay ở thông báo
+    expect(await q("SELECT i.body FROM app.notification n JOIN app.internal_note i ON i.id = n.note_id WHERE n.kind = 'QUOTE_CONFIRMED' AND n.quote_id = $1", [quote])).toEqual([{ body: "Khách xác nhận RV1: 1 twin room, vegetarian" }]);
     expect(await state()).toBe("CONFIRMED");
   });
   it("chặn gửi liên tục: quá 10 tin trong 24 giờ", async () => {
@@ -142,6 +144,24 @@ describe("tour mẫu", () => {
     expect(await redirected(() => deleteTour(id))).toMatch(/1 request, 0 báo giá/);
     expect((await toursData()).tours.some((t) => t.id === id)).toBe(true);
     expect((await toursData()).tours.some((t) => t.id === copy)).toBe(false);
+  });
+});
+
+describe("chép giữa các chuyến", () => {
+  it("Lưu làm tour mẫu: bỏ lời chào và tên khách, ngày còn nhắc tên thì ghi vào ghi chú nội bộ của tour", async () => {
+    const [{ name }] = await q<{ name: string }>("SELECT customer_name AS name FROM app.request WHERE id = $1", [req]);
+    await q("UPDATE app.request SET customer_name = 'Mr. Bob Zane' WHERE id = $1", [req]);
+    await q("UPDATE app.quote SET intro_en = 'Dear Mr. Bob, your honeymoon is ready.' WHERE id = $1", [quote]);
+    await q("UPDATE app.quote_day SET description_en = 'Bob and family land in Hanoi' WHERE quote_id = $1 AND day_no = 1", [quote]);
+    const id = (await redirected(() => saveQuoteAsTour(quote, "Northern loop"))).split("/").at(-1)!;
+    expect((await toursData()).tours.find((t) => t.id === id)).toMatchObject({ name: "Northern loop", active: false, introEn: "Your honeymoon is ready.", note: expect.stringContaining("ngày 1") });
+    await q("UPDATE app.request SET customer_name = $2 WHERE id = $1", [req, name]);
+  });
+  it("RV mới từ bản giá tay của booking giữ cách tính và giá", async () => {
+    const m = (await db()).quotes.find((x) => x.bookingId && x.pricingMode === "MANUAL" && x.pricePerPaxUsd > 0)!;
+    await redirected(() => createQuoteFrom({ bookingId: m.bookingId! }, { kind: "rev", id: m.id, keepTrip: true }));
+    const n = (await db()).quotes.filter((x) => x.bookingId === m.bookingId).sort((a, b) => b.revision - a.revision)[0];
+    expect([n.id === m.id, n.pricingMode, n.pricePerPaxUsd]).toEqual([false, "MANUAL", m.pricePerPaxUsd]);
   });
 });
 

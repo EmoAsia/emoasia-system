@@ -12,7 +12,8 @@ import { sql } from "@/lib/data/sql";
 import { citiesData, dayCity } from "@/lib/data/cities";
 import { toursData } from "@/lib/data/tours";
 import { PRODUCT_CATEGORIES, REGIONS, UNITS } from "@/lib/domain/catalog";
-import { blockRow, blocksForQuote, sleepsLastNight } from "@/lib/domain/program";
+import { BLOCK_KIND_LABEL, blockRow, blocksForQuote, sleepsLastNight } from "@/lib/domain/program";
+import { mentionsName, stripGreeting } from "@/lib/domain/quote-source";
 import { ProgramBlockSchema } from "@/lib/domain/program-input";
 import { autoCtx } from "@/lib/domain/quote-auto";
 import { NEW_TOUR_NAME, normRegions, regionsOfLines, tourLinesFromQuote, tourMissing } from "@/lib/domain/tour";
@@ -196,17 +197,25 @@ export async function saveQuoteAsTour(quoteId: string, name: string) {
   if (!qt) return { error: "Không tìm thấy báo giá" };
   const { r, b } = quoteTrip(d, qt);
   if (qt.bookingId ? !b || !canEditBookingQuotes(g.user, b) : !r || !canEditQuotes(g.user, r)) return { error: "Bạn không có quyền với báo giá này" };
-  const title = name.trim().slice(0, 300) || qt.title || "Tour mới";
+  // Tour mẫu dùng cho mọi khách sau: không mang tên khách của báo giá này
+  const customer = b?.customerName ?? r?.customerName;
+  const clean = (s?: string) => (mentionsName(s, customer) ? undefined : s);
+  const title = name.trim().slice(0, 300) || clean(qt.title) || NEW_TOUR_NAME;
   const days = d.quoteDays.filter((x) => x.quoteId === quoteId);
   const lines = d.quoteLines.filter((x) => x.quoteId === quoteId);
   const blocks = d.quoteBlocks.filter((x) => x.quoteId === quoteId);
+  const named = [
+    ...days.filter((x) => mentionsName(`${x.title ?? ""} ${x.descriptionEn ?? ""}`, customer)).map((x) => `ngày ${x.dayNo}`),
+    ...blocks.filter((x) => mentionsName(`${x.title} ${x.bodyEn}`, customer)).map((x) => `“${x.title || BLOCK_KIND_LABEL[x.kind]}”`),
+  ];
   const ctx = autoCtx(qt, days.length, lines, d.settings.vehicleRules);
   // Các miền mà dịch vụ danh mục đi qua
   const regions = regionsOfLines(lines, (pid) => d.products.find((p) => p.id === pid)?.region);
   const s = await sql();
   const nid = await s.tx(async (q) => {
     const n = await insertRow(q, "tour_product", {
-      name: title, durationDays: Math.max(1, days.length), regions, introEn: qt.introEn || null,
+      name: title, durationDays: Math.max(1, days.length), regions, introEn: clean(stripGreeting(qt.introEn)) || null,
+      note: named.length ? `Còn nhắc tên khách cũ ở ${named.join(", ")} — sửa trước khi đưa vào dùng` : undefined,
       active: false, createdById: g.user.id,
     });
     // Bản itinerary link ngoài có thể chưa có ngày nào

@@ -347,7 +347,7 @@ export function todayTaskList(c: ToolCtx) {
     count: tasks.length,
     shown: shown.length,
     countByKind: Object.fromEntries([...byKind].map(([k, n]) => [TASK_KIND_LABEL[k as keyof typeof TASK_KIND_LABEL], n])),
-    tasks: shown.map((t) => ({ kind: TASK_KIND_LABEL[t.kind], urgency: URGENCY[t.urgency], title: t.title, detail: t.detail, due: t.due ?? null, url: link(c, t.href) })),
+    tasks: shown.map((t) => ({ kind: TASK_KIND_LABEL[t.kind], urgency: URGENCY[t.urgency], title: t.title, detail: t.kind === "confirmed" ? maskContacts(t.detail) : t.detail, due: t.due ?? null, url: link(c, t.href) })),
   };
 }
 

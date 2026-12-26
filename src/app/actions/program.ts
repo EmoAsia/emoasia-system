@@ -72,11 +72,11 @@ export async function confirmProgram(input: { token: string; name: string; note?
       [q.id, p.data.name, p.data.note || null],
     );
     if (!won.length) return;
-    if (p.data.note) await customerNote(tx, { r, b }, `Khách xác nhận RV${q.revision}: ${p.data.note}`);
+    const noteId = p.data.note ? await customerNote(tx, { r, b }, `Khách xác nhận RV${q.revision}: ${p.data.note}`) : undefined;
     if (q.bookingId && b) {
       // Chương trình của booking: báo sales phụ trách + điều hành (sales đặt làm revision chính nếu dùng bản này)
       await insertRow(tx, "audit_log", { entity: "booking", entityId: b.id, action: "quote.confirmed", detail: { revision: q.revision, name: p.data.name, note: p.data.note } });
-      await insertRow(tx, "notification", { userId: b.salesId, kind: "QUOTE_CONFIRMED", bookingId: b.id, quoteId: q.id });
+      await insertRow(tx, "notification", { userId: b.salesId, kind: "QUOTE_CONFIRMED", bookingId: b.id, quoteId: q.id, noteId });
       if (b.acceptedQuoteId !== q.id) await notifyOps(tx, b, undefined, `Khách xác nhận chương trình RV${q.revision} — chờ sales đặt làm revision chính`);
       return;
     }
@@ -87,7 +87,7 @@ export async function confirmProgram(input: { token: string; name: string; note?
       await contactToday(tx, r.id, cur);
     }
     await insertRow(tx, "audit_log", { entity: "request", entityId: q.requestId, action: "quote.confirmed", detail: { revision: q.revision, name: p.data.name, note: p.data.note } });
-    if (r?.salesId) await insertRow(tx, "notification", { userId: r.salesId, kind: "QUOTE_CONFIRMED", requestId: q.requestId, quoteId: q.id });
+    if (r?.salesId) await insertRow(tx, "notification", { userId: r.salesId, kind: "QUOTE_CONFIRMED", requestId: q.requestId, quoteId: q.id, noteId });
   });
   revalidatePath("/", "layout");
   return { ok: true };

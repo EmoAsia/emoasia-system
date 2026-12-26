@@ -25,13 +25,16 @@ export interface QuoteMessaging {
  * Xong thì trang tải lại ở trạng thái Đã gửi và tự mở bước 2 (soạn tin có link) — xem QuoteMessageDialog.
  */
 export function SendQuoteDialog({
-  open, onOpenChange, revision, errors, warnings, onConfirm,
+  open, onOpenChange, revision, errors, warnings, summary, previewHref, onConfirm,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   revision: number;
   errors: string[];
   warnings: QuoteWarn[];
+  /** Giá / khách · tổng · số khách · số ngày · ngày đến của bản sắp khoá */
+  summary: string;
+  previewHref: string;
   onConfirm: () => Promise<boolean>;
 }) {
   const [pending, start] = useTransition();
@@ -41,6 +44,10 @@ export function SendQuoteDialog({
         <DialogHeader>
           <DialogTitle>Gửi RV{revision} cho khách</DialogTitle>
         </DialogHeader>
+        <p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-md bg-muted px-3 py-2 text-sm">
+          <span className="font-medium">{summary}</span>
+          <a href={previewHref} target="_blank" rel="noreferrer" className="shrink-0 font-medium text-primary underline-offset-2 hover:underline">Preview</a>
+        </p>
         <ul className="space-y-1.5 text-sm">
           {errors.map((e) => (
             <li key={e} className="flex gap-2 text-destructive"><CircleX className="mt-0.5 size-4 shrink-0" />{e}</li>

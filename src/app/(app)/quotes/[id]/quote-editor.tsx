@@ -38,7 +38,7 @@ import { programChanges, replaceName } from "@/lib/domain/program-diff";
 import { BLOCK_KINDS, BLOCK_KIND_LABEL, blockMissing, blockRow, blocksForQuote, suggestDescription, type BlockKind, type ContentBlock, type QuoteBlock } from "@/lib/domain/program";
 import { excludedList, includedFromLines, includedList, isDerivedIncluded, isWholeList, type AutoIncluded, type IncludedItem } from "@/lib/domain/included";
 import { needsNameEn, serviceNameEn } from "@/lib/domain/service-name";
-import { SaveState } from "./save-state";
+import { SaveState, StashBar } from "./save-state";
 import { ToneBadge } from "@/components/status-badge";
 import { Pill } from "@/components/lean";
 import { Button } from "@/components/ui/button";
@@ -70,7 +70,7 @@ import {
 import { cityNorm, cityOfText, cityTerms, productInCity, productInRegion, type City } from "@/lib/domain/city";
 import { overnightWarnings, staysForNight } from "@/lib/domain/overnight";
 import { money } from "@/lib/format";
-import { numText, parseNumText, selectAllProps } from "@/lib/num-text";
+import { NUM_ERROR, numText, parseNumText, readNum, selectAllProps, showNum } from "@/lib/num-text";
 import { cn } from "@/lib/utils";
 
 type Line = QuoteLine & { key: string; rowId?: string };
@@ -710,10 +710,50 @@ export function QuoteEditor({
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   /**
-   * Lỗi lần lưu gần nhất: dữ liệu chưa hợp lệ (`snap` = nội dung bị từ chối, sửa tiếp thì tự lưu lại), mất kết nối (thử lại sau 10 giây),
-   * hoặc `stale` = người khác vừa lưu, phải tải lại trang — không lưu tiếp để khỏi ghi đè.
+   * Lỗi lần lưu gần nhất: dữ liệu chưa hợp lệ (`snap` = nội dung bị từ chối, sửa tiếp thì tự lưu lại), không tới được máy chủ
+   * (`tries`: thử lại sau 3 / 10 / 30 giây và khi có mạng), hoặc `stale` = người khác vừa lưu, phải tải lại — không lưu tiếp để khỏi ghi đè.
    */
-  const [saveErr, setSaveErr] = useState<{ text: string; snap?: string; stale?: boolean } | null>(null);
+  const [saveErr, setSaveErr] = useState<{ text: string; snap?: string; stale?: boolean; tries?: number } | null>(null);
+  // Phần soạn chưa lưu được cất ở máy này; tải lại trang (hết phiên đăng nhập, người khác vừa lưu) thì khôi phục được
+  const stashKey = `draft:${tourMode ? `tour:${tourMode.tour.id}` : `quote:${quote.id}`}`;
+  const [stashed, setStashed] = useState<{ at: string; snap: string } | null>(null);
+  const stash = () => { try { localStorage.setItem(stashKey, JSON.stringify({ at: new Date().toISOString(), snap: snapRef.current })); } catch { /* máy chặn lưu trữ */ } };
+  const dropStash = () => { try { localStorage.removeItem(stashKey); } catch { /* như trên */ } setStashed(null); };
+  useEffect(() => {
+    if (!editable) return;
+    try {
+      const x = JSON.parse(localStorage.getItem(stashKey) ?? "null") as { at: string; snap: string } | null;
+      if (x?.snap === snapRef.current) localStorage.removeItem(stashKey);
+      else if (x?.snap) setStashed(x);
+    } catch { /* bản cất hỏng: bỏ qua */ }
+  }, [editable, stashKey]);
+  useEffect(() => {
+    if (!saveErr || !dirty) return;
+    const t = setTimeout(stash, 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saveErr, dirty, snapshot]);
+  const restoreStash = () => {
+    if (!stashed) return;
+    const x = JSON.parse(stashed.snap);
+    const p = (tourMode ? x.p : x) as ReturnType<typeof payload>;
+    const { updatedAt: _u, days: ds, lines: ls, blocks: bs, priceLines: pl, paxTiers, coverageSkips, ...head } = p;
+    calc.current.undo = true;
+    daysRef.current = ds as QuoteDay[];
+    setH({ ...head, startDate: head.startDate || undefined, validUntil: head.validUntil || undefined, singleSupplement: head.singleSupplement ?? undefined, depositPercent: head.depositPercent ?? undefined });
+    setDays(ds as QuoteDay[]);
+    setLines(ls.map((l) => ({ ...l, key: newKey() })));
+    setBlocks(bs.map((b) => ({ ...b, key: newKey() })));
+    setPriceLines(pl.map((l) => ({ ...l, key: newKey() })));
+    setTiers(paxTiers.map((t) => ({ ...t, key: newKey() })));
+    setSkips(coverageSkips);
+    if (tourMode) setTm(x.tm);
+    setDirty(true);
+    setStashed(null);
+  };
+  /** Tải lại trang khi không lưu tiếp được: cất phần đang soạn trước, không hỏi "rời trang" */
+  const leaving = useRef(false);
+  const reload = () => { stash(); leaving.current = true; window.location.reload(); };
 
   const save = useCallback(
     async (silent = false, quiet = false) => {
@@ -722,12 +762,12 @@ export function QuoteEditor({
       setSaving(true);
       const snap = snapRef.current;
       const r: Awaited<ReturnType<typeof saveQuote>> & { offline?: boolean } = await (tourMode ? saveTour(tourMode.tour.id, tourPayload(), { quiet }) : saveQuote(quote.id, payloadRef.current(), { quiet }))
-        .catch(() => ({ error: "mất kết nối, sẽ tự thử lại", offline: true }));
+        .catch(() => ({ error: navigator.onLine ? "không tới được máy chủ, đang thử lại" : "mất mạng, có mạng sẽ tự lưu", offline: true }));
       savingRef.current = false;
       setSaving(false);
       if (r.error) {
         if (!quiet) toast.error(r.error);
-        setSaveErr({ text: r.error, stale: r.stale, snap: r.offline ? undefined : snap });
+        setSaveErr((x) => ({ text: r.error!, stale: r.stale, ...(r.offline ? { tries: (x?.tries ?? 0) + 1 } : { snap }) }));
         return false;
       }
       if (r.updatedAt) updatedAt.current = r.updatedAt;
@@ -738,6 +778,7 @@ export function QuoteEditor({
       if (snapRef.current === snap) setDirty(false);
       setSavedAt(new Date().toTimeString().slice(0, 5));
       setSaveErr(null);
+      dropStash();
       if (!silent) toast.success(tourMode ? "Đã lưu tour" : "Đã lưu báo giá");
       return true;
     },
@@ -748,8 +789,10 @@ export function QuoteEditor({
   // Tự lưu (báo giá nháp & tour mẫu) sau 2,5 giây ngừng sửa (không làm mới trang)
   useEffect(() => {
     if (!dirty || !editable || saving || saveErr?.stale || saveErr?.snap === snapshot) return;
-    const t = setTimeout(() => void save(true, true), saveErr && !saveErr.snap ? 10_000 : 2500);
-    return () => clearTimeout(t);
+    const again = () => void save(true, true);
+    const t = setTimeout(again, saveErr?.tries ? [3000, 10_000, 30_000][Math.min(saveErr.tries, 3) - 1] : 2500);
+    if (saveErr?.tries) window.addEventListener("online", again);
+    return () => { clearTimeout(t); window.removeEventListener("online", again); };
   }, [dirty, snapshot, editable, saving, save, saveErr]);
 
   // Rời màn soạn (bấm link trong app, ẩn tab, đóng màn) → lưu ngay, không chờ hết 2,5 giây
@@ -800,7 +843,7 @@ export function QuoteEditor({
       }
     };
     const onLeave = (e: BeforeUnloadEvent) => {
-      if (dirty) e.preventDefault();
+      if (dirty && !leaving.current) e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("beforeunload", onLeave);
@@ -810,8 +853,9 @@ export function QuoteEditor({
     };
   }, [dirty, editable, save]);
 
+  const incomplete = blocks.filter((b) => blockMissing(b)).length;
   const run = (fn: () => Promise<unknown>) => start(async () => void (await fn()));
-  const saveState = editable && <SaveState dirty={dirty} saving={saving} savedAt={savedAt} error={saveErr?.text} stale={saveErr?.stale} incomplete={blocks.filter((b) => blockMissing(b)).length} onSave={() => run(() => save())} />;
+  const saveState = editable && <SaveState dirty={dirty} saving={saving} savedAt={savedAt} error={saveErr?.text} onReload={saveErr?.stale || (saveErr?.tries ?? 0) > 2 ? reload : undefined} incomplete={incomplete} onSave={() => run(() => save())} />;
 
   // --- Gửi khách: kiểm tra trước, khoá bản + tạo link, rồi soạn tin (quote-send.tsx) ---
   const unitOdd = manual ? unitOddWarning(mTotals) : null;
@@ -830,7 +874,6 @@ export function QuoteEditor({
   const autoInc = useMemo(() => includedFromLines(manual ? [] : lines, days, (id) => productsById.get(id)?.nameEn), [manual, lines, days, productsById]);
   const incItems = useMemo(() => includedList(blocks, autoInc), [blocks, autoInc]);
   const excShown = useMemo(() => new Set(excludedList(blocks, incItems.flatMap((x) => (x.autoKey ? [x.autoKey] : []))).map((b) => b.key)), [blocks, incItems]);
-  const incomplete = blocks.filter((b) => blockMissing(b)).length;
   /** Dịch vụ hiện tên cho khách mà danh mục chưa có tên tiếng Anh → khách thấy tên bỏ dấu */
   const viNames = manual ? [] : [...new Map(lines.filter((l) => needsNameEn(l, l.productId ? productsById.get(l.productId)?.nameEn : undefined)).map((l) => [l.name, l])).values()];
   // Bảng tick: chỗ chương trình cần mà chưa có dịch vụ (không chặn gửi — sales có thể đánh dấu "không cần")
@@ -838,6 +881,9 @@ export function QuoteEditor({
   const covGaps = useMemo(() => (manual || tourMode ? [] : coverageGaps(cov, days)), [manual, tourMode, cov, days]);
   const daysWarn = !tourMode && trip?.days && trip.days !== days.length ? [`${tripName} ghi ${trip.days} ngày, chương trình ${days.length} ngày`] : [];
   const tripWarn = tripOff ? [`${tripName} ghi ${tripNowText}, bản này tính cho ${tripLabel({ startDate: h.startDate, pax })}`] : [];
+  /** Lời mở đầu còn nguyên của 1 tour mẫu khác số ngày ("Four easy-paced days…" dưới tiêu đề 8 ngày) */
+  const introTour = tourMode || !h.introEn?.trim() ? undefined
+    : tourList.filter((t) => t.tour.introEn?.trim() === h.introEn!.trim()).find((t, _, xs) => xs.every((x) => tourDayCount(x.tour.durationDays) !== days.length));
   /** Từ hộp Gửi mở đúng ngày / phần cần sửa */
   const goFix = (to: NonNullable<SendNote["go"]>) => {
     setSendOpen(false);
@@ -849,6 +895,7 @@ export function QuoteEditor({
   const sendWarns: QuoteWarn[] = [
     ...tripWarn, ...daysWarn,
     ...(tourMode ? [] : programNotes({ days, builder: h.itinerarySource !== "LINK", title: h.title, blocks, included: incItems, incomplete })).map(fixable),
+    ...(introTour ? [fixable({ text: `Lời mở đầu chép nguyên từ tour ${tourDayCount(introTour.tour.durationDays)} ngày, chương trình có ${days.length} ngày`, go: "common" })] : []),
     ...viNames.slice(0, 3).map((l): QuoteWarn => ({ text: `“${l.name}” chưa có tên tiếng Anh, khách thấy “${serviceNameEn(l).name}”`, href: l.productId && catalogEdit?.all ? `/catalog/${l.productId}` : undefined })),
     ...(viNames.length > 3 ? [`${viNames.length - 3} dịch vụ khác chưa có tên tiếng Anh`] : []),
     ...(manual
@@ -1378,6 +1425,7 @@ export function QuoteEditor({
       )}
 
       {!tourMode && notice}
+      {stashed && <StashBar at={stashed.at} onRestore={restoreStash} onDrop={dropStash} />}
       {editable && tripOff && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:bg-amber-500/10 dark:text-amber-100">
           <AlertTriangle className="size-4 shrink-0" />
@@ -1400,7 +1448,12 @@ export function QuoteEditor({
         />
       )}
       {!tourMode && editable && (
-        <SendQuoteDialog open={sendOpen} onOpenChange={setSendOpen} revision={quote.revision} errors={sendErrs} warnings={sendWarns} onConfirm={confirmSend} />
+        <SendQuoteDialog open={sendOpen} onOpenChange={setSendOpen} revision={quote.revision} errors={sendErrs} warnings={sendWarns} onConfirm={confirmSend} previewHref={`/program-preview/${quote.id}`}
+          summary={[
+            manual ? `${fmtMoney(mTotals.perPax, mTotals.currency)} / khách` : `${priceText(totals.per.total)} / khách`,
+            `tổng ${manual ? fmtMoney(mTotals.total, mTotals.currency) : priceText(totals.clientTotal)}`,
+            `${pax} khách`, `${days.length} ngày`, h.startDate && `đến ${fmtDate(h.startDate)}`,
+          ].filter(Boolean).join(" · ")} />
       )}
       {!tourMode && canRevise && quote.status !== "DRAFT" && (
         <QuoteMessageDialog open={msgOpen} onOpenChange={setMsgOpen} quoteId={quote.id} revision={quote.revision} token={shareToken} onToken={setShareToken} messaging={messaging} vars={quoteVars} />
@@ -2040,22 +2093,31 @@ function NumInput({ value, onChange, step = 1, min = 0, className, disabled, ari
   );
 }
 
-/** Ô tiền: hiện có dấu chấm nghìn, nhận số gõ có/không dấu. `lazy`: áp dụng khi Enter / rời ô (tỉ giá: gõ từng số không tính lại cả bảng) */
+/** Ô tiền: hiện có dấu chấm nghìn, nhận "1.250.000", "950k", "1,2tr". `lazy`: áp dụng khi Enter / rời ô (tỉ giá: gõ từng số không tính lại cả bảng) */
 function MoneyInput({ value, onChange, disabled, className, ariaLabel, "aria-label": al, lazy }: { value: number; onChange: (v: number) => void; disabled?: boolean; className?: string; ariaLabel?: string; "aria-label"?: string; lazy?: boolean }) {
   const [text, setText] = useState<string | null>(null);
-  const read = (t: string) => Number(t.replace(/[^\d]/g, "")) || 0;
+  /** Chữ đang gõ dở / không đọc được → undefined: giữ số cũ */
+  const read = (t: string) => { const n = readNum(t, "VND"); return n === null ? 0 : n; };
+  const bad = text !== null && read(text) === undefined;
   return (
     <Input
-      inputMode="numeric"
+      inputMode="decimal"
       aria-label={ariaLabel ?? al}
+      aria-invalid={bad || undefined}
       disabled={disabled}
-      value={text ?? (value ? value.toLocaleString("vi-VN") : "")}
+      value={text ?? (value ? showNum(value, "VND") : "")}
       {...selectAllProps}
       onChange={(e) => {
         setText(e.target.value);
-        if (!lazy) onChange(read(e.target.value));
+        const n = lazy ? undefined : read(e.target.value);
+        if (n !== undefined) onChange(n);
       }}
-      onBlur={() => { if (lazy && text !== null && read(text) !== value) onChange(read(text)); setText(null); }}
+      onBlur={() => {
+        const n = text === null ? undefined : read(text);
+        if (bad) toast.error(NUM_ERROR.VND);
+        else if (lazy && n !== undefined && n !== value) onChange(n);
+        setText(null);
+      }}
       onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
       className={cn("text-right tabular-nums", className)}
     />
