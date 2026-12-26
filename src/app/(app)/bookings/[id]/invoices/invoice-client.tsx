@@ -245,7 +245,7 @@ export function InvoiceEditor({
                 {d.lines.map((l, i) =>
                   l.group !== g ? null : (
                     <div key={i} className="grid grid-cols-[1fr_3rem_3rem_5.5rem_auto] items-center gap-2">
-                      <Input aria-label="Dịch vụ" value={l.description} disabled={!editable} placeholder="6-day tour Vietnam / International flight…" onChange={(e) => setLine(i, { description: e.target.value })} />
+                      <Input aria-label="Dịch vụ" value={l.description} disabled={!editable} placeholder="6-day tour Vietnam / Flights…" onChange={(e) => setLine(i, { description: e.target.value })} />
                       <Input aria-label="Số khách" inputMode="numeric" value={String(l.pax)} disabled={!editable} onChange={(e) => setLine(i, { pax: num(e.target.value) })} />
                       <Input aria-label="Khách FOC" inputMode="numeric" value={l.foc ? String(l.foc) : ""} placeholder="0" disabled={!editable} onChange={(e) => setLine(i, { foc: num(e.target.value) || undefined })} />
                       <Input aria-label={`Đơn giá ${d.currency}`} inputMode="decimal" value={String(l.unitPrice)} disabled={!editable} onChange={(e) => setLine(i, { unitPrice: num(e.target.value) })} />

@@ -735,7 +735,7 @@ export async function createQuoteFrom(owner: Owner, source: QuoteSource, revName
     const c = await sourceContext(owner);
     if (c.error !== undefined) return { error: c.error };
     if (!quotesOfOwner(c.d.quotes, c.own).some((x) => x.id === source.id)) return { error: "Không tìm thấy bản này" };
-    return createQuote(owner, source.id, "CATALOG", undefined, undefined, revName, source.keepTrip);
+    return createQuote(owner, source.id, undefined, undefined, undefined, revName, source.keepTrip);
   }
   // Request: ghi tour vào Ref package như "Dùng cho request…" ở tour mẫu
   if (source.kind === "tour") return "requestId" in owner ? useTourForRequest(source.id, owner.requestId, revName) : createQuote(owner, undefined, "CATALOG", source.id, undefined, revName);

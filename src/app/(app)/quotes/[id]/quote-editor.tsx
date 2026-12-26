@@ -26,7 +26,7 @@ import { ProgramStudio, dayFlag, type StudioSel } from "./program-studio";
 import { DayContent, type Snippet } from "./day-content";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import type { ServiceStatus } from "@/lib/domain/types";
-import { tripNights, coverage, coverageGaps, gapSummary, gridRows, hasOnDay, type CoverageSkip } from "@/lib/domain/tick-grid";
+import { tripNights, coverage, coverageGaps, gapSummary, gridRows, hasOnDay, skipsAfterInsert, skipsAfterRemove, withBreakfast, type CoverageSkip } from "@/lib/domain/tick-grid";
 import { costDiffs, lineCoster, repriceMoved, repriceTrip } from "@/lib/domain/quote-reprice";
 import { autoProduct, doubleGuideDays, insertProgramDay, moveProgramDay, movedDayNo, offPlaceDays, realignAfterInsert, removeProgramDay, resizeProgram, syncAutoDays } from "@/lib/domain/auto-days";
 import { createQuote, declineQuote, deleteQuote, saveQuote, sendQuote, setRequestTourFromQuote, shareQuote, unshareQuote } from "@/app/actions/quotes";
@@ -345,8 +345,9 @@ export function QuoteEditor({
   const autoMake = (base: Line, dayNo: number | null, times?: number): Line => ({ ...base, id: undefined, key: newKey(), dayNo, times: times ?? base.times });
   const addDayAfter = (after: number) => {
     const r = insertProgramDay(days, lines, after, autoById, autoMake);
+    r.days = withBreakfast(r.days, r.lines, [after + 1]);
     daysRef.current = r.days; // dòng tự gán đã tính lại ở trên — không để effect bên dưới tính lần nữa theo ngày cũ
-    setDays(r.days); setLines(r.lines); setDirty(true);
+    setDays(r.days); setLines(r.lines); setSkips((xs) => skipsAfterInsert(xs, after)); setDirty(true);
     return r;
   };
   /** Xoá ngày; hỏi trước nếu mất dịch vụ không tự gán (dòng tự gán tự tính lại nên không đếm). false = huỷ */
@@ -355,7 +356,7 @@ export function QuoteEditor({
     const lost = [r.lost > 0 && `xoá ${r.lost} dịch vụ của ngày đó`, r.trimmed > 0 && `bớt 1 đêm ${r.trimmed} khách sạn / du thuyền`].filter(Boolean).join(" và ");
     if (lost && !confirm(`Xoá ngày ${dayNo} sẽ ${lost}. Tiếp tục?`)) return false;
     daysRef.current = r.days;
-    setDays(r.days); setLines(r.lines); setDirty(true);
+    setDays(r.days); setLines(r.lines); setSkips((xs) => skipsAfterRemove(xs, dayNo)); setDirty(true);
     return true;
   };
   /** Kéo thả / Chuyển ngày: nội dung + dịch vụ đi theo ngày, ngày tháng giữ theo vị trí (auto-days.ts `moveProgramDay`). false = huỷ */
@@ -375,8 +376,9 @@ export function QuoteEditor({
     const lost = [r.lost > 0 && `xoá ${r.lost} dịch vụ ở các ngày / đêm ngoài tour`, r.trimmed > 0 && `bớt đêm ${r.trimmed} khách sạn / du thuyền`].filter(Boolean).join(" và ");
     if (lost && !confirm(`Bớt ${r.removedDays} ngày cuối sẽ ${lost}. Tiếp tục?`)) return false;
     // Không đụng daysRef: `resizeProgram` để dòng tự gán cho effect syncAutoDays tính lại theo số ngày mới
-    setDays(r.days);
+    setDays(withBreakfast(r.days, r.lines, r.days.slice(days.length).map((d) => d.dayNo)));
     setLines(r.lines);
+    setSkips((xs) => xs.filter((x) => x.d <= r.days.length));
     setDirty(true);
     return true;
   };
@@ -661,10 +663,15 @@ export function QuoteEditor({
     daysRef.current = r.days as QuoteDay[];
     setDays(r.days as QuoteDay[]);
     setLines([...realignAfterInsert(days, lines, r.days as QuoteDay[], old, autoById, autoMake), ...added]);
+    setSkips((xs) => skipsAfterInsert(xs, dayNo, r.added));
     setDirty(true);
     toast.success(`Đã chèn ${r.added} ngày của “${t.tour.name}” sau ngày ${dayNo}`);
   };
 
+  /** Tên tour / lời mở đầu sales tự viết (khác mọi tour mẫu) → giữ khi thay tour; còn đang chép nguyên từ tour cũ thì theo tour mới */
+  const notFromTour = (v: string | undefined, of: (t: TourProduct) => string | undefined) => !!v?.trim() && !tourList.some((x) => of(x.tour)?.trim() === v.trim());
+  const ownTitle = notFromTour(h.title, (t) => t.name);
+  const ownIntro = notFromTour(h.introEn, (t) => t.introEn);
   /** Thay toàn bộ chương trình bằng 1 tour mẫu: ngày, dịch vụ, đoạn nội dung (Bao gồm / Không bao gồm…) */
   const replaceWithTour = (t: DayTourData) => {
     const r = quoteFromTour(t.tour, t.days, t.lines, t.blocks ?? [], {
@@ -679,8 +686,9 @@ export function QuoteEditor({
     // Loại đoạn nào tour có thì lấy của tour; không có thì giữ đoạn đang soạn, chưa soạn thì lấy đoạn mặc định của thư viện
     const kinds = new Set(r.blocks.map((b) => b.kind));
     setBlocks(blocksForQuote([...r.blocks, ...blocks.filter((b) => !kinds.has(b.kind))], library, !manual).map((b) => ({ ...b, key: newKey() })));
+    setSkips([]);
     // Chương trình đang là link ngoài → chuyển sang soạn trong app để khách thấy lịch trình vừa lấy
-    setH((x) => ({ ...x, title: x.title?.trim() ? x.title : t.tour.name, itinerarySource: "BUILDER" }));
+    setH((x) => ({ ...x, title: ownTitle ? x.title : t.tour.name, introEn: ownIntro ? x.introEn : t.tour.introEn, itinerarySource: "BUILDER" }));
     setDirty(true);
     toast.success(`Đã thay bằng “${t.tour.name}” · ${r.days.length} ngày · ${r.lines.length} dịch vụ`);
     // Bản của request → Ref package của request ghi tour này
@@ -1378,7 +1386,7 @@ export function QuoteEditor({
         </div>
       )}
       {!tourMode && hasDayTours && (
-        <ReplaceTourDialog open={replaceOpen} onOpenChange={setReplaceOpen} tours={tourList} current={{ days: days.length, lines: lines.length, link: h.itinerarySource === "LINK", request: !!quote.requestId && !quote.bookingId }} onReplace={replaceWithTour} />
+        <ReplaceTourDialog open={replaceOpen} onOpenChange={setReplaceOpen} tours={tourList} current={{ days: days.length, lines: lines.length, link: h.itinerarySource === "LINK", request: !!quote.requestId && !quote.bookingId, keep: [ownTitle && `tên tour “${h.title}”`, ownIntro && "lời mở đầu"].filter((x): x is string => !!x), kinds: BLOCK_KINDS.filter((k) => blocks.some((b) => b.kind === k)) }} onReplace={replaceWithTour} />
       )}
       {bookingCtx && pushOps && (
         <PushOpsDialog
@@ -2486,7 +2494,7 @@ function ReplaceTourDialog({ open, onOpenChange, tours, current, onReplace }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   tours: DayTourData[];
-  current: { days: number; lines: number; link?: boolean; request?: boolean };
+  current: { days: number; lines: number; link?: boolean; request?: boolean; /** Tên tour, lời mở đầu tự viết → giữ */ keep: string[]; kinds: BlockKind[] };
   onReplace: (t: DayTourData) => void;
 }) {
   const [q, setQ] = useState("");
@@ -2496,6 +2504,8 @@ function ReplaceTourDialog({ open, onOpenChange, tours, current, onReplace }: {
   const list = tours.filter((t) => terms.every((x) => fold(`${t.tour.name} ${t.tour.code ?? ""} ${t.tour.tags ?? ""} ${regionsLabel(t.tour.regions, false)}`).includes(x)));
   const n = sel ? tourDayCount(sel.tour.durationDays) : 0;
   const nBlocks = sel?.blocks?.length ?? 0;
+  /** Loại đoạn của bản này bị thay: chỉ loại tour có */
+  const swapped = current.kinds.filter((k) => sel?.blocks?.some((b) => b.kind === k));
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
@@ -2525,7 +2535,8 @@ function ReplaceTourDialog({ open, onOpenChange, tours, current, onReplace }: {
           <div className="space-y-2 text-sm">
             <p>Lấy {n} ngày · {sel.lines.length} dịch vụ{nBlocks ? ` · ${nBlocks} đoạn nội dung` : ""} từ tour.{current.request ? " Ref package của request ghi tour này." : ""}</p>
             <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-              Xoá {current.days} ngày · {current.lines} dịch vụ đang có{nBlocks ? " và các đoạn nội dung hiện tại" : ""} của bản này.
+              Xoá {current.days} ngày · {current.lines} dịch vụ đang có{swapped.length > 0 && <>, thay phần {swapped.map((k) => BLOCK_KIND_LABEL[k]).join(", ")}</>}.
+              {current.keep.length > 0 && ` Giữ ${current.keep.join(", ")} đang soạn.`}
               {current.link && " Itinerary đang dùng link ngoài sẽ chuyển sang soạn trong app."}
             </p>
           </div>

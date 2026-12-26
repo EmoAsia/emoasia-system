@@ -93,6 +93,13 @@ export function suggestDescription(dayNo: number, lines: QuoteLine[], descOf: (p
   return [...new Set(parts)].join("\n\n");
 }
 
+/** Câu cọc dưới giá: 100% = trả đủ để giữ chỗ (khách đặt sát ngày), 0% = land tour trả khi đến */
+export function depositText(pct: number, hasFlight: boolean): string {
+  if (pct >= 100) return "Full payment to confirm";
+  if (pct <= 0) return hasFlight ? "100% of airfare to confirm · balance on arrival" : "Payment on arrival";
+  return `Deposit ${pct}% ${hasFlight ? "of land tour + 100% of airfare " : ""}to confirm · balance on arrival`;
+}
+
 /** Hạn hiệu lực báo giá: đặt tay, hoặc ngày gửi + N ngày */
 export function quoteValidUntil(validUntil: ISODate | undefined, sentAt: string | undefined, days = 14): ISODate | undefined {
   if (validUntil) return validUntil;

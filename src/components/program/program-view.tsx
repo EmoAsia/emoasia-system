@@ -1,7 +1,7 @@
 import { BedDouble, Mail, MessageCircle } from "lucide-react";
 import type { CoreDB as DB } from "@/lib/data/repo";
 import { addDays, diffDays, vnDay } from "@/lib/domain/dates";
-import { BLOCK_KIND_EN, parseDayImages, richBlocks, richInline, sleepsLastNight, stays, type BlockKind } from "@/lib/domain/program";
+import { BLOCK_KIND_EN, depositText, parseDayImages, richBlocks, richInline, sleepsLastNight, stays, type BlockKind } from "@/lib/domain/program";
 import { excludedList, includedFromLines, includedList, isWholeList } from "@/lib/domain/included";
 import { canConfirmProgram, programStatus } from "@/lib/domain/program-state";
 import { serviceNameEn } from "@/lib/domain/service-name";
@@ -137,9 +137,7 @@ export function ProgramView({ d, q, today, preview, names, url }: {
     // Báo khách bằng USD: kèm số VND tương đương; báo VND thì không cần
     equivalent: !manual && !catalogVnd && q.pricePerPax ? (single ? `≈ ${vnd(q.totalPrice)}` : `≈ ${vnd(q.pricePerPax)} / person`) : undefined,
     notes: [
-      hasFlight
-        ? `Deposit ${depositPct}% of land tour + 100% of airfare to confirm · balance on arrival`
-        : `Deposit ${depositPct}% to confirm · balance on arrival`,
+      depositText(depositPct, hasFlight),
       hasFlight ? (manual ? "Airfares are subject to change until the deposit is made." : "Flights as listed are included.") : "International flights are not included.",
     ],
     // Đã đồng ý / đã đặt thì hạn giữ giá không còn ý nghĩa với khách
@@ -293,7 +291,6 @@ export function ProgramView({ d, q, today, preview, names, url }: {
                   const mealText = MEALS.filter(([k]) => meals.has(k)).map(([, l]) => l).join(" · ");
                   const hotels = hotelsOn(day.dayNo);
                   const overnight = hotels.length ? hotels.join(" · ") : idx < days.length - 1 ? day.overnight : undefined;
-                  const hasText = !!day.title || text.length > 0;
                   return (
                     <li key={day.dayNo} className="avoid-break relative grid grid-cols-[36px_1fr] gap-2.5 pb-3.5 sm:grid-cols-[44px_1fr] sm:gap-3.5">
                       {idx < days.length - 1 && <span aria-hidden className="absolute top-9 bottom-0 left-[17px] w-px bg-border sm:top-11 sm:left-[21px]" />}
@@ -326,12 +323,7 @@ export function ProgramView({ d, q, today, preview, names, url }: {
                               <b>Good to know ·</b> <Rich text={t} />
                             </div>
                           ))}
-                          {(overnight || (!meals.size && hasText)) && (
-                            <div className="mt-2.5 flex flex-col gap-0.5 text-[12.5px] text-muted-foreground sm:flex-row sm:gap-4">
-                              {overnight && <span className="inline-flex items-center gap-1.5"><BedDouble className="size-3.5" />{overnight}</span>}
-                              {!meals.size && hasText && <span>Meals at own expense</span>}
-                            </div>
-                          )}
+                          {overnight && <div className="mt-2.5 flex items-center gap-1.5 text-[12.5px] text-muted-foreground"><BedDouble className="size-3.5 shrink-0" />{overnight}</div>}
                         </div>
                       </div>
                     </li>

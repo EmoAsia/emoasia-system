@@ -71,7 +71,7 @@ export default async function TourPage({ params }: { params: Promise<{ id: strin
       <PageHeader title={t.tour.name} crumbs={[{ href: "/tours", label: "Tour mẫu" }]} />
       <PageBody>
         <QuoteEditor
-          key={`${t.tour.id}-${t.tour.updatedAt}`}
+          key={t.tour.id}
           quote={quote}
           initialDays={days}
           initialLines={lines}

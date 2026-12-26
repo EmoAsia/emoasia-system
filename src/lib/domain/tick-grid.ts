@@ -237,6 +237,12 @@ export function coverageGaps(cov: Record<string, Cover[]>, days: Pick<CovDay, "d
   return out;
 }
 
+/** Ngày vừa thêm (`fresh`) sau một đêm khách sạn / tàu: bữa sáng đã nằm trong giá phòng → chọn sẵn B, sales bỏ được */
+export const withBreakfast = <D extends { dayNo: number; meals?: string }>(days: D[], lines: Parameters<typeof sleepNights>[0][], fresh: number[]): D[] =>
+  days.map((d) => (fresh.includes(d.dayNo) && !d.meals && lines.some((l) => sleepNights(l, days.length).includes(d.dayNo - 1)) ? { ...d, meals: "B" } : d));
+/** Chèn `n` ngày sau ngày `after` / xoá 1 ngày: ô "không cần" đi theo ngày của nó */
+export const skipsAfterInsert = (skips: CoverageSkip[], after: number, n = 1) => skips.map((x) => (x.d > after ? { ...x, d: x.d + n } : x));
+export const skipsAfterRemove = (skips: CoverageSkip[], dayNo: number) => skips.filter((x) => x.d !== dayNo).map((x) => (x.d > dayNo ? { ...x, d: x.d - 1 } : x));
 /** Bỏ ô "không cần" không còn ứng với ngày nào (đổi số ngày) */
 export const cleanSkips = (skips: CoverageSkip[], nDays: number) => skips.filter((x) => x.d >= 1 && x.d <= nDays && GRID_SECTIONS.some((s) => s.key === x.s));
 
