@@ -1,15 +1,15 @@
 "use client";
 
-import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { CheckCircle2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useRun } from "@/components/use-run";
 import { chooseQuote } from "@/app/actions/quotes";
 
 /** Request: đánh dấu RV khách đã chốt (chuyển dấu chốt từ RV khác nếu có) / bỏ chốt */
 export function ChooseQuoteButton({ id, revision, chosenRevision, on }: { id: string; revision: number; chosenRevision?: number; on: boolean }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const router = useRouter();
   const run = () => start(async () => {
     if (on && chosenRevision && !confirm(`RV${chosenRevision} đang là bản khách chốt — chuyển sang RV${revision}?`)) return;

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Banknote, Search } from "lucide-react";
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useRun } from "@/components/use-run";
 import { fmtDate } from "@/lib/domain/dates";
 import { money, moneyCur } from "@/lib/format";
 import { textMatcher } from "@/lib/search-text";
@@ -45,7 +46,7 @@ const sum = (rows: IncomingRow[]) => rows.reduce((t, r) => t + r.amount, 0);
 
 export function IncomingTable({ rows, funds, today }: { rows: IncomingRow[]; funds?: FundOption[]; today: string }) {
   const s = useSelection(rows.map((r) => r.id));
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const [fundOf, setFundOf] = useState<Record<string, string>>({});
   const [flagOpen, setFlagOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -196,7 +197,7 @@ function IncomingItem({ r, funds, today, skip, onNext }: { r: IncomingRow; funds
   const [short, setShort] = useState<"FEE" | "UNDERPAID">("FEE");
   const [flagging, setFlagging] = useState(false);
   const [reason, setReason] = useState("");
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const button = useRef<HTMLButtonElement>(null);
   // Con trỏ ở nút Xác nhận: khoản đúng số chỉ cần Enter / Y, không vướng ô nào
   useEffect(() => button.current?.focus(), []);
@@ -320,7 +321,7 @@ export function RecordIncomeButton({ bookings, methods, today, funds, canConfirm
                 <button type="button" className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-muted" onClick={() => { setB(x); setPickOpen(false); }}>
                   <span className="min-w-0">
                     <span className="font-mono text-xs">{x.no}</span> <span className="font-medium">{x.customer}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{x.code ? `${x.code} · ` : ""}đi {fmtDate(x.start)}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{x.code ? `${x.code} · ` : ""}đến {fmtDate(x.start)}</span>
                   </span>
                   <span className={cn("shrink-0 text-right text-xs tabular-nums", x.receivable > 0 ? "text-amber-700" : "text-muted-foreground")}>
                     {x.receivable > 0 ? `còn ${money(x.receivable)}` : "đã thu đủ"}

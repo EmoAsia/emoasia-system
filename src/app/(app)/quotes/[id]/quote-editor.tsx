@@ -2,12 +2,12 @@
 
 import { InfoTip } from "@/components/info-tip";
 import { zoneVehicleWarnings } from "@/lib/domain/vehicle-zones";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { unpackRows, type PackedRows } from "@/lib/pack-rows";
 import { loadDayTours } from "@/app/actions/day-tours";
 import { useRouter } from "next/navigation";
 import { QuoteMessageDialog, SendQuoteDialog, type QuoteMessaging } from "./quote-send";
-import { fixTitleDays, sendErrors, titleDaysWarning } from "@/lib/domain/quote-check";
+import { fixTitleDays, programNotes, sendErrors, titleDaysWarning, type SendNote } from "@/lib/domain/quote-check";
 import {
   ArrowDown,
   ArrowUp,
@@ -26,17 +26,20 @@ import { ProgramStudio, dayFlag, type StudioSel } from "./program-studio";
 import { DayContent, type Snippet } from "./day-content";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import type { ServiceStatus } from "@/lib/domain/types";
-import { tripNights, coverage, coverageGaps, gapSummary, gridRows, hasOnDay, type CoverageSkip } from "@/lib/domain/tick-grid";
+import { tripNights, coverage, coverageGaps, gapSummary, gridRows, hasOnDay, skipsAfterInsert, skipsAfterRemove, withBreakfast, type CoverageSkip } from "@/lib/domain/tick-grid";
 import { costDiffs, holidayPatch, lineCoster, repriceMoved, repriceTrip } from "@/lib/domain/quote-reprice";
 import { holidayOf, type HolidayRate } from "@/lib/domain/transport";
 import { autoProduct, doubleGuideDays, insertProgramDay, moveProgramDay, movedDayNo, offPlaceDays, realignAfterInsert, removeProgramDay, resizeProgram, syncAutoDays } from "@/lib/domain/auto-days";
 import { createQuote, declineQuote, deleteQuote, saveQuote, sendQuote, setRequestTourFromQuote, shareQuote, unshareQuote } from "@/app/actions/quotes";
-import { duplicateTour, saveQuoteAsTour, saveTour } from "@/app/actions/tours";
+import { deleteTour, duplicateTour, saveQuoteAsTour, saveTour } from "@/app/actions/tours";
 import {
-  durationLabel, insertDayTour, insertTourDaysAfter, normRegions, quoteFromTour, tourDayCount, regionsLabel, regionsOfLines, singleSupplementCost, singleSupplementSell, tourLinesFromQuote, tourPriceGrid, type TourBlock, type TourDay, type TourLine, type TourProduct,
+  NEW_TOUR_NAME, durationLabel, insertDayTour, insertTourDaysAfter, normRegions, quoteFromTour, tourDayCount, regionsLabel, regionsOfLines, singleSupplementCost, singleSupplementSell, tourLinesFromQuote, tourMissing, tourPriceGrid, type TourBlock, type TourDay, type TourLine, type TourProduct,
 } from "@/lib/domain/tour";
 import { programChanges, replaceName } from "@/lib/domain/program-diff";
-import { BLOCK_KINDS, BLOCK_KIND_LABEL, includedFromLines, isAutoIncluded, suggestDescription, type BlockKind, type ContentBlock, type QuoteBlock } from "@/lib/domain/program";
+import { BLOCK_KINDS, BLOCK_KIND_LABEL, blockMissing, blockRow, blocksForQuote, suggestDescription, type BlockKind, type ContentBlock, type QuoteBlock } from "@/lib/domain/program";
+import { excludedList, includedFromLines, includedList, isDerivedIncluded, isWholeList, unlistedServices, type AutoIncluded, type IncludedItem } from "@/lib/domain/included";
+import { needsNameEn, serviceNameEn } from "@/lib/domain/service-name";
+import { SaveState, StashBar } from "./save-state";
 import { ToneBadge } from "@/components/status-badge";
 import { Pill } from "@/components/lean";
 import { Button } from "@/components/ui/button";
@@ -47,11 +50,12 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
+import { actionErrorText, needsUser, toastActionError, useRun } from "@/components/use-run";
 import {
   PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASON_LABEL, UNIT_LABEL, effectivePrice, type Product, type ProductCategory, type ProductPrice, type Region, type Unit,
   priceVnd,
 } from "@/lib/domain/catalog";
-import { addDays, fmtDate } from "@/lib/domain/dates";
+import { addDays, fmtDate, todayISO, vnDay } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
 import { singleGuestsOf,
   type ItinerarySource, BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL, dayDate, toUsd, markupFromMargin, quoteTotals, MAX_QUOTE_DAYS,
@@ -81,7 +85,7 @@ type PLine = ManualPriceLine & { key: string };
 type Tier = PaxTier & { key: string };
 type Header = Pick<
   Quote,
-  "title" | "startDate" | "adults" | "children" | "rooms" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "singleSupplement" | "singleGuests" | "note" | "introEn" | "coverImageUrl" | "showPrice" | "validUntil" | "depositPercent" | "itinerarySource" | "itineraryUrl"
+  "title" | "startDate" | "adults" | "children" | "rooms" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "singleSupplement" | "singleGuests" | "note" | "introEn" | "showPrice" | "validUntil" | "depositPercent" | "itinerarySource" | "itineraryUrl"
 > & { pricingMode: PricingMode; currency: QuoteCurrency };
 type Block = QuoteBlock & { key: string };
 /** Booking: so với bản đã gửi điều hành (Tính giá) và bản khách đã xác nhận / đã gửi (Chương trình) — mockup Booking */
@@ -199,10 +203,10 @@ export function QuoteEditor({
   const products = unpackRows(packedProducts);
   const prices = unpackRows(packedPrices);
   const [h, setH] = useState<Header>({
-    title: quote.title, startDate: quote.startDate, adults: quote.adults, children: quote.children, rooms: quote.rooms,
+    title: tourMode && quote.title === NEW_TOUR_NAME ? "" : quote.title, startDate: quote.startDate, adults: quote.adults, children: quote.children, rooms: quote.rooms,
     marginLand: quote.marginLand, marginFlight: quote.marginFlight, marginOverseas: quote.marginOverseas, usdRate: quote.usdRate,
     singleSupplement: quote.singleSupplement, singleGuests: quote.singleGuests ?? 0, note: quote.note,
-    introEn: quote.introEn, coverImageUrl: quote.coverImageUrl, showPrice: quote.showPrice ?? true, validUntil: quote.validUntil,
+    introEn: quote.introEn, showPrice: quote.showPrice ?? true, validUntil: quote.validUntil,
     pricingMode: quote.pricingMode ?? "CATALOG", currency: quote.currency ?? "USD",
     depositPercent: quote.depositPercent,
     itinerarySource: quote.itinerarySource ?? "BUILDER", itineraryUrl: quote.itineraryUrl,
@@ -222,7 +226,7 @@ export function QuoteEditor({
   const [dirty, setDirty] = useState(false);
   // Ref chứ không phải state: bấm Back lúc đang tự lưu thì lượt lưu cuối chạy sau khi màn đã đóng, vẫn phải có mốc mới
   const updatedAt = useRef(quote.updatedAt);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
 
   const pricesBy = useMemo(() => {
     const m = new Map<string, ProductPrice[]>();
@@ -347,8 +351,9 @@ export function QuoteEditor({
   const autoMake = (base: Line, dayNo: number | null, times?: number): Line => ({ ...base, id: undefined, key: newKey(), dayNo, times: times ?? base.times });
   const addDayAfter = (after: number) => {
     const r = insertProgramDay(days, lines, after, autoById, autoMake);
+    r.days = withBreakfast(r.days, r.lines, [after + 1]);
     daysRef.current = r.days; // dòng tự gán đã tính lại ở trên — không để effect bên dưới tính lần nữa theo ngày cũ
-    setDays(r.days); setLines(r.lines); setDirty(true);
+    setDays(r.days); setLines(r.lines); setSkips((xs) => skipsAfterInsert(xs, after)); setDirty(true);
     return r;
   };
   /** Xoá ngày; hỏi trước nếu mất dịch vụ không tự gán (dòng tự gán tự tính lại nên không đếm). false = huỷ */
@@ -357,7 +362,7 @@ export function QuoteEditor({
     const lost = [r.lost > 0 && `xoá ${r.lost} dịch vụ của ngày đó`, r.trimmed > 0 && `bớt 1 đêm ${r.trimmed} khách sạn / du thuyền`].filter(Boolean).join(" và ");
     if (lost && !confirm(`Xoá ngày ${dayNo} sẽ ${lost}. Tiếp tục?`)) return false;
     daysRef.current = r.days;
-    setDays(r.days); setLines(r.lines); setDirty(true);
+    setDays(r.days); setLines(r.lines); setSkips((xs) => skipsAfterRemove(xs, dayNo)); setDirty(true);
     return true;
   };
   /** Kéo thả / Chuyển ngày: nội dung + dịch vụ đi theo ngày, ngày tháng giữ theo vị trí (auto-days.ts `moveProgramDay`). false = huỷ */
@@ -377,8 +382,9 @@ export function QuoteEditor({
     const lost = [r.lost > 0 && `xoá ${r.lost} dịch vụ ở các ngày / đêm ngoài tour`, r.trimmed > 0 && `bớt đêm ${r.trimmed} khách sạn / du thuyền`].filter(Boolean).join(" và ");
     if (lost && !confirm(`Bớt ${r.removedDays} ngày cuối sẽ ${lost}. Tiếp tục?`)) return false;
     // Không đụng daysRef: `resizeProgram` để dòng tự gán cho effect syncAutoDays tính lại theo số ngày mới
-    setDays(r.days);
+    setDays(withBreakfast(r.days, r.lines, r.days.slice(days.length).map((d) => d.dayNo)));
     setLines(r.lines);
+    setSkips((xs) => xs.filter((x) => x.d <= r.days.length));
     setDirty(true);
     return true;
   };
@@ -547,7 +553,8 @@ export function QuoteEditor({
   const warnings = [...totals.warnings, ...extraWarnings];
   const priceText = (v: number) => (totals.per.currency === "USD" ? `USD ${v.toLocaleString("en-US")}` : `${money(v)}đ`);
   /** D24: 2 tab cấp 1 — Itinerary (lịch trình + nội dung gửi khách) / Pricing (tính giá) — nhớ trên trình duyệt */
-  const [part, setPartState] = useState<"itinerary" | "pricing">("pricing");
+  const newTour = !!tourMode && quote.title === NEW_TOUR_NAME && initialLines.length === 0;
+  const [part, setPartState] = useState<"itinerary" | "pricing">(newTour ? "itinerary" : "pricing");
   useEffect(() => {
     if (localStorage.getItem("quotePart") === "itinerary") setPartState("itinerary");
   }, []);
@@ -609,10 +616,9 @@ export function QuoteEditor({
         dayNo: d.dayNo, title: d.title ?? "", meals: d.meals ?? "", overnight: d.overnight ?? "", cityId: d.cityId ?? null, destCityIds: d.destCityIds ?? [], descriptionEn: d.descriptionEn ?? "", imageUrl: d.imageUrl ?? "",
       })),
       introEn: h.introEn ?? "",
-      coverImageUrl: h.coverImageUrl ?? "",
       showPrice: h.showPrice ?? true,
       validUntil: h.validUntil ?? "",
-      blocks: blocks.filter((b) => b.title.trim() && b.bodyEn.trim()).map(({ key: _k, id: _i, quoteId: _q, ...b }, i) => ({ ...b, sort: i })),
+      blocks: blocks.filter((b) => !blockMissing(b)).map((b, i) => blockRow(b, i)),
       lines: savable(lines).map(({ key: _k, rowId: _r, id: _i, quoteId: _q, ...l }, i) => ({ ...l, sort: i, dayNo: l.dayNo ?? null, productId: l.productId ?? null, costManual: !!l.costManual, note: l.note ?? "" })),
       priceLines: priceLines.map(({ key: _k, ...l }) => ({ ...l, label: l.label ?? "" })),
       paxTiers: tiers.filter((t) => t.pax >= 1).map(({ key: _k, ...t }) => ({ pax: t.pax, price: t.auto ? tierPrice(tierCalc.get(t.pax)) : t.price, auto: !manual && !!t.auto })),
@@ -634,7 +640,7 @@ export function QuoteEditor({
     const p = payload();
     return {
       updatedAt: updatedAt.current, code: tm.code, name: h.title?.trim() || "", durationDays: days.length === 1 && tm.half ? 0.5 : days.length,
-      regions: tm.regions, introEn: p.introEn, coverImageUrl: p.coverImageUrl, note: h.note ?? "", active: tm.active,
+      regions: tm.regions, introEn: p.introEn, note: h.note ?? "", active: tm.active,
       seasonNote: tm.seasonNote, tags: tm.tags, pricesChecked: pricesChecked.current,
       days: p.days, blocks: p.blocks,
       lines: tourLinesFromQuote(savable(lines).map(({ key: _k, ...l }) => l), ctx).map((l, i) => ({ ...l, sort: i, dayNo: l.dayNo ?? null, productId: l.productId ?? null, note: l.note ?? "" })),
@@ -667,10 +673,15 @@ export function QuoteEditor({
     daysRef.current = r.days as QuoteDay[];
     setDays(r.days as QuoteDay[]);
     setLines([...realignAfterInsert(days, lines, r.days as QuoteDay[], old, autoById, autoMake), ...added]);
+    setSkips((xs) => skipsAfterInsert(xs, dayNo, r.added));
     setDirty(true);
     toast.success(`Đã chèn ${r.added} ngày của “${t.tour.name}” sau ngày ${dayNo}`);
   };
 
+  /** Tên tour / lời mở đầu sales tự viết (khác mọi tour mẫu) → giữ khi thay tour; còn đang chép nguyên từ tour cũ thì theo tour mới */
+  const notFromTour = (v: string | undefined, of: (t: TourProduct) => string | undefined) => !!v?.trim() && !tourList.some((x) => of(x.tour)?.trim() === v.trim());
+  const ownTitle = notFromTour(h.title, (t) => t.name);
+  const ownIntro = notFromTour(h.introEn, (t) => t.introEn);
   /** Thay toàn bộ chương trình bằng 1 tour mẫu: ngày, dịch vụ, đoạn nội dung (Bao gồm / Không bao gồm…) */
   const replaceWithTour = (t: DayTourData) => {
     const r = quoteFromTour(t.tour, t.days, t.lines, t.blocks ?? [], {
@@ -682,9 +693,12 @@ export function QuoteEditor({
     daysRef.current = r.days;
     setDays(r.days);
     setLines(r.lines.map((l, i) => ({ ...l, key: newKey(), sort: i })));
-    if (r.blocks.length) setBlocks(r.blocks.map((b) => ({ ...b, key: newKey() })));
+    // Loại đoạn nào tour có thì lấy của tour; không có thì giữ đoạn đang soạn, chưa soạn thì lấy đoạn mặc định của thư viện
+    const kinds = new Set(r.blocks.map((b) => b.kind));
+    setBlocks(blocksForQuote([...r.blocks, ...blocks.filter((b) => !kinds.has(b.kind))], library, !manual).map((b) => ({ ...b, key: newKey() })));
+    setSkips([]);
     // Chương trình đang là link ngoài → chuyển sang soạn trong app để khách thấy lịch trình vừa lấy
-    setH((x) => ({ ...x, title: x.title?.trim() ? x.title : t.tour.name, itinerarySource: "BUILDER" }));
+    setH((x) => ({ ...x, title: ownTitle ? x.title : t.tour.name, introEn: ownIntro ? x.introEn : t.tour.introEn, itinerarySource: "BUILDER" }));
     setDirty(true);
     toast.success(`Đã thay bằng “${t.tour.name}” · ${r.days.length} ngày · ${r.lines.length} dịch vụ`);
     // Bản của request → Ref package của request ghi tour này
@@ -705,8 +719,52 @@ export function QuoteEditor({
   const savingRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
-  /** Tự lưu tạm dừng sau lỗi (vd. người khác vừa lưu) — tránh ghi đè */
-  const autoOff = useRef(false);
+  /**
+   * Lỗi lần lưu gần nhất: dữ liệu chưa hợp lệ (`snap` = nội dung bị từ chối, sửa tiếp thì tự lưu lại), không tới được máy chủ
+   * (`tries`: thử lại sau 3 / 10 / 30 giây và khi có mạng), hoặc `stale` = người khác vừa lưu, phải tải lại — không lưu tiếp để khỏi ghi đè.
+   */
+  const [saveErr, setSaveErr] = useState<{ text: string; snap?: string; stale?: boolean; tries?: number } | null>(null);
+  // Phần soạn chưa lưu được cất ở máy này; tải lại trang (hết phiên đăng nhập, người khác vừa lưu) thì khôi phục được
+  const stashKey = `draft:${tourMode ? `tour:${tourMode.tour.id}` : `quote:${quote.id}`}`;
+  const [stashed, setStashed] = useState<{ at: string; snap: string } | null>(null);
+  const stash = () => { try { localStorage.setItem(stashKey, JSON.stringify({ at: new Date().toISOString(), snap: snapRef.current })); } catch { /* máy chặn lưu trữ */ } };
+  const dropStash = () => { try { localStorage.removeItem(stashKey); } catch { /* như trên */ } setStashed(null); };
+  useEffect(() => {
+    try {
+      // Bản đã khoá (gửi khách) thì phần cất không dùng được nữa
+      if (!editable) return void localStorage.removeItem(stashKey);
+      const x = JSON.parse(localStorage.getItem(stashKey) ?? "null") as { at: string; snap: string } | null;
+      if (x?.snap === snapRef.current) localStorage.removeItem(stashKey);
+      else if (x?.snap) setStashed(x);
+    } catch { /* bản cất hỏng: bỏ qua */ }
+  }, [editable, stashKey]);
+  useEffect(() => {
+    if (!saveErr || !dirty) return;
+    const t = setTimeout(stash, 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saveErr, dirty, snapshot]);
+  const restoreStash = () => {
+    if (!stashed) return;
+    const x = JSON.parse(stashed.snap);
+    const p = (tourMode ? x.p : x) as ReturnType<typeof payload>;
+    const { updatedAt: _u, days: ds, lines: ls, blocks: bs, priceLines: pl, paxTiers, coverageSkips, ...head } = p;
+    calc.current.undo = true;
+    daysRef.current = ds as QuoteDay[];
+    setH({ ...head, startDate: head.startDate || undefined, validUntil: head.validUntil || undefined, singleSupplement: head.singleSupplement ?? undefined, depositPercent: head.depositPercent ?? undefined });
+    setDays(ds as QuoteDay[]);
+    setLines(ls.map((l) => ({ ...l, key: newKey() })));
+    setBlocks(bs.map((b) => ({ ...b, key: newKey() })));
+    setPriceLines(pl.map((l) => ({ ...l, key: newKey() })));
+    setTiers(paxTiers.map((t) => ({ ...t, key: newKey() })));
+    setSkips(coverageSkips);
+    if (tourMode) setTm(x.tm);
+    setDirty(true);
+    setStashed(null);
+  };
+  /** Tải lại trang khi không lưu tiếp được: cất phần đang soạn trước, không hỏi "rời trang" */
+  const leaving = useRef(false);
+  const reload = () => { stash(); leaving.current = true; window.location.reload(); };
 
   const save = useCallback(
     async (silent = false, quiet = false) => {
@@ -714,12 +772,19 @@ export function QuoteEditor({
       savingRef.current = true;
       setSaving(true);
       const snap = snapRef.current;
-      const r = tourMode ? await saveTour(tourMode.tour.id, tourPayload(), { quiet }) : await saveQuote(quote.id, payloadRef.current(), { quiet });
+      const r: Awaited<ReturnType<typeof saveQuote>> & { offline?: boolean } = await (tourMode ? saveTour(tourMode.tour.id, tourPayload(), { quiet }) : saveQuote(quote.id, payloadRef.current(), { quiet }))
+        .catch((e) => {
+          const need = needsUser(e);
+          if (need === "login") toastActionError(e);
+          if (need) return { error: actionErrorText(e), stale: need === "reload", offline: need === "login" };
+          return { error: navigator.onLine ? "không tới được máy chủ, đang thử lại" : "mất mạng, có mạng sẽ tự lưu", offline: true };
+        });
       savingRef.current = false;
       setSaving(false);
       if (r.error) {
-        toast.error(quiet ? `${r.error} · Đã tạm dừng tự lưu` : r.error);
-        if (quiet) autoOff.current = true;
+        if (!quiet) toast.error(r.error);
+        setSaveErr((x) => ({ text: r.error!, stale: r.stale, ...(r.offline ? { tries: (x?.tries ?? 0) + 1 } : { snap }) }));
+        stash();
         return false;
       }
       if (r.updatedAt) updatedAt.current = r.updatedAt;
@@ -729,7 +794,8 @@ export function QuoteEditor({
       // Sửa thêm trong lúc lưu → vẫn còn thay đổi chưa lưu
       if (snapRef.current === snap) setDirty(false);
       setSavedAt(new Date().toTimeString().slice(0, 5));
-      autoOff.current = false;
+      setSaveErr(null);
+      dropStash();
       if (!silent) toast.success(tourMode ? "Đã lưu tour" : "Đã lưu báo giá");
       return true;
     },
@@ -739,10 +805,12 @@ export function QuoteEditor({
 
   // Tự lưu (báo giá nháp & tour mẫu) sau 2,5 giây ngừng sửa (không làm mới trang)
   useEffect(() => {
-    if (!dirty || !editable || saving || autoOff.current) return;
-    const t = setTimeout(() => void save(true, true), 2500);
-    return () => clearTimeout(t);
-  }, [dirty, snapshot, editable, saving, save]);
+    if (!dirty || !editable || saving || saveErr?.stale || saveErr?.snap === snapshot) return;
+    const again = () => void save(true, true);
+    const t = setTimeout(again, saveErr?.tries ? [3000, 10_000, 30_000][Math.min(saveErr.tries, 3) - 1] : 2500);
+    if (saveErr?.tries) window.addEventListener("online", again);
+    return () => { clearTimeout(t); window.removeEventListener("online", again); };
+  }, [dirty, snapshot, editable, saving, save, saveErr]);
 
   // Rời màn soạn (bấm link trong app, ẩn tab, đóng màn) → lưu ngay, không chờ hết 2,5 giây
   const dirtyRef = useRef(dirty);
@@ -792,7 +860,7 @@ export function QuoteEditor({
       }
     };
     const onLeave = (e: BeforeUnloadEvent) => {
-      if (dirty) e.preventDefault();
+      if (dirty && !leaving.current) e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("beforeunload", onLeave);
@@ -802,7 +870,9 @@ export function QuoteEditor({
     };
   }, [dirty, editable, save]);
 
+  const incomplete = blocks.filter((b) => blockMissing(b)).length;
   const run = (fn: () => Promise<unknown>) => start(async () => void (await fn()));
+  const saveState = editable && <SaveState dirty={dirty} saving={saving} savedAt={savedAt} error={saveErr?.text} onReload={saveErr?.stale || (saveErr?.tries ?? 0) > 2 ? reload : undefined} incomplete={incomplete} onSave={() => run(() => save())} />;
 
   // --- Gửi khách: kiểm tra trước, khoá bản + tạo link, rồi soạn tin (quote-send.tsx) ---
   const unitOdd = manual ? unitOddWarning(mTotals) : null;
@@ -814,13 +884,42 @@ export function QuoteEditor({
     startDate: h.startDate,
     pricePerPax: manual ? mTotals.pricePerPax : totals.pricePerPax,
     missingItineraryLink: !tourMode && h.itinerarySource === "LINK" && !/^https?:\/\//i.test(h.itineraryUrl ?? ""),
+    validUntil: h.validUntil,
+    today: todayISO(),
   });
+  // Bao gồm khách thấy: suy từ dịch vụ ở Tính giá + phần sales sửa / ẩn / thêm (included.ts)
+  const autoInc = useMemo(() => includedFromLines(manual ? [] : lines, days, (id) => productsById.get(id)?.nameEn), [manual, lines, days, productsById]);
+  const incItems = useMemo(() => includedList(blocks, autoInc), [blocks, autoInc]);
+  const excShown = useMemo(() => new Set(excludedList(blocks, incItems.flatMap((x) => (x.autoKey ? [x.autoKey] : []))).map((b) => b.key)), [blocks, incItems]);
+  /** Dịch vụ hiện tên cho khách mà danh mục chưa có tên tiếng Anh → khách thấy tên bỏ dấu */
+  const viNames = manual ? [] : [...new Map(lines.filter((l) => needsNameEn(l, l.productId ? productsById.get(l.productId)?.nameEn : undefined)).map((l) => [l.name, l])).values()];
   // Bảng tick: chỗ chương trình cần mà chưa có dịch vụ (không chặn gửi — sales có thể đánh dấu "không cần")
   const cov = useMemo(() => coverage(days, lines, skips), [days, lines, skips]);
   const covGaps = useMemo(() => (manual || tourMode ? [] : coverageGaps(cov, days)), [manual, tourMode, cov, days]);
   const daysWarn = !tourMode && trip?.days && trip.days !== days.length ? [`${tripName} ghi ${trip.days} ngày, chương trình ${days.length} ngày`] : [];
   const tripWarn = tripOff ? [`${tripName} ghi ${tripNowText}, bản này tính cho ${tripLabel({ startDate: h.startDate, pax })}`] : [];
-  const sendWarns: QuoteWarn[] = manual ? [...tripWarn, ...daysWarn, ...(unitOdd ? [unitOdd] : []), ...(titleWarn ? [titleWarn] : [])] : [...tripWarn, ...daysWarn, ...warnings, ...(covGaps.length ? [`Còn ${covGaps.length} chỗ chương trình cần mà chưa có dịch vụ: ${gapSummary(covGaps)}`] : [])];
+  /** Lời mở đầu còn nguyên của 1 tour mẫu khác số ngày ("Four easy-paced days…" dưới tiêu đề 8 ngày) */
+  const introTour = tourMode || !h.introEn?.trim() ? undefined
+    : tourList.filter((t) => t.tour.introEn?.trim() === h.introEn!.trim()).find((t, _, xs) => xs.every((x) => tourDayCount(x.tour.durationDays) !== days.length));
+  /** Từ hộp Gửi mở đúng ngày / phần cần sửa */
+  const goFix = (to: NonNullable<SendNote["go"]>) => {
+    setSendOpen(false);
+    setPart(to === "pricing" ? "pricing" : "itinerary");
+    if (to !== "pricing") setStudioDay(to);
+  };
+  const fixable = (n: SendNote): QuoteWarn => ({ text: n.text, action: n.go ? { label: "Mở", onClick: () => goFix(n.go!) } : undefined });
+  const toPricing = (text: string): QuoteWarn => fixable({ text, go: "pricing" });
+  const sendWarns: QuoteWarn[] = [
+    ...tripWarn, ...daysWarn,
+    ...(tourMode ? [] : programNotes({ days, builder: h.itinerarySource !== "LINK", title: h.title, blocks, included: incItems, unlisted: unlistedServices(blocks, autoInc), incomplete })).map(fixable),
+    ...(introTour ? [fixable({ text: `Lời mở đầu chép nguyên từ tour ${tourDayCount(introTour.tour.durationDays)} ngày, chương trình có ${days.length} ngày`, go: "common" })] : []),
+    ...viNames.slice(0, 3).map((l): QuoteWarn => ({ text: `“${l.name}” chưa có tên tiếng Anh, khách thấy “${serviceNameEn(l).name}”`, href: l.productId && catalogEdit?.all ? `/catalog/${l.productId}` : undefined })),
+    ...(viNames.length > 3 ? [`${viNames.length - 3} dịch vụ khác chưa có tên tiếng Anh`] : []),
+    ...(manual
+      ? [...(unitOdd ? [toPricing(unitOdd)] : []), ...(titleWarn ? [fixable({ text: titleWarn, go: "common" })] : [])]
+      : warnings.map((w): QuoteWarn => (typeof w === "string" ? toPricing(w) : w))),
+    ...(covGaps.length ? [toPricing(`Còn ${covGaps.length} chỗ chương trình cần mà chưa có dịch vụ: ${gapSummary(covGaps)}`)] : []),
+  ];
   const [sendOpen, setSendOpen] = useState(false);
   /** Tạo RV mới khi chuyến đã đổi → popup chọn theo chuyến hiện tại / giữ như bản này */
   const [sourceOpen, setSourceOpen] = useState(false);
@@ -856,7 +955,7 @@ export function QuoteEditor({
   /** Bảng tick phóng toàn màn hình */
   const [tickFull, setTickFull] = useState(false);
   const [opsChanges, setOpsChanges] = useState<OpsChanges | undefined>(bookingCtx?.changes);
-  const [studioDay, setStudioDay] = useState<StudioSel>(1);
+  const [studioDay, setStudioDay] = useState<StudioSel>(newTour ? "common" : 1);
   const [studioFull, setStudioFull] = useState(false);
   // Booking: dòng ↔ dịch vụ điều hành (theo dòng gốc, hoặc cùng sản phẩm + ngày)
   const opsTag = useMemo(() => {
@@ -965,7 +1064,25 @@ export function QuoteEditor({
   const pctInput = (v: number, set: (n: number) => void, warn?: boolean, label?: string) => (
     <span className="flex items-center gap-1"><NumInput aria-label={label} value={v} step={0.5} disabled={!editable} onChange={(x) => set(Math.min(90, x))} className={cn("h-9 w-16", warn && "border-amber-500")} />%</span>
   );
-  const settingsPanel = (
+  /** Tour mẫu: ngày đến, khách, phòng chỉ để xem thử giá — không lưu vào tour nên không tính là có thay đổi */
+  const setPreview = (patch: Partial<Pick<Header, "startDate" | "adults" | "rooms">>) =>
+    setH((x) => ({ ...x, ...patch, ...(patch.adults ? { rooms: Math.ceil(patch.adults / 2), marginLand: minMarginFor(patch.adults, margins) } : {}) }));
+  const settingsPanel = tourMode ? (
+    <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+      <SetFld label="Số ngày" className="w-16"><DaysInput value={days.length} disabled={!editable} onCommit={changeDayCount} /></SetFld>
+      {days.length === 1 && (
+        <label className="flex h-9 items-center gap-2 self-end text-sm">
+          <input type="checkbox" className="size-4" checked={tm.half} disabled={!editable} onChange={(e) => setTour({ half: e.target.checked })} /> Nửa ngày
+        </label>
+      )}
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-3 sm:border-l sm:pl-4">
+        <span className="flex h-9 items-center gap-1 self-end text-sm font-medium">Xem thử giá<InfoTip>Không lưu vào tour: số lượng, giá vốn tính theo ngày đến và số khách này. Báo giá chép từ tour tính lại theo chuyến của khách.</InfoTip></span>
+        <SetFld label="Ngày đến"><Input type="date" aria-label="Ngày đến" value={h.startDate ?? ""} onChange={(e) => setPreview({ startDate: e.target.value || undefined })} className="h-9 w-36" /></SetFld>
+        <SetFld label="Số khách"><NumInput aria-label="Số khách" value={h.adults} min={1} onChange={(v) => setPreview({ adults: Math.max(1, v) })} className="h-9 w-16" /></SetFld>
+        <SetFld label="Phòng"><NumInput aria-label="Số phòng" value={h.rooms} onChange={(v) => setPreview({ rooms: v })} className="h-9 w-16" /></SetFld>
+      </div>
+    </div>
+  ) : (
     <div className="space-y-3">
       {tourMode && <p className="flex items-center text-sm font-medium">Xem thử giá<InfoTip>Không lưu vào tour: số lượng, loại xe và giá vốn tính theo ngày đến + số khách ở đây.</InfoTip></p>}
       {/* Hàng 1: chuyến đi + ghi chú nội bộ */}
@@ -979,11 +1096,9 @@ export function QuoteEditor({
         <SetFld label="Người lớn"><NumInput aria-label="Người lớn" value={h.adults} min={1} disabled={!editable} onChange={(v) => setGuests({ adults: Math.max(1, Math.round(v)) })} className="h-9 w-16" /></SetFld>
         <SetFld label="Trẻ em"><NumInput aria-label="Trẻ em" value={h.children} disabled={!editable} onChange={(v) => setGuests({ children: Math.round(v) })} className="h-9 w-16" /></SetFld>
         {!manual && <SetFld label="Phòng"><NumInput aria-label="Số phòng" value={h.rooms} disabled={!editable} onChange={(v) => setHeader({ rooms: Math.round(v) })} className="h-9 w-16" /></SetFld>}
-        {!tourMode && (
-          <SetFld label="Ghi chú nội bộ" className="min-w-56 flex-1">
-            <Input aria-label="Ghi chú nội bộ" value={h.note ?? ""} disabled={!editable} onChange={(e) => setHeader({ note: e.target.value })} className="h-9" />
-          </SetFld>
-        )}
+        <SetFld label="Ghi chú nội bộ" className="min-w-56 flex-1">
+          <Input aria-label="Ghi chú nội bộ" value={h.note ?? ""} disabled={!editable} onChange={(e) => setHeader({ note: e.target.value })} className="h-9" />
+        </SetFld>
       </div>
       {/* Hàng 2: cài đặt giá */}
       <div className="flex flex-wrap items-start gap-x-4 gap-y-3 border-t pt-3">
@@ -995,28 +1110,26 @@ export function QuoteEditor({
           </SetFld>
         ) : (
           <>
-            {!tourMode && (
-              <SetFld label="Báo khách bằng">
-                <select aria-label="Tiền tệ báo khách" value={catalogCurrency(h)} disabled={!editable} onChange={(e) => setHeader({ currency: e.target.value as QuoteCurrency })} className="h-9 rounded-md border bg-card px-2 text-sm disabled:opacity-60">
-                  <option value="USD">USD</option>
-                  <option value="VND">VND</option>
-                </select>
-              </SetFld>
-            )}
+            <SetFld label="Báo khách bằng">
+              <select aria-label="Tiền tệ báo khách" value={catalogCurrency(h)} disabled={!editable} onChange={(e) => setHeader({ currency: e.target.value as QuoteCurrency })} className="h-9 rounded-md border bg-card px-2 text-sm disabled:opacity-60">
+                <option value="USD">USD</option>
+                <option value="VND">VND</option>
+              </select>
+            </SetFld>
             <SetFld label="Lãi land (trên giá bán)" hint={`= ${markupOf(h.marginLand)} trên vốn · ${h.marginLand === minMargin ? `mức chuẩn đoàn ${pax} khách` : `sửa tay, mức chuẩn ${minMargin}%`}`}>{pctInput(h.marginLand, (v) => setHeader({ marginLand: v }), h.marginLand < minMargin, "% lãi land")}</SetFld>
             <SetFld label="Lãi vé MB">{pctInput(h.marginFlight, (v) => setHeader({ marginFlight: v }), false, "% lãi vé máy bay")}</SetFld>
             <SetFld label="Lãi tour NN">{pctInput(h.marginOverseas, (v) => setHeader({ marginOverseas: v }), false, "% lãi tour nước ngoài")}</SetFld>
           </>
         )}
         <SetFld label="Tỉ giá USD"><MoneyInput lazy aria-label="Tỉ giá USD" value={h.usdRate} disabled={!editable} onChange={(v) => v > 0 && setHeader({ usdRate: v })} className="h-9 w-28" /></SetFld>
-        {!tourMode && <SetFld label="Cọc">
+        <SetFld label="Cọc">
           <span className="flex items-center gap-1">
             <Input aria-label="% cọc" type="number" {...selectAllProps} inputMode="decimal" min={0} max={100} value={h.depositPercent ?? ""} placeholder={`${margins.depositPercent ?? 30}`} disabled={!editable}
               onChange={(e) => setHeader({ depositPercent: e.target.value === "" ? undefined : Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} className="h-9 w-16 tabular-nums" />%
           </span>
-        </SetFld>}
-        {/* Tour mẫu: phụ thu tự tính ở "Giá từ", không nhập; đi 1 khách: giá đã tính đủ phòng */}
-        {!tourMode && pax > 1 && (
+        </SetFld>
+        {/* Đi 1 khách: giá đã tính đủ phòng, không có phụ thu */}
+        {pax > 1 && (
           <>
             <SetFld label={`Phụ thu phòng đơn (${ssCur})`} className="w-52" hint={manual || (!ssSuggest && !h.singleSupplement) ? undefined : ssSuggest === (h.singleSupplement ?? 0) ? "tự tính theo khách sạn" : <>{h.singleSupplement ? "sửa tay" : "chưa có"}{ssSuggest > 0 && <> · tự tính {ssText(ssSuggest)} {editable && <button type="button" className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => setHeader({ singleSupplement: ssSuggest })}>Dùng</button>}</>}</>}>
               <MoneyInput aria-label="Phụ thu phòng đơn" value={ssRate > 0 ? Math.round((h.singleSupplement ?? 0) / ssRate) : 0} disabled={!editable || ssRate <= 0} onChange={(v) => setHeader({ singleSupplement: v ? Math.round(v * ssRate) : undefined })} className="h-9 w-32" />
@@ -1072,20 +1185,11 @@ export function QuoteEditor({
       {dayContent(d, 4)}
     </div>
   );
-  // Bao gồm tự sinh từ Tính giá (đoạn có tiêu đề cố định — sinh lại thì thay, đoạn tự thêm giữ nguyên)
-  const autoInc = useMemo(() => includedFromLines(lines, days), [lines, days]);
-  const autoNow = blocks.filter(isAutoIncluded);
-  const autoStale = autoNow.length > 0 && JSON.stringify(autoNow.map((b) => [b.title, b.bodyEn])) !== JSON.stringify(autoInc.map((b) => [b.title, b.bodyEn]));
-  const applyAutoIncluded = () => edit<Block[]>((bs) => {
-    const rest = bs.filter((b) => !isAutoIncluded(b));
-    const at = Math.max(0, rest.findIndex((b) => b.kind === "INCLUDED"));
-    const gen = autoInc.map((x) => ({ key: newKey(), kind: "INCLUDED" as const, title: x.title, bodyEn: x.bodyEn, sort: 0 }));
-    const out = rest.some((b) => b.kind === "INCLUDED") ? [...rest.slice(0, at), ...gen, ...rest.slice(at)] : [...rest, ...gen];
-    return out.map((b, i) => ({ ...b, sort: i }));
-  }, setBlocks);
   const programCard = (
     <ProgramCard
-      autoIncluded={!manual && autoInc.length ? { count: autoNow.length, stale: autoStale, apply: applyAutoIncluded } : undefined}
+      auto={autoInc}
+      included={incItems}
+      excShown={excShown}
       customerName={customerName}
       isTour={!!tourMode}
       h={h}
@@ -1116,9 +1220,12 @@ export function QuoteEditor({
     );
   };
   /** Tab Chương trình: thẻ Phần chung dưới trình soạn ngày (mockup) — tóm tắt + giá gửi khách */
+  /** Tour không có đoạn loại này: báo giá chép từ tour lấy đoạn mặc định của thư viện */
+  const fromLibrary = (k: BlockKind) => !!tourMode && library.some((x) => x.kind === k && x.isDefault && x.active);
+  const hasKind = (k: BlockKind) => blocks.some((b) => b.kind === k) || fromLibrary(k);
   const blockPreview = (k: BlockKind) => {
     const bs = blocks.filter((b) => b.kind === k);
-    return bs.length ? bs.map((b) => b.title).filter(Boolean).join(" · ") || `${bs.length} đoạn` : "chưa có";
+    return bs.length ? bs.map((b) => b.title).filter(Boolean).join(" · ") || `${bs.length} đoạn` : fromLibrary(k) ? "mặc định của thư viện" : "chưa có";
   };
   const studioSide = (
     <section aria-label="Phần chung" className="rounded-xl border bg-card">
@@ -1127,18 +1234,16 @@ export function QuoteEditor({
       </div>
       <ul className="divide-y text-sm">
         {[
-          { label: tourMode ? "Lời giới thiệu tour · ảnh bìa" : "Tên tour · lời mở đầu · ảnh bìa", detail: [h.title || "chưa có tên tour", h.introEn ? null : "chưa có mở đầu", h.coverImageUrl ? null : "chưa có ảnh bìa"].filter(Boolean).join(" · "), ok: !!h.title && !!h.introEn },
-          { label: BLOCK_KIND_LABEL.INCLUDED, detail: blockPreview("INCLUDED"), ok: blocks.some((b) => b.kind === "INCLUDED"), auto: true },
-          { label: BLOCK_KIND_LABEL.EXCLUDED, detail: blockPreview("EXCLUDED"), ok: blocks.some((b) => b.kind === "EXCLUDED") },
-          { label: `${BLOCK_KIND_LABEL.BEFORE_YOU_GO} · ${BLOCK_KIND_LABEL.POLICY}`, detail: [blockPreview("BEFORE_YOU_GO"), blockPreview("POLICY")].join(" · "), ok: blocks.some((b) => b.kind === "POLICY") },
+          { label: tourMode ? "Lời giới thiệu tour" : "Tên tour · lời mở đầu", detail: [h.title || "chưa có tên tour", h.introEn ? null : "chưa có mở đầu"].filter(Boolean).join(" · "), ok: !!h.title && !!h.introEn },
+          { label: BLOCK_KIND_LABEL.INCLUDED, detail: incItems.map((x) => x.title || x.bodyEn).join(" · ") || "chưa có", ok: incItems.length > 0 && !incItems.some((x) => x.outdated) },
+          { label: BLOCK_KIND_LABEL.EXCLUDED, detail: blockPreview("EXCLUDED"), ok: hasKind("EXCLUDED") },
+          { label: `${BLOCK_KIND_LABEL.BEFORE_YOU_GO} · ${BLOCK_KIND_LABEL.POLICY}`, detail: [blockPreview("BEFORE_YOU_GO"), blockPreview("POLICY")].join(" · "), ok: hasKind("POLICY") },
           ...(tourMode ? [{ label: "Gợi ý thời điểm · nhãn tìm kiếm", detail: [tm.seasonNote, tm.tags].filter(Boolean).join(" · ") || "chưa có", ok: !!(tm.seasonNote || tm.tags) }] : []),
         ].map((x) => (
           <li key={x.label} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 sm:flex-nowrap">
             <span className="min-w-0 font-medium sm:shrink-0">{x.label}</span>
-            {"auto" in x && !manual && autoNow.length > 0 && <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium", autoStale ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-900")}>tự sinh từ Tính giá · {autoNow.length} dòng</span>}
-            {"auto" in x && !manual && editable && autoInc.length > 0 && (autoNow.length === 0 || autoStale) && <Button variant="ghost" size="sm" className="h-7 shrink-0 text-primary" onClick={applyAutoIncluded}>{autoNow.length ? "Cập nhật" : "Tự sinh"}</Button>}
             <span className={cn("min-w-0 flex-1 truncate text-right text-xs", x.ok ? "text-muted-foreground" : "text-amber-700 dark:text-amber-300")} title={x.detail}>{x.ok && x.label.startsWith("Tên tour") ? "✓" : x.detail}</span>
-            <Button variant="outline" size="sm" className="h-8 shrink-0" onClick={() => setStudioDay("common")}>{"auto" in x ? (editable ? "Xem / sửa" : "Xem") : editable ? "Sửa" : "Xem"}</Button>
+            <Button variant="outline" size="sm" className="h-8 shrink-0" onClick={() => setStudioDay("common")}>{editable ? "Sửa" : "Xem"}</Button>
           </li>
         ))}
         <li className={cn("flex flex-wrap items-center gap-3 rounded-b-xl px-4 py-2.5", !manual && covGaps.length ? "bg-amber-50/70 dark:bg-amber-500/5" : "")}>
@@ -1171,8 +1276,6 @@ export function QuoteEditor({
               setHeader={setHeader}
               tm={tm}
               setTour={setTour}
-              days={days.length}
-              onDays={changeDayCount}
               editable={editable}
             /></div>
       <div className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 sm:p-5">
@@ -1229,7 +1332,7 @@ export function QuoteEditor({
           <div className="min-w-0 flex-1 max-sm:basis-full">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <h1 className={cn("min-w-0 truncate text-xl font-semibold tracking-tight", !h.title && "text-muted-foreground italic")}>{h.title || "Chưa có tên tour"}</h1>
-              <Pill tone={tm.active ? "green" : "gray"}>{tm.active ? "Đang dùng" : "Ngưng dùng"}</Pill>
+              <Pill tone={tm.active ? "green" : "gray"}>{tm.active ? "Đang dùng" : (tourMode.usage?.requests ?? 0) + (tourMode.usage?.bookings ?? 0) > 0 ? "Ngưng dùng" : "Chưa dùng"}</Pill>
             </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
               {[tm.code ? <span key="c" className="font-mono text-xs">{tm.code}</span> : null,
@@ -1251,7 +1354,7 @@ export function QuoteEditor({
                 </span></>;
               })()}
               {!editable && <span className="inline-flex items-center gap-1 text-xs"><Lock className="size-3" /> Chỉ xem</span>}
-              {editable && <span className={cn("text-xs", dirty ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>{saving ? "Đang lưu…" : dirty ? "● Có thay đổi" : savedAt ? `Đã lưu ${savedAt}` : "Đã lưu"}</span>}
+              {saveState}
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -1260,9 +1363,21 @@ export function QuoteEditor({
                 <Button variant="outline" size="sm" onClick={refreshPrices} disabled={pending} title="Lấy lại giá vốn theo ngày và số khách xem thử">
                   <RefreshCw /> <span className="max-sm:sr-only">Cập nhật giá</span>
                 </Button>
-                <Button size="sm" variant="outline" disabled={pending} onClick={() => run(async () => { if (dirty && !(await save(true))) return; const r = await duplicateTour(tourMode.tour.id); if (r?.error) toast.error(r.error); })}>
-                  <Copy /> <span className="max-sm:sr-only">Chép tour</span>
-                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild><Button size="sm" variant="outline" aria-label="Thao tác khác" disabled={pending}><MoreHorizontal /></Button></DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-auto whitespace-nowrap">
+                    <DropdownMenuItem onSelect={() => run(async () => { if (dirty && !(await save(true))) return; const r = await duplicateTour(tourMode.tour.id); if (r?.error) toast.error(r.error); })}><Copy /> Chép tour</DropdownMenuItem>
+                    {tm.active && <DropdownMenuItem onSelect={() => setTour({ active: false })}><Ban /> Ngưng dùng</DropdownMenuItem>}
+                    <DropdownMenuItem variant="destructive" onSelect={() => run(async () => { if (!confirm(`Xoá hẳn tour “${h.title || tourMode.tour.name}”?`)) return; setDirty(false); dirtyRef.current = false; const r = await deleteTour(tourMode.tour.id); if (r?.error) toast.error(r.error); })}><Trash2 /> Xoá tour</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                {!tm.active && (
+                  <Button size="sm" disabled={pending} onClick={() => {
+                    const missing = tourMissing({ name: h.title ?? "", days, lines });
+                    if (missing.length) return void toast.error(`Còn thiếu: ${missing.join(", ")}`);
+                    setTour({ active: true });
+                  }}><Check /> Đưa vào dùng</Button>
+                )}
               </>
             )}
           </div>
@@ -1276,7 +1391,7 @@ export function QuoteEditor({
         </div>
         {tabsList}
         <div className="ml-auto flex flex-wrap items-center gap-2 pb-2">
-          {editable && <span className={cn("text-xs", dirty ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")} title="Tự lưu sau vài giây ngừng sửa · Ctrl+S để lưu ngay">{saving ? "Đang lưu…" : dirty ? "● Có thay đổi" : savedAt ? `Đã lưu ${savedAt}` : "Đã lưu"}</span>}
+          {saveState}
           {acceptSlot && <span className="contents">{acceptSlot}</span>}
           {canRevise && quote.status !== "DRAFT" && <ShareButton quoteId={quote.id} token={shareToken} onChange={setShareToken} viewCount={quote.viewCount ?? 0} lastViewedAt={quote.lastViewedAt} draft={false} />}
           <DropdownMenu>
@@ -1330,6 +1445,7 @@ export function QuoteEditor({
       )}
 
       {!tourMode && notice}
+      {stashed && <StashBar at={stashed.at} onRestore={restoreStash} onDrop={dropStash} />}
       {editable && tripOff && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:bg-amber-500/10 dark:text-amber-100">
           <AlertTriangle className="size-4 shrink-0" />
@@ -1338,7 +1454,7 @@ export function QuoteEditor({
         </div>
       )}
       {!tourMode && hasDayTours && (
-        <ReplaceTourDialog open={replaceOpen} onOpenChange={setReplaceOpen} tours={tourList} current={{ days: days.length, lines: lines.length, link: h.itinerarySource === "LINK", request: !!quote.requestId && !quote.bookingId }} onReplace={replaceWithTour} />
+        <ReplaceTourDialog open={replaceOpen} onOpenChange={setReplaceOpen} tours={tourList} current={{ days: days.length, lines: lines.length, link: h.itinerarySource === "LINK", request: !!quote.requestId && !quote.bookingId, keep: [ownTitle && `tên tour “${h.title}”`, ownIntro && "lời mở đầu"].filter((x): x is string => !!x), kinds: BLOCK_KINDS.filter((k) => blocks.some((b) => b.kind === k)) }} onReplace={replaceWithTour} />
       )}
       {bookingCtx && pushOps && (
         <PushOpsDialog
@@ -1352,7 +1468,12 @@ export function QuoteEditor({
         />
       )}
       {!tourMode && editable && (
-        <SendQuoteDialog open={sendOpen} onOpenChange={setSendOpen} revision={quote.revision} errors={sendErrs} warnings={sendWarns} onConfirm={confirmSend} />
+        <SendQuoteDialog open={sendOpen} onOpenChange={setSendOpen} revision={quote.revision} errors={sendErrs} warnings={sendWarns} onConfirm={confirmSend} previewHref={`/program-preview/${quote.id}`}
+          summary={[
+            manual ? `${fmtMoney(mTotals.perPax, mTotals.currency)} / khách` : `${priceText(totals.per.total)} / khách`,
+            `tổng ${manual ? fmtMoney(mTotals.total, mTotals.currency) : priceText(totals.clientTotal)}`,
+            `${pax} khách`, `${days.length} ngày`, h.startDate && `đến ${fmtDate(h.startDate)}`,
+          ].filter(Boolean).join(" · ")} />
       )}
       {!tourMode && canRevise && quote.status !== "DRAFT" && (
         <QuoteMessageDialog open={msgOpen} onOpenChange={setMsgOpen} quoteId={quote.id} revision={quote.revision} token={shareToken} onToken={setShareToken} messaging={messaging} vars={quoteVars} />
@@ -1428,6 +1549,7 @@ export function QuoteEditor({
             onAdd={addProduct}
             onAddManual={(c, name) => addManual(null, c, name)}
             onSwap={swapProduct}
+            saveState={saveState}
             full={tickFull}
             onFull={setTickFull}
             settings={tickFull ? settingsPanel : undefined}
@@ -1443,7 +1565,7 @@ export function QuoteEditor({
             opsTag={opsTag}
             booking={bookingCtx && opsChanges ? {
               title: [customerName, bookingCtx.bookingNo, bookingCtx.isMain ? `Bản chính RV${quote.revision}` : `RV${quote.revision}${bookingCtx.mainRevision ? ` · bản chính RV${bookingCtx.mainRevision}` : ""}`].filter(Boolean).join(" · "),
-              sentLabel: bookingCtx.opsSent && opsChanges.sentAt ? `Đã gửi điều hành bản ${fmtDate(opsChanges.sentAt.slice(0, 10)).slice(0, 5)}` : undefined,
+              sentLabel: bookingCtx.opsSent && opsChanges.sentAt ? `Đã gửi điều hành bản ${fmtDate(vnDay(opsChanges.sentAt)).slice(0, 5)}` : undefined,
               counts: bookingCtx.opsSent ? opsChanges.counts : undefined,
               removed: opsChanges.removed,
               kindOf: (i) => opsChanges.lineKinds[i],
@@ -1535,6 +1657,8 @@ export function QuoteEditor({
             onAddDay={editable ? (after) => { addDayAfter(after); setStudioDay(after + 1); } : undefined}
             onMoveDay={editable ? (from, to) => { if (moveDay(from, to)) setStudioDay(to); } : undefined}
             cityName={(id) => cityById.get(id)?.nameVi ?? cityById.get(id)?.nameEn}
+            tourMode={!!tourMode}
+            saveState={saveState}
             full={studioFull}
             onFull={setStudioFull}
             dayActions={editable ? (d) => {
@@ -1861,7 +1985,7 @@ function TiersCompare({
 function UseTourButton({ tourId, options, beforeUse }: { tourId: string; options: { id: string; label: string }[]; beforeUse: () => Promise<boolean> }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const terms = fold(q).split(/\s+/).filter(Boolean);
   const list = options.filter((o) => terms.every((t) => fold(o.label).includes(t))).slice(0, 30);
   return (
@@ -2156,10 +2280,14 @@ function ProductPicker({
 // ---------------- Chương trình gửi khách ----------------
 
 function ProgramCard({
-  h, setHeader, blocks, setBlocks, library, editable, isTour, customerName, autoIncluded,
+  h, setHeader, blocks, setBlocks, library, editable, isTour, customerName, auto, included, excShown,
 }: {
-  /** Bao gồm tự sinh từ Tính giá: số đoạn đang có, đã cũ so với dịch vụ, sinh lại */
-  autoIncluded?: { count: number; stale: boolean; apply: () => void };
+  /** Dòng Bao gồm tự sinh từ dịch vụ ở Tính giá (trống = giá tay / chưa có dịch vụ) */
+  auto: AutoIncluded[];
+  /** Danh sách Bao gồm khách thấy */
+  included: IncludedItem<Block>[];
+  /** Key các đoạn Không bao gồm khách thấy (đoạn mâu thuẫn với Bao gồm bị bỏ) */
+  excShown: Set<string>;
   isTour?: boolean;
   customerName?: string;
   h: Header;
@@ -2169,20 +2297,43 @@ function ProgramCard({
   library: ContentBlock[];
   editable: boolean;
 }) {
+  const setBlock = (key: string, patch: Partial<Block>) => setBlocks((bs) => bs.map((x) => (x.key === key ? { ...x, ...patch } : x)));
+  /** Sửa / ẩn 1 dòng tự sinh: lưu phần sửa theo nhóm dịch vụ; về đúng chữ tự sinh thì bỏ phần sửa */
+  const setAuto = (key: string, patch: Partial<Pick<Block, "title" | "bodyEn" | "hidden">> | null) => setBlocks((bs) => {
+    const a = auto.find((x) => x.key === key)!;
+    const cur = bs.find((b) => b.kind === "INCLUDED" && b.autoKey === key);
+    const rest = bs.filter((b) => b !== cur);
+    if (!patch) return rest;
+    const next: Block = { key: cur?.key ?? newKey(), kind: "INCLUDED", sort: bs.length, title: cur?.title ?? a.title, bodyEn: cur?.bodyEn ?? a.bodyEn, autoKey: key, hidden: false, ...patch, autoText: a.bodyEn };
+    return !next.hidden && next.title === a.title && next.bodyEn === a.bodyEn ? rest : cur ? bs.map((b) => (b === cur ? next : b)) : [...bs, next];
+  });
+  const hidden = auto.filter((a) => blocks.some((b) => b.autoKey === a.key && b.hidden));
+  const whole = auto.length > 0 && blocks.some(isWholeList);
+  const row = "grid gap-1.5 rounded-md border p-2 sm:grid-cols-[12rem_1fr_auto]";
+  const blockRowOf = (b: Block) => {
+    const miss = blockMissing(b);
+    const dropped = b.kind === "EXCLUDED" && !miss && !excShown.has(b.key);
+    return (
+      <div key={b.key} className={cn(row, miss && "border-amber-500", dropped && "opacity-60")}>
+        <Input aria-label="Tiêu đề đoạn" value={b.title} disabled={!editable} onChange={(e) => setBlock(b.key, { title: e.target.value })} className={cn("h-8 font-medium", miss === "title" && "border-amber-500")} />
+        <Textarea aria-label={`Nội dung ${b.title}`} value={b.bodyEn} disabled={!editable} onChange={(e) => setBlock(b.key, { bodyEn: e.target.value })} rows={2} className={cn("min-h-8 text-sm", miss === "body" && "border-amber-500")} />
+        {editable && <Button variant="ghost" size="icon" className="size-8" aria-label={`Bỏ đoạn ${b.title}`} onClick={() => setBlocks((bs) => bs.filter((x) => x.key !== b.key))}><X /></Button>}
+        {miss && <p className="text-xs text-amber-700 sm:col-span-3 dark:text-amber-300">{miss === "title" ? "Thiếu tiêu đề" : "Thiếu nội dung"} — đoạn này chưa được lưu</p>}
+        {dropped && <p className="text-xs text-muted-foreground sm:col-span-3">Đã có trong Bao gồm nên khách không thấy mục này</p>}
+      </div>
+    );
+  };
   return (
     <Card className="gap-4">
       <CardHeader>
         <CardTitle>Chương trình gửi khách<InfoTip>{isTour
-            ? "Phần mở đầu, ảnh bìa và các đoạn Included / Not included / Before you go / Policies của tour — báo giá soạn từ tour sẽ chép sẵn, sales sửa riêng cho từng khách."
-            : "Phần mở đầu, ảnh bìa và các đoạn Included / Not included / Before you go / Policies. Lấy từ thư viện rồi sửa riêng cho khách này được."}</InfoTip></CardTitle>
+            ? "Phần mở đầu và các đoạn Included / Not included / Before you go / Policies của tour — báo giá soạn từ tour sẽ chép sẵn, sales sửa riêng cho từng khách."
+            : "Phần mở đầu và các đoạn Included / Not included / Before you go / Policies. Bao gồm tự suy từ dịch vụ ở Tính giá; các đoạn khác lấy từ thư viện rồi sửa riêng cho khách này được."}</InfoTip></CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Fld label="Lời mở đầu" className="sm:col-span-2">
             <Textarea value={h.introEn ?? ""} disabled={!editable} onChange={(e) => setHeader({ introEn: e.target.value })} rows={3} placeholder={`Dear ${customerName?.trim() || "…"}, thank you for choosing EmoAsia Travel. Here is your tailor-made itinerary…`} />
-          </Fld>
-          <Fld label="Ảnh bìa">
-            <Input value={h.coverImageUrl ?? ""} disabled={!editable} onChange={(e) => setHeader({ coverImageUrl: e.target.value })} placeholder="https://…" />
           </Fld>
           {!isTour && (
             <>
@@ -2199,30 +2350,27 @@ function ProgramCard({
         {/* Các đoạn Bao gồm / Không bao gồm / Chuẩn bị / Chính sách: thu gọn, chỉ hiện số đoạn + số đoạn sửa riêng */}
         <div className="divide-y rounded-md border">
         {BLOCK_KINDS.map((k) => {
-          const list = blocks.filter((b) => b.kind === k);
-          const unused = library.filter((x) => x.kind === k && x.active && !list.some((b) => b.title === x.title));
-          const custom = list.filter((b) => {
-            const lib = library.find((x) => x.kind === k && x.title === b.title);
-            return !lib || lib.bodyEn.trim() !== b.bodyEn.trim();
-          }).length;
-          const defaults = isTour && list.length === 0 ? library.filter((x) => x.kind === k && x.isDefault && x.active).length : 0;
+          const inc = k === "INCLUDED";
+          const list = blocks.filter((b) => b.kind === k && !b.autoKey && !(inc && auto.length && isDerivedIncluded(b)));
+          const unused = library.filter((x) => x.kind === k && x.active && !list.some((b) => b.title === x.title) && !(inc && auto.length && isDerivedIncluded(x)));
+          const count = inc ? included.length + list.filter((b) => blockMissing(b)).length : list.length;
+          const custom = inc ? included.filter((x) => x.edited).length : list.filter((b) => library.find((x) => x.kind === k && x.title === b.title)?.bodyEn.trim() !== b.bodyEn.trim()).length;
+          const defaults = isTour && !inc && list.length === 0 ? library.filter((x) => x.kind === k && x.isDefault && x.active).length : 0;
           return (
             <details key={k} className="group">
-              <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm hover:bg-muted/40 [&::-webkit-details-marker]:hidden">
+              <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 px-3 py-2 text-sm hover:bg-muted/40 [&::-webkit-details-marker]:hidden">
                 <ChevronDown className="size-4 shrink-0 -rotate-90 text-muted-foreground transition-transform group-open:rotate-0" />
                 <span className="font-semibold">{BLOCK_KIND_LABEL[k]}</span>
-                {k === "INCLUDED" && autoIncluded && autoIncluded.count > 0 && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", autoIncluded.stale ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-900")}>tự sinh từ Tính giá · {autoIncluded.count} dòng{autoIncluded.stale ? " · cần cập nhật" : ""}</span>}
                 <span className="text-xs text-muted-foreground">
-                  {list.length ? `${list.length} đoạn` : defaults ? `dùng mặc định của thư viện (${defaults})` : "chưa có"}
+                  {count ? `${count} ${inc ? "mục" : "đoạn"}` : defaults ? `dùng mặc định của thư viện (${defaults})` : inc && !auto.length ? "chưa có dịch vụ ở Tính giá" : "chưa có"}
                   {custom > 0 && <> · <span className="text-primary">{custom} sửa riêng</span></>}
                 </span>
+                {list.some((b) => blockMissing(b)) && <span className="rounded-full bg-amber-100 px-2 text-[11px] font-medium text-amber-900">thiếu nội dung</span>}
+                {inc && included.some((x) => x.outdated) && <span className="rounded-full bg-amber-100 px-2 text-[11px] font-medium text-amber-900">dịch vụ đã đổi</span>}
               </summary>
               <div className="space-y-2 px-3 pb-3">
                 {editable && (
                   <div className="flex flex-wrap justify-end gap-1.5">
-                    {k === "INCLUDED" && autoIncluded && (autoIncluded.count === 0 || autoIncluded.stale) && (
-                      <Button variant="outline" size="sm" className="h-8" onClick={autoIncluded.apply}><Sparkles /> {autoIncluded.count ? "Cập nhật" : "Tự sinh"}</Button>
-                    )}
                     {unused.length > 0 && (
                       <select
                         aria-label={`Thêm đoạn ${BLOCK_KIND_LABEL[k]} từ thư viện`}
@@ -2240,13 +2388,31 @@ function ProgramCard({
                     <Button variant="ghost" size="sm" onClick={() => setBlocks((bs) => [...bs, { key: newKey(), kind: k as BlockKind, title: "", bodyEn: "", sort: bs.length }])}><Plus /> Đoạn mới</Button>
                   </div>
                 )}
-                {list.map((b) => (
-                  <div key={b.key} className="grid gap-1.5 rounded-md border p-2 sm:grid-cols-[12rem_1fr_auto]">
-                    <Input aria-label="Tiêu đề đoạn" value={b.title} disabled={!editable} onChange={(e) => setBlocks((bs) => bs.map((x) => (x.key === b.key ? { ...x, title: e.target.value } : x)))} className="h-8 font-medium" />
-                    <Textarea aria-label={`Nội dung ${b.title}`} value={b.bodyEn} disabled={!editable} onChange={(e) => setBlocks((bs) => bs.map((x) => (x.key === b.key ? { ...x, bodyEn: e.target.value } : x)))} rows={2} className="min-h-8 text-sm" />
-                    {editable && <Button variant="ghost" size="icon" className="size-8" aria-label={`Bỏ đoạn ${b.title}`} onClick={() => setBlocks((bs) => bs.filter((x) => x.key !== b.key))}><X /></Button>}
+                {inc && !whole && included.filter((x) => x.autoKey).map((x) => (
+                  <div key={x.autoKey} className={cn(row, x.outdated && "border-amber-500")}>
+                    <Input aria-label="Tiêu đề đoạn" value={x.title} disabled={!editable} onChange={(e) => setAuto(x.autoKey!, { title: e.target.value })} className="h-8 font-medium" />
+                    <Textarea aria-label={`Nội dung ${x.title}`} value={x.bodyEn} disabled={!editable} onChange={(e) => setAuto(x.autoKey!, { bodyEn: e.target.value })} rows={1} className="min-h-8 text-sm" />
+                    {editable && <Button variant="ghost" size="icon" className="size-8" aria-label={`Ẩn ${x.title}`} onClick={() => setAuto(x.autoKey!, { hidden: true })}><X /></Button>}
+                    <p className={cn("flex flex-wrap items-center gap-x-2 text-xs sm:col-span-3", x.outdated ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>
+                      {x.outdated ? "Sửa tay, dịch vụ đã đổi sau đó" : x.edited ? "Sửa tay" : "Theo dịch vụ ở Tính giá"}
+                      {x.edited && editable && <button type="button" className="font-medium text-primary underline underline-offset-2" onClick={() => setAuto(x.autoKey!, null)}>Theo dịch vụ: {auto.find((a) => a.key === x.autoKey)?.bodyEn}</button>}
+                    </p>
                   </div>
                 ))}
+                {inc && whole && (
+                  <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    Danh sách viết tay, không tự đổi theo dịch vụ.
+                    {editable && <Button variant="outline" size="sm" className="h-7" onClick={() => setBlocks((bs) => bs.filter((b) => !isWholeList(b)))}><Sparkles /> Theo dịch vụ</Button>}
+                  </p>
+                )}
+                {list.map(blockRowOf)}
+                {inc && !whole && hidden.length > 0 && (
+                  <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">Đã ẩn
+                    {hidden.map((a) => editable
+                      ? <Button key={a.key} variant="outline" size="sm" className="h-7" onClick={() => setAuto(a.key, null)}><Plus /> {a.title}</Button>
+                      : <span key={a.key}>{a.title}</span>)}
+                  </p>
+                )}
               </div>
             </details>
           );
@@ -2262,7 +2428,7 @@ const viewFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh",
 /** Bật / sao chép / tắt link chương trình cho khách */
 function ShareButton({ quoteId, token, onChange, viewCount, lastViewedAt, draft }: { quoteId: string; token?: string; onChange: (t?: string) => void; viewCount: number; lastViewedAt?: string; draft?: boolean }) {
   const [open, setOpen] = useState(false);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const [copied, setCopied] = useState(false);
   const url = token ? `${typeof window === "undefined" ? "" : window.location.origin}/p/${token}` : "";
   return (
@@ -2352,7 +2518,7 @@ function RegionChips({ regions, value, onChange, className }: { regions: readonl
 type TourMeta = { code: string; regions: Region[]; active: boolean; half: boolean; seasonNote: string; tags: string };
 
 function TourHeaderCard({
-  h, setHeader, tm, setTour, lineRegions, days, onDays, editable,
+  h, setHeader, tm, setTour, lineRegions, editable,
 }: {
   h: Header;
   setHeader: (p: Partial<Header>) => void;
@@ -2360,8 +2526,6 @@ function TourHeaderCard({
   setTour: (p: Partial<TourMeta>) => void;
   /** Các miền mà dịch vụ đang soạn đi qua (nút "Theo dịch vụ") */
   lineRegions: Region[];
-  days: number;
-  onDays: (n: number) => boolean;
   editable: boolean;
 }) {
   return (
@@ -2376,15 +2540,6 @@ function TourHeaderCard({
         <Fld label="Mã (tuỳ chọn)">
           <Input value={tm.code} disabled={!editable} onChange={(e) => setTour({ code: e.target.value })} placeholder="NORTH-5D" />
         </Fld>
-        <Fld label="Số ngày" hint={days === 1 ? (tm.half ? "½ ngày" : "1 ngày") : `${days}N${days - 1}Đ`}>
-          <DaysInput value={days} disabled={!editable} onCommit={onDays} />
-        </Fld>
-        {days === 1 && (
-          <label className="flex items-center gap-2 self-center text-sm">
-            <input type="checkbox" className="size-4" checked={tm.half} disabled={!editable} onChange={(e) => setTour({ half: e.target.checked })} />
-            Nửa ngày
-          </label>
-        )}
         <div className="grid gap-1 sm:col-span-4">
           <span className="text-xs font-medium text-muted-foreground">Miền (chọn nhiều)</span>
           <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Miền của tour">
@@ -2410,10 +2565,6 @@ function TourHeaderCard({
             )}
           </div>
         </div>
-        <label className="flex items-center gap-2 self-center text-sm">
-          <input type="checkbox" className="size-4" checked={tm.active} disabled={!editable} onChange={(e) => setTour({ active: e.target.checked })} />
-          Đang dùng (hiện ở ô Ref package)
-        </label>
         <Fld label="Ghi chú nội bộ" className="sm:col-span-4"><Input value={h.note ?? ""} disabled={!editable} onChange={(e) => setHeader({ note: e.target.value })} placeholder="Mùa đẹp, lưu ý khi bán…" /></Fld>
       </CardContent>
     </Card>
@@ -2425,7 +2576,7 @@ function ReplaceTourDialog({ open, onOpenChange, tours, current, onReplace }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   tours: DayTourData[];
-  current: { days: number; lines: number; link?: boolean; request?: boolean };
+  current: { days: number; lines: number; link?: boolean; request?: boolean; /** Tên tour, lời mở đầu tự viết → giữ */ keep: string[]; kinds: BlockKind[] };
   onReplace: (t: DayTourData) => void;
 }) {
   const [q, setQ] = useState("");
@@ -2435,6 +2586,8 @@ function ReplaceTourDialog({ open, onOpenChange, tours, current, onReplace }: {
   const list = tours.filter((t) => terms.every((x) => fold(`${t.tour.name} ${t.tour.code ?? ""} ${t.tour.tags ?? ""} ${regionsLabel(t.tour.regions, false)}`).includes(x)));
   const n = sel ? tourDayCount(sel.tour.durationDays) : 0;
   const nBlocks = sel?.blocks?.length ?? 0;
+  /** Loại đoạn của bản này bị thay: chỉ loại tour có */
+  const swapped = current.kinds.filter((k) => sel?.blocks?.some((b) => b.kind === k));
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
@@ -2464,7 +2617,8 @@ function ReplaceTourDialog({ open, onOpenChange, tours, current, onReplace }: {
           <div className="space-y-2 text-sm">
             <p>Lấy {n} ngày · {sel.lines.length} dịch vụ{nBlocks ? ` · ${nBlocks} đoạn nội dung` : ""} từ tour.{current.request ? " Ref package của request ghi tour này." : ""}</p>
             <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-              Xoá {current.days} ngày · {current.lines} dịch vụ đang có{nBlocks ? " và các đoạn nội dung hiện tại" : ""} của bản này.
+              Xoá {current.days} ngày · {current.lines} dịch vụ đang có{swapped.length > 0 && <>, thay phần {swapped.map((k) => BLOCK_KIND_LABEL[k]).join(", ")}</>}.
+              {current.keep.length > 0 && ` Giữ ${current.keep.join(", ")} đang soạn.`}
               {current.link && " Itinerary đang dùng link ngoài sẽ chuyển sang soạn trong app."}
             </p>
           </div>

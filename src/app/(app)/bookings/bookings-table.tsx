@@ -8,9 +8,9 @@ import { BulkAssign } from "@/components/bulk-assign";
 import { setOpsOwner } from "@/app/actions/ops";
 import { DataTable, type QuickFilter, type RowGroup, type TodoItem } from "@/components/data-table";
 import { Meter, Pill, Seg, type PillTone } from "@/components/lean";
-import { ListTabs, useListTab } from "@/components/list-tabs";
+import { ListTabs, OtherTabHits, useListTab } from "@/components/list-tabs";
 import { InfoTip } from "@/components/info-tip";
-import { bookingColumn, TIME_GROUP_LABEL, TIME_GROUPS, timeGroup, type PayPart } from "@/lib/domain/booking-list";
+import { bookingColumn, marginToCheck, TIME_GROUP_LABEL, TIME_GROUPS, timeGroup, type PayPart } from "@/lib/domain/booking-list";
 import { OpsStatusBadge, ToneBadge } from "@/components/status-badge";
 import type { CommissionState } from "@/lib/domain/commission";
 import { diffDays, fmtDate, fmtMonth } from "@/lib/domain/dates";
@@ -28,6 +28,8 @@ export interface BookingRow {
   bookingNo: string;
   code: string;
   customerName: string;
+  /** Tìm thêm theo: số invoice, SĐT, email khách */
+  find: string;
   salesId: string;
   salesName: string;
   supportSalesId: string;
@@ -130,7 +132,7 @@ function quickFilters(today: string, meId: string): QuickFilter<BookingRow>[] {
     { key: "deposit", label: "Chưa cọc", test: (r) => live(r) && r.depositState === "NONE" && r.opsStatus !== "COMPLETED" },
     { key: "overdue", label: "Quá hạn thu", test: (r) => live(r) && r.overdue > 0 },
     { key: "cutoff", label: "Quá cut-off", test: (r) => live(r) && !!r.cutOffDate && r.cutOffDate < today && r.opsStatus !== "COMPLETED" },
-    { key: "noops", label: "Chưa giao điều hành", test: (r) => live(r) && r.opsOwnerId === "none" && r.endDate >= today },
+    { key: "noops", label: "Chưa giao điều hành", test: (r) => live(r) && r.opsStatus === "IN_PROGRESS" && r.opsOwnerId === "none" && r.endDate >= today },
     { key: "mine", label: "Của tôi", test: (r) => r.salesId === meId || r.opsOwnerId === meId },
     // Link từ Dashboard / Tổng quan (?quick=receivable) — không có chip riêng
     { key: "receivable", label: "Còn phải thu", test: (r) => r.receivable > 0 },
@@ -138,6 +140,7 @@ function quickFilters(today: string, meId: string): QuickFilter<BookingRow>[] {
     { key: "soon", label: "Khởi hành 7 ngày tới", test: (r) => live(r) && r.startDate >= today && diffDays(today, r.startDate) <= 7 },
     { key: "cutoffsvc", label: "Quá cut-off, còn DV chưa xác nhận", test: (r) => live(r) && !!r.cutOffDate && r.cutOffDate < today && r.endDate > today && r.servicesPending > 0 },
     { key: "unclosed", label: "Đã về, chưa hoàn tất", test: (r) => live(r) && r.endDate <= today && r.opsStatus !== "COMPLETED" },
+    { key: "margin", label: "Cần kiểm tra margin", test: (r) => marginToCheck(r, r.marginFlag, today) },
     { key: "pending", label: "Dịch vụ chưa xác nhận", test: (r) => live(r) && r.servicesPending > 0 },
     { key: "supplierdue", label: "Còn trả NCC", test: (r) => live(r) && r.supplierDue > 0 },
     { key: "notsent", label: "Chưa gửi điều hành", test: (r) => live(r) && r.opsStatus === "NOT_SENT" && r.endDate >= today },
@@ -154,7 +157,7 @@ function todoItems({ rows, today, showFinance, meId, cancelled }: { rows: Bookin
     out.push({ key, label, count: q[key].length, tone, hint });
   };
   if (!cancelled) {
-    chip("deposit", "Chưa cọc", "warn", nextDeposit ? `gần nhất đi ${fmtDate(nextDeposit).slice(0, 5)}` : undefined);
+    chip("deposit", "Chưa cọc", "warn", nextDeposit ? `gần nhất đến ${ddmm(nextDeposit)}` : undefined);
     if (showFinance) chip("overdue", "Quá hạn thu", "bad", moneyShort(total(q.overdue, "overdue")));
     chip("cutoff", "Quá cut-off", "bad", cutoffPending ? `${cutoffPending} DV chưa xác nhận` : undefined);
     chip("noops", "Chưa giao điều hành", "warn");
@@ -181,6 +184,12 @@ function stage(r: BookingRow, today: string): { label: string; tone: PillTone; r
   return { label: OPS_STATUS_LABEL[r.opsStatus], tone: "amber", rank: 3 };
 }
 
+function StagePill({ r, today }: { r: BookingRow; today: string }) {
+  const st = stage(r, today);
+  return <Pill tone={st.tone}>{st.label}</Pill>;
+}
+
+const searchText = (r: BookingRow) => `${r.bookingNo} ${r.code} ${r.customerName} ${r.find} ${r.salesName} ${r.nationality} ${r.otherNotes}`;
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
 /** Cut-off: "quá N ngày" (đỏ) / "dd/mm · còn N ngày" (cam, ≤ 7 ngày) / dd/mm */
@@ -191,8 +200,8 @@ function CutOffCell({ r, today }: { r: BookingRow; today: string }) {
   if (done) return <span className="text-muted-foreground tabular-nums" title={fmtDate(r.cutOffDate)}>{ddmm(r.cutOffDate)}</span>;
   if (left < 0) return <span className="font-medium whitespace-nowrap text-rose-700" title={`Cut-off ${fmtDate(r.cutOffDate)}`}>quá {-left} ngày</span>;
   return (
-    <span className={cn("whitespace-nowrap tabular-nums", left <= 7 && "font-medium text-amber-700")} title={fmtDate(r.cutOffDate)}>
-      {ddmm(r.cutOffDate)}{left <= 7 && ` · ${left === 0 ? "hôm nay" : `còn ${left} ngày`}`}
+    <span className={cn("inline-block max-w-24 whitespace-normal tabular-nums", left <= 7 && "font-medium text-amber-700")} title={fmtDate(r.cutOffDate)}>
+      {ddmm(r.cutOffDate)}{left <= 7 && <> · <span className="whitespace-nowrap">{left === 0 ? "hôm nay" : `còn ${left} ngày`}</span></>}
     </span>
   );
 }
@@ -217,7 +226,7 @@ function DepositCell({ r, today }: { r: BookingRow; today: string }) {
     return (
       <div className="text-right whitespace-nowrap">
         <span className="tabular-nums">{money(p.amount)}</span>
-        {payWhen(p) && <div className="text-xs text-muted-foreground">{payWhen(p)}</div>}
+        {payWhen(p) && <div className="ml-auto max-w-28 text-xs whitespace-normal text-muted-foreground">{payWhen(p)}</div>}
       </div>
     );
   }
@@ -227,7 +236,7 @@ function DepositCell({ r, today }: { r: BookingRow; today: string }) {
   return (
     <div className="text-right whitespace-nowrap">
       <span className="text-muted-foreground">—</span>
-      <div className={cn("text-xs", late ? "text-rose-700" : "text-amber-700")}>
+      <div className={cn("ml-auto max-w-28 text-xs whitespace-normal", late ? "text-rose-700" : "text-amber-700")}>
         chưa cọc{r.depositDue && (late ? ` · quá hạn ${diffDays(r.depositDue, today)} ngày` : ` · hạn ${ddmm(r.depositDue)}`)}
       </div>
     </div>
@@ -240,7 +249,7 @@ function BalanceCell({ r, today }: { r: BookingRow; today: string }) {
   const late = r.overdue > 0;
   const p = r.balance;
   return (
-    <div className="w-40" title={`Đã thu ${money(r.paid)} / ${money(r.price)}`}>
+    <div className="w-36 min-[90rem]:w-40" title={`Đã thu ${money(r.paid)} / ${money(r.price)}`}>
       {r.receivable > 0 ? <b className={cn("font-semibold tabular-nums", late && "text-rose-700")}>còn {money(r.receivable)}</b> : <span className="text-muted-foreground">đã thu đủ</span>}
       {r.price > 0 && <Meter parts={[{ value: r.paid, className: "bg-emerald-600" }, { value: r.overdue, className: "bg-rose-500" }, { value: Math.max(0, r.receivable - r.overdue), className: "bg-transparent" }]} />}
       <div className="mt-0.5 text-xs whitespace-nowrap text-muted-foreground">
@@ -368,11 +377,12 @@ export function BookingsTable({
       enableHiding: false,
       meta: { label: "Khách hàng · số booking" },
       cell: ({ row }) => (
-        <div className="max-w-72 min-w-48">
+        <div className="w-48 min-[90rem]:w-52">
           <Link href={row.original.href} className="block truncate font-medium hover:underline">
             {row.original.customerName}
           </Link>
-          <div className="truncate font-mono text-xs text-muted-foreground">{row.original.bookingNo} · {row.original.code}</div>
+          <div className="truncate font-mono text-xs text-muted-foreground" title={`${row.original.bookingNo} · ${row.original.code}`}>{row.original.bookingNo} · {row.original.code}</div>
+          <div className="mt-1 flex text-xs"><StagePill r={row.original} today={today} /></div>
         </div>
       ),
     },
@@ -382,7 +392,7 @@ export function BookingsTable({
       meta: { label: "Sales" },
       sortingFn: (a, b) => a.original.salesName.localeCompare(b.original.salesName, "vi"),
       cell: ({ row }) => (
-        <div className="whitespace-nowrap">
+        <div className="max-w-22 whitespace-normal min-[90rem]:max-w-none min-[90rem]:whitespace-nowrap">
           {row.original.salesName}
           {row.original.supportName && <div className="text-xs text-muted-foreground">+ {row.original.supportName}</div>}
         </div>
@@ -405,8 +415,8 @@ export function BookingsTable({
         );
       },
     },
-    { accessorKey: "endDate", header: "Ngày về", meta: { label: "Ngày về" }, cell: ({ getValue }) => <span className="whitespace-nowrap tabular-nums">{fmtDate(getValue() as string)}</span> },
-    { accessorKey: "pax", header: "Số khách", meta: { label: "Số khách", align: "right", total: (r) => total(r, "pax") } },
+    { accessorKey: "endDate", header: "Ngày về", meta: { label: "Ngày về" }, cell: ({ row: { original: r } }) => <span className="whitespace-nowrap tabular-nums" title={fmtDate(r.endDate)}>{r.endDate.slice(0, 4) === r.startDate.slice(0, 4) ? ddmm(r.endDate) : fmtDate(r.endDate)}</span> },
+    { accessorKey: "pax", header: "Pax", meta: { label: "Số khách", align: "right", total: (r) => total(r, "pax") } },
     {
       accessorKey: "cutOffDate",
       header: "Hạn chốt DV",
@@ -421,7 +431,7 @@ export function BookingsTable({
       enableSorting: false,
       cell: ({ row }) =>
         row.original.otherNotes ? (
-          <div className="line-clamp-2 max-w-60 min-w-40 text-xs whitespace-pre-line" title={row.original.otherNotes}>
+          <div className="line-clamp-3 w-28 text-xs whitespace-pre-line" title={row.original.otherNotes}>
             {row.original.otherNotes}
           </div>
         ) : <span className="text-muted-foreground">—</span>,
@@ -434,10 +444,7 @@ export function BookingsTable({
       accessorFn: (r) => stage(r, today).rank,
       header: "Tình trạng",
       meta: { label: "Tình trạng" },
-      cell: ({ row }) => {
-        const st = stage(row.original, today);
-        return <Pill tone={st.tone}>{st.label}</Pill>;
-      },
+      cell: ({ row }) => <StagePill r={row.original} today={today} />,
     },
     { id: "status", accessorFn: statusKey, header: "Trạng thái booking", meta: { label: "Trạng thái booking" }, cell: ({ row }) => { const k = statusKey(row.original); return <Pill tone={STATUS_TONE[k]}>{STATUS_LABEL[k]}</Pill>; } },
     { accessorKey: "opsStatus", header: "Điều hành", meta: { label: "Điều hành (trạng thái)" }, cell: ({ row }) => <OpsStatusBadge s={row.original.opsStatus} /> },
@@ -557,7 +564,7 @@ export function BookingsTable({
     <div className="space-y-3">
       <ListTabs label="Nhóm booking" tabs={TABS} value={tab} onChange={pickTab} counts={counts} />
       <DataTable
-        storageKey="bookings:v6"
+        storageKey="bookings:v7"
         columns={ordered}
         data={data}
         summaryTop
@@ -597,8 +604,9 @@ export function BookingsTable({
           canSelect: (r) => r.status !== "CANCELLED",
           bar: (ids, clear) => <BulkAssign ids={ids} label="Giao điều hành" options={assignOps} run={(id, who) => setOpsOwner(id, who)} consequence="Người được giao nhận thông báo cho từng booking." onDone={clear} />,
         } : undefined}
-        searchText={(r) => `${r.bookingNo} ${r.code} ${r.customerName} ${r.salesName} ${r.nationality} ${r.otherNotes}`}
-        searchPlaceholder="Tìm số booking, code, tên khách…"
+        searchText={searchText}
+        searchNote={(q) => <OtherTabHits query={q} tabs={TABS.filter((t) => t.id !== tab && t.id !== "all" && tab !== "all")} onPick={pickTab} rows={rows} inTab={(r, t) => inTab(r, t, today)} text={searchText} />}
+        searchPlaceholder="Tìm tên khách, số booking, invoice, SĐT…"
         initialSorting={[{ id: "startDate", desc: false }]}
         initialHidden={{
           closedAt: false,
@@ -607,6 +615,9 @@ export function BookingsTable({
           owners: false,
           opsOwnerId: false,
           paid: false,
+          // Tình trạng đã có ở ô Khách hàng
+          stage: false,
+          opsStatus: false,
           ...(showSales ? {} : { salesId: false }),
         }}
         facets={[

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
 import { Button } from "@/components/ui/button";
-import { db } from "@/lib/data/repo";
+import { db, quoteParts } from "@/lib/data/repo";
 import { quotesOfOwner } from "@/lib/domain/quote-owner";
 import { programMismatch } from "@/lib/domain/trip-change";
 import type { Booking } from "@/lib/domain/types";
@@ -18,11 +18,13 @@ export async function ProgramMismatchBanner({ b }: { b: Booking }) {
   if (!user || !quotesEnabled(d.settings) || !b.acceptedQuoteId || b.status === "CANCELLED" || b.opsStatus === "COMPLETED" || !canViewBookingQuotes(user, b)) return null;
   const main = d.quotes.find((x) => x.id === b.acceptedQuoteId);
   if (!main) return null;
-  const daysOf = (id: string) => d.quoteDays.filter((x) => x.quoteId === id).length;
+  const revs = quotesOfOwner(d.quotes, { bookingId: b.id });
+  const { quoteDays } = await quoteParts([main.id, ...revs.map((x) => x.id)]);
+  const daysOf = (id: string) => quoteDays.filter((x) => x.quoteId === id).length;
   const off = programMismatch(main, daysOf(main.id), b);
   if (!off) return null;
   // Đã có bản mới đúng ngày + số khách → mở bản đó thay vì tạo thêm
-  const ready = quotesOfOwner(d.quotes, { bookingId: b.id }).filter((x) => x.revision > main.revision && x.status !== "DECLINED" && !programMismatch(x, daysOf(x.id), b)).at(-1);
+  const ready = revs.filter((x) => x.revision > main.revision && x.status !== "DECLINED" && !programMismatch(x, daysOf(x.id), b)).at(-1);
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:bg-amber-500/10 dark:text-amber-100">
       <span className="min-w-0 flex-1">

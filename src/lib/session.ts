@@ -3,6 +3,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { SessionExpiredError } from "./auth/expired";
+import { PATH_HEADER, returnPath } from "./auth/return-path";
 import { sessionInfo } from "./auth/session";
 import { audit, getUser } from "./data/repo";
 import type { User } from "./domain/types";
@@ -49,7 +51,14 @@ export async function forbidWhileImpersonating(): Promise<string | null> {
 /** Bắt buộc đăng nhập; tài khoản dùng mật khẩu tạm bị chuyển sang trang đổi mật khẩu */
 export async function requireUser(opts: { allowMustChange?: boolean } = {}): Promise<User> {
   const u = await currentUser();
-  if (!u) redirect("/login");
+  if (!u) {
+    if (actingUserId()) redirect("/login");
+    const h = await headers();
+    if (h.get("next-action")) throw new SessionExpiredError();
+    // Cookie còn mà phiên đã hết hạn / bị thu hồi: đăng nhập xong quay lại đúng trang này
+    const path = returnPath(h.get(PATH_HEADER));
+    redirect(path && path !== "/" ? `/api/oauth/login?next=${encodeURIComponent(path)}` : "/login");
+  }
   const imp = await impersonation();
   if (imp) {
     // Mọi lần gọi server action trong lúc đăng nhập thay đều ghi nhật ký kèm quản trị thật

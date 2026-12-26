@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Bot, CircleHelp, KeyRound, LogOut, Menu, RotateCcw, Settings } from "lucide-react";
 import { ICONS, type NavItem } from "@/components/nav-icons";
 import { CommandPalette } from "@/components/command-palette";
+import { useCounts } from "@/components/live";
 import { NotificationBell } from "@/components/notification-bell";
 import { EntityHover } from "@/components/entity-hover";
 import { InvoiceSheetHost } from "@/components/invoice-sheet";
@@ -92,7 +93,7 @@ function TopBar({ sections, gear, personal, user, nav, active }: {
   const { actions } = useQuickActions();
   const initials = user.name.split(" ").slice(-2).map((w) => w[0]).join("").toUpperCase();
   const gearItems = gear.flatMap((g) => g.items);
-  const waiting = gearItems.reduce((n, it) => n + (it.badge ?? 0), 0);
+  const badges = useCounts()?.badges, waiting = gearItems.reduce((n, it) => n + (badges?.[it.href] ?? 0), 0);
   return (
     <header className="sticky top-0 z-40 grid h-12 print:hidden grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b bg-card px-2 md:grid-cols-[1fr_minmax(0,40rem)_1fr] md:px-4 print:hidden">
       <div className="flex items-center gap-1">
@@ -122,7 +123,7 @@ function TopBar({ sections, gear, personal, user, nav, active }: {
                     const Icon = ICONS[it.icon];
                     return (
                       <DropdownMenuItem key={it.href} asChild className={cn(active === it.href && "bg-accent")}>
-                        <Link href={it.href}><Icon /> <span className="flex-1">{it.label}</span>{!!it.badge && <Badge n={it.badge} />}</Link>
+                        <Link href={it.href}><Icon /> <span className="flex-1">{it.label}</span><Badge href={it.href} /></Link>
                       </DropdownMenuItem>
                     );
                   })}
@@ -164,8 +165,10 @@ function TopBar({ sections, gear, personal, user, nav, active }: {
   );
 }
 
-function Badge({ n }: { n: number }) {
-  return <span className="min-w-4 rounded-full bg-rose-600 px-1 text-center text-[10px] leading-4 font-semibold text-white tabular-nums">{n > 99 ? "99+" : n}</span>;
+/** Số chờ xử lý của mục menu, tự cập nhật (`components/live.tsx`) */
+function Badge({ href, className }: { href: string; className?: string }) {
+  const n = useCounts()?.badges[href] ?? 0;
+  return n > 0 ? <span className={cn("min-w-4 rounded-full bg-rose-600 px-1 text-center text-[10px] leading-4 font-semibold text-white tabular-nums", className)}>{n > 99 ? "99+" : n}</span> : null;
 }
 
 /** Menu dọc: thu gọn 56px, rê chuột / focus giãn 240px đè lên nội dung — các dòng giữ nguyên vị trí */
@@ -218,7 +221,7 @@ function Rail({ sections, active, open, onNavigate }: { sections: ShellSection[]
               >
                 <span className="relative grid size-8 shrink-0 place-items-center">
                   <Icon className="size-[18px]" />
-                  {!!it.badge && <span className="absolute -top-0.5 -right-0.5 min-w-3.5 rounded-full bg-rose-600 px-1 text-center text-[9px] leading-3.5 font-semibold text-white tabular-nums">{it.badge > 99 ? "99+" : it.badge}</span>}
+                  <Badge href={it.href} className="absolute -top-0.5 -right-0.5 min-w-3.5 text-[9px] leading-3.5" />
                 </span>
                 <span className="truncate opacity-0 transition-opacity group-hover/rail:opacity-100 group-hover/rail:delay-200 group-focus-within/rail:opacity-100 group-data-[open]/rail:opacity-100 group-data-[closed]/rail:opacity-0! group-data-[closed]/rail:delay-0!">{it.label}</span>
               </Link>
@@ -248,7 +251,7 @@ function MobileMenu({ sections, gear, active }: { sections: ShellSection[]; gear
                 return (
                   <SheetClose key={it.href} asChild>
                     <Link href={it.href} className={cn("flex h-9 items-center gap-3 rounded-md px-2 text-sm hover:bg-muted", active === it.href && "bg-accent font-semibold text-primary")}>
-                      <Icon className="size-4" /> <span className="flex-1">{it.label}</span>{!!it.badge && <Badge n={it.badge} />}
+                      <Icon className="size-4" /> <span className="flex-1">{it.label}</span><Badge href={it.href} />
                     </Link>
                   </SheetClose>
                 );

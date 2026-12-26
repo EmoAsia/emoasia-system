@@ -1,4 +1,4 @@
-import { auditFor, db } from "@/lib/data/repo";
+import { auditFor, db, quoteParts } from "@/lib/data/repo";
 import { priceDrift } from "@/lib/domain/price-drift";
 import type { Booking } from "@/lib/domain/types";
 import { quotesEnabled } from "@/lib/features";
@@ -20,7 +20,8 @@ export async function PriceDriftBanner({ b }: { b: Booking }) {
   if (!user || !quotesEnabled(d.settings) || !b.acceptedQuoteId || b.status === "CANCELLED" || b.opsStatus === "COMPLETED") return null;
   const q = d.quotes.find((x) => x.id === b.acceptedQuoteId);
   if (!q) return null;
-  const p = quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id));
+  const { quoteDays, quoteLines } = await quoteParts([q.id]);
+  const p = quoteForBooking(q, quoteDays, quoteLines);
   const audits = (await auditFor([b.id])).filter((a) => a.entity === "booking");
   const drift = priceDrift(b, { id: q.id, price: pricesInBooking(b, p) }, audits);
   // Chênh vài nghìn đồng do làm tròn USD ↔ VND không phải lệch giá

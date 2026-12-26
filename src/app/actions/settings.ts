@@ -128,6 +128,7 @@ const SettingsSchema = z.object({
   fundHolders: z.string(),
   depositPercent: pct.optional(),
   quoteValidDays: numIn("Số ngày từ 1 đến 365", 1, 365, { int: true }).optional(),
+  serviceCutoffDays: numIn("Số ngày từ 0 đến 60", 0, 60, { int: true }).optional(),
   companyWhatsapp: z.string().trim().max(50).optional(),
   companyEmail: z.string().trim().max(200).optional(),
   companyWebsite: z.string().trim().max(200).optional(),

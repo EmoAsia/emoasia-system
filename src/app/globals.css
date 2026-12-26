@@ -149,12 +149,24 @@
     }
   /* Số canh cột */
   table { font-variant-numeric: tabular-nums; }
+  /* Màn cảm ứng: nút nhỏ vẫn bấm được trong vùng 40px (không đổi bố cục); ô nhập cao 40px ngoài bảng */
+  @media (pointer: coarse) {
+    [data-slot="button"], [data-slot="info-tip"] { position: relative; }
+    [data-slot="button"]::after, [data-slot="info-tip"]::after {
+      content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, 2.5rem); height: max(100%, 2.5rem); transform: translate(-50%, -50%);
+    }
+  }
+}
+/* iPhone tự phóng to trang khi chạm vào ô có chữ dưới 16px */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"]), select, textarea { font-size: 1rem; }
+  :is([data-slot="input"], [data-slot="select-trigger"], select):not(td *) { min-height: 2.5rem; }
 }
 /* Chương trình gửi khách: in ra PDF khổ A4 từ cùng trang web */
 @media print {
   @page { size: A4; margin: 12mm 12mm 14mm; }
+  body:has(> .program) { background: #fff; }
   .program .no-print { display: none !important; }
-  .program .cover { break-after: page; }
   .program .avoid-break { break-inside: avoid; }
   .program h2 { break-after: avoid; }
   .program section > ol > li:first-child { break-before: avoid; }

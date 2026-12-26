@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { BadgeCheck, Link2, Mail, MessageCircle, Pencil, Phone, Plus, Trash2, Wallet } from "lucide-react";
 import { toast } from "sonner";
@@ -20,6 +20,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useRun } from "@/components/use-run";
 import {
   deleteBank, deleteContact, deleteContract, linkFreeTextSupplier, saveBank, saveContact, saveContract, saveSupplier, setSupplierStatus, verifyBank,
 } from "@/app/actions/suppliers";
@@ -238,7 +239,7 @@ export function SupplierDialog({ s, cities, canStatus, canCode, trigger }: { s?:
 
 export function StatusMenu({ id, status }: { id: string; status: SupplierStatus }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const set = (st: SupplierStatus) =>
     start(async () => {
       const r = await setSupplierStatus(id, st);
@@ -327,7 +328,7 @@ export function PrepaidDialog({ supplierId, name, balance, funds, methods, today
             <NativeSelect id="direction" name="direction" value={dir} onChange={(ev) => setDir(ev.target.value as "IN" | "OUT")}><option value="IN">Nạp trả trước</option>{balance > 0.5 && <option value="OUT">NCC trả lại</option>}</NativeSelect>
           </Field>
           <Field label="Số tiền (VND)" htmlFor="amount" error={e.amount}><MoneyInput id="amount" name="amount" /></Field>
-          <Field label="Ngày" htmlFor="date" error={e.date}><Input id="date" name="date" type="date" defaultValue={today} /></Field>
+          <Field label="Ngày" htmlFor="date" error={e.date}><Input id="date" name="date" type="date" defaultValue={today} max={today} /></Field>
           <FundSelect funds={funds} label={dir === "IN" ? "Từ quỹ" : "Vào quỹ"} required />
           {e.accountId && <p className="text-sm text-destructive sm:col-span-2">{e.accountId}</p>}
           <Field label="Phương thức" htmlFor="method"><MethodSelect methods={methods} /></Field>
@@ -380,7 +381,7 @@ export function BankDialog({ supplierId, b }: { supplierId: string; b?: BankView
 
 export function BankActions({ supplierId, b }: { supplierId: string; b: BankView }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <>
       {!b.verified && !b.canVerify && <span className="text-xs text-muted-foreground">Chờ người khác xác minh</span>}
@@ -438,7 +439,7 @@ export interface FreeTextRow { name: string; services: number; bookings: number;
 
 export function FreeTextLinker({ rows, suppliers }: { rows: FreeTextRow[]; suppliers: { id: string; label: string }[] }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const [pick, setPick] = useState<Record<string, string>>(() => Object.fromEntries(rows.map((r) => [r.name, r.suggestId ?? ""])));
   const run = (r: FreeTextRow) =>
     start(async () => {

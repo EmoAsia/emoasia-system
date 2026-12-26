@@ -142,13 +142,20 @@ export function bookingFinance(
   };
 }
 
-/** Hoàn tất tour được không: không còn dịch vụ Pending và đã có ít nhất 1 dịch vụ (booking huỷ thì không còn dịch vụ nào cũng được). */
-export function canCompleteOps(services: OpsService[], cancelled = false): { ok: boolean; reason?: string } {
-  if (!cancelled && services.every((s) => s.status === "CANCELLED")) return { ok: false, reason: "Chưa có dịch vụ nào" };
+/** Dòng sống còn giá 0 (không phải khách tự đặt / phí huỷ): thường là quên nhập giá → lãi và hoa hồng chốt cao hơn thật */
+export const unpriced = (s: OpsService) => s.status !== "CANCELLED" && !s.selfBooked && s.category !== "CANCELLATION" && serviceAmount(s) <= 0;
+
+/**
+ * Hoàn tất tour được không: không còn dịch vụ Pending và đã có ít nhất 1 dịch vụ (booking huỷ thì không còn dịch vụ nào cũng được).
+ * `zero` = tên dịch vụ chưa có giá, phải xác nhận miễn phí / đã gồm mới hoàn tất được.
+ */
+export function canCompleteOps(services: OpsService[], cancelled = false): { ok: boolean; reason?: string; zero: string[] } {
+  const zero = services.filter(unpriced).map((s) => s.description);
+  if (!cancelled && services.every((s) => s.status === "CANCELLED")) return { ok: false, reason: "Chưa có dịch vụ nào", zero };
   // D24: bản Booking form mới đổi / bỏ dòng đã đặt → phải xử lý với NCC trước
   const todo = services.filter((s) => s.pendingAction && s.status !== "CANCELLED").length;
-  if (todo > 0) return { ok: false, reason: `Còn ${todo} dịch vụ Cần đổi / Cần huỷ với NCC` };
+  if (todo > 0) return { ok: false, reason: `Còn ${todo} dịch vụ Cần đổi / Cần huỷ với NCC`, zero };
   const pending = services.filter((s) => s.status !== "BOOKED" && s.status !== "CANCELLED").length;
-  if (pending > 0) return { ok: false, reason: `Còn ${pending} dịch vụ chưa được NCC xác nhận` };
-  return { ok: true };
+  if (pending > 0) return { ok: false, reason: `Còn ${pending} dịch vụ chưa được NCC xác nhận`, zero };
+  return { ok: true, zero };
 }

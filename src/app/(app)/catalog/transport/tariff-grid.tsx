@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Save } from "lucide-react";
 import { toast } from "sonner";
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useRun } from "@/components/use-run";
 import { REGIONS, REGION_LABEL, type Region } from "@/lib/domain/catalog";
 import { quoteHow, tariffQuote, tollClassOf, type RouteKind, type TariffKm, type TariffPrice, type TariffRate } from "@/lib/domain/transport";
 import { lowPrice } from "@/lib/domain/price-edit";
@@ -33,7 +34,7 @@ export function TariffGrid({ tariff, vehicles, routes, rates, kms, prices, edit 
   edit: boolean;
 }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const [updatedAt, setUpdatedAt] = useState(tariff.updatedAt);
   const [rate, setRate] = useState<Record<string, string>>(() => Object.fromEntries(rates.map((r) => [r.vehicleTypeId, showNum(r.perKm, "VND")])));
   const [km, setKm] = useState<Record<string, string>>(() => Object.fromEntries(kms.map((k) => [k.routeId, showNum(k.km, "KM")])));

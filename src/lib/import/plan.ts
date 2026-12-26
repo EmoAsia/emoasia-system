@@ -198,13 +198,13 @@ export function buildImportPlan(files: ImportFiles, opt: PlanOptions): ImportPla
       const startDate = parseDate(r.get("Thời gian đến"));
       const endDate = parseDate(r.get("Thời gian đi")) ?? startDate;
       if (!code) { err("Thiếu code"); skipped.bookings++; continue; }
-      if (!startDate || !endDate) { err(`Ngày đến/đi không đọc được ("${r.get("Thời gian đến")}" / "${r.get("Thời gian đi")}")`); skipped.bookings++; continue; }
-      if (r.get("Thời gian đi") && !parseDate(r.get("Thời gian đi"))) warn(`Ngày đi không đọc được "${r.get("Thời gian đi")}" — tạm lấy ngày đến`);
+      if (!startDate || !endDate) { err(`Ngày đến / về không đọc được ("${r.get("Thời gian đến")}" / "${r.get("Thời gian đi")}")`); skipped.bookings++; continue; }
+      if (r.get("Thời gian đi") && !parseDate(r.get("Thời gian đi"))) warn(`Ngày về không đọc được "${r.get("Thời gian đi")}" — tạm lấy ngày đến`);
       let closedAt = parseDate(r.get("Ngày chốt booking"));
       const inScope = endDate >= opt.from || (closedAt ?? startDate) >= opt.from;
       if (!inScope) { skipped.bookings++; continue; }
       if (!closedAt) { warn(r.get("Ngày chốt booking") ? `Ngày chốt booking không đọc được "${r.get("Ngày chốt booking")}" — tạm lấy ngày đến` : "Thiếu ngày chốt booking — tạm lấy ngày đến"); closedAt = startDate; }
-      else if (closedAt > endDate) warn(`Ngày chốt ${closedAt} sau ngày kết thúc tour ${endDate} — có thể gõ nhầm năm (ảnh hưởng tháng tính KPI)`);
+      else if (closedAt > endDate) warn(`Ngày chốt ${closedAt} sau ngày về ${endDate} — có thể gõ nhầm năm (ảnh hưởng tháng tính KPI)`);
       const salesCode = r.get("Sales");
       if (!salesCode) { err("Thiếu sales"); skipped.bookings++; continue; }
       const rawStatus = r.get("Status").toLowerCase();
@@ -446,7 +446,7 @@ export function buildImportPlan(files: ImportFiles, opt: PlanOptions): ImportPla
 
   if (nonRequest) assumptions.push(`${nonRequest} dòng ghi "revise" / "training" / "B2B" ở cột Ngày nhận request được bỏ qua (không phải request mới).`);
   if (nameMatched) assumptions.push(`${nameMatched} request được ghép với booking theo khách (SĐT / email / tên) + cùng sales vì code đã đổi sau khi chốt.`);
-  if (staleLost) assumptions.push(`${staleLost} request cũ không có follow-up/booking được đánh dấu "Không chốt" (đã qua ngày đi hoặc > ${STALE_DAYS} ngày không hoạt động) để Pipeline không bị dồn.`);
+  if (staleLost) assumptions.push(`${staleLost} request cũ không có follow-up/booking được đánh dấu "Không chốt" (đã qua ngày đến hoặc > ${STALE_DAYS} ngày không hoạt động) để Pipeline không bị dồn.`);
   if (orphan) assumptions.push(`${orphan} booking không tìm thấy request cùng code (hoặc request ngoài phạm vi ngày) — vẫn nhập, hiện như chuyến đi chỉ có booking.`);
   assumptions.push("Booking đã kết thúc: điều hành = Đã chốt, coi như đã thu đủ tiền, hoa hồng chốt đúng số trên sheet.");
   assumptions.push('Chi phí mỗi booking = 1 dòng "Chi phí chuẩn (import)" trong Phiếu điều tour; tour sắp đi cần điều hành nhập chi tiết dịch vụ.');

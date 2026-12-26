@@ -11,6 +11,7 @@ import { sql } from "@/lib/data/sql";
 import type { QuoteSource } from "@/lib/domain/quote-source";
 import { canSeeRequest } from "@/lib/rbac";
 import { actAs } from "@/lib/session";
+import { dbq } from "./db-quotes";
 
 vi.setConfig({ testTimeout: 40_000 });
 const q = async <T = Record<string, unknown>,>(t: string, p?: unknown[]) => (await sql()).query<T>(t, p);
@@ -23,7 +24,7 @@ const create = async (source: QuoteSource, u = admin) => {
 
 beforeAll(async () => {
   await q(`UPDATE app.setting SET value = jsonb_set(value, '{features}', coalesce(value->'features', '{}'::jsonb) || '{"quotes": true}') WHERE id = 1`);
-  const d = await db();
+  const d = await dbq();
   admin = d.users.find((u) => u.role === "ADMIN")!.id;
   const src = d.quotes.find((x) => x.requestId && !x.bookingId && d.quoteLines.some((l) => l.quoteId === x.id && l.productId))!;
   [srcId, srcReq] = [src.id, src.requestId!];
@@ -39,8 +40,8 @@ describe("tạo báo giá từ nguồn đã chọn", () => {
     if ("error" in p) throw new Error(p.error);
     const x = (await create({ kind: "other", id: srcId })) as Awaited<ReturnType<typeof db>>["quotes"][number];
     expect(x).toMatchObject({ requestId: target, revision: 1, status: "DRAFT", adults: 6, children: 0, rooms: 3, startDate: "2027-05-10" });
-    expect([x.note ?? null, x.introEn ?? null, x.paxTiers, x.shareToken ?? null]).toEqual([null, null, [], null]);
-    const d = await db();
+    expect([x.note ?? null, x.introEn ?? null, x.paxTiers, x.shareToken ?? null]).toEqual([null, "Welcome", [], null]);
+    const d = await dbq();
     expect(d.quoteDays.filter((y) => y.quoteId === x.id)).toHaveLength(d.quoteDays.filter((y) => y.quoteId === srcId).length);
     expect(d.quoteLines.filter((y) => y.quoteId === x.id)).toHaveLength(p.services);
     expect(p.price).toBe(`USD ${x.pricePerPaxUsd.toLocaleString("en-US")}`);
@@ -63,7 +64,7 @@ describe("tạo báo giá từ nguồn đã chọn", () => {
 
   it("bản trống: không chép bản cũ, không lấy tour của request", async () => {
     const x = (await create({ kind: "blank" })) as { id: string };
-    const d = await db();
+    const d = await dbq();
     expect(d.quoteLines.filter((y) => y.quoteId === x.id)).toEqual([]);
     expect(d.quoteDays.filter((y) => y.quoteId === x.id).map((y) => y.title ?? null)).toEqual([null, null, null, null]);
   });
@@ -113,7 +114,7 @@ describe("tạo báo giá từ nguồn đã chọn", () => {
   });
 
   it("booking: báo giá của request gốc nằm ở Revision trước, không ở Báo giá khác; giữ lời mở đầu, tính theo booking", async () => {
-    const d = await db();
+    const d = await dbq();
     const b = d.bookings.find((x) => x.requestId && d.quotes.some((y) => y.requestId === x.requestId && !y.bookingId && d.quoteDays.some((z) => z.quoteId === y.id && z.title)) && d.quotes.some((y) => y.bookingId === x.id))!;
     const req = d.quotes.filter((x) => x.requestId === b.requestId && !x.bookingId);
     await q("UPDATE app.quote SET intro_en = $2 WHERE id = $1", [req[0].id, `Dear ${b.customerName}`]);

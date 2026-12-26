@@ -2,7 +2,7 @@
 
 import { MethodSelect } from "@/components/method-select";
 import { MoneyInput } from "@/components/money-input";
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Ban, Pencil, Plus } from "lucide-react";
 import { saveCategory, saveFund, saveTxn, setTxnFund, setVatInvoiceNo, voidTxn } from "@/app/actions/finance";
@@ -11,6 +11,7 @@ import { Field, NativeSelect } from "@/components/form-field";
 import { FundSelect, suggestFund, type FundOption } from "@/components/fund-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useRun } from "@/components/use-run";
 import { FIN_ACCOUNT_KIND_LABEL, PL_GROUP_LABEL, TXN_KIND_LABEL } from "@/lib/domain/labels";
 import { FIN_ACCOUNT_KINDS, PL_GROUPS, type FinAccount, type FinCategory, type TxnKind } from "@/lib/domain/finance/types";
 import { money } from "@/lib/format";
@@ -56,8 +57,7 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
   const funds = kind === "SUPPLIER_PAY" && picked?.prepaid ? [picked.prepaid, ...data.funds] : data.funds;
   const isCompany = kind === "EXPENSE" || kind === "INCOME";
   // Cảnh báo khi tiền tệ đang nhập khác tiền tệ quỹ (vẫn ghi được: quy theo tỉ giá)
-  const fundCur = (id: string) => data.funds.find((f) => f.id === id)?.currency;
-  const mismatch = [fund, kind === "TRANSFER" ? toFundId : ""].filter((id) => id && fundCur(id) !== cur).map((id) => data.funds.find((f) => f.id === id)!);
+  const mismatch = [fund, kind === "TRANSFER" ? toFundId : ""].map((id) => funds.find((f) => f.id === id)).filter((f): f is FundOption => !!f && f.currency !== cur);
   return (
     <ActionDialog
       trigger={<Button size="sm"><Plus /> Thu / chi</Button>}
@@ -189,7 +189,7 @@ export function VoidTxnButton({ id, batchId, label }: { id?: string; batchId?: s
 
 /** Giao dịch chưa ghi quỹ: chọn quỹ ngay trên dòng sổ (quỹ gợi ý theo phương thức đứng đầu) */
 export function SetFundSelect({ ids, funds, currency, suggested, label }: { ids: string[]; funds: FundOption[]; currency: "VND" | "USD"; suggested?: string; label: string }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const list = [...funds].sort((a, b) => Number(b.id === suggested) - Number(a.id === suggested) || Number(b.currency === currency) - Number(a.currency === currency));
   return (
     <select aria-label={`Quỹ của ${label}`} disabled={pending} value="" className="h-7 max-w-40 rounded border border-amber-400 bg-card px-1 text-amber-700"

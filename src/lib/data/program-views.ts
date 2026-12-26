@@ -12,6 +12,12 @@ export async function isOutsideVisitor(): Promise<boolean> {
   return !(await currentUser());
 }
 
+/** Tên tiếng Anh ở danh mục của các dịch vụ trong 1 bản (trang khách không nạp cả danh mục) */
+export async function serviceNamesEn(quoteId: string): Promise<Map<string, string>> {
+  const rows = await (await sql()).query<{ id: string; name_en: string }>("SELECT DISTINCT p.id, p.name_en FROM app.quote_line l JOIN app.product p ON p.id = l.product_id WHERE l.quote_id = $1 AND btrim(coalesce(p.name_en, '')) <> ''", [quoteId]);
+  return new Map(rows.map((r) => [r.id, r.name_en]));
+}
+
 /**
  * Ghi 1 lượt khách mở chương trình. Lần mở đầu tiên: ghi lịch sử + báo cho sales phụ trách.
  * Người trong công ty (đang đăng nhập) xem thử thì không tính.

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Copy } from "lucide-react";
 import { UnverifiedBankConfirm } from "../bookings/[id]/ops/ops-actions";
@@ -13,6 +13,7 @@ import { todayISO } from "@/lib/domain/dates";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { useRun } from "@/components/use-run";
 import { fmtDate } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
 
@@ -45,7 +46,7 @@ const EMPTY: Record<"order" | "bank" | "done", string> = { order: "Không có đ
 /** Đề nghị chi theo bước (D26): NCC, tạm ứng / chi bù guide, hoàn tiền khách */
 export function RequestTable({ stage, rows, funds }: { stage: "order" | "bank" | "done"; rows: RequestRow[]; funds?: FundOption[] }) {
   const s = useSelection(rows.map((r) => r.id));
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const [paidOpen, setPaidOpen] = useState(false);
   const [date, setDate] = useState(todayISO());
   const [lastFund, setAccount] = usePayFund(funds);

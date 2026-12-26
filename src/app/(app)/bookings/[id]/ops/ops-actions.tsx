@@ -1,7 +1,7 @@
 "use client";
 import { MethodSelect } from "@/components/method-select";
 import { MoneyInput } from "@/components/money-input";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, Pencil, Printer, RotateCcw, Trash2, Wallet } from "lucide-react";
 import { addOpsLog, changeBookingCode, completeOps, deleteService, paySupplier, reopenOps, updateOpsInfo } from "@/app/actions/bookings";
@@ -10,12 +10,16 @@ import { Field, NativeSelect } from "@/components/form-field";
 import { FundSelect, type FundOption } from "@/components/fund-select";
 import { usePayFund } from "@/components/use-pay-fund";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { money } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useRun } from "@/components/use-run";
 import { type Booking } from "@/lib/domain/types";
 
 export function DeleteServiceButton({ bookingId, serviceId }: { bookingId: string; serviceId: string }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Button variant="ghost" size="icon" className="size-7" aria-label="Xoá" disabled={pending} onClick={() => confirm("Xoá dịch vụ này?") && start(async () => { const r = await deleteService(bookingId, serviceId); if (r?.error) toast.error(r.error); })}>
       <Trash2 className="size-3.5" />
@@ -74,7 +78,7 @@ export function OpsInfoDialog({ b, bkkOptions }: { b: Booking; bkkOptions: strin
       {() => (
         <>
           <BkkStatusField value={b.bkkStatus} options={bkkOptions} />
-          <Field label="Cut-off date" htmlFor="cutOffDate"><Input id="cutOffDate" name="cutOffDate" type="date" defaultValue={b.cutOffDate} /></Field>
+          <Field label="Hạn chốt dịch vụ" htmlFor="cutOffDate" info="Ngày phải chốt xong mọi dịch vụ với NCC"><Input id="cutOffDate" name="cutOffDate" type="date" defaultValue={b.cutOffDate} /></Field>
           <Field label="VAT" htmlFor="vatNote"><Textarea id="vatNote" name="vatNote" rows={2} defaultValue={b.vatNote} /></Field>
         </>
       )}
@@ -82,30 +86,45 @@ export function OpsInfoDialog({ b, bkkOptions }: { b: Booking; bkkOptions: strin
   );
 }
 
-/** Hoàn tất tour (điều hành phụ trách / Ops Manager / Quản lý) */
-/** `ended` = tour đã kết thúc → nút chính; chưa kết thúc → nút phụ, hỏi lại trước khi chốt */
-export function CompleteOpsButton({ bookingId, blocker, warning, ended = true, size = "sm" }: { bookingId: string; blocker?: string; /** Điều nên xử lý trước, vẫn hoàn tất được */ warning?: string; ended?: boolean; size?: "sm" | "xs" | "default" }) {
-  const [pending, start] = useTransition();
+export interface CompleteSummary { revenue: number; cost: number; /** Chỉ người được xem lợi nhuận */ profit?: number; supplierDue: number; receivable: number; /** Dịch vụ còn giá 0 */ zero: string[] }
+
+/** Hoàn tất tour: xem lại số sẽ chốt, dòng chưa có giá, công nợ còn lại rồi mới khoá. `ended` = tour đã kết thúc → nút chính */
+export function CompleteOpsButton({ bookingId, blocker, warning, ended = true, sum }: { bookingId: string; blocker?: string; /** Điều nên xử lý trước, vẫn hoàn tất được */ warning?: string; ended?: boolean; sum: CompleteSummary }) {
+  const [open, setOpen] = useState(false);
+  const [free, setFree] = useState(false);
+  const [pending, start] = useRun();
+  const row = (label: string, value: number, cls?: string) => <div className="flex justify-between gap-3 py-1.5"><dt className="text-muted-foreground">{label}</dt><dd className={cn("font-medium tabular-nums", cls)}>{money(value)}</dd></div>;
   return (
-    <Button
-      size={size === "xs" ? "sm" : size}
-      variant={ended ? "default" : "outline"}
-      className={size === "xs" ? "h-7 px-2 text-xs" : undefined}
-      disabled={pending}
-      title={blocker}
-      onClick={() => {
-        if (blocker) return toast.error(blocker);
-        const head = ended ? "" : "Tour chưa kết thúc. ";
-        if (!confirm(`${warning ? `${warning}\n\n` : ""}${head}Hoàn tất tour? Giá bán + chi phí sẽ khoá, hoa hồng chốt.`)) return;
-        start(async () => {
-          const r = await completeOps(bookingId);
-          if (r.error) toast.error(r.error);
-          else toast.success("Đã hoàn tất tour");
-        });
-      }}
-    >
-      <CheckCircle2 /> Hoàn tất tour
-    </Button>
+    <Dialog open={open} onOpenChange={(o) => { setOpen(o); setFree(false); }}>
+      <Button size="sm" variant={ended ? "default" : "outline"} title={blocker} onClick={() => (blocker ? toast.error(blocker) : setOpen(true))}><CheckCircle2 /> Hoàn tất tour</Button>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Hoàn tất tour</DialogTitle>
+          <DialogDescription>{!ended && "Tour chưa kết thúc. "}Khoá giá bán, chi phí, ngày và số khách; hoa hồng chốt theo số dưới đây.</DialogDescription>
+        </DialogHeader>
+        <dl className="divide-y text-sm">
+          {row("Doanh thu", sum.revenue)}
+          {row("Chi phí", sum.cost)}
+          {sum.profit !== undefined && row("Lãi", sum.profit, sum.profit < 0 ? "text-rose-700" : undefined)}
+          {sum.receivable > 0 && row("Khách còn nợ", sum.receivable, "text-amber-700")}
+          {sum.supplierDue > 0.5 && row("Còn phải trả NCC", sum.supplierDue, "text-amber-700")}
+        </dl>
+        {warning && <p className="text-sm text-amber-700">{warning}</p>}
+        {sum.zero.length > 0 && (
+          <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+            <p><b>{sum.zero.length} dịch vụ chưa có giá:</b> {sum.zero.join(", ")}</p>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={free} onChange={(e) => setFree(e.target.checked)} className="size-4 accent-primary" /> Miễn phí / đã gồm trong dịch vụ khác</label>
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setOpen(false)}>Đóng</Button>
+          <Button disabled={pending || (sum.zero.length > 0 && !free)} onClick={() => start(async () => {
+            const r = await completeOps(bookingId, { zeroOk: free });
+            if (r.error) toast.error(r.error); else { toast.success("Đã hoàn tất tour"); setOpen(false); }
+          })}>Hoàn tất tour</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

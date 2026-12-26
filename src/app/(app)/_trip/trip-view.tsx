@@ -1,6 +1,7 @@
 import { quotesEnabled } from "@/lib/features";
 import { quotesForBooking } from "@/lib/quote-booking";
 import { tourOptions, toursData } from "@/lib/data/tours";
+import { bookingMoneyVars } from "@/lib/data/trip-message";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -11,9 +12,9 @@ import { ListBox, Pill, pillCls, Section, type PillTone } from "@/components/lea
 import { TripSubTabs, TripTabs } from "@/components/trip-tabs";
 import { QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
-import { NotesAutoRefresh } from "@/components/internal-notes-client";
+import { AutoRefresh } from "@/components/live";
 import { SendMessageDialog } from "@/components/send-message-dialog";
-import { messageVars } from "@/lib/domain/message";
+import { messageVars, needsBooking } from "@/lib/domain/message";
 import { markTripRead } from "@/lib/data/notifications";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { CustomerKindBadge, FollowUpAlert, ToneBadge } from "@/components/status-badge";
@@ -22,9 +23,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Contact } from "@/components/contact";
 import { otherTripsOf } from "@/lib/data/customers";
-import { computeView, db } from "@/lib/data/repo";
+import { computeView, db, withQuotes } from "@/lib/data/repo";
 import { CANCEL_REASON_LABEL } from "@/lib/domain/booking-state";
-import { addDays, diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
+import { addDays, diffDays, fmtDate, fmtMonth, todayISO, vnDay } from "@/lib/domain/dates";
 import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
 import { priceHint } from "@/lib/domain/finance";
 import { money, pct } from "@/lib/format";
@@ -117,19 +118,14 @@ export async function TripView({ id, section, scope, content, quoteId }: {
     customer: b?.customerName ?? r.customerName,
     sales: users.get(b?.salesId ?? r.salesId ?? "")?.name,
     bookingNo: b?.bookingNo,
-    code: b?.code ?? r.code,
     startDate: b?.startDate ?? r.travelStart,
     endDate: b?.endDate,
     pax: b ? b.adults + b.children : paxText(r) || undefined,
     days: b ? diffDays(b.startDate, b.endDate) + 1 : r.days,
-    total: view?.finance.price,
-    paid: view?.finance.credited,
-    balance: view?.finance.receivable,
-    nextDue: nextDue ? { amount: nextDue.remaining, dueDate: nextDue.dueDate } : undefined,
-    currency: b?.currency,
-    fxRate: b?.fxRate,
+    ...(b ? await bookingMoneyVars(d, b, today) : {}),
   });
-  const templates = d.messageTemplates.filter((t) => t.active);
+  // Chưa có booking: bỏ mẫu cần thông tin booking (nhắc thanh toán, trước ngày đến…)
+  const templates = d.messageTemplates.filter((t) => t.active && (b || !needsBooking(t)));
   const canMessage = canMessageCustomer(user); // điều hành không liên hệ khách
   const salesList = d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }));
   const owner = users.get(r.salesId ?? "");
@@ -142,7 +138,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
   const quotes = quotesOfOwner(d.quotes, b ? { bookingId: b.id } : { requestId: r.id });
   const quotesOn = quotesEnabled(d.settings);
   /** RV đã gửi / đã chốt (request chưa có booking) — nguồn giá ở "Tạo booking", bản đầu chọn sẵn */
-  const bookable = quotesOn && !r.bookingId ? quotesForBooking(d, r.id, today, quoteId) : [];
+  const bookable = quotesOn && !r.bookingId ? quotesForBooking(await withQuotes(d, d.quotes.filter((x) => x.requestId === r.id && !x.bookingId && x.status !== "DRAFT").map((x) => x.id)), r.id, today, quoteId) : [];
   const showQuotes = quotesOn && canViewQuotes(user, r, bk);
   // Bản đã gửi mới nhất (ưu tiên bản khách đã xác nhận) để chốt booking
   // Sau khi chốt chỉ tạo / sửa chương trình ở trang booking
@@ -224,7 +220,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
                 <Link key={x.id} href={qUrl(x.revision)} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-4 py-2.5 text-sm first:border-t-0 hover:bg-muted/40">
                   <b className="font-semibold">RV{x.revision}{x.revName && ` · ${x.revName}`}</b>
                   <Pill tone={x.status === "ACCEPTED" || x.customerConfirmedAt ? "green" : x.status === "SENT" ? "blue" : "gray"}>{x.customerConfirmedAt ? "Khách đã xác nhận" : QUOTE_STATUS_LABEL[x.status]}</Pill>
-                  {x.sentAt && <span className="text-muted-foreground">gửi {fmtDate(x.sentAt.slice(0, 10))}</span>}
+                  {x.sentAt && <span className="text-muted-foreground">gửi {fmtDate(vnDay(x.sentAt))}</span>}
                   {x.status !== "DRAFT" && x.shareToken && (
                     <span className={cn((x.viewCount ?? 0) > 0 ? "text-emerald-700" : "text-muted-foreground")}>{(x.viewCount ?? 0) > 0 ? `khách mở ${x.viewCount} lần` : "khách chưa mở"}</span>
                   )}
@@ -484,7 +480,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
     <SidePanelFrame sections={panel} initial={parsePanelPref((await cookies()).get(PANEL_COOKIE)?.value)} requestTab={activeTab}>
       <PageHeader title={r.customerName} crumbs={[{ href: "/requests", label: "Requests" }]} />
       <PageBody>
-        <NotesAutoRefresh />
+        <AutoRefresh watch={`trip:${r.id}${r.bookingId ? `,${r.bookingId}` : ""}`} />
         <div className="space-y-4 print:hidden">
           {/* Đầu trang: tên · trạng thái (1 Pill, bấm để đổi) · dòng phụ có chọn sales · thao tác */}
           <div className="flex flex-col gap-x-6 gap-y-3 lg:flex-row lg:items-start lg:justify-between">

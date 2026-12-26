@@ -61,7 +61,7 @@ describe("server action phải có đăng nhập", () => {
   /** Không cần phiên: đăng nhập / đăng xuất, và link công khai (kiểm bằng mã link) */
   const PUBLIC = new Set([
     "session.demoLoginEnabled", "session.signInAs", "session.signInWithPassword", "session.signOut", "impersonate.stopImpersonation",
-    "program.confirmProgram", "ops.supplierRespond", "ops.markSupplierViewed", "invoice.recordInvoiceView",
+    "program.confirmProgram", "program.askProgramChange", "ops.supplierRespond", "ops.supplierConfirmAll", "ops.markSupplierViewed", "invoice.recordInvoiceView",
   ]);
   // Trường tối thiểu để qua bước kiểm đầu vào đứng trước bước kiểm phiên
   const ID = "00000000-0000-4000-8000-000000000001";

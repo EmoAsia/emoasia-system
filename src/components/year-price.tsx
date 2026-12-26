@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
 import { toast } from "sonner";
 import { setYearCost } from "@/app/actions/rates";
 import { NumCell } from "@/components/num-cell";
+import { useRun } from "@/components/use-run";
 import { fmtDate } from "@/lib/domain/dates";
 import { lowPrice } from "@/lib/domain/price-edit";
 import { showNum } from "@/lib/num-text";
@@ -39,7 +39,7 @@ export function YearPriceCell({ productId, supplierId, year, cost, currency = "V
   className?: string;
 }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <span className="inline-flex items-center gap-1">
       <NumCell value={cost} kind={currency} label={`Giá ${label} năm ${year}`} disabled={pending} placeholder={old ? showNum(old, currency) : "—"} check={(v) => lowPrice(v, currency)}

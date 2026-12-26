@@ -2,7 +2,7 @@
 
 import { CalendarClock, Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import {
   addHoliday, addLeaveAdjustment, cancelLeave, carryOverLeave, decideLeave, deleteHoliday, deleteLeaveAdjustment, deleteSalary, requestLeave, saveEmployee, saveSalary,
@@ -13,6 +13,7 @@ import { MoneyInput } from "@/components/money-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useRun as useSafeRun } from "@/components/use-run";
 import { fmtDate, fmtMonth } from "@/lib/domain/dates";
 import {
   DEPARTMENT_LABEL, DEPARTMENTS, LEAVE_LIMIT, LEAVE_TYPES, holidaysIn, leaveTypeText, workingDays, type Employee, type LeaveAdjustment, type LeaveType, type SalaryLevel,
@@ -24,7 +25,7 @@ const num = (n: number) => String(n).replace(".", ",");
 
 /** Gọi server action từ nút bấm, báo toast */
 export function useRun() {
-  const [pending, start] = useTransition();
+  const [pending, start] = useSafeRun();
   const router = useRouter();
   const run = (fn: () => Promise<Res>, msg: string, then?: (r: Res) => void) =>
     start(async () => {

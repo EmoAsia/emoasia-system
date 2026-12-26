@@ -118,7 +118,7 @@ export function matchCustomer(user: User, d: Trips & { customers: Customer[]; us
       requestId: t.r.id,
       open,
       label: t.b
-        ? `${t.b.status === "CANCELLED" ? "Booking đã huỷ" : t.b.endDate < today ? "Đã đi" : "Đã chốt booking"} · đi ${fmtDate(t.b.startDate)}`
+        ? `${t.b.status === "CANCELLED" ? "Booking đã huỷ" : t.b.endDate < today ? "Đã đi" : "Đã chốt booking"} · đến ${fmtDate(t.b.startDate)}`
         : `${REQUEST_STATUS_LABEL[t.r.status]} · nhận ${fmtDate(t.r.receivedAt)}`,
       sales: d.users.find((u) => u.id === tripSalesId(t))?.name,
       mine: tripSalesId(t) === user.id,

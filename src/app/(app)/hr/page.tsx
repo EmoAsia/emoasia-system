@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
+import { Metric, MetricRow } from "@/components/lean";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { StatCard } from "@/components/stat-card";
 import { ToneBadge } from "@/components/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -65,16 +65,16 @@ export default async function MyHrPage({ searchParams }: { searchParams: Promise
         actions={isEmployed(me, today) && <LeaveRequestDialog me={leavePerson(me, h, today)} people={standIns(employees, today)} holidays={holidays.map((x) => x.date)} year={b.year} defaultOpen={(await searchParams).new === "1"} />}
       />
       <PageBody>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
-            label="Phép năm còn dùng được" value={`${dayNum(b.available)} ngày`} tone={b.available < 0 ? "warn" : "good"}
+        <MetricRow>
+          <Metric
+            label="Phép năm còn dùng được" value={dayNum(b.available)} unit="ngày" tone={b.available < 0 ? "warn" : "good"}
             hint={`Đã tích luỹ ${dayNum(b.accrued)}${b.adjust ? ` · điều chỉnh ${b.adjust > 0 ? "+" : ""}${dayNum(b.adjust)}` : ""} · đã dùng ${dayNum(b.used)}`}
             info={<>{dayNum(me.annualLeaveDays)} ngày / năm, cộng dồn theo tháng làm việc; đủ 5 năm thêm 1 ngày.{adjusts.map((a) => <span key={a.id} className="block">{a.days > 0 ? "+" : ""}{dayNum(a.days)} · {a.note}</span>)}</>}
           />
-          <StatCard label={`Phép cả năm ${b.year}`} value={`${dayNum(b.entitlement + b.adjust)} ngày`} hint={`Còn lại cuối năm: ${dayNum(b.yearEnd)} ngày`} />
-          <StatCard label="Đơn chờ duyệt" value={mine.filter((l) => l.status === "PENDING").length} hint={b.pending ? `${dayNum(b.pending)} ngày phép năm đang chờ` : undefined} />
-          <StatCard label="Phòng ban · chức danh" value={me.title ?? "—"} hint={me.startDate ? `Vào làm ${fmtDate(me.startDate)}` : undefined} />
-        </div>
+          <Metric label={`Phép cả năm ${b.year}`} value={dayNum(b.entitlement + b.adjust)} unit="ngày" hint={`Còn lại cuối năm: ${dayNum(b.yearEnd)} ngày`} />
+          <Metric label="Đơn chờ duyệt" value={mine.filter((l) => l.status === "PENDING").length} hint={b.pending ? `${dayNum(b.pending)} ngày phép năm đang chờ` : undefined} />
+          <Metric label="Phòng ban · chức danh" value={me.title ?? "—"} hint={me.startDate ? `Vào làm ${fmtDate(me.startDate)}` : undefined} />
+        </MetricRow>
 
         <Card>
           <CardHeader>

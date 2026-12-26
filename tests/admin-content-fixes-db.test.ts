@@ -17,6 +17,7 @@ import { tourDetail, toursData } from "@/lib/data/tours";
 import { sql } from "@/lib/data/sql";
 import type { Role, User } from "@/lib/domain/types";
 import { actAs } from "@/lib/session";
+import { dbq } from "./db-quotes";
 
 const q = async <R = Record<string, unknown>,>(t: string, p?: unknown[]) => (await sql()).query<R>(t, p);
 const fd = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
@@ -76,7 +77,7 @@ describe("Người dùng", () => {
 describe("Tour mẫu", () => {
   const input = async (id: string) => {
     const t = (await tourDetail(id))!;
-    return { updatedAt: t.tour.updatedAt!, name: t.tour.name, durationDays: t.tour.durationDays, active: true, days: t.days.map((d) => ({ dayNo: d.dayNo, title: d.title })), lines: [], blocks: [] };
+    return { updatedAt: t.tour.updatedAt!, name: t.tour.name, durationDays: t.tour.durationDays, active: t.tour.active, days: t.days.map((d) => ({ dayNo: d.dayNo, title: d.title })), lines: [], blocks: [] };
   };
   it("hai người lưu cùng lúc từ cùng một bản: chỉ một người lưu được", async () => {
     const id = await redirected(as("ADMIN", () => T.createTour()));
@@ -96,7 +97,7 @@ describe("Tour mẫu", () => {
     expect(b.days.map((l) => [l.cityId, l.destCityIds])).toEqual(a.days.map((l) => [l.cityId, l.destCityIds]));
   });
   it("lưu báo giá thành tour; bản không có ngày (itinerary link ngoài) vẫn có ngày 1", async () => {
-    const d = await db();
+    const d = await dbq();
     const qt = d.quotes.find((x) => x.requestId && d.quoteDays.some((y) => y.quoteId === x.id) && d.quoteLines.some((y) => y.quoteId === x.id))!;
     const t = (await tourDetail(await redirected(as("ADMIN", () => T.saveQuoteAsTour(qt.id, "Từ báo giá")))))!;
     expect(t.days).toHaveLength(d.quoteDays.filter((x) => x.quoteId === qt.id).length);

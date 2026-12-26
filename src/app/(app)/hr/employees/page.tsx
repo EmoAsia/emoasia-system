@@ -98,10 +98,12 @@ export default async function EmployeesPage() {
                       <TableCell className="text-right tabular-nums" title={`Tích luỹ ${b.accrued} · điều chỉnh ${b.adjust} · đã dùng ${b.used} · cuối năm ${b.yearEnd}`}>
                         {dayNum(b.available)}
                       </TableCell>
-                      <TableCell className="whitespace-nowrap text-right">
+                      <TableCell>
+                        <div className="flex items-center justify-end">
                         {canEditPay(user, e) && <SalaryDialog employee={e} levels={levels} months={months} />}
                         {canEditPay(user, e) && <AdjustmentDialog employee={e} year={b.year} rows={adjustments.filter((a) => a.employeeId === e.id && a.year >= b.year).map((a) => ({ ...a, by: a.createdById && userName.get(a.createdById) }))} />}
                         <EmployeeDialog employee={e} users={users} />
+                        </div>
                       </TableCell>
                     </TableRow>
                   );

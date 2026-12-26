@@ -15,7 +15,7 @@ import { docLinkUntil } from "@/lib/booking-docs";
 import { serviceAmount } from "@/lib/domain/finance";
 import { newShareToken } from "@/lib/domain/program";
 import type { Booking, User } from "@/lib/domain/types";
-import { canEditTravellers, canManageFinance, canOperateBooking, canSeeBooking } from "@/lib/rbac";
+import { canEditTravellers, canManageFinance, canMarkFinalConfirmation, canOperateBooking, canSeeBooking } from "@/lib/rbac";
 import { notifyOps } from "@/lib/data/trip-notify";
 import { notifyUnverifiedPay, unverifiedBankSuppliers } from "@/lib/data/supplier-pay-guard";
 import { requireUser } from "@/lib/session";
@@ -120,8 +120,8 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
   return { ok: true, count: p.data.items.length, total };
 }
 
-/** Tạo / tắt link: phiếu guide do điều hành; xác nhận cuối thêm sales của booking (người gửi khách) */
-const canBookingLink = (user: User, b: Booking, kind: "voucher" | "guide") => canOperateBooking(user, b) || (kind === "voucher" && user.role === "SALES" && b.salesId === user.id);
+/** Tạo / tắt link: phiếu guide do điều hành; xác nhận cuối thêm người gửi khách (sales chính, sales hỗ trợ, quản lý) */
+const canBookingLink = (user: User, b: Booking, kind: "voucher" | "guide") => canOperateBooking(user, b) || (kind === "voucher" && canMarkFinalConfirmation(user, b));
 
 /** Bật link xác nhận cuối (khách) hoặc phiếu guide; trả về mã link */
 export async function createBookingLink(bookingId: string, kind: "voucher" | "guide") {
@@ -137,6 +137,20 @@ export async function createBookingLink(bookingId: string, kind: "voucher" | "gu
   await audit(user.id, "booking", bookingId, kind === "voucher" ? "voucher_link" : "guide_link", {});
   touch();
   return { ok: true, token };
+}
+
+/** Link phiếu guide của 1 phân công: người đó chỉ thấy ngày mình đi. Gỡ phân công thì link tắt theo */
+export async function createGuideLink(bookingId: string, assignmentId: string): Promise<{ error?: string; token?: string }> {
+  const user = await requireUser();
+  const b = await getBooking(bookingId);
+  if (!b || !canOperateBooking(user, b)) return { error: "Bạn không có quyền" };
+  if (docLinkUntil("guide", b) < todayISO()) return { error: `Link này chỉ mở được tới ${fmtDate(docLinkUntil("guide", b))} — tour đã kết thúc` };
+  // Hai người cùng bấm: giữ link đầu tiên
+  const [r] = await (await sql()).query<{ t: string }>("UPDATE app.resource_assignment SET guide_token = coalesce(guide_token, $3) WHERE id = $1 AND booking_id = $2 RETURNING guide_token AS t", [assignmentId, bookingId, newShareToken((n) => randomBytes(n))]);
+  if (!r) return { error: "Phân công vừa bị gỡ, tải lại trang" };
+  await audit(user.id, "booking", bookingId, "guide_link", { assignmentId });
+  touch();
+  return { token: r.t };
 }
 
 export async function revokeBookingLink(bookingId: string, kind: "voucher" | "guide") {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Check, ChevronDown, List, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { renameQuote } from "@/app/actions/quotes";
@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useRun } from "@/components/use-run";
 import { REV_NAME_MAX } from "@/lib/domain/quote";
 import { cn } from "@/lib/utils";
 
@@ -32,7 +33,7 @@ export function RevisionPicker({ options, canRename, listHref }: { options: Revi
   const cur = options.find((o) => o.current);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const status = (o: RevisionOption) => `${o.label}${o.manual ? " · Giá tay" : ""}`;
   const save = () => {
     if (!cur) return;

@@ -20,14 +20,11 @@ const vnd = (n: number) => `${Math.round(Math.max(0, n)).toLocaleString("vi-VN")
 /** Khoá booking trước khi ghi tiền khách / tiền guide: hai người cùng bấm thì người sau thấy số của người trước */
 export const lockBookings = (q: Query, ids: string[]) => q("SELECT id FROM app.booking WHERE id = ANY($1::uuid[]) ORDER BY id FOR NO KEY UPDATE", [[...new Set(ids)].sort()]);
 
-const GUIDE_LINE = "supplier_id IS NULL AND resource_id IS NOT NULL";
-
-/** Khoá dịch vụ theo thứ tự id như mọi đường trả tiền; có dòng của guide thì khoá booking trước (quyết toán guide cũng khoá theo thứ tự này) */
+/** Khoá booking rồi tới dịch vụ (theo thứ tự id) — mọi đường ghi tiền, quyết toán guide, huỷ booking, gửi Booking form khoá cùng thứ tự này nên không khoá chéo */
 export async function lockServices(q: Query, ids: string[]) {
   const sorted = [...new Set(ids)].sort();
   if (!sorted.length) return [];
-  const guide = await q<{ b: string }>(`SELECT DISTINCT booking_id AS b FROM app.ops_service WHERE id = ANY($1::uuid[]) AND ${GUIDE_LINE}`, [sorted]);
-  if (guide.length) await lockBookings(q, guide.map((x) => x.b));
+  await lockBookings(q, (await q<{ b: string }>("SELECT DISTINCT booking_id AS b FROM app.ops_service WHERE id = ANY($1::uuid[])", [sorted])).map((x) => x.b));
   return q<{ id: string; description: string; status: string; amount: number; no: string }>(
     "SELECT id, description, status, (unit_price * quantity) AS amount, (SELECT b.booking_no FROM app.booking b WHERE b.id = s.booking_id) AS no FROM app.ops_service s WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE",
     [sorted],

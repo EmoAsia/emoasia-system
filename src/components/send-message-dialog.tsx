@@ -5,6 +5,7 @@ import { Copy, Link2, Mail, MessageCircle, MessageSquareText } from "lucide-reac
 import { toast } from "sonner";
 import { sendTripEmail } from "@/app/actions/email";
 import { logMessage } from "@/app/actions/messages";
+import { createBookingLink } from "@/app/actions/ops-docs";
 import { useEmailCaps } from "@/components/email-context";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,13 +14,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { insertLink, mailtoLink, renderTemplate, whatsappLink, type MessageTemplate } from "@/lib/domain/message";
+import type { DocMode } from "@/lib/domain/invoice";
+import { insertLink, mailtoLink, renderTemplate, unfilledVars, whatsappLink, type MessageTemplate } from "@/lib/domain/message";
 import { cn } from "@/lib/utils";
 
 /** Mất kết nối giữa chừng: thư có thể đã đi — nhắc xem lại trước khi gửi lần nữa */
 export const SEND_UNKNOWN = "Mất kết nối khi gửi — xem mục Đã gửi trong Gmail trước khi gửi lại";
 
-type Target = { requestId?: string; bookingId?: string };
+type Target = { requestId?: string; bookingId?: string; /** Gửi invoice: dạng khách nhận */ docMode?: DocMode };
 
 /**
  * Phần soạn tin (chọn mẫu → sửa → mở WhatsApp / email / sao chép), dùng trong hộp thoại gửi tin
@@ -69,12 +71,22 @@ export function MessageComposer({
     setSubject(t?.subject ? renderTemplate(t.subject, vars) : "");
     setBody(t ? fill(t) : "");
   };
-  const missing = [...`${subject}\n${body}`.matchAll(/\[([a-z_]+)\]/g)].map((m) => m[1]);
+  const missing = unfilledVars(`${subject}\n${body}`);
   const needLink = !!link && !body.includes(link);
+  // Mẫu có link xác nhận cuối mà booking chưa bật link → bật ngay tại đây
+  const needVoucher = !!target.bookingId && body.includes("[voucher_link]");
+  const addVoucher = async () => {
+    setBusy(true);
+    const r = await createBookingLink(target.bookingId!, "voucher").catch(() => ({ error: "Mất kết nối, thử lại" }));
+    setBusy(false);
+    if (!("token" in r) || !r.token) return void toast.error(("error" in r && r.error) || "Không tạo được link");
+    setBody((x) => x.replaceAll("[voucher_link]", `${window.location.origin}/v/${r.token}`));
+  };
 
   const sendEmail = async () => {
     if (!body.trim()) return toast.error("Tin trống");
     if (!subject.trim()) return toast.error("Nhập tiêu đề");
+    if (missing.length) return toast.error(`Tin còn chỗ trống: ${missing.join(", ")}`);
     setBusy(true);
     const r = await sendTripEmail({ ...target, templateId: tplId || undefined, to, cc, subject, body }).catch(() => ({ error: SEND_UNKNOWN }) as Awaited<ReturnType<typeof sendTripEmail>>);
     setBusy(false);
@@ -86,6 +98,7 @@ export function MessageComposer({
 
   const send = async (channel: "WHATSAPP" | "EMAIL" | "COPY") => {
     if (!body.trim()) return toast.error("Tin trống");
+    if (missing.length && !confirm(`Tin còn chỗ trống: ${missing.join(", ")}. Vẫn tiếp tục?`)) return;
     if (channel === "WHATSAPP") window.open(whatsappLink(phone, body), "_blank", "noopener");
     if (channel === "EMAIL") window.location.href = mailtoLink(email, subject, body);
     if (channel === "COPY") {
@@ -141,6 +154,7 @@ export function MessageComposer({
       <div className="grid gap-1.5">
         <div className="flex items-center gap-2">
           <Label htmlFor="msg-body">Nội dung</Label>
+          {needVoucher && <Button type="button" variant="outline" size="sm" className="ml-auto h-7" disabled={busy} onClick={addVoucher}><Link2 /> Tạo link xác nhận cuối</Button>}
           {needLink && (
             <Button type="button" variant="outline" size="sm" className="ml-auto h-7" onClick={() => setBody((b) => insertLink(b, link!))}>
               <Link2 /> Chèn link
@@ -150,7 +164,7 @@ export function MessageComposer({
         <Textarea id="msg-body" value={body} onChange={(e) => setBody(e.target.value)} rows={12} className="font-[inherit] text-sm" />
         {needLink && <p className="text-xs text-amber-700 dark:text-amber-300">Tin chưa có link chương trình.</p>}
         {missing.length > 0 && (
-          <p className="text-xs text-amber-700 dark:text-amber-300">Chưa có dữ liệu cho: {[...new Set(missing)].join(", ")} — sửa trực tiếp trước khi gửi.</p>
+          <p className="text-xs text-amber-700 dark:text-amber-300">Còn chỗ trống: {missing.join(", ")}. Điền vào chỗ có dấu [ ] trước khi gửi.</p>
         )}
       </div>
       <DialogFooter className="gap-2 sm:justify-between">
@@ -185,6 +199,8 @@ export function SendMessageDialog({
   email,
   target,
   trigger,
+  open: openProp,
+  onOpenChange,
   onSent,
 }: {
   templates: MessageTemplate[];
@@ -194,19 +210,24 @@ export function SendMessageDialog({
   email?: string;
   target: Target;
   trigger?: React.ReactNode;
+  /** Điều khiển từ ngoài (mở sau khi lưu xong) — khi có thì không hiện nút */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   /** Gọi sau khi đã ghi lại tin (vd. đánh dấu invoice đã gửi) */
   onSent?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [openState, setOpenState] = useState(false);
+  const open = openProp ?? openState;
+  const setOpen = (o: boolean) => { setOpenState(o); onOpenChange?.(o); };
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
+      {openProp === undefined && <DialogTrigger asChild>
         {trigger ?? (
           <Button variant="outline" size="sm">
             <MessageSquareText /> Tin nhắn mẫu
           </Button>
         )}
-      </DialogTrigger>
+      </DialogTrigger>}
       <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Tin nhắn mẫu</DialogTitle>

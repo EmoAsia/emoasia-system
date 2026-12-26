@@ -1,7 +1,7 @@
 "use client";
 
 import { NationalitySelect } from "@/components/nationality-select";
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ClipboardPaste, Pencil, Plane, Plus, Trash2 } from "lucide-react";
 import { addTraveller, addTravellers, deleteTraveller, updateGuestInfo, updateTraveller } from "@/app/actions/bookings";
@@ -15,6 +15,7 @@ import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useRun } from "@/components/use-run";
 import { FLIGHT_BOOKED_BY, FLIGHT_BOOKED_BY_LABEL, FLIGHT_DIRECTIONS, FLIGHT_DIRECTION_LABEL, VN_AIRPORTS, type Flight } from "@/lib/domain/flights";
 import { VISA_STATUSES, VISA_STATUS_LABEL, type Booking, type Traveller } from "@/lib/domain/types";
 
@@ -54,7 +55,7 @@ export function TravellerDialog({ bookingId, t }: { bookingId: string; t?: Trave
 }
 
 export function DeleteTravellerButton({ bookingId, travellerId, name }: { bookingId: string; travellerId: string; name: string }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Button variant="ghost" size="icon" className="size-7 print:hidden" aria-label={`Xoá ${name}`} disabled={pending} onClick={() => confirm(`Xoá ${name} khỏi danh sách đoàn?`) && start(() => deleteTraveller(bookingId, travellerId))}>
       <Trash2 className="size-3.5" />
@@ -143,7 +144,7 @@ export function FlightDialog({ bookingId, travellers, f }: { bookingId: string; 
 }
 
 export function DeleteFlightButton({ bookingId, flightId, flightNo }: { bookingId: string; flightId: string; flightNo: string }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Button variant="ghost" size="icon" className="size-7 print:hidden" aria-label={`Xoá chuyến ${flightNo}`} disabled={pending} onClick={() => confirm(`Xoá chuyến bay ${flightNo}?`) && start(() => deleteFlight(bookingId, flightId))}>
       <Trash2 className="size-3.5" />
@@ -155,7 +156,7 @@ export function DeleteFlightButton({ bookingId, flightId, flightNo }: { bookingI
 export function PasteTravellersDialog({ bookingId, existing }: { bookingId: string; existing: Pick<Traveller, "name" | "passportNo">[] }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const { rows, skipped } = useMemo(() => parseTravellers(text), [text]);
   const dup = rows.map((r, i) => existing.some((x) => samePerson(r, x)) || rows.slice(0, i).some((x) => samePerson(r, x)));
   const count = dup.filter((x) => !x).length;

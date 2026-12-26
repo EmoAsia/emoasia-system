@@ -51,7 +51,6 @@ export function opsServicesFromQuote(
       // Dịch vụ chung có giá riêng của NCC → dùng giá NCC (USD đổi VND); dịch vụ của chính NCC → giá báo đã là giá NCC
       const sp = p && sup && rates && !p.supplierId ? supplierPriceFor(pricesOf.get(p.id) ?? [], p, sup.id, date, rates.pax) : undefined;
       const unitPrice = sp ? kmCost(priceVnd(sp, rates!.usdRate), p?.km, l.km)! : l.unitCost; // xe đi khác km gốc: theo km của dòng như lúc báo giá
-      const usdNote = sp?.currency === "USD" ? `Giá NCC ${sp.cost} USD` : undefined;
       return {
         category,
         region: l.dayNo ? dayCity?.get(l.dayNo) : undefined,
@@ -67,7 +66,7 @@ export function opsServicesFromQuote(
         quantity: (l.unit === "ROOM_NIGHT" || l.category === "CRUISE" ? fullRooms(l, stay) : l.quantity || 0) * (l.times || 0),
         productId: l.productId ?? undefined,
         quoteLineId: l.id,
-        note: [l.note, usdNote].filter(Boolean).join(" · ") || undefined,
+        note: l.note || undefined,
       };
     });
 }

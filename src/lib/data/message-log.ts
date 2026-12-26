@@ -3,6 +3,7 @@ import { todayISO } from "../domain/dates";
 import { stateAfter } from "../domain/request-list";
 import { lockRequest, saveState } from "./request-state";
 import { insertRow } from "./rows";
+import { notifyOps } from "./trip-notify";
 import type { Query } from "./sql";
 import type { Booking, Lead, User } from "../domain/types";
 
@@ -21,6 +22,11 @@ export async function recordMessage(
   if (r && r.status === "NEW" && !b) {
     const cur = await lockRequest(q, r.id);
     if (cur?.state.status === "NEW") await saveState(q, r.id, cur.state, stateAfter(cur.state, "CONTACTED", {}, todayISO()), "status", { userId: user.id }, { auto: true });
+  }
+  // Tin có link xác nhận cuối → tự đánh dấu đã gửi (checklist trước khởi hành), báo điều hành
+  if (b?.voucherToken && m.emailStatus !== "LOGGED" && m.body.includes(`/v/${b.voucherToken}`)) {
+    const [x] = await q("UPDATE app.booking SET final_confirmation_at = now() WHERE id = $1 AND final_confirmation_at IS NULL RETURNING id", [b.id]);
+    if (x) await notifyOps(q, b, user, "Đã gửi xác nhận cuối cho khách");
   }
   return id;
 }

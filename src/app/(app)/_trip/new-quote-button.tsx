@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Calculator, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { createQuote } from "@/app/actions/quotes";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useRun } from "@/components/use-run";
 import { QuoteSourceDialog } from "./quote-source-dialog";
 
 /**
@@ -13,7 +14,7 @@ import { QuoteSourceDialog } from "./quote-source-dialog";
  * Booking có thêm Giá tay (nhập booking chốt ngoài app) — tạo thẳng, chép từ bản mới nhất nếu có.
  */
 export function NewQuoteButton({ owner, label, variant = "default" }: { owner: { requestId: string } | { bookingId: string }; label: string; variant?: "default" | "outline" | "ghost" }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const [open, setOpen] = useState(false);
   const dialog = <QuoteSourceDialog owner={owner} open={open} onOpenChange={setOpen} />;
   if (!("bookingId" in owner))

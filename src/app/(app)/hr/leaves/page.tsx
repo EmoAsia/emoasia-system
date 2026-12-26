@@ -157,7 +157,7 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
             </div>
           </CardHeader>
           <CardContent className="overflow-x-auto">
-            <table className="w-full border-separate border-spacing-0 text-xs">
+            <table className="border-separate border-spacing-0 text-xs">
               <thead>
                 <tr>
                   <th className="sticky left-0 z-10 bg-card pr-2 text-left font-medium">Nhân viên</th>

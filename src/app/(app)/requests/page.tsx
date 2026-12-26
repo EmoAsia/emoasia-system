@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { leadUrl } from "@/lib/trip-nav";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { db, usersMap } from "@/lib/data/repo";
-import { fmtDate, todayISO } from "@/lib/domain/dates";
+import { fmtDate, todayISO, vnDay } from "@/lib/domain/dates";
 import { quoteBadge } from "@/lib/domain/quote";
 import { canEditRequest } from "@/lib/rbac";
 import { noReplyStreak } from "@/lib/domain/follow-up";
@@ -81,7 +81,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
       quoteId: qb?.quoteId ?? "",
       quoteRev: qMain?.revision ?? 0,
       quoteUsd: qMain && qMain.status !== "DRAFT" ? qMain.pricePerPaxUsd || 0 : 0,
-      quoteSentAt: qMain?.sentAt?.slice(0, 10) ?? r.quoteSentAt ?? "",
+      quoteSentAt: qMain?.sentAt ? vnDay(qMain.sentAt) : r.quoteSentAt ?? "",
       quoteViews: qMain?.viewCount ?? 0,
       quoteShared: !!qMain?.shareToken,
       quoteDraftRev: qDraft?.revision ?? 0,
@@ -128,7 +128,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
       />
       <PageBody>
         {view === "board" ? <BoardView user={user} rows={rows} today={today} s={sp.s ?? ""} salesOptions={salesOptions} /> : (
-        <RequestsTable packed={packRows(rows)} today={today} meId={user.id} salesOptions={salesOptions} sources={d.settings.requestSources} showSales={can(user, "request.view_all")} showQuotes={showQuotes} canMessage={canMessageCustomer(user)} assignSales={can(user, "request.assign") ? salesOptions : undefined} />
+        <RequestsTable packed={packRows(rows)} today={today} meId={user.id} salesOptions={salesOptions} sources={d.settings.requestSources} showSales={can(user, "request.view_all")} showAds={user.role === "MARKETING"} showQuotes={showQuotes} canMessage={canMessageCustomer(user)} assignSales={can(user, "request.assign") ? salesOptions : undefined} />
         )}
       </PageBody>
     </>

@@ -12,13 +12,13 @@ import { copyQuoteTo, opsServicesForQuote } from "@/lib/data/quote-copy";
 import { quoteForTrip } from "@/lib/data/quote-source";
 import { insertServicesWithForm } from "@/lib/data/booking-form";
 import { citiesData } from "@/lib/data/cities";
-import { audit, db, dbWithCatalog, getBooking, getRequest, getUser, impersonatorTag } from "@/lib/data/repo";
+import { audit, db, dbWithCatalog, getBooking, getRequest, getUser, impersonatorTag, withQuotes } from "@/lib/data/repo";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql, type Query } from "@/lib/data/sql";
 import { writeNewRequest } from "@/lib/data/trip-writes";
 import { deleteFollowUpEntry, lockRequest, newBatch, saveState, writeFollowUp } from "@/lib/data/request-state";
 import { notifyBookingSales, notifyOps, notifyRequestAssigned, notifySales, notifySharedCustomer } from "@/lib/data/trip-notify";
-import { closedAtError } from "@/lib/domain/booking-state";
+import { closedAtError, defaultCutOff } from "@/lib/domain/booking-state";
 import { buildTourCode, codeEq, salesTag } from "@/lib/domain/code";
 import { customerPatch, searchCustomers, tripProfilePatch, withoutContactConflicts } from "@/lib/domain/customer";
 import {
@@ -443,7 +443,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
     if (!sp || !isSalesTeam(sp)) return { fieldErrors: { supportSalesId: "Người này không thuộc team Sales" } };
   }
   if ((await db()).bookings.some((b) => codeEq(b.code, v.code) && b.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng cho booking khác" } };
-  const d = await dbWithCatalog();
+  const d = await withQuotes(await dbWithCatalog(), [v.quoteId]);
   const settings = d.settings;
   // Báo giá trong app tắt → chốt booking nhập tay như cũ, bỏ qua quoteId
   if (v.quoteId && !quotesEnabled(d.settings)) v.quoteId = undefined;
@@ -469,6 +469,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
       // Lời nhắn khách gửi kèm lúc xác nhận (ăn chay, loại giường…) → Lưu ý khác: điều hành, phiếu guide đều thấy
       otherNotes: quote?.customerConfirmNote ? `Khách nhắn: ${quote.customerConfirmNote}` : undefined,
       email: r.email,
+      cutOffDate: defaultCutOff(v.startDate, todayISO(), settings.serviceCutoffDays),
       status: "ACTIVE",
       opsStatus: "NOT_SENT",
     });
