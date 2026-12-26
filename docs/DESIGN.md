@@ -289,8 +289,8 @@ flowchart LR
 
 | Màn hình | Nội dung |
 |---|---|
-| **Dashboard Sales** | Tháng/năm: số request, booking chốt, tỷ lệ chốt, doanh thu KPI (theo ngày chốt) vs mức 120tr + bậc thưởng, hoa hồng tháng (theo ngày đi) ước tính / chốt, follow-up hôm nay & quá hạn |
-| **Dashboard Quản lý** | Lọc tháng/năm/sales: booking, pax, doanh thu, vé MB, chi phí, LN, tỷ suất TB, đã thu, còn phải thu, còn phải chi NCC; số booking chưa điều xong & margin bất thường; bảng theo sales; biểu đồ 12 tháng; request theo nguồn & tỷ lệ chốt |
+| **Dashboard Sales** | Tháng/năm: số request, booking chốt, tỷ lệ chốt, doanh thu KPI (theo ngày chốt) vs mức 120tr + bậc thưởng, hoa hồng tháng (theo ngày đi) ước tính / chốt, follow-up hôm nay & quá hạn. 12/2026: tất cả nằm ở Dashboard `/`, khối *của tôi* (ô Doanh thu KPI, Hoa hồng tháng); `/overview` không còn bản cho sales / điều hành |
+| **Dashboard Quản lý** | Lọc tháng/năm/sales: booking, pax, doanh thu, vé MB, chi phí, LN, tỷ suất TB, đã thu, còn phải thu, còn phải chi NCC; số booking chưa điều xong & margin bất thường; bảng theo sales; biểu đồ 12 tháng; request theo nguồn & tỷ lệ chốt. 12/2026: Dashboard `/` = tháng này + việc cần xử lý, Tổng quan `/overview` = một tháng bất kỳ (so cùng kỳ), *Doanh thu theo tháng về* 5 tháng trước → 6 tháng tới, phễu, nguồn, theo sales |
 | **Requests** | Bảng lọc + "Today's requests"; form nhanh; chi tiết có timeline follow-up, danh sách link báo giá theo revision, nút **Chuyển thành booking** |
 | **Follow-up** (lọc trong Hôm nay, `/?k=follow_up`) | Quá hạn / hôm nay; bấm vào để ghi feedback + đặt lịch tiếp ở mục Follow-up của request |
 | **Bookings** | Bảng có dòng tổng; chi tiết: tài chính, thanh toán, link tài liệu, hoa hồng, ghi chú |

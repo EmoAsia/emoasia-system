@@ -90,7 +90,6 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         depositDue: f.dues[0]?.dueDate ?? "",
         servicesTotal: svcTotal.get(b.id) ?? 0,
         servicesPending: f.pendingServices,
-        supplierDue: f.supplierDue,
         deposit: payPart(showProfit ? paysBy.get(b.id) ?? [] : [], "DEPOSIT"),
         balance: payPart(showProfit ? paysBy.get(b.id) ?? [] : [], "BALANCE"),
         // Hoa hồng: người xem được tất cả thấy cả sales chính + hỗ trợ, sales chỉ thấy phần của mình
@@ -155,6 +154,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
           today={today}
           showSales={showSales}
           showFinance={showFinance}
+          showCommission={allCommission || user.role === "SALES"}
           assignOps={can(user, "ops.edit_all") ? (await db()).users.filter((u) => u.active && isOpsTeam(u)).map((u) => ({ value: u.id, label: u.name })) : undefined}
         />}
       </PageBody>

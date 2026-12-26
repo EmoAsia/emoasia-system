@@ -20,6 +20,7 @@ import { todayISO } from "@/lib/domain/dates";
 import { monthEnd } from "@/lib/domain/finance/reports";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import { isLive } from "@/lib/domain/finance/txn";
+import { parseMonth } from "@/lib/domain/period";
 import { outstandingBySupplier, statementPeriod, supplierOverpaid, supplierStatement } from "@/lib/domain/supplier-ledger";
 import { chipCls, ListBox, Metric, MetricRow, Section } from "@/components/lean";
 import { MonthPicker } from "@/components/month-picker";
@@ -137,7 +138,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
   const prepaidMoves = prepaid ? d.finTxns.filter((t) => isLive(t) && (t.accountId === prepaid.id || t.toAccountId === prepaid.id)).sort((a, c) => c.date.localeCompare(a.date)).slice(0, 20) : [];
   const over = seeDebt ? supplierOverpaid(services, d.supplierPayments, [...visible.values()]) : [];
   // Đối chiếu theo kỳ: mặc định tháng này
-  const month = sp.m && /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.m) ? sp.m : today.slice(0, 7), period = statementPeriod(month, sp.half);
+  const month = parseMonth(sp.m, today.slice(0, 7)), period = statementPeriod(month, sp.half);
   const stmt = supplierStatement(services, d.supplierPayments, [...visible.values()], period.from, period.to, () => s);
 
   const history = (await auditFor([s.id])).reverse().slice(0, 50);
