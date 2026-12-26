@@ -12,6 +12,8 @@ import { canEditTravellers, canSeeBooking } from "@/lib/rbac";
 import { bookingUrl } from "@/lib/trip-nav";
 import { requireUser } from "@/lib/session";
 import { VISA_STATUS_LABEL } from "@/lib/domain/types";
+import { passportScanEnabled } from "@/lib/features";
+import { PassportScanDialog } from "./passport-scan";
 import { FlightsCard } from "./flights-card";
 import { DeleteTravellerButton, GuestInfoDialog, PasteTravellersDialog, TravellerDialog } from "./travellers-client";
 
@@ -57,7 +59,7 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
               {noVisa > 0 && <span className="text-amber-700 dark:text-amber-300">{noVisa} khách chưa rõ visa.</span>}
               {expiring.size > 0 && <span className="text-rose-700 dark:text-rose-300">{expiring.size} hộ chiếu hết hạn trước {fmtDate(addMonths(b.startDate, PASSPORT_MIN_MONTHS))} (cần còn ≥ {PASSPORT_MIN_MONTHS} tháng từ ngày đến).</span>}
             </CardDescription>
-            {edit && <CardAction className="flex flex-wrap justify-end gap-2"><PasteTravellersDialog bookingId={b.id} existing={travellers.map(({ name, passportNo }) => ({ name, passportNo }))} /><TravellerDialog bookingId={b.id} /></CardAction>}
+            {edit && <CardAction className="flex flex-wrap justify-end gap-2">{passportScanEnabled(d.settings) && <PassportScanDialog bookingId={b.id} pax={pax} startDate={b.startDate} existing={travellers.map(({ id, name, dob, passportNo }) => ({ id, name, dob, passportNo }))} />}<PasteTravellersDialog bookingId={b.id} existing={travellers.map(({ name, passportNo }) => ({ name, passportNo }))} /><TravellerDialog bookingId={b.id} /></CardAction>}
           </CardHeader>
           <CardContent className="px-0">
             {travellers.length === 0 ? (

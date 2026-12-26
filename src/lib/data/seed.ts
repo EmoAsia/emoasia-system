@@ -115,7 +115,7 @@ const SETTINGS: Settings = {
   childFrom: 4,
   adultFrom: 10,
   childAirPct: 100,
-  features: { quotes: true, chatReply: true, finance: true, emailSend: true },
+  features: { quotes: true, chatReply: true, finance: true, emailSend: true, passportScan: true },
   companyName: "EMOASIA TRAVEL",
   companyAddress: "31 Khuc Hao, Danang, Vietnam",
   companyBranch: "63 Co Linh, Thach Ban, Hanoi, Vietnam",

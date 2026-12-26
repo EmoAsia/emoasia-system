@@ -237,7 +237,7 @@ export async function saveFeatures(_: FormState, form: FormData): Promise<FormSt
   if (!isAdmin(me)) return { error: "Chỉ Quản trị được bật / tắt tính năng" };
   const blocked = await forbidWhileImpersonating();
   if (blocked) return { error: blocked };
-  const flags = { quotes: !!form.get("featureQuotes"), chatReply: !!form.get("featureChatReply"), mcp: !!form.get("featureMcp"), finance: !!form.get("featureFinance"), releaseMenu: !!form.get("featureReleaseMenu"), emailSend: !!form.get("featureEmailSend") };
+  const flags = { quotes: !!form.get("featureQuotes"), chatReply: !!form.get("featureChatReply"), mcp: !!form.get("featureMcp"), finance: !!form.get("featureFinance"), releaseMenu: !!form.get("featureReleaseMenu"), emailSend: !!form.get("featureEmailSend"), passportScan: !!form.get("featurePassportScan") };
   const merge = (o: Record<string, unknown>) => ({ ...((o.features ?? {}) as Record<string, unknown>), ...flags });
   const old = await patchSettings((o) => ({ features: merge(o) }));
   const oldFeatures = (old.features ?? {}) as Record<string, unknown>;
