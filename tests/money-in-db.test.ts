@@ -123,7 +123,10 @@ describe("ghi tiền khách", () => {
     expect((await FI.saveTxn({}, fd({ kind: "CUSTOMER_IN", date: D, currency: "VND", amount: "6.000.000", bookingCode: no, accountId: vndFund }))).fieldErrors?.confirm).toContain("ghi trùng");
     expect((await load(b)).txns).toHaveLength(1);
     expect(incomingRows(await db(), D).find((x) => x.bookingId === b)!.over).toBe(0);
-    expect(await pay(b, { ...again, confirm: "on" })).toEqual({ ok: true });
+    // Tick cho cảnh báo này không dùng được cho số khác
+    const read = (await pay(b, again)).fieldErrors!.confirm;
+    expect((await pay(b, { ...again, originalAmount: "60.000.000", confirm: read })).fieldErrors?.confirm).toContain("Khách chỉ còn");
+    expect(await pay(b, { ...again, confirm: read })).toEqual({ ok: true });
     expect((await load(b)).txns).toHaveLength(2);
     // Đã thu đủ mà vẫn còn khoản chờ → Thu chi báo có thể trùng
     expect(await pay(b, { ...again, originalAmount: "18.000.000", kind: "BALANCE" })).toEqual({ ok: true });

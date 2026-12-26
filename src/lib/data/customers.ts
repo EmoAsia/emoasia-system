@@ -8,7 +8,7 @@ import { fmtDate } from "../domain/dates";
 import { REQUEST_STATUS_LABEL } from "../domain/labels";
 import type { Booking, Customer, Lead, User } from "../domain/types";
 import { can, canLinkChat, canSeeBooking, canSeeTrip } from "../rbac";
-import { bookingUrl, leadUrl } from "../trip-nav";
+import { tripUrl } from "../trip-nav";
 
 type Trips = { requests: Lead[]; bookings: Booking[] };
 export interface CustomerTrip { r: Lead; b?: Booking }
@@ -123,7 +123,7 @@ export function matchCustomer(user: User, d: Trips & { customers: Customer[]; us
       sales: d.users.find((u) => u.id === tripSalesId(t))?.name,
       mine: tripSalesId(t) === user.id,
       linkable: canLinkChat(user, t.r, t.b),
-      href: !see ? undefined : t.b && canSeeBooking(user, t.b) ? bookingUrl(t.b) : leadUrl(t.r),
+      href: !see ? undefined : tripUrl(t.r, t.b, !!t.b && canSeeBooking(user, t.b)),
     }));
   return { name: c.name, requests, bookings, kind, option: canSeeCustomer(user, c.id, d) ? { ...option, requests, bookings, kind } : undefined, trips };
 }
