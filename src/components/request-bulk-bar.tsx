@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { CalendarClock, Check, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { closeRequests, markFollowedUp, rescheduleFollowUp, type WorkResult } from "@/app/actions/request-work";
@@ -9,6 +9,7 @@ import { LostReasonFields, useLostReason } from "@/components/lost-reason";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useRun } from "@/components/use-run";
 import { addDays, fmtDate } from "@/lib/domain/dates";
 import { NEXT_PRESETS } from "@/lib/domain/follow-up";
 
@@ -23,7 +24,7 @@ export function RequestBulkBar({ ids, today, clear, children }: { ids: string[];
   const [when, setWhen] = useState("auto");
   const [date, setDate] = useState(addDays(today, 3));
   const [closing, setClosing] = useState(false);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const lost = useLostReason();
   const next = when === "auto" ? undefined : when === "custom" ? date : addDays(today, Number(when));
   const run = (act: () => Promise<WorkResult>, done: (n: number) => string) =>

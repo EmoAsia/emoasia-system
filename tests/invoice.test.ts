@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  computeInvoice, defaultInvoiceLines, fmtInv, fmtUsd, invoiceInCurrency, invoiceNumber, invoicePayments, invoiceTotals, lineTotal, nextInvoiceNumber, priceGap, receivedUsd, uninvoiced,
-  type Installment, type InvoiceLine,
+  changedSinceSent, computeInvoice, defaultInstallments, defaultInvoiceLines, fmtInv, fmtUsd, invoiceInCurrency, invoiceNumber, invoicePayments, invoiceTotals, keepPaidInstallments, lineTotal, nextInvoiceNumber, priceGap, receivedUsd, uninvoiced,
+  type Installment, type InvoiceDocData, type InvoiceLine,
 } from "@/lib/domain/invoice";
 
 const base = { depositLandPct: 15, depositOtherPct: 100, adjustments: [], currency: "USD" as const, fxRate: 25_500, issuedDate: "2026-11-01" };
@@ -122,6 +122,25 @@ describe("invoice khách — số lẻ", () => {
   });
 });
 
+describe("bản đã gửi và bản hiện tại", () => {
+  const inst: Installment[] = [{ id: "a", part: "DEPOSIT", label: "Deposit", amount: 500 }, { id: "b", part: "BALANCE", label: "Rest", amount: null }];
+  const doc = (o: Partial<Parameters<typeof computeInvoice>[0]>, paid: number[] = [], notes?: string) => {
+    const inv = { ...base, lines: [{ group: "PACKAGE" as const, description: "x", pax: 2, unitPrice: 500 }], installments: inst, ...o };
+    return { ...inv, notes, code: "EA27-0001", invoiceNo: "I", mode: "INVOICE" as const, customer: { name: "A" }, asOf: "2026-11-20", calc: computeInvoice(inv, ctx(paid.map((amount) => ({ date: "2026-11-10", amount })))) } as InvoiceDocData;
+  };
+  it("khách trả tiền (đủ hay thiếu số lẻ) không phải là sửa invoice; đổi giá, giảm trừ, hạn, notes thì có", () => {
+    expect(changedSinceSent(doc({}), doc({}, [500]))).toBe(false);
+    expect(changedSinceSent(doc({}), doc({}, [497]))).toBe(false);
+    for (const x of [doc({ lines: [{ group: "PACKAGE", description: "x", pax: 2, unitPrice: 510 }] }), doc({ adjustments: [{ label: "fee", amount: -5 }] }), doc({ installments: [{ ...inst[0], dueDate: "2026-12-01" }, inst[1]] }), doc({}, [], "Note")])
+      expect(changedSinceSent(doc({}), x)).toBe(true);
+  });
+  it("đổi giá sau khi khách trả cọc: đợt đã trả chốt theo số đã nhận, đợt cuối không chốt", () => {
+    const list = defaultInstallments("2026-11-01", "2026-12-22");
+    const c = computeInvoice({ ...base, lines: [{ group: "PACKAGE", description: "x", pax: 1, unitPrice: 1000 }], installments: list }, ctx([{ date: "2026-11-02", amount: 1000 }]));
+    expect(keepPaidInstallments(list, c).map((x) => x.settle)).toEqual([true, undefined]);
+  });
+});
+
 describe("invoice khách — liên kết", () => {
   it("tiền thuộc invoice: gán đúng invoice; 1 invoice thì nhận cả khoản chưa gán", () => {
     const ps = [{ id: "1", invoiceId: "A" }, { id: "2" }, { id: "3", invoiceId: "B" }];
@@ -139,7 +158,7 @@ describe("invoice khách — liên kết", () => {
     const b = { adults: 6, children: 1, startDate: "2026-12-22", endDate: "2026-12-26", landTourVN: 53_371_500, landTourIntl: 0, airfare: 107_992_500 };
     expect(defaultInvoiceLines(b, 25_500)).toEqual([
       { group: "PACKAGE", description: "5-day tour Vietnam", pax: 7, unitPrice: 299 },
-      { group: "OTHER", description: "International flight", pax: 7, unitPrice: 605 },
+      { group: "OTHER", description: "Flights", pax: 7, unitPrice: 605 },
     ]);
     expect(defaultInvoiceLines(b, 25_500, "VND")[0].unitPrice).toBe(7_624_500);
     expect(invoiceNumber("221226-S7-DENA-5D-7P", 1)).toBe("221226-S7-DENA-5D-7P-INV1");

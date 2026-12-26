@@ -17,6 +17,7 @@ import * as OP from "@/app/actions/ops-pending";
 import * as PC from "@/app/actions/payment-confirm";
 import * as RF from "@/app/actions/refunds";
 import * as PG from "@/app/actions/program";
+import * as QT from "@/app/actions/quotes";
 import * as RW from "@/app/actions/request-work";
 import * as RQ from "@/app/actions/requests";
 import { insertRow } from "@/lib/data/rows";
@@ -174,6 +175,13 @@ describe("cùng lúc", () => {
     expect(await q("SELECT 1 FROM app.fin_txn WHERE booking_id = $1 AND kind = 'EXPENSE'", [b])).toHaveLength(1);
   });
 
+  it("nhiều người cùng tạo báo giá: mỗi người một RV, số liền nhau", async () => {
+    const r = await insert("request", { customerName: "Ms. Revision", receivedAt: "2026-12-01", status: "CONTACTED", salesId: U.admin.id, pax: 2, days: 3 });
+    const rs = await actAs(U.admin.id, () => Promise.all([1, 2, 3, 4].map(() => run(QT.createQuote({ requestId: r })))));
+    expect(rs.filter((x) => x?.error)).toEqual([]);
+    expect((await q<{ n: number }>("SELECT revision AS n FROM app.quote WHERE request_id = $1 ORDER BY 1", [r])).map((x) => Number(x.n))).toEqual([1, 2, 3, 4]);
+  });
+
   it("chốt một request thành booking 5 lần cùng lúc: một booking", async () => {
     const r = await insert("request", { customerName: "Ms. Convert", receivedAt: "2026-12-01", status: "QUOTED", salesId: U.admin.id });
     const rs = await actAs(U.admin.id, () => Promise.all([1, 2, 3, 4, 5].map((i) => run(RQ.convertToBooking(r, {}, fd({ code: `RACE-CONV-${i}`, customerName: "Ms. Convert", startDate: "2027-05-01", endDate: "2027-05-03", closedAt: "2026-12-20", adults: 2, children: 0, landTourVN: 1000, landTourIntl: 0, airfare: 0 }))))));
@@ -181,6 +189,17 @@ describe("cùng lúc", () => {
     expect(await q("SELECT 1 FROM app.booking WHERE request_id = $1", [r])).toHaveLength(1);
   });
 
+  it("khách bấm xác nhận và nhắn liên tục từ link: không khoá chéo, chỉ nhận 10 tin / ngày, follow-up về hôm nay", async () => {
+    const r = await insert("request", { customerName: "Ms. Ask", receivedAt: "2026-12-01", status: "QUOTED", quoteSentAt: "2026-12-10", nextFollowUpAt: "2099-01-01", salesId: U.admin.id });
+    const token = "p".repeat(24);
+    const quoteId = await insert("quote", { requestId: r, revision: 1, status: "SENT", sentAt: new Date(), validUntil: "2099-01-01", shareToken: token, adults: 2, children: 0, startDate: "2027-05-01", pricePerPax: 5_000_000, pricePerPaxUsd: 200, usdRate: 25_000 });
+    const rs = await Promise.all([PG.confirmProgram({ token, name: "Vera" }), ...Array.from({ length: 14 }, (_, i) => PG.askProgramChange({ token, message: `change ${i}` }))]);
+    expect(rs[0]).toEqual({ ok: true });
+    expect(rs.slice(1).filter((x) => x.ok)).toHaveLength(10);
+    expect(await q("SELECT count(*)::int AS n FROM app.internal_note WHERE request_id = $1", [r])).toEqual([{ n: 10 }]);
+    expect(await q("SELECT next_follow_up_at::text AS d, status FROM app.request WHERE id = $1", [r])).toEqual([{ d: todayISO(), status: "QUOTED" }]);
+    expect(await q("SELECT status FROM app.quote WHERE id = $1", [quoteId])).toEqual([{ status: "ACCEPTED" }]);
+  });
   it("khách bấm xác nhận đúng lúc sales tạo booking; hai người ghi follow-up hai lô ngược thứ tự: không khoá chéo", async () => {
     for (let i = 0; i < 6; i++) {
       const r = await insert("request", { customerName: "Ms. Confirm", receivedAt: "2026-12-01", status: "QUOTED", quoteSentAt: "2026-12-10", salesId: U.admin.id });

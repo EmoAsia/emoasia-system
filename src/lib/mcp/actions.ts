@@ -20,7 +20,7 @@ import {
   addOpsLog, addTraveller, changeBookingCode, completeOps, reopenOps, saveService, sendToOps, updateBooking, updateGuestInfo,
   updateOpsInfo, updateTraveller,
 } from "@/app/actions/bookings";
-import type { DB } from "@/lib/data/seed";
+import type { CatalogDB } from "@/lib/data/repo";
 import type { PricingMode } from "@/lib/domain/quote-price";
 import type { SupplierStatus, SupplierType } from "@/lib/domain/suppliers";
 import { chatPrefill, defaultChatSource } from "@/lib/integrations/link";
@@ -123,7 +123,7 @@ function navigation(e: unknown): { redirectTo?: string; notFound?: boolean } | n
  * Form tạo request ở Pancake Leads điền sẵn từ hội thoại; AI không thấy SĐT / email (bị che) nên phải lấy ở đây,
  * không thì request thiếu liên hệ và tạo trùng khách. Quyền trên hội thoại do action kiểm.
  */
-async function leadPrefill(d: DB, conversationId: string): Promise<Record<string, unknown> | undefined> {
+async function leadPrefill(d: CatalogDB, conversationId: string): Promise<Record<string, unknown> | undefined> {
   const c = /^[0-9a-f-]{36}$/i.test(conversationId) ? await chatPrefill(conversationId) : null;
   if (!c) return undefined;
   const sources = d.settings.requestSources;
@@ -140,7 +140,7 @@ export interface RunActionInput {
 }
 
 /** Chạy 1 action thay người dùng `userId`; lỗi nghiệp vụ / quyền → ToolError (câu báo như giao diện) */
-export async function runAction(userId: string, d: DB, baseUrl: string, input: RunActionInput) {
+export async function runAction(userId: string, d: CatalogDB, baseUrl: string, input: RunActionInput) {
   const name = input.action as ActionName;
   const spec = ACTION_SPECS[name];
   if (!spec) throw new ToolError(`Không có action "${input.action}" — xem list_actions`);

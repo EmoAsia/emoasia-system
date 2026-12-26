@@ -6,7 +6,7 @@ import { FollowedUpButton, PriorityStar, ReschedulePopover } from "@/components/
 import { RequestBulkBar } from "@/components/request-bulk-bar";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { unpackRows, type PackedRows } from "@/lib/pack-rows";
 import { ChevronDown } from "lucide-react";
 import { toast } from "sonner";
@@ -15,11 +15,12 @@ import { BulkAssign } from "@/components/bulk-assign";
 import { assignRequestSales } from "@/app/actions/requests";
 import { DataTable, type QuickFilter, type RowGroup, type TodoItem } from "@/components/data-table";
 import { Seg } from "@/components/lean";
-import { ListTabs, useListTab } from "@/components/list-tabs";
+import { ListTabs, OtherTabHits, useListTab } from "@/components/list-tabs";
 import { InfoTip } from "@/components/info-tip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { RequestStatusBadge } from "@/components/status-badge";
+import { useRun } from "@/components/use-run";
 import { diffDays, fmtDate } from "@/lib/domain/dates";
 import { COLD_DAYS, FOLLOW_UP_STATE_LABEL, followUpDue, followUpState, isCold } from "@/lib/domain/follow-up";
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
@@ -85,6 +86,7 @@ export interface RequestRow {
   noReplyStreak: number;
 }
 
+const searchText = (r: RequestRow) => `${r.customerName} ${r.code} ${r.phone} ${r.email} ${r.route} ${r.bookingNo} ${r.bookingCode} ${r.adId}`;
 const dm = (d: string) => fmtDate(d).slice(0, 5);
 
 const TABS = [
@@ -102,6 +104,8 @@ const TAB_TEST: Record<TabKey, (r: RequestRow) => boolean> = {
   lost: (r) => r.status === "LOST",
   all: () => true,
 };
+
+const inTab = (r: RequestRow, t: TabKey) => TAB_TEST[t](r);
 
 type GroupKey = "due" | "sales" | "none";
 const GROUP_KEYS: GroupKey[] = ["due", "sales", "none"];
@@ -128,7 +132,7 @@ const initials = (name: string) => {
 
 /** Ô Sales trên dòng: avatar + tên; người có quyền chia bấm để chia / đổi sales */
 function SalesCell({ r, options }: { r: RequestRow; options: { value: string; label: string }[] }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const who = r.salesId ? (
     <span className="inline-flex items-center gap-2 whitespace-nowrap">
       <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-sky-100 text-[11px] font-semibold text-sky-800">{initials(r.salesName)}</span>
@@ -281,7 +285,10 @@ export function RequestsTable({
   showQuotes = true,
   canMessage,
   assignSales,
+  showAds = false,
 }: {
+  /** Mã quảng cáo: Marketing cần, người khác mở ở nút Cột */
+  showAds?: boolean;
   /** Chia sales hàng loạt (người có quyền chia) — danh sách team Sales */
   assignSales?: { value: string; label: string }[];
   /** Dòng gửi dạng cột (`packRows`) — vài nghìn request */
@@ -337,7 +344,7 @@ export function RequestsTable({
       cell: ({ row }) => {
         const r = row.original;
         return (
-          <div className="flex w-44 items-start gap-1 sm:w-68">
+          <div className="flex w-44 items-start gap-1 sm:w-60">
             {r.canFollowUp && <PriorityStar requestId={r.id} name={r.customerName} on={r.priority} className="-ml-1.5" />}
             <div className="min-w-0 flex-1">
               {r.code && <div className="truncate font-mono text-[11px] text-muted-foreground">{r.code}</div>}
@@ -465,13 +472,16 @@ export function RequestsTable({
     ...(showQuotes ? [] : ["quoteState"]), ...(canMessage ? [] : ["contact"]),
     ...(tab === "lost" ? ["status", "nextFollowUpAt", "bookingNo"] : tab === "won" ? ["status", "nextFollowUpAt", "lostCode"] : tab === "all" ? ["lostCode"] : ["lostCode", "bookingNo"]),
   ]);
-  const cols = columns.filter((c) => !hide.has((c as { accessorKey?: string }).accessorKey ?? c.id ?? ""));
+  // Việc tiếp và báo giá đứng ngay sau sales: màn 1280px vẫn thấy mà không phải kéo ngang
+  const ORDER = ["customerName", "salesId", "nextFollowUpAt", "lostCode", "quoteState", "travel", "pax", "status", "followUps", "receivedAt", "source", "bookingNo", "contact", "adId"];
+  const colId = (c: ColumnDef<RequestRow, unknown>) => (c as { accessorKey?: string }).accessorKey ?? c.id ?? "";
+  const cols = columns.filter((c) => !hide.has(colId(c))).sort((a, b) => ORDER.indexOf(colId(a)) - ORDER.indexOf(colId(b)));
   const has = (id: string) => !hide.has(id);
   return (
     <div className="space-y-3">
       <ListTabs label="Giai đoạn request" tabs={TABS} value={tab} onChange={pickTab} counts={counts} />
       <DataTable
-        storageKey="requests:v2"
+        storageKey="requests:v3"
         columns={cols}
         data={data}
         rowHref={(r) => r.href}
@@ -508,10 +518,11 @@ export function RequestsTable({
         todo={tab === "won" || tab === "lost" ? undefined : (r) => todoItems({ rows: r, today, showSales, showQuotes })}
         period={{ today, fields: [{ key: "receivedAt", label: "Ngày nhận", date: (r) => r.receivedAt }] }}
         quickFilters={quickFilters(today)}
-        searchText={(r) => `${r.customerName} ${r.code} ${r.phone} ${r.email} ${r.route} ${r.bookingNo} ${r.bookingCode} ${r.adId}`}
+        searchText={searchText}
+        searchNote={(q) => <OtherTabHits query={q} tabs={TABS.filter((t) => t.id !== tab && t.id !== "all" && t.id !== "star" && tab !== "all")} onPick={pickTab} rows={rows} inTab={inTab} text={searchText} />}
         searchPlaceholder="Tìm tên, phone, email, code…"
         initialSorting={[{ id: "receivedAt", desc: true }]}
-        initialHidden={{ salesId: showSales }}
+        initialHidden={{ salesId: showSales, adId: showAds }}
         facets={[
           ...(showSales ? [{ columnId: "salesId", label: "Sales", options: mineFirst }] : []),
           ...(tab === "lost" ? [{ columnId: "lostCode", label: "Lý do", options: LOST_CODES.map((c) => ({ value: c, label: LOST_LABEL[c] })) }] : []),

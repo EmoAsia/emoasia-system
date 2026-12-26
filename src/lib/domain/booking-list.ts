@@ -1,4 +1,4 @@
-import { diffDays } from "./dates";
+import { addDays, diffDays } from "./dates";
 import type { DepositState } from "./booking-state";
 import type { BookingStatus, ISODate, OpsStatus } from "./types";
 
@@ -61,3 +61,7 @@ export function bookingColumn(b: { status: BookingStatus; depositState: DepositS
   if (b.depositState !== "PAID") return "UNPAID";
   return b.opsStatus === "NOT_SENT" ? "NOT_SENT" : "OPERATING";
 }
+
+/** Margin bất thường còn kịp sửa: chưa hoàn tất tour, chưa về quá 30 ngày. Dùng chung cho Tổng quan và bộ lọc ở Bookings */
+export const marginToCheck = (r: { status: BookingStatus; opsStatus: OpsStatus; endDate: ISODate }, flag: string | null | undefined, today: ISODate) =>
+  !!flag && r.status !== "CANCELLED" && r.opsStatus !== "COMPLETED" && r.endDate >= addDays(today, -30);

@@ -2,7 +2,7 @@
 
 import { MethodSelect } from "@/components/method-select";
 import { MoneyInput } from "@/components/money-input";
-import { createContext, useContext, useMemo, useState, useTransition } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Ban, Pencil, Plus } from "lucide-react";
 import { saveCategory, saveFund, saveTxn, setTxnFund, setTxnInvoices, setVatInvoiceNo, updateTxn, voidTxn } from "@/app/actions/finance";
@@ -12,6 +12,7 @@ import { FundSelect, suggestFund, type FundOption } from "@/components/fund-sele
 import { SelectionBar } from "@/components/lean";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useRun } from "@/components/use-run";
 import { FIN_ACCOUNT_KIND_LABEL, PL_GROUP_LABEL, TXN_KIND_LABEL } from "@/lib/domain/labels";
 import { FIN_ACCOUNT_KINDS, PL_GROUPS, type FinAccount, type FinCategory, type FinTxn, type TxnKind } from "@/lib/domain/finance/types";
 import { money } from "@/lib/format";
@@ -221,7 +222,7 @@ const BulkCtx = createContext<{ sel: string[]; toggle: (ids: string[]) => void }
  */
 export function LedgerBulk({ mode, ids, funds, children }: { mode?: "fund" | "invoice"; ids: string[]; funds: FundOption[]; children: React.ReactNode }) {
   const [picked, setPicked] = useState<string[]>([]);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   if (!mode) return <>{children}</>;
   const sel = picked.filter((x) => ids.includes(x));
   const toggle = (xs: string[]) => setPicked(xs.every((x) => sel.includes(x)) ? sel.filter((x) => !xs.includes(x)) : [...new Set([...sel, ...xs])]);
@@ -270,7 +271,7 @@ export function VoidTxnButton({ id, batchId, label }: { id?: string; batchId?: s
 
 /** Giao dịch chưa ghi quỹ: chọn quỹ ngay trên dòng sổ (quỹ gợi ý theo phương thức đứng đầu) */
 export function SetFundSelect({ ids, funds, currency, suggested, label }: { ids: string[]; funds: FundOption[]; currency: "VND" | "USD"; suggested?: string; label: string }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const list = [...funds].sort((a, b) => Number(b.id === suggested) - Number(a.id === suggested) || Number(b.currency === currency) - Number(a.currency === currency));
   return (
     <select aria-label={`Quỹ của ${label}`} disabled={pending} value="" className="h-7 max-w-40 rounded border border-amber-400 bg-card px-1 text-amber-700"

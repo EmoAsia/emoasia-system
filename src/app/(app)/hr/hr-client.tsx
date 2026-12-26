@@ -2,7 +2,7 @@
 
 import { Check, Pencil, Plus, Printer, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import {
   addLeaveAdjustment, cancelLeave, createPayroll, decideLeave, deletePayroll, requestLeave, saveEmployee, savePayslip, setPayrollStatus,
@@ -12,6 +12,7 @@ import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useRun as useSafeRun } from "@/components/use-run";
 import {
   DEPARTMENT_LABEL, DEPARTMENTS, LEAVE_TYPE_LABEL, LEAVE_TYPES, workingDays, type Employee,
 } from "@/lib/hr/domain";
@@ -21,7 +22,7 @@ type Res = { ok?: boolean; error?: string; id?: string };
 
 /** Gọi server action từ nút bấm, báo toast */
 function useRun() {
-  const [pending, start] = useTransition();
+  const [pending, start] = useSafeRun();
   const router = useRouter();
   const run = (fn: () => Promise<Res>, msg: string, then?: (r: Res) => void) =>
     start(async () => {

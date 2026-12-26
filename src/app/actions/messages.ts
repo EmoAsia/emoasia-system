@@ -5,17 +5,20 @@ import { z } from "zod";
 import { audit, db } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
+import { recordInvoicesInMessage } from "@/lib/data/invoice-doc";
 import { recordMessage } from "@/lib/data/message-log";
 import { tripTarget } from "@/lib/data/trip-target";
+import type { DocMode } from "@/lib/domain/invoice";
 import { canManageTemplates, canMessageCustomer } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
+import { unknownVars } from "@/lib/domain/message";
 import type { ActionState } from "@/components/action-dialog";
 
 /**
  * Ghi lại tin đã gửi khách (khi người dùng bấm mở WhatsApp / email / sao chép).
  * Request đang "Mới" → tự chuyển "Đã liên hệ".
  */
-export async function logMessage(input: { requestId?: string; bookingId?: string; templateId?: string; channel: "WHATSAPP" | "EMAIL" | "COPY"; body: string }) {
+export async function logMessage(input: { requestId?: string; bookingId?: string; templateId?: string; channel: "WHATSAPP" | "EMAIL" | "COPY"; body: string; docMode?: DocMode }) {
   const user = await requireUser();
   const body = input.body.trim().slice(0, 10_000);
   if (!body) return { error: "Tin trống" };
@@ -28,6 +31,7 @@ export async function logMessage(input: { requestId?: string; bookingId?: string
 
   const s = await sql();
   await s.tx((q) => recordMessage(q, user, r, b, { templateId: tpl?.id, channel: input.channel, body }));
+  if (b) await recordInvoicesInMessage(user, b, body, input.docMode);
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -46,6 +50,9 @@ export async function saveTemplate(id: string | undefined, _: ActionState, form:
   if (!canManageTemplates(user)) return { error: "Bạn không có quyền" };
   const p = TemplateSchema.safeParse(Object.fromEntries(form));
   if (!p.success) return { fieldErrors: Object.fromEntries(p.error.issues.map((i) => [String(i.path[0]), i.message])) };
+  const wrong = { subject: unknownVars(p.data.subject), body: unknownVars(p.data.body) };
+  if (wrong.subject.length || wrong.body.length)
+    return { fieldErrors: Object.fromEntries(Object.entries(wrong).filter(([, x]) => x.length).map(([k, x]) => [k, `Không có biến ${x.map((n) => `{{${n}}}`).join(", ")}`])) };
   const v = { name: p.data.name, stage: p.data.stage || null, subject: p.data.subject || null, body: p.data.body, sort: p.data.sort, active: p.data.active === "on" };
   const q = (await sql()).query;
   if (id) {

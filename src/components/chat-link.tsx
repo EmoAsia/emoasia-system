@@ -1,7 +1,7 @@
 "use client";
 
 import { InfoTip } from "@/components/info-tip";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRightLeft, Download, Link2, MessageSquare, MoreHorizontal, Search, Unlink } from "lucide-react";
 import { toast } from "sonner";
@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useRun } from "@/components/use-run";
 import type { LinkableChat } from "@/lib/integrations/link";
 import { cn } from "@/lib/utils";
 
@@ -70,7 +71,7 @@ export function ChatRow({ c, action, muted }: { c: LinkableChat; action: React.R
 export function ChatLinkDialog({ requestId, variant = "outline" }: { requestId: string; variant?: "outline" | "default" }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const [ref, setRef] = useState("");
   const [err, setErr] = useState<string>();
   const { q, setQ, items } = useChatSearch(async (s) => {
@@ -142,7 +143,7 @@ export function ChatLinkDialog({ requestId, variant = "outline" }: { requestId: 
 /** Menu của 1 hội thoại trong mục Chat: chuyển sang request khác / gỡ khỏi chuyến đi */
 export function ChatThreadMenu({ conversationId, name }: { conversationId: string; name?: string }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const [moveOpen, setMoveOpen] = useState(false);
   const [ref, setRef] = useState("");
   const unlink = () =>

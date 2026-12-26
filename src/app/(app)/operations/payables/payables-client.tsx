@@ -2,7 +2,7 @@
 
 import { MethodSelect } from "@/components/method-select";
 import { MoneyInput } from "@/components/money-input";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronRight, Wallet } from "lucide-react";
 import { toast } from "sonner";
@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { UnverifiedBankConfirm } from "@/app/(app)/bookings/[id]/ops/ops-actions";
 import { FundSelect, type FundOption } from "@/components/fund-select";
 import { usePayFund } from "@/components/use-pay-fund";
+import { useRun } from "@/components/use-run";
 import { allocateTotal } from "@/lib/domain/finance/reports";
 import type { AgingRow } from "@/lib/domain/supplier-alerts";
 import { fmtDate } from "@/lib/domain/dates";
@@ -111,7 +112,7 @@ function GroupPay({ g, today, canPay, funds, methods}: { g: PayGroup; today: str
   const accountId = picked && g.prepaid ? g.prepaid.id : lastFund === g.prepaid?.id ? "" : lastFund;
   const [lump, setLump] = useState("");
   const askBank = g.bankUnverified && accountId !== g.prepaid?.id;
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const total = useMemo(() => Object.values(sel).reduce((t, x) => t + (x || 0), 0), [sel]);
   // Nhập tổng số tiền đã chuyển → chia vào các khoản, hạn sớm trước
   const split = () => {
@@ -195,7 +196,7 @@ function GroupRequest({ g, today, canPay }: { g: PayGroup; today: string; canPay
   const [dueDate, setDueDate] = useState(() => usable.map((i) => i.dueDate).filter(Boolean).sort()[0] ?? today);
   const [attachment, setAttachment] = useState("");
   const [note, setNote] = useState("");
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   useEffect(() => { if (g.bankUnverified) toast.warning(`TK ngân hàng của ${g.name} chưa xác minh — kế toán sẽ kiểm tra trước khi chi`, { id: `bank-${g.key}` }); }, [g.bankUnverified, g.key, g.name]);
   const total = Object.values(sel).reduce((t, x) => t + (x || 0), 0);
   return (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import { CheckCircle2, FileSpreadsheet, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { previewTemplateImport, runTemplateImport, type TemplatePreview } from "@/app/actions/catalog-template";
@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useRun } from "@/components/use-run";
 import { SIMPLE_NAMES, SIMPLE_TABS } from "@/lib/import/catalog-simple";
 import { TEMPLATE_TAB_LABEL, TEMPLATE_TABS } from "@/lib/import/catalog-template";
 import { cn } from "@/lib/utils";
@@ -36,7 +37,7 @@ export function TemplateImport() {
   const [done, setDone] = useState<RunResult | null>(null);
   const [showWarn, setShowWarn] = useState(true);
   const [open, setOpen] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
 
   const run = (kind: "preview" | "import") =>
     start(async () => {
@@ -206,7 +207,7 @@ export function TemplateImport() {
 export function GuideCsvImport() {
   const form = useRef<HTMLFormElement>(null);
   const [preview, setPreview] = useState<GuidePreview | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const run = (kind: "preview" | "import") =>
     start(async () => {
       const fd = new FormData(form.current!);

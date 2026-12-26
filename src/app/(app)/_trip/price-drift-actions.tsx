@@ -1,13 +1,13 @@
 "use client";
 
-import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useRun } from "@/components/use-run";
 import { resolvePriceDrift } from "@/app/actions/quotes";
 
 export function PriceDriftActions({ bookingId }: { bookingId: string }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const router = useRouter();
   const run = (price: boolean) => start(async () => {
     const r = await resolvePriceDrift(bookingId, price);

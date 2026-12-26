@@ -1,12 +1,13 @@
 import "server-only";
 import { diffDays } from "@/lib/domain/dates";
+import { BLOCK_KIND_LABEL } from "@/lib/domain/program";
 import { bookingToVnd, minMarginFor, sellingPriceRaw } from "@/lib/domain/finance";
 import { defaultMargins, marginForPrice, quoteTotals, type Quote, type QuoteLine } from "@/lib/domain/quote";
 import { shiftRooms } from "@/lib/domain/quote-auto";
 import { manualTotals, scalePaxLines } from "@/lib/domain/quote-price";
 import { lineCoster } from "@/lib/domain/quote-reprice";
 import { catalogTier, cleanTiers, shiftMargin, type PaxTier } from "@/lib/domain/quote-tiers";
-import { mentionsName, retripLines, tripDiffers, tripPeople, type TripNow, type TripSize } from "@/lib/domain/quote-source";
+import { mentionsName, retripLines, stripGreeting, tripDiffers, tripPeople, type TripNow, type TripSize } from "@/lib/domain/quote-source";
 import { quoteFromTour, singleSupplementCost, singleSupplementSell } from "@/lib/domain/tour";
 import type { Booking, ISODate, Lead } from "@/lib/domain/types";
 import type { QuoteOwnerRef } from "@/lib/domain/quote-owner";
@@ -134,9 +135,10 @@ export function draftFromOther(d: DB, src: Quote, customerName: string | undefin
   const clean = (s?: string) => (mentionsName(s, customerName) ? undefined : s);
   return {
     days, lines, kept, margins,
-    title: clean(src.title), introEn: clean(src.introEn),
+    title: clean(src.title), introEn: customerName ? clean(stripGreeting(src.introEn)) : src.introEn,
     blocks: d.quoteBlocks.filter((x) => x.quoteId === src.id),
     nameDays: customerName ? days.filter((x) => mentionsName(`${x.title ?? ""} ${x.descriptionEn ?? ""}`, customerName)).map((x) => x.dayNo) : [],
+    nameBlocks: customerName ? d.quoteBlocks.filter((x) => x.quoteId === src.id && mentionsName(`${x.title} ${x.bodyEn}`, customerName)).map((x) => x.title || BLOCK_KIND_LABEL[x.kind]) : [],
     singleSupplement: supplement(lines, margins.marginLand),
     money: money({ adults: info.adults, children: info.children, usdRate: d.settings.usdRate, currency: src.currency, ...margins }, lines),
   };

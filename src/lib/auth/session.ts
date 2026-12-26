@@ -10,6 +10,8 @@ import { sql } from "../data/sql";
  */
 export const SESSION_COOKIE = "emo_session";
 const SESSION_DAYS = 14;
+/** Còn dùng thì được gia hạn, nhưng quá N ngày từ lúc đăng nhập là phải đăng nhập lại */
+const MAX_DAYS = 90;
 /** Không mở app quá N ngày thì phải đăng nhập lại */
 const IDLE_DAYS = 7;
 /** Ghi last_seen_at tối đa 1 lần / N phút (tránh ghi DB mỗi lần mở trang) */
@@ -80,6 +82,24 @@ export async function sessionInfo(): Promise<SessionInfo | null> {
     if (own?.user_id !== r.impersonator_id) return null;
   }
   return { userId: r.user_id, impersonatorId: r.impersonator_id ?? undefined, expiresAt: r.expires_at };
+}
+
+/**
+ * Đang dùng app mà phiên còn dưới 7 ngày thì gia hạn tiếp, không để người mở app hằng ngày bị đăng xuất giữa buổi.
+ * Tối đa MAX_DAYS từ lúc đăng nhập; không áp cho phiên đăng nhập thay. Chỉ gọi trong route handler / action (ghi cookie).
+ */
+export async function renewSession(): Promise<void> {
+  const jar = await cookies();
+  const token = jar.get(SESSION_COOKIE)?.value;
+  if (!token) return;
+  const [r] = await (await sql()).query<{ expires_at: Date | string }>(
+    `UPDATE app.session SET expires_at = LEAST(now() + make_interval(days => ${SESSION_DAYS}), created_at + make_interval(days => ${MAX_DAYS}))
+      WHERE token_hash = $1 AND impersonator_id IS NULL AND expires_at > now() AND expires_at < now() + interval '7 days'
+        AND created_at + make_interval(days => ${MAX_DAYS}) > expires_at + interval '1 hour'
+      RETURNING expires_at`,
+    [sha256(token)],
+  );
+  if (r) jar.set(SESSION_COOKIE, token, cookieOpts(new Date(r.expires_at)));
 }
 
 /** Trả về user_id của phiên hợp lệ (chưa hết hạn), hoặc null */

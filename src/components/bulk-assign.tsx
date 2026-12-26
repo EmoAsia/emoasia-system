@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
+import { useRun } from "@/components/use-run";
 
 /**
  * Gán người cho nhiều dòng đã chọn (docs/UX-PLAN.md 2.10) — chạy action từng dòng như thao tác lẻ (server kiểm quyền từng dòng),
@@ -20,7 +21,7 @@ export function BulkAssign({ ids, label, options, run, consequence, onDone }: {
 }) {
   const router = useRouter();
   const [who, setWho] = useState("");
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const name = options.find((o) => o.value === who)?.label;
   return (
     <span className="flex items-center gap-2">
