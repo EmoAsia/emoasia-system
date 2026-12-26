@@ -182,6 +182,8 @@ export interface CheckItem {
   detail?: string;
 }
 
+/** Dòng của một yêu cầu đang chờ NCC trả lời; Chưa đặt = đã hỏi / đã đặt rồi dời ngày, phải trả lời lại theo ngày mới */
+export const awaitsSupplier = (s: Pick<OpsService, "status" | "pendingAction">) => (s.status === "REQUESTED" || s.status === "PENDING") && !s.pendingAction;
 /** Nội dung NCC đang thấy ở dòng dịch vụ (ngày, giờ, số lượng, tên). Trả lời từ trang mở sẵn mà nội dung đã đổi thì không nhận — NCC xác nhận ngày cũ mà app ghi vào ngày mới */
 export const askedKey = (s: Pick<OpsService, "date" | "checkOut" | "startTime" | "quantity" | "description">) => [s.date ?? "", s.checkOut ?? "", s.startTime ?? "", Number(s.quantity), s.description].join("|");
 

@@ -150,7 +150,8 @@ describe("NCC trả lời trong lúc điều hành đang sửa", () => {
     await q("UPDATE app.ops_service SET date = date + 30, check_out = check_out + 30, status = 'PENDING' WHERE id = $1", [s.id]);
     expect((await O.supplierRespond({ token, serviceId: s.id, reply: "CONFIRM", bookingRef: "OLD", seen })).error).toMatch(/vừa đổi/);
     expect((await svcs(b)).map((x) => [x.st, x.br])).toEqual([["PENDING", null]]);
-    expect(await O.supplierRespond({ token, serviceId: s.id, reply: "CONFIRM", bookingRef: "NEW", seen: await sees() })).toEqual({ ok: true });
+    expect((await O.supplierConfirmAll({ token, bookingRef: "OLD", seen: { [s.id]: seen } })).error).toMatch(/vừa đổi/);
+    expect(await O.supplierConfirmAll({ token, bookingRef: "NEW", seen: { [s.id]: await sees() } })).toEqual({ ok: true, count: 1 });
     expect((await svcs(b)).map((x) => [x.st, x.br])).toEqual([["BOOKED", "NEW"]]);
   });
   it("dòng Cần đổi / Cần huỷ: không gửi lại yêu cầu mang số cũ, NCC không xác nhận được qua link cũ", async () => {

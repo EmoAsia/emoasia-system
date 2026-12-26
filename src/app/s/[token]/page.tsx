@@ -6,7 +6,7 @@ import { isOutsideVisitor } from "@/lib/data/program-views";
 import { db } from "@/lib/data/repo";
 import { paxNote } from "@/lib/domain/guests";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
-import { askedKey, needsPassport, requestExtras, serviceQtyText } from "@/lib/domain/ops";
+import { askedKey, awaitsSupplier, needsPassport, requestExtras, serviceQtyText } from "@/lib/domain/ops";
 import type { OpsService } from "@/lib/domain/types";
 import { ConfirmAll, ReplyForm } from "./reply-form";
 
@@ -32,7 +32,7 @@ export default async function SupplierRequestPage({ params }: { params: Promise<
   const services = d.services.filter((s) => s.supplierRequestId === req.id);
   const travellers = d.travellers.filter((t) => t.bookingId === b.id);
   const trip = { flights: d.flights.filter((f) => f.bookingId === b.id), services: d.services.filter((s) => s.bookingId === b.id), travellers };
-  const waiting = services.filter((s) => s.status === "REQUESTED" && !s.pendingAction);
+  const waiting = services.filter(awaitsSupplier);
   const passports = services.some((s) => s.status !== "CANCELLED" && s.status !== "DECLINED" && !s.pendingAction && needsPassport(s));
   const operator = d.users.find((u) => u.id === (b.opsOwnerId ?? req.createdById));
   const closed = b.status === "CANCELLED" || b.opsStatus === "COMPLETED";
@@ -66,7 +66,8 @@ export default async function SupplierRequestPage({ params }: { params: Promise<
           {s.bookingRef && <p className="text-sm">Mã đặt chỗ: <b>{s.bookingRef}</b></p>}
           {s.driverInfo && <p className="text-sm">Lái xe: <b>{s.driverInfo}</b></p>}
           {s.pendingAction && <p className="text-sm text-amber-800">{s.pendingAction === "CANCEL" ? "Dịch vụ này đang huỷ, anh/chị liên hệ điều hành." : "Nội dung đang đổi, điều hành sẽ gửi lại yêu cầu mới."}</p>}
-          {!closed && s.status !== "CANCELLED" && !s.pendingAction && <ReplyForm key={s.status} token={token} serviceId={s.id} seen={askedKey(s)} defaultRef={s.bookingRef} booked={s.status === "BOOKED"} answered={s.status !== "REQUESTED"} today={todayISO()} driver={s.category === "TRANSPORT" ? s.driverInfo ?? "" : undefined} />}
+          {!closed && s.status === "PENDING" && !s.pendingAction && <p className="text-sm text-amber-800">Ngày hoặc nội dung đã đổi, anh/chị xem lại và trả lời giúp em.</p>}
+          {!closed && s.status !== "CANCELLED" && !s.pendingAction && <ReplyForm key={s.status} token={token} serviceId={s.id} seen={askedKey(s)} defaultRef={s.bookingRef} booked={s.status === "BOOKED"} answered={!awaitsSupplier(s)} today={todayISO()} driver={s.category === "TRANSPORT" ? s.driverInfo ?? "" : undefined} />}
         </section>
       ))}
       {!closed && b.endDate >= todayISO() && travellers.length > 0 && (

@@ -11,7 +11,7 @@ import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { bookingContact, guideIdOf, selectableSupplier, supplierKey as nameKey } from "@/lib/domain/suppliers";
-import { REPLY_TO_STATUS, SUPPLIER_REPLIES, allServicesBooked, askedKey, canRequestSupplier, groupBySupplier, supplierRequestMessage } from "@/lib/domain/ops";
+import { REPLY_TO_STATUS, SUPPLIER_REPLIES, allServicesBooked, askedKey, awaitsSupplier, canRequestSupplier, groupBySupplier, supplierRequestMessage } from "@/lib/domain/ops";
 import { rowsOf } from "@/lib/data/core-cache";
 import { notifyAllBooked, notifyOps, notifySales, opsRecipients, sendNotice } from "@/lib/data/trip-notify";
 import { newShareToken } from "@/lib/domain/program";
@@ -199,7 +199,7 @@ export async function supplierConfirmAll(input: { token: string; bookingRef?: st
   if (!p.success) return { error: "Dữ liệu không hợp lệ" };
   const d = await db();
   const req = d.supplierRequests.find((x) => x.token === p.data.token);
-  const rows = req ? d.services.filter((s) => s.supplierRequestId === req.id && s.status === "REQUESTED" && !s.pendingAction) : [];
+  const rows = req ? d.services.filter((s) => s.supplierRequestId === req.id && awaitsSupplier(s)) : [];
   if (!rows.length) return { error: "Không còn dịch vụ nào chờ xác nhận, vui lòng tải lại trang" };
   let count = 0;
   for (const s of rows) {
