@@ -25,7 +25,7 @@ const T = todayISO();
 const q = async <S = Record<string, unknown>,>(t: string, p?: unknown[]) => (await sql()).query<S>(t, p);
 const fd = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
 const U = {} as Record<"admin" | "manager" | "sales" | "sales2" | "ops" | "acc", User>;
-let sup = "", sup2 = "", n = 0;
+let sup = "", sup2 = "", fund = "", n = 0;
 
 async function mk(extra: Record<string, unknown> = {}) {
   const c: Record<string, unknown> = { code: `LIFE-${++n}`, customer_name: "Khach", sales_id: U.sales.id, ops_owner_id: U.ops.id, adults: 2, closed_at: T, start_date: addDays(T, 30), end_date: addDays(T, 34), land_tour_vn: 20_000_000, ops_status: "IN_PROGRESS", ...extra };
@@ -38,7 +38,7 @@ const svc = async (bookingId: string, status = "BOOKED", o: Record<string, unkno
   return (await q<{ id: string }>(`INSERT INTO app.ops_service (${k}) VALUES (${k.map((_, i) => `$${i + 1}`)}) RETURNING id`, Object.values(c)))[0].id;
 };
 const pay = (who: User, b: string, amount: number, kind = "DEPOSIT", o: Record<string, string> = {}) =>
-  actAs(who.id, () => B.addPayment(b, {}, fd({ date: T, currency: "VND", originalAmount: String(amount), kind, ...o })));
+  actAs(who.id, () => B.addPayment(b, {}, fd({ date: T, currency: "VND", originalAmount: String(amount), kind, accountId: fund, confirm: "on", ...o })));
 const cancel = (b: string, fee: number, who = U.sales, reason = "PLAN") => actAs(who.id, () => cancelBooking(b, {}, fd({ reason, fee: String(fee), note: "Hoãn" })));
 const view = async (b: string) => computeView(await db(), (await getBooking(b))!);
 const st = (id: string) => q<{ st: string; pa: string | null }>("SELECT status st, pending_action pa FROM app.ops_service WHERE id = $1", [id]).then((r) => r[0]);
@@ -55,6 +55,7 @@ beforeAll(async () => {
   const d = await db();
   const pick = (role: string, team?: string) => d.users.filter((u) => u.active && u.role === role && (!team || (u.teams ?? []).includes(team as never)));
   Object.assign(U, { admin: pick("ADMIN")[0], manager: pick("MANAGER")[0], sales: pick("SALES", "SALES")[0], sales2: pick("SALES", "SALES")[1], ops: pick("OPERATOR", "OPS")[0], acc: pick("ACCOUNTANT")[0] });
+  fund = d.finAccounts.find((a) => a.active && a.currency === "VND")!.id;
   [sup, sup2] = d.suppliers.filter((s) => selectableSupplier(s)).map((s) => s.id);
 }, 120_000);
 beforeEach(async () => { await q("DELETE FROM app.notification"); });
@@ -69,7 +70,7 @@ describe("trạng thái cọc theo tiền đã xác nhận", () => {
     const id = (await db()).finTxns.find((t) => t.bookingId === b)!.id;
     await actAs(U.acc.id, () => flagCustomerPayments([id], "Chưa thấy"));
     expect(await state()).toBe("NONE");
-    await actAs(U.acc.id, () => confirmCustomerPayments([id]));
+    await actAs(U.acc.id, () => confirmCustomerPayments([{ id, accountId: fund }]));
     expect(await state()).toBe("PAID");
     await actAs(U.admin.id, () => voidTxn({ id }, "Nhầm"));
     expect(await state()).toBe("NONE");
@@ -96,7 +97,7 @@ describe("huỷ booking", () => {
     expect(told.find((x) => x.user_id === U.ops.id)?.text).toMatch(/2 dịch vụ cần huỷ với NCC/);
     expect(told.find((x) => x.user_id === U.acc.id)?.text).toMatch(/phải hoàn khách 4\.000\.000đ/);
     // Không còn đợt phải thu
-    expect(d.paymentDues.filter((x) => x.bookingId === b)).toEqual([]);
+    expect(f.dues).toEqual([]);
     // Hoàn khách xong → hết nợ, doanh thu vẫn là phí huỷ
     await pay(U.acc, b, 4_000_000, "REFUND");
     expect((await view(b)).finance).toMatchObject({ revenue: 2_000_000, refundDue: 0, paid: 2_000_000 });
@@ -155,8 +156,8 @@ describe("huỷ booking", () => {
     await q("DELETE FROM app.notification");
     await actAs(U.ops.id, () => B.patchServices(b, [s], { status: "CANCELLED" }));
     expect((await q("SELECT 1 FROM app.notification WHERE user_id = $1", [U.acc.id])).length).toBe(1);
-    expect((await actAs(U.acc.id, () => R.markPaid([id!], { date: T }))).error).toMatch(/đã huỷ/);
-    expect(await actAs(U.acc.id, () => R.markPaid([id!], { date: T }, true))).toEqual({ count: 1 });
+    expect((await actAs(U.acc.id, () => R.markPaid([id!], { date: T, accountId: fund }))).error).toMatch(/đã huỷ/);
+    expect(await actAs(U.acc.id, () => R.markPaid([id!], { date: T, accountId: fund }, true))).toEqual({ count: 1 });
   });
 
   it("huỷ xong với NCC → hoàn tất được dù không còn dịch vụ; hoàn khách sau đó vẫn trừ vào lãi tour", async () => {

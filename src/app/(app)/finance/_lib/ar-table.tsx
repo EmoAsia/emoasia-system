@@ -68,7 +68,7 @@ export function ArTable({ rows, byBucket, total, users, bookings }: { rows: ArRo
                           <TableCell>{users.get(b.salesId)?.name}</TableCell>
                           <TableCell className="text-xs">
                             {r.xs.map((x) => (
-                              <div key={x.label + x.dueDate}>{x.label}: {money(x.amount)} · hạn {fmtDate(x.dueDate)}</div>
+                              <div key={x.label + x.dueDate}>{x.label}: {money(x.amount)} · hạn {fmtDate(x.dueDate)}{x.waiting && <span className="text-amber-700"> · chờ xác nhận tiền về</span>}</div>
                             ))}
                           </TableCell>
                           <TableCell className="text-right font-medium tabular-nums">{money(r.total)}</TableCell>

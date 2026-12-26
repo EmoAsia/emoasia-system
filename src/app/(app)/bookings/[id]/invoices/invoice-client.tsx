@@ -19,7 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { fmtDate } from "@/lib/domain/dates";
 import {
   DOC_MODES, DOC_MODE_LABEL, INSTALLMENT_PART_LABEL, INVOICE_CURRENCIES, INVOICE_GROUPS, INVOICE_GROUP_LABEL,
-  computeInvoice, fmtInv, lineTotal, newInstallmentId, priceGap, toVnd,
+  computeInvoice, fmtInv, invoiceInCurrency, lineTotal, newInstallmentId, priceGap, toVnd,
   type CustomerInvoice, type Installment, type InstallmentPart, type InvoiceDocData, type InvoiceLine,
 } from "@/lib/domain/invoice";
 import { DUE_TONE, installmentBadge } from "@/lib/invoice-labels";
@@ -29,10 +29,18 @@ import { cn } from "@/lib/utils";
 
 const money = (n: number) => Math.round(n).toLocaleString("vi-VN");
 
-/** Tạo invoice mới (USD mặc định, hoặc VND) rồi mở trình soạn */
-export function NewInvoiceButton({ bookingId, label = "Tạo invoice", size = "sm", variant = "outline" }: { bookingId: string; label?: string; size?: "sm" | "default"; variant?: "outline" | "default" }) {
+/** Tạo invoice mới rồi mở trình soạn: bấm nút = theo tiền tệ booking, tiền tệ khác nằm trong menu */
+export function NewInvoiceButton({ bookingId, currency, more, label = "Tạo invoice", size = "sm", variant = "outline" }: {
+  bookingId: string;
+  /** Tiền tệ booking */
+  currency: "USD" | "VND";
+  /** Booking đã có invoice: bản mới chỉ gồm phần chưa có invoice */
+  more?: boolean;
+  label?: string; size?: "sm" | "default"; variant?: "outline" | "default";
+}) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const other = currency === "USD" ? "VND" : "USD";
   const go = (cur: "USD" | "VND") =>
     start(async () => {
       const r = await createInvoice(bookingId, cur);
@@ -41,15 +49,18 @@ export function NewInvoiceButton({ bookingId, label = "Tạo invoice", size = "s
       openInvoiceSheet(bookingId, r.id);
     });
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button size={size} variant={variant} disabled={pending}><FilePlus2 /> {label} <ChevronDown className="size-3.5" /></Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem onSelect={() => go("USD")}>Invoice USD</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => go("VND")}>Invoice VND</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <span className="inline-flex items-center">
+      {more && <InfoTip>Invoice mới gồm phần giá bán chưa có trong invoice nào; đã đủ thì là phát sinh ngoài giá bán. Tách theo người trả: sửa invoice đang có còn phần của người thứ nhất, rồi tạo invoice mới cho phần còn lại.</InfoTip>}
+      <Button size={size} variant={variant} disabled={pending} className="rounded-r-none" onClick={() => go(currency)}><FilePlus2 /> {label}</Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button size={size} variant={variant} disabled={pending} className="rounded-l-none border-l-0 px-1.5" aria-label="Tiền tệ khác"><ChevronDown className="size-3.5" /></Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => go(other)}>Invoice {other}</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </span>
   );
 }
 
@@ -129,6 +140,15 @@ export function InvoiceEditor({
       }],
     });
   };
+  /** Đổi tiền tệ: quy đơn giá, giảm trừ, số tiền đợt theo tỷ giá trên invoice — không thì $349 thành 349 VND */
+  const changeCurrency = (to: Draft["currency"]) => {
+    if (to === d.currency) return;
+    if (!(d.fxRate > 0)) return void toast.error("Nhập tỉ giá trước khi đổi tiền tệ");
+    if (payments.length && !confirm(`Khách đã trả ${f(calc.received)} cho invoice này. Vẫn đổi sang ${to}?`)) return;
+    const before = d, wasDirty = dirty;
+    set(invoiceInCurrency(d, to));
+    toast.success(`Đã quy đổi theo tỉ giá ${money(d.fxRate)}`, { action: { label: "Hoàn tác", onClick: () => { setD(before); setDirty(wasDirty); } } });
+  };
   const url = token && typeof window !== "undefined" ? `${window.location.origin}/i/${token}` : token ? `/i/${token}` : "";
   const docData: InvoiceDocData = invoiceDocData({ inv: { ...inv, ...d, title: d.title || undefined, billTo: d.billTo?.name ? d.billTo : undefined }, calc }, booking, today, d.docMode);
   const gap = priceGap(otherInvoicesVnd + (inv.status === "VOID" ? 0 : toVnd(d, calc.total)), booking.price);
@@ -188,7 +208,7 @@ export function InvoiceEditor({
               <div className="grid gap-1.5"><Label htmlFor="inv-date">Ngày xuất</Label><Input id="inv-date" type="date" value={d.issuedDate} disabled={!editable} onChange={(e) => set({ issuedDate: e.target.value })} /></div>
               <div className="grid gap-1.5">
                 <Label htmlFor="inv-cur">Tiền tệ</Label>
-                <select id="inv-cur" className="h-9 rounded-md border bg-card px-2 text-sm" value={d.currency} disabled={!editable} onChange={(e) => set({ currency: e.target.value as Draft["currency"] })}>
+                <select id="inv-cur" className="h-9 rounded-md border bg-card px-2 text-sm" value={d.currency} disabled={!editable} onChange={(e) => changeCurrency(e.target.value as Draft["currency"])}>
                   {INVOICE_CURRENCIES.map((c) => <option key={c}>{c}</option>)}
                 </select>
               </div>
