@@ -435,7 +435,7 @@ function ChangeCustomerFields({ e, current, hasBooking }: { e: Record<string, st
       </Field>
       {target && (
         <p className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
-          Request{hasBooking ? " và booking" : ""} chuyển sang <b>{target.name}</b>. Tên / SĐT / email{hasBooking ? " / quốc tịch" : ""} lấy theo hồ sơ mới.
+          Request{hasBooking ? " và booking" : ""} chuyển sang <b>{target.name}</b>. Tên / SĐT / email{hasBooking ? " / quốc tịch" : ""} lấy theo hồ sơ mới; hồ sơ mới thiếu ô nào thì giữ thông tin đang có.
         </p>
       )}
       {current && current.otherTrips === 0 && (

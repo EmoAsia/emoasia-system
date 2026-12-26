@@ -1,9 +1,9 @@
 import { newBatch, writeFollowUp } from "../data/request-state";
 import { writeInternalNote, writeNewRequest } from "../data/trip-writes";
-import { notifyRequestAssigned } from "../data/trip-notify";
+import { notifyRequestAssigned, notifySharedCustomer } from "../data/trip-notify";
 import { buildTourCode, salesTag } from "../domain/code";
 import { normalizeNationality } from "../domain/countries";
-import { resolveCustomer } from "../data/customers";
+import { openTripSales, resolveCustomer } from "../data/customers";
 import type { Query } from "../data/sql";
 import type { ISODate, User } from "../domain/types";
 import { can, canEditRequest, canOpenTrip, canSeeTrip, isSalesTeam } from "../rbac";
@@ -116,13 +116,15 @@ export async function createRequest(c: ToolCtx, tx: Tx, a: CreateRequestArgs) {
     refPackage: a.refPackage?.trim() || undefined, customerNotes: a.customerNotes?.trim() || undefined,
   };
   const code = sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: customerName, days: v.days, pax: v.pax }) : undefined;
-  let match = false;
+  let customer: string | undefined;
   const id = await tx(async (q) => {
-    const cus = await resolveCustomer(q, c.d.customers, { name: customerName, phone: v.phone, email: v.email, nationality });
-    match = cus.matched;
+    // Trùng SĐT / email: gắn khách cũ, trả tên khách đó để AI báo lại người dùng
+    const cus = await resolveCustomer(q, c.d.customers, { name: customerName, phone: v.phone, email: v.email, nationality }, { confirmed: true });
+    if (cus.matched) customer = cus.name;
     const rid = await writeNewRequest(q, v, { customerId: cus.id, salesId: sales?.id, code, today: c.today });
     await notifyRequestAssigned(q, u, sales?.id, { id: rid, customerName, code }, " mới");
+    await notifySharedCustomer(q, u, sales?.id, { id: rid, customerName }, openTripSales(c.d, cus.id, c.today));
     return rid;
   });
-  return { ok: true, code: code ?? null, sales: sales?.name ?? null, returningCustomer: match, url: link(c, leadUrl({ id })) };
+  return { ok: true, code: code ?? null, sales: sales?.name ?? null, returningCustomer: !!customer, customer, url: link(c, leadUrl({ id })) };
 }

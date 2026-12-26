@@ -216,7 +216,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
       {
         title: "Hội thoại Pancake (lead)",
         description:
-          "Danh sách hội thoại Pancake (tin nhắn / bình luận Facebook…) như trang Pancake chat: khách, trạng thái, tin cuối, sales được gán, request đã gắn. Quản lý: mọi hội thoại; Sales: hội thoại gán cho mình. SĐT / email trong tin bị che.",
+          "Danh sách hội thoại Pancake (tin nhắn / bình luận Facebook…) như trang Pancake Leads: khách, trạng thái, tin cuối, sales được gán, request đã gắn. Quản lý: mọi hội thoại; Sales: hội thoại gán cho mình. SĐT / email trong tin bị che.",
         inputSchema: {
           status: z.enum(LEAD_FILTERS).optional().describe("NEW = chưa xử lý (mặc định), DONE = đã tạo / gắn request, IGNORED = bỏ qua, ALL"),
           query: z.string().max(200).optional().describe("Tìm theo tên khách, mã request, nội dung tin"),

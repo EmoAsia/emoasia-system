@@ -7,8 +7,9 @@ import { findCustomers } from "@/app/actions/requests";
 import type { CustomerOption } from "@/lib/data/customers";
 import { CustomerKindBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { customerHistory } from "@/lib/domain/customer";
 import { cn } from "@/lib/utils";
 
 export type { CustomerOption };
@@ -58,11 +59,12 @@ export function CustomerPicker({
 
   useEffect(() => {
     const q = search.trim();
+    const n = ++seq.current;
     if (q.length < 2) {
       setResults([]);
+      setLoading(false);
       return;
     }
-    const n = ++seq.current;
     setLoading(true);
     const t = setTimeout(async () => {
       const r = await findCustomers(q).catch(() => []);
@@ -91,7 +93,7 @@ export function CustomerPicker({
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <b className="truncate text-sm">{c.name}</b>
             <CustomerKindBadge kind={c.kind} />
-            <span className="text-xs text-muted-foreground">{c.trips} chuyến</span>
+            <span className="text-xs text-muted-foreground">{customerHistory(c)}</span>
           </div>
           <p className="truncate text-xs text-muted-foreground">
             {contactOf(c)}
@@ -128,15 +130,15 @@ export function CustomerPicker({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button id={id} type="button" variant="outline" role="combobox" aria-expanded={open} className="h-9 w-full justify-start px-3 font-normal text-muted-foreground">
-          <Search className="opacity-60" /> Tìm khách có sẵn: tên, SĐT, email…
+          <Search className="opacity-60" /> <span className="truncate">Tìm khách: tên, SĐT, email…</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-[min(32rem,calc(100vw-2rem))] p-0" align="start">
         <Command shouldFilter={false}>
           <CommandInput placeholder="Tên, SĐT hoặc email…" value={search} onValueChange={setSearch} />
           <CommandList className="max-h-80">
-            {search.trim().length >= 2 && !loading && <CommandEmpty>Không thấy khách nào khớp.</CommandEmpty>}
-            {results.length > 0 && (
+            {loading ? <p className="px-3 py-3 text-sm text-muted-foreground">Đang tìm…</p> : search.trim().length >= 2 && results.length === 0 && <p className="px-3 py-3 text-sm text-muted-foreground">Không thấy khách nào khớp.</p>}
+            {!loading && results.length > 0 && (
               <CommandGroup heading="Khách hàng">
                 {results.map((c) => (
                   <CommandItem key={c.id} value={c.id} onSelect={() => pick({ kind: "existing", customer: c })} className="gap-3">
@@ -150,13 +152,14 @@ export function CustomerPicker({
                     <span className="shrink-0 text-right text-xs text-muted-foreground">
                       {c.nationality || "—"}
                       <br />
-                      {c.trips} chuyến
+                      {customerHistory(c)}
                     </span>
                   </CommandItem>
                 ))}
               </CommandGroup>
             )}
-            {allowNew && (
+            {/* Đang tìm thì chưa có dòng Khách mới: gõ tên rồi Enter ngay là tạo trùng hồ sơ */}
+            {allowNew && !loading && (
               <CommandGroup className={cn(results.length > 0 && "border-t")}>
                 <CommandItem value="__new" onSelect={() => pick({ kind: "new", name: search.trim() || undefined })} className="font-medium text-primary">
                   <UserPlus /> Khách mới{search.trim() ? `: ${search.trim()}` : ""}

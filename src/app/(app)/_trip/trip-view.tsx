@@ -20,6 +20,8 @@ import { CustomerKindBadge, FollowUpAlert, ToneBadge } from "@/components/status
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Contact } from "@/components/contact";
+import { otherTripsOf } from "@/lib/data/customers";
 import { computeView, db } from "@/lib/data/repo";
 import { CANCEL_REASON_LABEL } from "@/lib/domain/booking-state";
 import { addDays, diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
@@ -33,7 +35,6 @@ import {
 } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { cn, FLAT_CARDS } from "@/lib/utils";
-import { Contact } from "@/components/contact";
 import { FollowUpEntryActions, FollowUpForm } from "@/components/follow-up-form";
 import { PriorityStar, ReschedulePopover } from "@/components/follow-up-quick";
 import { lostText } from "@/lib/domain/lost";
@@ -47,7 +48,7 @@ import { openRevision, bookingQuoteUrl, bookingUrl, leadQuoteUrl, leadUrl, reque
 import { quotesOfOwner } from "@/lib/domain/quote-owner";
 import { QuotesCard } from "./quotes-card";
 import { renderTemplate } from "@/lib/domain/message";
-import { customerKind, customerKindOf } from "@/lib/domain/customer";
+import { customerKind, customerKindOf, returningLabel } from "@/lib/domain/customer";
 import { chatCountForRequest } from "@/lib/integrations/chat";
 import { hasChatChannels } from "@/lib/integrations/leads";
 import { adInfoMap, adLabel } from "@/lib/integrations/ads";
@@ -104,7 +105,8 @@ export async function TripView({ id, section, scope, content, quoteId }: {
   const customer = d.customers.find((c) => c.id === r.customerId);
   // Quốc tịch là thông tin của khách hàng: form sửa / chốt lấy theo hồ sơ khách
   const rCus = { ...r, nationality: customer?.nationality ?? r.nationality };
-  const otherTrips = customer ? d.requests.filter((x) => x.customerId === customer.id && x.id !== r.id) : [];
+  const others = otherTripsOf(d, customer?.id, r.id);
+  const returning = returningLabel(others);
   const kind = customer ? customerKindOf(customer.id, d.requests, new Map(d.bookings.map((x) => [x.id, x]))) : customerKind(b ? [b] : []);
   const fus = d.followUps.filter((f) => f.requestId === r.id);
   const docs = b ? d.documents.filter((x) => x.bookingId === b.id) : d.documents.filter((x) => x.requestId === r.id && !x.bookingId);
@@ -176,14 +178,14 @@ export async function TripView({ id, section, scope, content, quoteId }: {
     <div className="space-y-8">
       <div className="grid gap-x-10 gap-y-8 md:grid-cols-2">
         <Section
-          title={<span className="flex items-center gap-2">Khách {otherTrips.length ? <Pill tone="violet">Khách quay lại · {otherTrips.length} chuyến khác</Pill> : <Pill>Khách mới</Pill>}</span>}
+          title={<span className="flex items-center gap-2">Khách {returning ? <Pill tone={returning.tone}>{returning.text}</Pill> : <Pill>Khách mới</Pill>}</span>}
           action={
             <>
-              {editReq && (
+              {editReq && (!bk || canEditBookingSales(user, bk)) && (
                 <ChangeCustomerDialog
                   requestId={r.id}
-                  current={customer ? { id: customer.id, name: customer.name, otherTrips: otherTrips.length } : undefined}
-                  hasBooking={false}
+                  current={customer ? { id: customer.id, name: customer.name, otherTrips: others.requests } : undefined}
+                  hasBooking={!!bk}
                 />
               )}
               {customer && canViewCustomers(user) && <Button asChild variant="ghost" size="sm"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button>}
@@ -281,7 +283,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
                         {editReq && (
                           <ChangeCustomerDialog
                             requestId={r.id}
-                            current={customer ? { id: customer.id, name: customer.name, otherTrips: d.requests.filter((x) => x.customerId === customer.id && x.id !== r.id).length } : undefined}
+                            current={customer ? { id: customer.id, name: customer.name, otherTrips: others.requests } : undefined}
                             hasBooking={!!b}
                           />
                         )}
@@ -293,7 +295,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
                       ["Phone", <Contact key="p" kind="phone" value={b?.phone ?? r.phone} />],
                       ["Email", <Contact key="e" kind="email" value={b?.email ?? r.email} />],
                       ["Quốc tịch", b?.nationality ?? customer?.nationality ?? r.nationality ?? "—"],
-                      ["Lịch sử", otherTrips.length ? <ToneBadge t="violet">Khách quay lại · {otherTrips.length} chuyến khác</ToneBadge> : "Khách mới"],
+                      ["Lịch sử", returning ? <ToneBadge t={returning.tone}>{returning.text}</ToneBadge> : "Khách mới"],
                     ]} />
                   </section>
                   <section className={cn("space-y-3", !b && "p-4 md:p-5")}>
@@ -521,7 +523,8 @@ export async function TripView({ id, section, scope, content, quoteId }: {
               {!bk && (stage === "LEAD" || stage === "QUOTE") && editReq && user.role !== "MARKETING" && (
                 <ConvertDialog
                   usdRate={d.settings.usdRate}
-                  key={bookable.map((x) => x.id + (x.agreed ?? "")).join() || "manual"}
+                  // Sửa request / gửi RV mới → hộp thoại điền lại theo số liệu mới
+                  key={JSON.stringify([bookable.map((x) => [x.id, x.agreed]), r.customerName, r.travelStart, r.days, r.pax, r.code, r.salesId, rCus.nationality])}
                   r={rCus}
                   label="Tạo booking"
                   variant="outline"

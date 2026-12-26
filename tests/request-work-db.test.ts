@@ -9,7 +9,8 @@ vi.mock("@/lib/session", () => ({ requireUser: async () => S.user, currentUser: 
 import { logMessage } from "@/app/actions/messages";
 import { followUpQueue } from "@/app/actions/quick";
 import { closeRequests, markFollowedUp, rescheduleFollowUp, setRequestPriority, undoRequestWork } from "@/app/actions/request-work";
-import { addFollowUp, assignRequestSales, convertToBooking, createRequest, deleteFollowUp, setRequestStatus, updateRequest } from "@/app/actions/requests";
+import { addFollowUp, assignRequestSales, changeRequestCustomer, convertToBooking, createRequest, deleteFollowUp, linkRequestBooking, setRequestStatus, updateRequest } from "@/app/actions/requests";
+import { confirmProgram } from "@/app/actions/program";
 import { db } from "@/lib/data/repo";
 import { insertRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
@@ -46,6 +47,25 @@ describe("đóng và mở lại", () => {
     expect(await at(id)).toMatchObject({ status: "FOLLOW_UP", next: today, code: null, reason: null, lost: null });
     const logs = await q<{ d: { before: { lostReason: string } } }>("SELECT detail AS d FROM app.audit_log WHERE entity_id = $1 AND action = 'status' ORDER BY created_at", [id]);
     expect(logs[1].d.before.lostReason).toBe("vượt ngân sách");
+  });
+  it("hộp Trạng thái chỉ đổi ngày → ghi là dời hẹn; giữ ngày quá hạn thì được, chọn ngày đã qua thì chặn", async () => {
+    S.user = sales;
+    const id = await mk({ nextFollowUpAt: addDays(today, -2) });
+    expect((await setRequestStatus(id, {}, fd({ status: "QUOTED", nextFollowUpAt: addDays(today, -1) }))).fieldErrors).toHaveProperty("nextFollowUpAt");
+    expect((await setRequestStatus(id, {}, fd({ status: "FOLLOW_UP", nextFollowUpAt: addDays(today, -2) }))).ok).toBe(true);
+    expect((await setRequestStatus(id, {}, fd({ status: "FOLLOW_UP", nextFollowUpAt: addDays(today, 4) }))).ok).toBe(true);
+    expect(await at(id)).toMatchObject({ status: "FOLLOW_UP", next: addDays(today, 4) });
+    expect((await q<{ action: string }>("SELECT action FROM app.audit_log WHERE entity_id = $1 ORDER BY created_at", [id])).map((x) => x.action)).toEqual(["status", "reschedule"]);
+  });
+  it("khách bấm xác nhận trên link: request đã đóng mở lại, còn mở thì kéo hẹn về hôm nay", async () => {
+    const lost = await mk({ status: "LOST", lostCode: "NO_REPLY", lostAt: today }), open = await mk({ nextFollowUpAt: addDays(today, 6) });
+    for (const [i, id] of [lost, open].entries()) {
+      const token = `${"ab"[i]}`.repeat(24);
+      await insertRow((await sql()).query, "quote", { requestId: id, revision: 1, status: "SENT", sentAt: new Date(), shareToken: token, title: "Tour", adults: 2, children: 0, startDate: addDays(today, 60), pricePerPax: 5_000_000, pricePerPaxUsd: 200, usdRate: 25_000 });
+      expect(await confirmProgram({ token, name: "Vera" })).toEqual({ ok: true });
+    }
+    expect(await at(lost)).toMatchObject({ status: "FOLLOW_UP", next: today, code: null, lost: null });
+    expect(await at(open)).toMatchObject({ status: "QUOTED", next: today });
   });
 });
 
@@ -165,6 +185,10 @@ describe("sửa request", () => {
     expect((await updateRequest(id, {}, fd({ ...was, customerNotes: "ăn chay", was: JSON.stringify(was) }))).ok).toBe(true);
     const r = (await db()).requests.find((x) => x.id === id)!;
     expect(r).toMatchObject({ salesId: sales.id, customerNotes: "ăn chay" });
+    // Dữ liệu cũ sai định dạng (email nhập từ sheet) không làm mất lớp chống đè
+    const bad = { ...was, email: "không có" };
+    expect((await updateRequest(id, {}, fd({ ...bad, email: "a@b.co", was: JSON.stringify(bad) }))).ok).toBe(true);
+    expect((await db()).requests.find((x) => x.id === id)).toMatchObject({ salesId: sales.id, customerNotes: "ăn chay", email: "a@b.co" });
     // Chọn sales khác trên form cũ → báo tải lại
     expect((await updateRequest(id, {}, fd({ ...was, salesId: other.id, was: JSON.stringify(was) }))).fieldErrors).toHaveProperty("salesId");
   });
@@ -186,6 +210,23 @@ describe("sửa request", () => {
     const got = await q<{ user_id: string; request_id: string | null; text: string }>("SELECT user_id, request_id, text FROM app.notification WHERE text LIKE '%Mr. Chuyển Tay%' ORDER BY request_id NULLS LAST");
     expect(got.map((n) => [n.user_id, n.request_id])).toEqual([[other.id, id], [sales.id, null]]);
     expect(got[1].text).toContain(other.name);
+  });
+});
+
+describe("request đã có booking", () => {
+  it("nối booking: request chưa chia sales tính cho sales của booking; người ngoài booking không đổi khách được", async () => {
+    const id = await mk({ salesId: undefined, status: "CONTACTED", customerName: "Ms. Nối" });
+    const booking = await insertRow((await sql()).query, "booking", { code: "WORK-LINK", salesId: sales.id, customerName: "Ms. Nối", adults: 2, children: 0, closedAt: today, startDate: addDays(today, 30), endDate: addDays(today, 33), landTourVN: 1, landTourIntl: 0, airfare: 0, status: "ACTIVE", opsStatus: "NOT_SENT" });
+    S.user = admin;
+    expect((await linkRequestBooking(id, booking)).ok).toBe(true);
+    expect((await db()).requests.find((x) => x.id === id)).toMatchObject({ salesId: sales.id, status: "WON" });
+    // Booking bàn giao cho sales khác: người giữ request cũ không ghi đè khách của booking
+    await q("UPDATE app.booking SET sales_id = $2 WHERE id = $1", [booking, other.id]);
+    S.user = sales;
+    const to = await insertRow((await sql()).query, "customer", { name: "Ms. Khách Khác" });
+    await mk({ customerId: to });
+    expect((await changeRequestCustomer(id, {}, fd({ customerId: to }))).error).toMatch(/booking/);
+    expect((await q("SELECT customer_name FROM app.booking WHERE id = $1", [booking]))[0]).toEqual({ customer_name: "Ms. Nối" });
   });
 });
 

@@ -5,20 +5,22 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { audit, db, getUser } from "@/lib/data/repo";
 import { insertRow } from "@/lib/data/rows";
-import { notifyRequestAssigned } from "@/lib/data/trip-notify";
+import { ChatTaken, attachChat, attachSamePerson } from "@/lib/data/chat-writes";
+import { notifyRequestAssigned, notifySharedCustomer } from "@/lib/data/trip-notify";
 import { sql } from "@/lib/data/sql";
 import { buildTourCode, findRequestByRef, salesTag } from "@/lib/domain/code";
-import { canSeeCustomer, resolveCustomer } from "@/lib/data/customers";
+import { canSeeCustomer, conflictNotice, customerChoice, duplicateCustomerError, openTripSales, resolveCustomer } from "@/lib/data/customers";
 import { todayISO } from "@/lib/domain/dates";
 import { parsePaxRange } from "@/lib/domain/pax-range";
-import { contactConflictNotice } from "@/lib/domain/customer";
+import { stateAfter } from "@/lib/domain/request-list";
+import { lockRequest, saveState } from "@/lib/data/request-state";
 import { toursData } from "@/lib/data/tours";
-import { chatLeadScope, isSalesTeam } from "@/lib/rbac";
-import { isChatAssignedTo } from "@/lib/integrations/leads";
-import type { User } from "@/lib/domain/types";
+import { canLinkChat, chatLeadScope, isSalesTeam } from "@/lib/rbac";
+import { isIgnoreReason, type IgnoreReason } from "@/lib/inbox";
+import { hasPancakeStaff, mayHandleChat } from "@/lib/integrations/leads";
 import { requireUser } from "@/lib/session";
 
-export type LeadFormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; requestId?: string; notice?: string };
+export type LeadFormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; requestId?: string; notice?: string; noticeHref?: string };
 
 const opt = z.string().trim().optional().transform((v) => (v ? v : undefined));
 const optInt = z
@@ -61,13 +63,6 @@ function fieldErrors(e: z.ZodError): Record<string, string> {
   return out;
 }
 
-/** Được xử lý hội thoại này không: quản lý → mọi hội thoại; Sales → chỉ hội thoại Pancake gán cho mình */
-async function mayHandle(user: User, conversationId: string): Promise<"ALL" | "MINE" | undefined> {
-  const scope = chatLeadScope(user);
-  if (scope === "MINE" && !(await isChatAssignedTo(conversationId, user.id))) return undefined;
-  return scope;
-}
-
 function touch() {
   revalidatePath("/", "layout");
 }
@@ -75,7 +70,7 @@ function touch() {
 /** Tạo request từ hội thoại Pancake, gán sales, báo cho sales được gán */
 export async function createLeadFromChat(conversationId: string, _: LeadFormState, form: FormData): Promise<LeadFormState> {
   const user = await requireUser();
-  const scope = await mayHandle(user, conversationId);
+  const scope = await mayHandleChat(user, conversationId);
   if (!scope) return { error: "Bạn không có quyền xử lý lead" };
   const parsed = LeadSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
@@ -87,23 +82,20 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
   if (!sales || (scope === "ALL" && !isSalesTeam(sales))) return { fieldErrors: { salesId: "Sales không hợp lệ (cần thuộc team Sales)" } };
   const code = manualCode ?? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax });
   const d = await db();
-  const pickedId = String(form.get("customerId") ?? "").trim() || undefined;
-  if (pickedId && !canSeeCustomer(user, pickedId, d.requests)) return { error: "Không tìm thấy khách hàng đã chọn" };
+  const choice = customerChoice(form);
+  if (choice.customerId && !canSeeCustomer(user, choice.customerId, d)) return { error: "Không tìm thấy khách hàng đã chọn" };
   const s = await sql();
   let returning = false;
-  let notice: string | undefined;
-  const result = await s.tx(async (q) => {
-    // Khoá hội thoại: chỉ tạo lead khi còn "mới" / "đã bỏ qua" (chống bấm 2 lần / 2 người cùng xử lý)
-    const [conv] = await q<{ id: string }>(
-      "SELECT id FROM app.chat_conversation WHERE id = $1::uuid AND status IN ('NEW','IGNORED') FOR UPDATE",
-      [conversationId],
-    );
-    if (!conv) return null;
+  let clash: ReturnType<typeof conflictNotice> = {};
+  const made = await s.tx(async (q) => {
+    // Khoá hội thoại: chỉ tạo khi còn Mới / Đã bỏ qua (chống bấm 2 lần / 2 người cùng xử lý)
+    const [conv] = await q("SELECT id FROM app.chat_conversation WHERE id = $1::uuid AND status IN ('NEW','IGNORED') FOR UPDATE", [conversationId]);
+    if (!conv) throw new ChatTaken();
     const { nationality, ...rest } = v;
-    const cus = await resolveCustomer(q, d.customers, { name: v.customerName, phone: v.phone, email: v.email, nationality }, pickedId, form.get("newCustomer") === "1");
+    const cus = await resolveCustomer(q, d.customers, { name: v.customerName, phone: v.phone, email: v.email, nationality }, choice);
     returning = cus.matched;
-    notice = contactConflictNotice(cus.conflicts ?? []);
-    const requestId = await insertRow(q, "request", {
+    clash = conflictNotice(user, d, cus.conflicts);
+    const id = await insertRow(q, "request", {
       ...rest,
       customerId: cus.id,
       salesId: sales.id,
@@ -112,53 +104,105 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
       status: "NEW",
       legacySource: "2026",
     });
-    if (note) await insertRow(q, "internal_note", { requestId, authorId: user.id, body: note });
-    await q(
-      "UPDATE app.chat_conversation SET status = 'LEAD', request_id = $2::uuid, handled_by_id = $3::uuid, handled_at = now(), updated_at = now() WHERE id = $1::uuid",
-      [conversationId, requestId, user.id],
-    );
-    await notifyRequestAssigned(q, user, sales.id, { id: requestId, customerName: v.customerName, code }, " mới từ Pancake");
-    return requestId;
+    if (note) await insertRow(q, "internal_note", { requestId: id, authorId: user.id, body: note });
+    const from = await attachChat(q, user, { conversationId, requestId: id, status: "LEAD", from: "OPEN", notify: false });
+    if (form.get("samePerson") !== "0") await attachSamePerson(q, user, conversationId, id);
+    await notifyRequestAssigned(q, user, sales.id, { id, customerName: v.customerName, code }, " mới từ Pancake");
+    await notifySharedCustomer(q, user, sales.id, { id, customerName: v.customerName }, openTripSales(d, cus.id, todayISO()));
+    return { id, from };
+  }).catch((e) => {
+    if (e instanceof ChatTaken) return { error: e.message };
+    return duplicateCustomerError(e);
   });
-  if (!result) return { error: "Hội thoại này đã được xử lý — tải lại trang" };
-  await audit(user.id, "request", result, "create_from_chat", { conversationId, code, salesId: sales.id, returningCustomer: returning, pickedCustomer: !!pickedId });
+  if (!("id" in made)) return made;
+  await audit(user.id, "request", made.id, "create_from_chat", { conversationId, code, salesId: sales.id, returningCustomer: returning, pickedCustomer: !!choice.customerId });
+  if (made.from.fromRequestId) await audit(user.id, "request", made.from.fromRequestId, "chat.unlink", { conversationId, name: made.from.name, channel: made.from.channel, to: code });
   touch();
-  return { ok: true, requestId: result, notice };
+  return { ok: true, requestId: made.id, ...clash };
 }
 
-/** Gắn hội thoại vào request có sẵn (khách cũ nhắn lại / trùng) — nhập code request hoặc chọn từ gợi ý */
-export async function linkChatToRequest(conversationId: string, requestRef: string): Promise<{ error?: string; ok?: boolean; requestId?: string }> {
+/**
+ * Gắn hội thoại vào request có sẵn (khách cũ nhắn lại / trùng) — nhập code request hoặc chọn từ gợi ý.
+ * Request đang Không chốt thì mở lại (khách hỏi tiếp chuyến đó), không thì request nằm ngoài mọi danh sách việc.
+ */
+export async function linkChatToRequest(conversationId: string, requestRef: string): Promise<{ error?: string; ok?: boolean; requestId?: string; reopened?: boolean }> {
   const user = await requireUser();
-  const scope = await mayHandle(user, conversationId);
-  if (!scope) return { error: "Bạn không có quyền xử lý lead" };
+  if (!(await mayHandleChat(user, conversationId))) return { error: "Bạn không có quyền xử lý lead" };
   const ref = requestRef.trim().replace(/^.*\/(requests|bookings)\//, "").replace(/[/?#].*$/, "");
   if (!ref) return { error: "Nhập code request" };
   const d = await db();
   const r = findRequestByRef(d.requests, d.bookings, ref);
   if (r === "AMBIGUOUS") return { error: `Code "${ref}" trùng nhiều request — dán link request hoặc nhập số booking` };
-  if (!r || (scope === "MINE" && r.salesId !== user.id)) return { error: `Không tìm thấy request "${ref}"` };
-  const rows = await (await sql()).query(
-    "UPDATE app.chat_conversation SET status = 'LINKED', request_id = $2::uuid, handled_by_id = $3::uuid, handled_at = now(), updated_at = now() WHERE id = $1::uuid AND status IN ('NEW','IGNORED') RETURNING id",
-    [conversationId, r.id, user.id],
-  );
-  if (rows.length === 0) return { error: "Hội thoại này đã được xử lý — tải lại trang" };
-  await audit(user.id, "chat_conversation", conversationId, "link", { requestId: r.id, code: r.code });
+  if (!r || !canLinkChat(user, r, r.bookingId ? d.bookings.find((b) => b.id === r.bookingId) : undefined)) return { error: `Không tìm thấy request "${ref}"` };
+  let reopened = false;
+  const done = await (await sql()).tx(async (q) => {
+    const chat = await attachChat(q, user, { conversationId, requestId: r.id, status: "LINKED", from: "OPEN", fill: "all" });
+    await attachSamePerson(q, user, conversationId, r.id);
+    const now = await lockRequest(q, r.id);
+    if (now?.state.status === "LOST" && !now.bookingId) {
+      await saveState(q, r.id, now.state, stateAfter(now.state, "CONTACTED", {}, todayISO()), "status", { userId: user.id });
+      reopened = true;
+    }
+    return chat;
+  }).catch((e) => {
+    if (e instanceof ChatTaken) return { error: e.message };
+    throw e;
+  });
+  if ("error" in done) return done;
+  const info = { conversationId, name: done.name, channel: done.channel };
+  await audit(user.id, "request", r.id, "chat.link", { ...info, filled: done.filled.length ? done.filled : undefined });
+  if (done.fromRequestId) await audit(user.id, "request", done.fromRequestId, "chat.unlink", { ...info, to: r.code ?? r.customerName });
   touch();
-  return { ok: true, requestId: r.id };
+  return { ok: true, requestId: r.id, reopened };
 }
 
-/** Bỏ qua (spam, hỏi vu vơ…) hoặc khôi phục về "mới" */
-export async function setChatIgnored(conversationId: string, ignored: boolean): Promise<{ error?: string; ok?: boolean }> {
+/**
+ * Bỏ qua (spam, hỏi vu vơ…) hoặc khôi phục về Mới — 1 hoặc nhiều hội thoại. Khách quay lại (hội thoại Mới còn gắn chuyến cũ) mà bỏ qua
+ * thì trở về chuyến cũ. Hội thoại người khác vừa xử lý, hoặc không phải của mình, thì bỏ khỏi lượt này.
+ */
+export async function setChatIgnored(conversationIds: string | string[], ignored: boolean, reason?: IgnoreReason): Promise<{ error?: string; ok?: boolean; count?: number }> {
   const user = await requireUser();
-  if (!(await mayHandle(user, conversationId))) return { error: "Bạn không có quyền xử lý lead" };
-  const rows = await (await sql()).query(
+  if (reason !== undefined && !isIgnoreReason(reason)) return { error: "Lý do không hợp lệ" };
+  const ids: string[] = [];
+  for (const id of [...new Set([conversationIds].flat())].slice(0, 500)) if (/^[0-9a-f-]{36}$/i.test(id) && (await mayHandleChat(user, id))) ids.push(id);
+  if (!ids.length) return { error: "Bạn không có quyền xử lý lead" };
+  const rows = await (await sql()).query<{ id: string }>(
     ignored
-      ? "UPDATE app.chat_conversation SET status = 'IGNORED', handled_by_id = $2::uuid, handled_at = now(), updated_at = now() WHERE id = $1::uuid AND status = 'NEW' RETURNING id"
-      : "UPDATE app.chat_conversation SET status = 'NEW', handled_by_id = NULL, handled_at = NULL, updated_at = now() WHERE id = $1::uuid AND status = 'IGNORED' RETURNING id",
-    ignored ? [conversationId, user.id] : [conversationId],
+      ? `UPDATE app.chat_conversation SET status = CASE WHEN request_id IS NULL THEN 'IGNORED' ELSE 'LINKED' END, ignored_reason = CASE WHEN request_id IS NULL THEN $3 END,
+           handled_by_id = $2::uuid, handled_at = now(), updated_at = now() WHERE id = ANY($1::uuid[]) AND status = 'NEW' RETURNING id`
+      : `UPDATE app.chat_conversation SET status = 'NEW', ignored_reason = NULL, handled_by_id = NULL, handled_at = CASE WHEN request_id IS NOT NULL THEN last_customer_message_at - interval '1 second' END, updated_at = now()
+          WHERE id = ANY($1::uuid[]) AND (status = 'IGNORED' OR (status = 'LINKED' AND handled_by_id = $2::uuid AND handled_at > now() - interval '10 minutes')) RETURNING id`,
+    ignored ? [ids, user.id, reason ?? null] : [ids, user.id],
   );
   if (rows.length === 0) return { error: "Hội thoại đã đổi trạng thái — tải lại trang" };
-  await audit(user.id, "chat_conversation", conversationId, ignored ? "ignore" : "restore");
+  for (const r of rows) await audit(user.id, "chat_conversation", r.id, ignored ? "ignore" : "restore", ignored && reason ? { reason } : undefined);
   touch();
+  return { ok: true, count: rows.length };
+}
+
+/** Khách đang có chuyến mà hỏi thêm chuyến khác: đưa hội thoại về Mới để tạo request mới, chuyến cũ giữ đoạn chat tới lúc này */
+export async function startNewTrip(conversationId: string): Promise<{ error?: string; ok?: boolean }> {
+  const user = await requireUser();
+  if (!/^[0-9a-f-]{36}$/i.test(conversationId) || !(await mayHandleChat(user, conversationId))) return { error: "Bạn không có quyền xử lý lead" };
+  const rows = await (await sql()).query(
+    "UPDATE app.chat_conversation SET status = 'NEW', handled_by_id = $2::uuid, handled_at = now(), updated_at = now() WHERE id = $1::uuid AND status IN ('LEAD','LINKED') RETURNING id",
+    [conversationId, user.id],
+  );
+  if (!rows.length) return { error: "Hội thoại đã đổi trạng thái — tải lại trang" };
+  await audit(user.id, "chat_conversation", conversationId, "new_trip");
+  touch();
+  return { ok: true };
+}
+
+/** Sales chưa được ghép với nhân viên Pancake → báo Quản trị ghép (1 thông báo chưa đọc / người) */
+export async function askPancakeMapping(): Promise<{ error?: string; ok?: boolean }> {
+  const user = await requireUser();
+  if (chatLeadScope(user) !== "MINE" || (await hasPancakeStaff(user.id))) return { error: "Tài khoản đã được ghép — tải lại trang" };
+  await (await sql()).query(
+    `INSERT INTO app.notification (user_id, actor_id, kind, text, link)
+     SELECT u.id, $1::uuid, 'LEAD_ASSIGNED', $2, '/admin/integrations' FROM app.app_user u
+      WHERE u.active AND u.role = 'ADMIN' AND NOT EXISTS (SELECT 1 FROM app.notification n WHERE n.user_id = u.id AND n.actor_id = $1::uuid AND n.link = '/admin/integrations' AND n.read_at IS NULL)`,
+    [user.id, `${user.name} chưa được ghép với nhân viên Pancake — không thấy hội thoại được gán`],
+  );
   return { ok: true };
 }

@@ -11,6 +11,7 @@ import { BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL } from "@/lib/domain/quo
 import { quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote-owner";
 import { quotesEnabled } from "@/lib/features";
 import { quoteForBooking } from "@/lib/quote-booking";
+import { saleLock } from "@/lib/domain/booking-state";
 import { canMessageCustomer, canEditSupplierRates, canManageCatalog, canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canManageTours, canViewBookingQuotes, canViewQuotes } from "@/lib/rbac";
 import { activeTourCount } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
@@ -63,6 +64,8 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   // Request: bản đã gửi → "Khách chốt"; bản đã chốt → "Bỏ chốt". Tạo booking ở đầu trang (chọn sẵn bản này)
   const canChoose = !inBooking && canEdit && user.role !== "MARKETING";
   const chosenQ = !inBooking ? quotes.find((x) => x.status === "ACCEPTED") : undefined;
+  /** Tour đã hoàn tất / booking đã huỷ: chỉ còn xem và soạn nháp */
+  const locked = inBooking && saleLock(b!);
   /** Booking đã có revision chính khác bản đang xem → dải "Đang xem RVx · revision chính là RVy" */
   const mainQ = inBooking && !isMain && b!.acceptedQuoteId ? quotes.find((x) => x.id === b!.acceptedQuoteId) : undefined;
   const today = todayISO();
@@ -110,6 +113,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
       isMain,
       mainRevision: main?.revision,
       opsSent: b!.opsStatus !== "NOT_SENT",
+      locked: !!locked,
       soldVnd: sellingPrice(b!),
       inUsd: b!.currency === "USD",
       // Booking tính bằng USD: lấy thẳng giá USD; VND: quy theo tỷ giá của báo giá
@@ -183,7 +187,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
           notice={mainQ ? (
             <div key="notice" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-muted/60 px-3 py-2 text-sm">
               <span>Đang xem <b>RV{q.revision}</b> · revision chính là <Link href={url(mainQ.revision)} className="font-medium underline-offset-2 hover:underline">RV{mainQ.revision}</Link> <span className="text-muted-foreground">(Booking form tạo từ RV{mainQ.revision})</span></span>
-              {canEdit && q.status !== "DECLINED" && <SetMainQuoteDialog
+              {canEdit && !locked && q.status !== "DECLINED" && <SetMainQuoteDialog
                 compact
                 quoteId={q.id}
                 revision={q.revision}
@@ -204,7 +208,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
             ) : null)
             : isMain || mainQ ? (
               null
-            ) : inBooking && canEdit && q.status !== "DECLINED" ? (
+            ) : inBooking && canEdit && !locked && q.status !== "DECLINED" ? (
               <SetMainQuoteDialog
                 quoteId={q.id}
                 revision={q.revision}

@@ -9,7 +9,7 @@ import { fetchPancakeMessages, storeMessages } from "@/lib/integrations/fetch-hi
 import { upsertMessage } from "@/lib/integrations/process";
 import { channelToken } from "@/lib/integrations/store";
 import { canManageChatLeads, canReplyChat, canViewChat, chatLeadScope } from "@/lib/rbac";
-import { isChatAssignedTo } from "@/lib/integrations/leads";
+import { isMyChat } from "@/lib/integrations/leads";
 import { requireUser } from "@/lib/session";
 import { chatReplyEnabled } from "@/lib/features";
 import type { User } from "@/lib/domain/types";
@@ -41,9 +41,9 @@ async function tripOf(c: ConvRow) {
   return { r, b };
 }
 
-/** Sales: hội thoại chưa gắn request mà Pancake đang gán cho mình */
+/** Sales: hội thoại chưa gắn chuyến nào mà Pancake đang gán cho mình */
 async function mineOnPancake(user: User, c: ConvRow): Promise<boolean> {
-  return chatLeadScope(user) === "MINE" && (await isChatAssignedTo(c.id, user.id));
+  return chatLeadScope(user) === "MINE" && (await isMyChat(c.id, user.id));
 }
 
 async function mayView(user: User, c: ConvRow): Promise<boolean> {
@@ -98,6 +98,23 @@ export async function sendChatReply(conversationId: string, text: string, templa
   const ch = await tokenFor(c);
   if ("error" in ch) return { error: ch.error };
 
+  // Giữ chỗ tin trước khi gọi Pancake: bấm gửi 2 lần (mạng chậm, 2 tab) thì lần sau thấy tin đang gửi, khách không nhận 2 tin giống nhau
+  const s = await sql();
+  const pendingId = `app:${randomUUID()}`;
+  const reserved = await s.tx(async (q) => {
+    await q("SELECT 1 FROM app.chat_conversation WHERE id = $1::uuid FOR UPDATE", [c.id]);
+    const rows = await q(
+      `INSERT INTO app.chat_message (conversation_id, external_id, from_customer, sender_name, body, sent_at, sent_by_id)
+       SELECT $1::uuid, $2, false, $3, $4, now(), $5::uuid
+        WHERE NOT EXISTS (SELECT 1 FROM app.chat_message WHERE conversation_id = $1::uuid AND sent_by_id = $5::uuid AND body = $4 AND sent_at > now() - interval '15 seconds')
+       RETURNING id`,
+      [c.id, pendingId, user.name, body, user.id],
+    );
+    return rows.length > 0;
+  });
+  if (!reserved) return { error: "Tin giống hệt vừa được gửi" };
+  const release = () => s.query("DELETE FROM app.chat_message WHERE conversation_id = $1::uuid AND external_id = $2", [c.id, pendingId]);
+
   let sentId: string | undefined;
   try {
     const res = await fetch(pancakeMessagesUrl(ch.pageId, c.external_id, ch.token), {
@@ -116,23 +133,33 @@ export async function sendChatReply(conversationId: string, text: string, templa
     }
     if (!res.ok || json.success === false) {
       const why = String(json.message ?? json.message_code ?? raw).slice(0, 300);
+      await release();
       await audit(user.id, "chat_conversation", c.id, "reply_failed", { status: res.status, error: redactToken(why, ch.token) });
       return { error: `Pancake từ chối: ${redactToken(why, ch.token) || `HTTP ${res.status}`}` };
     }
     sentId = typeof json.id === "string" && json.id ? json.id : undefined;
   } catch (e) {
+    await release();
     return { error: `Không gửi được: ${redactToken(String(e).slice(0, 200), ch.token)}` };
   }
 
-  await (await sql()).tx((q) =>
-    upsertMessage(
-      q,
-      c.id,
-      { externalId: sentId ?? `app:${randomUUID()}`, fromCustomer: false, senderName: user.name, body, sentAt: new Date().toISOString(), phones: [], emails: [] },
-      user.id,
-    ),
-  );
+  await s.tx(async (q) => {
+    // Có id thật của Pancake → thay tin giữ chỗ (webhook báo lại cùng id có thể đã đến trước)
+    if (sentId) await q("DELETE FROM app.chat_message WHERE conversation_id = $1::uuid AND external_id = $2", [c.id, pendingId]);
+    await upsertMessage(q, c.id, { externalId: sentId ?? pendingId, fromCustomer: false, senderName: user.name, body, sentAt: new Date().toISOString(), phones: [], emails: [] }, user.id);
+  });
   await audit(user.id, "chat_conversation", c.id, "reply", { chars: body.length, templateId: templateId || undefined, requestId: c.request_id ?? undefined });
+  touch();
+  return { ok: true };
+}
+
+/** Khách nhắn cuối nhưng không cần trả lời ("Ok, thanks!") hoặc đã trả lời ngoài Pancake (WhatsApp, gọi điện) → bỏ dấu chờ trả lời */
+export async function markChatAnswered(conversationId: string): Promise<Result> {
+  const user = await requireUser();
+  const c = await loadConv(conversationId);
+  if (!c || !(await mayReply(user, c))) return { error: "Bạn không có quyền trả lời khách" };
+  await (await sql()).query("UPDATE app.chat_conversation SET last_reply_at = now(), updated_at = now() WHERE id = $1::uuid", [c.id]);
+  await audit(user.id, "chat_conversation", c.id, "answered");
   touch();
   return { ok: true };
 }

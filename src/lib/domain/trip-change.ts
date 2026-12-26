@@ -64,6 +64,10 @@ export interface TripRows {
   /** Đã có tiền khách (kể cả đang chờ Kế toán xác nhận) */
   hasMoney: boolean;
   single?: InvoiceSingle;
+  /** Đổi bản chính cùng lúc: phụ thu phòng đơn của bản mới */
+  nextSingle?: InvoiceSingle;
+  /** Đơn giá danh mục ở ngày mới của dòng đang đúng giá danh mục ngày cũ; trống = giữ (giá điều hành tự nhập, không đổi mùa) */
+  priceAt?: (s: OpsService, to: { date?: ISODate; checkOut?: ISODate }, pax: number) => number | undefined;
   quotes: Pick<Quote, "id" | "revision" | "status" | "startDate" | "adults" | "children" | "customerConfirmedAt">[];
   flights: Pick<Flight, "direction" | "flightNo" | "depDate" | "arrDate">[];
   /** Dịch vụ đã trả tiền NCC / đang nằm trong đề nghị thanh toán còn mở */
@@ -83,6 +87,8 @@ export interface TripImpact {
   paid: number;
   requested: number;
   outside: string[];
+  /** Dòng lấy lại giá danh mục theo ngày mới (khác mùa) */
+  repriced: { name: string; from: number; to: number }[];
   assignments: number;
   clashes: string[];
   quotes: number[];
@@ -138,6 +144,8 @@ export function planTripChange(b: TripBasis & Pick<Booking, "opsStatus" | "accep
   let moved = 0;
   const again = new Set<string>();
   const outside: string[] = [];
+  const repriced: TripImpact["repriced"] = [];
+  const locked = new Set([...rows.paidServices, ...rows.requestedServices]);
   for (const s of rows.services) {
     // Cần huỷ với NCC: chỗ đang giữ là của ngày cũ, dời đi thì điều hành huỷ nhầm ngày
     if (s.pendingAction === "CANCEL") continue;
@@ -150,6 +158,11 @@ export function planTripChange(b: TripBasis & Pick<Booking, "opsStatus" | "accep
         patch.confirmedAt = null;
         patch.supplierNote = `Dời ngày ${signed(delta)} ngày, cần xác nhận lại${s.bookingRef ? ` (mã cũ ${s.bookingRef})` : ""}`;
         again.add(s.id);
+      }
+      const price = s.status !== "CANCELLED" && !locked.has(s.id) ? rows.priceAt?.(s, patch, pax(next)) : undefined;
+      if (price !== undefined) {
+        patch.unitPrice = price;
+        repriced.push({ name: s.description, from: Number(s.unitPrice), to: price });
       }
       // Thay đổi đang chờ xử lý với NCC (Cần đổi) cũng theo ngày mới — không thì bấm "Đã đổi" kéo dòng về ngày cũ
       if (s.pendingDetail) patch.pendingDetail = { ...s.pendingDetail, ...shiftDates(s.pendingDetail as Record<string, unknown>, ["date", "checkOut"], delta) };
@@ -205,7 +218,7 @@ export function planTripChange(b: TripBasis & Pick<Booking, "opsStatus" | "accep
     }
     if (!priceSame || paxChanged || datesChanged) {
       const auto = active.length === 1 && inv.status === "DRAFT" && !inv.versions?.length && !rows.hasMoney && invoiceFollowsBooking(inv, b, rows.single);
-      const lines = linesFromBooking(inv, next, rows.single);
+      const lines = linesFromBooking(inv, next, rows.nextSingle ?? rows.single);
       if (auto) {
         if (!sameInvoiceLines(lines, inv.lines)) {
           patch.lines = lines;
@@ -225,7 +238,7 @@ export function planTripChange(b: TripBasis & Pick<Booking, "opsStatus" | "accep
     askShift: arrival !== 0 && (rows.services.some((s) => s.date) || rows.items.some((x) => x.date) || rows.assignments.length > 0 || !!main),
     moved: Math.max(moved, sentToOps ? 0 : itemsMoved), reconfirm: again.size, outside,
     paid: rows.paidServices.filter((id) => again.has(id)).length, requested: rows.requestedServices.filter((id) => again.has(id)).length,
-    assignments: plan.assignments.length, clashes,
+    repriced, assignments: plan.assignments.length, clashes,
     quotes: rows.quotes.filter((q) => plan.quotes.some((p) => p.id === q.id)).map((q) => q.revision).sort((a, c) => a - c),
     reconfirmProgram: main && plan.quotes.some((p) => p.patch.reconfirm) ? main.revision : undefined,
     ...(paxChanged ? { paxFrom: pax(b), paxTo: pax(next) } : {}),
@@ -240,6 +253,7 @@ export function planTripChange(b: TripBasis & Pick<Booking, "opsStatus" | "accep
   return plan;
 }
 
+const vnd = (n: number) => Math.round(n).toLocaleString("vi-VN");
 const signed = (n: number) => `${n > 0 ? "+" : "−"}${Math.abs(n)}`;
 const some = (xs: string[], max = 3) => `${xs.slice(0, max).join(", ")}${xs.length > max ? "…" : ""}`;
 
@@ -253,6 +267,7 @@ export function impactText(i: TripImpact): ImpactLine[] {
   add(i.reconfirm, `${i.reconfirm} dịch vụ đã gửi / đã đặt về Chưa đặt, phải xác nhận lại với NCC`, true);
   add(i.paid, `${i.paid} dịch vụ đã trả tiền, hỏi NCC chuyển sang ngày mới hay hoàn`, true);
   add(i.requested, `${i.requested} dịch vụ đang chờ Kế toán chi, rút đề nghị nếu NCC không nhận ngày mới`, true);
+  add(i.repriced.length, `Giá theo ngày mới: ${some(i.repriced.map((x) => `${x.name} ${vnd(x.from)} → ${vnd(x.to)}`))}`, true);
   add(i.outside.length, `${i.outside.length} mục nằm ngoài ngày tour: ${some(i.outside)}`, true);
   add(i.assignments, `Dời ${i.assignments} phân công guide / tài xế`);
   add(i.clashes.length, `Trùng lịch: ${some(i.clashes)}`, true);
@@ -262,7 +277,7 @@ export function impactText(i: TripImpact): ImpactLine[] {
   add(i.quantities, `${i.quantities} dịch vụ tính theo khách đổi số lượng${i.quantitiesUnsent ? ", bấm Gửi cập nhật ở Booking form để điều hành nhận" : ""}`, i.quantitiesUnsent, true);
   add(i.hotels || i.vehicles, `Kiểm lại ${[i.hotels && `số phòng (${i.hotels} khách sạn)`, i.vehicles && `loại xe (${i.vehicles} dòng)`].filter(Boolean).join(", ")}`, true);
   add(i.programPax, `RV${i.programPax?.revision} vẫn tính cho ${i.programPax?.pax} khách`, true);
-  add(i.samePrice, "Giá bán giữ nguyên", true, true);
+  add(i.samePrice, "Giá bán giữ nguyên, tính lại bằng RV mới hoặc nhờ Quản lý sửa", true, true);
   add(i.invoicesSynced.length, `Invoice nháp ${i.invoicesSynced.join(", ")} tính lại theo booking`, false, true);
   add(i.invoicesOff.length, `Invoice ${i.invoicesOff.join(", ")} giữ nguyên, kiểm lại số tiền`, true, true);
   add(i.installments, `${i.installments} đợt thanh toán lấy hạn theo ngày đến mới`, false, true);

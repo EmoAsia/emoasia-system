@@ -89,6 +89,8 @@ export interface BookingCtx {
   isMain: boolean;
   mainRevision?: number;
   opsSent: boolean;
+  /** Tour đã hoàn tất / booking đã huỷ: không đổi bản chính, giá bán, không gửi điều hành */
+  locked: boolean;
   /** Giá bán đã chốt của booking, USD cả đoàn (chia theo số khách của bản đang soạn thì mới so được với giá / khách) */
   soldTotalUsd: number;
   /** Giá bán booking (VND, cả đoàn) */
@@ -886,7 +888,7 @@ export function QuoteEditor({
   );
   // Booking: bản này thành bản chính (nếu chưa) + gửi bản cập nhật Booking form cho điều hành
   const [pushOpen, setPushOpen] = useState(false);
-  const pushOps = bookingCtx && bookingCtx.opsSent && (editable || bookingCtx.isMain) && !manual ? () => run(async () => {
+  const pushOps = bookingCtx && bookingCtx.opsSent && !bookingCtx.locked && (editable || bookingCtx.isMain) && !manual ? () => run(async () => {
     if (dirty && !(await save(true, true))) return;
     setPushOpen(true);
   }) : undefined;
@@ -895,6 +897,7 @@ export function QuoteEditor({
     if (r.error) { toast.error(r.error); return; }
     setPushOpen(false);
     toast.success(`Đã gửi điều hành Booking form v${r.version}${price ? " · đã cập nhật giá bán" : ""}`);
+    if (r.notice) toast.warning(r.notice);
     setTickFull(false); setStudioFull(false); router.refresh();
   });
   // Booking · Chương trình: so với bản khách đã xác nhận / đã gửi

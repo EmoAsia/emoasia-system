@@ -310,7 +310,7 @@ export function getBooking(c: ToolCtx, key: string) {
           marginPct: f.marginPct === null ? null : Math.round(f.marginPct * 10) / 10,
           paidVnd: round(f.paid),
           receivableVnd: round(f.receivable),
-          schedule: dues.map((x) => ({ label: x.label, dueDate: x.dueDate, amountVnd: round(x.amount), remainingVnd: round(x.remaining), state: DUE_STATE_LABEL[x.state] })),
+          schedule: dues.map((x) => ({ label: x.label, dueDate: x.dueDate, amountVnd: round(x.amount), remainingVnd: round(x.remaining), state: x.waiting ? "Khách đã báo trả, chờ Kế toán xác nhận" : DUE_STATE_LABEL[x.state] })),
         }
       : null,
   };
