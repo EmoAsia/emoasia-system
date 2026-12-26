@@ -170,6 +170,16 @@ describe("lịch làm việc", () => {
     await q("INSERT INTO app.hr_payroll (month, norm_days, status) VALUES ($1, 24, 'FINAL')", [cur]);
     expect((await saveSaturdays(empId, cur, p.dates.slice(0, p.need))).error).toContain("đã chốt");
   });
+  it("trưởng phòng đổi thứ 7 chưa tới của phòng mình; thứ 7 đã qua hoặc phòng khác thì không", async () => {
+    const [sm] = (await db()).users.filter((u) => u.role === "SALES_MANAGER" && u.active), past = shiftMonth(cur, -1);
+    const ops = (await q<{ id: string }>("SELECT id FROM app.hr_employee WHERE department = 'OPERATIONS' AND end_date IS NULL AND start_date < '2026-01-01' LIMIT 1"))[0].id;
+    as(sm);
+    const n = await plan(next), p = await plan(past);
+    expect(await saveSaturdays(empId, next, n.dates.slice(0, n.need))).toMatchObject({ ok: true });
+    expect((await saveSaturdays(empId, past, p.dates.slice(0, p.need))).error).toContain("chưa tới");
+    expect((await saveSaturdays(ops, next, n.dates.slice(0, n.need))).error).toContain("quyền");
+    expect((await sats(next)).source).toBe("MANAGER");
+  });
   it("đổi lịch thứ 7 sau khi duyệt đơn: đơn tính lại, thiếu phép thì phần dư thành không lương", async () => {
     // Đơn T2 6/3 – T7 11/3 lúc chưa đăng ký: 5 ngày, có 4 phép + 1 không lương; huỷ bớt để đủ phép
     const at = { employeeId: empId, startDate: "2028-03-07", endDate: "2028-03-11" };
