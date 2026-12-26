@@ -19,9 +19,11 @@ export interface SettleRow { id: string; name: string; sub: string; due: number;
 type Extra = { key: number; category: (typeof EXTRA_CATS)[number]; description: string; amount: string };
 const EXTRA_CATS = ["MEAL", "TICKET", "TRANSPORT", "GUIDE", "OTHER"] as const;
 
-export function GuideSettleForm({ bookingId, guideId, guideName, rows, held, advance, collected, spend, returned, waitingBack, askedSettle, ended, closed, direct, funds, today }: {
+export function GuideSettleForm({ bookingId, guideId, guideName, rows, held, advance, collected, spend, returned, waitingIn, waitingBack, askedSettle, ended, closed, direct, funds, today }: {
   bookingId: string; guideId: string; guideName: string; rows: SettleRow[];
   held: number; advance: number; collected: number; spend: number; returned: number;
+  /** Tiền khách guide thu hộ, chờ kế toán xác nhận: đã ở tay guide nên không chi bù thêm phần đó */
+  waitingIn: number;
   /** Hoàn ứng điều hành đã báo, chờ kế toán xác nhận */
   waitingBack: number;
   /** Đề nghị chi bù đang chờ kế toán */
@@ -40,7 +42,7 @@ export function GuideSettleForm({ bookingId, guideId, guideName, rows, held, adv
   const n = (v: string) => Number(v) || 0;
   const now = Object.values(sel).reduce((t, v) => t + n(v), 0) + extras.reduce((t, x) => t + n(x.amount), 0);
   const after = Math.round(held - now);
-  const back = after - waitingBack, owe = -after - askedSettle;
+  const back = after - waitingBack, owe = -after - askedSettle - waitingIn;
   const action = finish && back > 0.5 ? "back" : finish && owe > 0.5 ? "owe" : null;
   const setExtra = (key: number, p: Partial<Extra>) => setExtras((xs) => xs.map((x) => (x.key === key ? { ...x, ...p } : x)));
   const mine = rows.filter((r) => r.mine), others = rows.filter((r) => !r.mine);
@@ -107,6 +109,7 @@ export function GuideSettleForm({ bookingId, guideId, guideName, rows, held, adv
           {spend > 0 && sum("Đã quyết toán", -spend)}
           {returned > 0 && sum("Đã hoàn ứng", -returned)}
           {sum(`Chi lần này${count ? ` (${count})` : ""}`, -now)}
+          {waitingIn > 0 && sum("Thu hộ chờ xác nhận", waitingIn)}
           {waitingBack > 0 && sum("Hoàn ứng chờ xác nhận", -waitingBack)}
           {askedSettle > 0 && sum("Đang đề nghị chi bù", askedSettle)}
           <div className="flex justify-between gap-3 border-t pt-2 text-base font-semibold">
