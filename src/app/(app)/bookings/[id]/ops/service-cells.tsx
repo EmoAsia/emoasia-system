@@ -1,5 +1,6 @@
 "use client";
 
+import type { CancelFee } from "@/lib/domain/cancel-policy";
 import { useId, useRef, useState } from "react";
 import { ChevronDown, MessageSquarePlus } from "lucide-react";
 import { toast } from "sonner";
@@ -125,7 +126,7 @@ export function NoteCell({ value, editable, ...ref }: Ref & { value?: string; ed
 }
 
 /** Tình trạng: bấm nhãn → chọn tình trạng (lưu ngay) + hạn giữ chỗ / hạn cọc. Huỷ dòng đã xác nhận / đã trả tiền (`paid`) thì hỏi phí huỷ */
-export function StatusCell({ status, tone, text: shown, holdUntil, depositDue, reconfirmed, paid, ...ref }: Ref & { status: ServiceStatus; tone: PillTone; text: string; holdUntil?: string; depositDue?: string; paid: number; /** Đã gọi lại NCC chốt lịch; undefined = dòng chưa xác nhận */ reconfirmed?: boolean }) {
+export function StatusCell({ status, tone, text: shown, holdUntil, depositDue, reconfirmed, paid, cancelFee, ...ref }: Ref & { /** Phí huỷ điền sẵn */ cancelFee: CancelFee; status: ServiceStatus; tone: PillTone; text: string; holdUntil?: string; depositDue?: string; paid: number; /** Đã gọi lại NCC chốt lịch; undefined = dòng chưa xác nhận */ reconfirmed?: boolean }) {
   const [cancelling, setCancelling] = useState(false);
   const { pending, save } = useSave(ref);
   const [open, setOpen] = useState(false);
@@ -135,7 +136,7 @@ export function StatusCell({ status, tone, text: shown, holdUntil, depositDue, r
   const dirty = hold !== (holdUntil ?? "") || dep !== (depositDue ?? "");
   return (
     <>
-      {cancelling && <CancelServiceDialog description={ref.label} paid={paid} onClose={() => setCancelling(false)} run={(fee) => patchServices(ref.bookingId, [ref.serviceId], { status: "CANCELLED", cancelFee: fee })} />}
+      {cancelling && <CancelServiceDialog description={ref.label} paid={paid} suggest={cancelFee} onClose={() => setCancelling(false)} run={(fee) => patchServices(ref.bookingId, [ref.serviceId], { status: "CANCELLED", cancelFee: fee })} />}
     <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) { setHold(holdUntil ?? ""); setDep(depositDue ?? ""); } }}>
       <PopoverTrigger asChild>
         <button type="button" disabled={pending} aria-label={`Tình trạng ${shown} · ${ref.label}`} className={cn(pillCls(tone), "cursor-pointer hover:brightness-95 disabled:opacity-50")}>

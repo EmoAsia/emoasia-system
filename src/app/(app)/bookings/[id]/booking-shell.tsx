@@ -1,3 +1,4 @@
+import { cancelFeeOf } from "@/lib/domain/cancel-policy";
 import { Lock } from "lucide-react";
 import { cookies } from "next/headers";
 import { PanelSheetButton, SidePanelFrame } from "@/components/side-panel";
@@ -144,11 +145,14 @@ function cancelInfo(d: CoreDB, b: Booking, today: string): CancelInfo {
   const services = rowsOf(d.services, "bookingId", b.id);
   const paidFor = new Set(services.filter((s) => rowsOf(d.supplierPayments, "opsServiceId", s.id).length).map((s) => s.id));
   const plan = cancelPlan(services, b.opsStatus !== "NOT_SENT", (id) => paidFor.has(id));
+  // Chỉ dịch vụ NCC đã xác nhận mới có phí huỷ
+  const fees = plan.ask.filter((s) => s.status === "BOOKED").map((s) => cancelFeeOf(s, d.suppliers.find((x) => x.id === s.supplierId)?.cancelPolicy, 0, today)), known = fees.filter((x) => x.why);
   const waiting = rowsOf(d.finTxns, "bookingId", b.id).filter((t) => t.kind === "CUSTOMER_IN" && isAwaitingConfirm(t) && !t.flagNote).reduce((t, x) => t + inBookingCurrency(b, x), 0);
   const cancelledWithSupplier = new Set((b.cancelUndo ?? []).filter((u) => !u.dropped).map((u) => u.id));
   return {
     id: b.id, currency: b.currency ?? "VND", cancelled: b.status === "CANCELLED",
     received: cancelMoney(b, rowsOf(d.payments, "bookingId", b.id)).paid + waiting,
+    supplierFee: { total: known.reduce((t, x) => t + x.fee, 0), known: known.length, unknown: fees.length - known.length },
     ask: plan.ask.length, drop: plan.drop.length, rebook: services.filter((s) => s.status === "CANCELLED" && cancelledWithSupplier.has(s.id)).length,
     reason: b.cancelReason, note: b.cancelNote, fee: b.cancelFee,
     hold: isHolding(b) ? { until: b.holdUntil!, start: b.startDate, today, request: !!b.requestId } : undefined,

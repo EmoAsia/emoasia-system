@@ -1,5 +1,6 @@
 "use client";
 
+import type { CancelFee } from "@/lib/domain/cancel-policy";
 import { confirmDialog } from "@/components/confirm-dialog";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -83,9 +84,9 @@ export function SupplierNoteButton({ text, phone }: { text: string; phone?: stri
   );
 }
 
-/** Huỷ 1 dịch vụ với NCC: phí huỷ NCC giữ (điền sẵn số đã trả), phần còn lại NCC phải hoàn */
-export function CancelServiceDialog({ description, paid, onClose, run }: { description: string; paid: number; onClose: () => void; run: (fee: number) => Promise<{ error?: string; refund?: number }> }) {
-  const [fee, setFee] = useState(paid > 0 ? String(Math.round(paid)) : "");
+/** Huỷ 1 dịch vụ với NCC: phí huỷ NCC giữ (điền sẵn theo chính sách NCC, chưa có thì số đã trả), phần còn lại NCC phải hoàn */
+export function CancelServiceDialog({ description, paid, suggest, onClose, run }: { description: string; paid: number; suggest: CancelFee; onClose: () => void; run: (fee: number) => Promise<{ error?: string; refund?: number }> }) {
+  const [fee, setFee] = useState(suggest.fee > 0 ? String(suggest.fee) : "");
   const [pending, start] = useRun();
   const back = Math.max(0, Math.round(paid) - (Number(fee) || 0));
   return (
@@ -99,7 +100,8 @@ export function CancelServiceDialog({ description, paid, onClose, run }: { descr
           <span className="font-medium">Phí huỷ (VND, bỏ trống nếu không mất phí)</span>
           <MoneyInput value={fee} onChange={setFee} aria-label="Phí huỷ" />
         </label>
-        {paid > 0 && <p className="text-sm text-muted-foreground">Đã trả {money(paid)}đ · {back > 0 ? <b className="font-medium text-amber-700">NCC phải hoàn {money(back)}đ</b> : "NCC giữ hết làm phí huỷ"}</p>}
+        {suggest.why && <p className="text-sm text-muted-foreground">{suggest.why}{(Number(fee) || 0) !== suggest.fee && <> · <button type="button" className="text-primary hover:underline" onClick={() => setFee(suggest.fee ? String(suggest.fee) : "")}>lấy {money(suggest.fee)}đ</button></>}</p>}
+        {paid > 0 && <p className="text-sm text-muted-foreground">Đã trả {money(paid)}đ · {back > 0 ? <b className="font-medium text-amber-700">NCC phải hoàn {money(back)}đ</b> : (Number(fee) || 0) > Math.round(paid) ? `còn phải trả NCC ${money((Number(fee) || 0) - Math.round(paid))}đ` : "NCC giữ hết làm phí huỷ"}</p>}
         <DialogFooter>
           <Button
             disabled={pending}
@@ -120,29 +122,37 @@ export function CancelServiceDialog({ description, paid, onClose, run }: { descr
 }
 
 /** Nút "Đã huỷ" của dòng Cần huỷ */
-export function ResolveCancelButton({ bookingId, serviceId, description, paid }: { bookingId: string; serviceId: string; description: string; paid: number }) {
+export function ResolveCancelButton({ bookingId, serviceId, description, paid, suggest }: { bookingId: string; serviceId: string; description: string; paid: number; suggest: CancelFee }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button size="sm" variant="outline" onClick={() => setOpen(true)}>Đã huỷ</Button>
-      {open && <CancelServiceDialog description={description} paid={paid} onClose={() => setOpen(false)} run={(fee) => resolveCancel(bookingId, serviceId, fee)} />}
+      {open && <CancelServiceDialog description={description} paid={paid} suggest={suggest} onClose={() => setOpen(false)} run={(fee) => resolveCancel(bookingId, serviceId, fee)} />}
     </>
   );
 }
 
-/** Booking huỷ mà NCC cho huỷ hết, không mất phí: bấm một lần */
-export function ResolveAllCancelButton({ bookingId, serviceIds }: { bookingId: string; serviceIds: string[] }) {
+/** Booking huỷ, NCC đã huỷ hết: bấm một lần — không mất phí, hoặc theo phí điền sẵn của từng dòng (chính sách NCC / số đã trả) */
+export function ResolveAllCancelButton({ bookingId, items }: { bookingId: string; items: { id: string; name: string; suggest: CancelFee }[] }) {
   const [pending, start] = useRun();
+  const total = items.reduce((t, x) => t + x.suggest.fee, 0);
+  const go = async (text: string, fees: number[]) => {
+    if (!(await confirmDialog(text, "Đã huỷ hết"))) return;
+    start(async () => {
+      const r = await resolveCancels(bookingId, items.map((x, i) => ({ id: x.id, fee: fees[i] })));
+      if (r.error) toast.error(r.error); else toast.success(`Đã huỷ ${r.count} dịch vụ`);
+    });
+  };
   return (
-    <Button size="sm" variant="outline" disabled={pending} onClick={async () => {
-      if (!(await confirmDialog(`Đã huỷ cả ${serviceIds.length} dịch vụ với NCC, không mất phí huỷ?`, "Đã huỷ hết"))) return;
-      start(async () => {
-        const r = await resolveCancels(bookingId, serviceIds);
-        if (r.error) toast.error(r.error); else toast.success(`Đã huỷ ${r.count} dịch vụ`);
-      });
-    }}>
-      Đã huỷ hết, không phí
-    </Button>
+    <div className="flex flex-wrap gap-2">
+      {total > 0 && (
+        <Button size="sm" variant="outline" disabled={pending} onClick={() => go(
+          `Đã huỷ cả ${items.length} dịch vụ với NCC, phí ${money(total)}đ?\n${items.filter((x) => x.suggest.fee).map((x) => `${x.name}: ${money(x.suggest.fee)}đ (${x.suggest.why ? "chính sách NCC" : "số đã trả"})`).join("\n")}`, items.map((x) => x.suggest.fee))}>
+          Đã huỷ hết, phí {money(total)}đ
+        </Button>
+      )}
+      <Button size="sm" variant="outline" disabled={pending} onClick={() => go(`Đã huỷ cả ${items.length} dịch vụ với NCC, không mất phí huỷ?`, items.map(() => 0))}>Đã huỷ hết, không phí</Button>
+    </div>
   );
 }
 

@@ -1,5 +1,6 @@
 "use server";
 
+import { parsePolicy, policyText, type CancelTier } from "@/lib/domain/cancel-policy";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { ActionState } from "@/components/action-dialog";
@@ -38,6 +39,8 @@ const SupplierSchema = z.object({
   paymentMethod: z.union([z.literal("").transform(() => null), z.enum(PAYMENT_METHODS)]).default(""),
   paymentDays: optNum(365),
   depositPct: optNum(100),
+  /** "14:50,7:100" (cancel-policy.ts); không gửi = giữ nguyên */
+  cancelPolicy: z.string().max(200).optional().superRefine((v, ctx) => { const r = parsePolicy(v ?? ""); if ("error" in r) ctx.addIssue({ code: z.ZodIssueCode.custom, message: r.error }); }),
   rating: z.union([z.literal("").transform(() => null), z.coerce.number().int().min(1).max(5)]).default(""),
   star: z.union([z.literal("").transform(() => null), z.coerce.number().int().min(1, "Hạng sao 1–6").max(6, "Hạng sao 1–6")]).default(""),
   status: z.enum(SUPPLIER_STATUSES).optional(),
@@ -55,7 +58,7 @@ export async function saveSupplier(id: string | undefined, _: ActionState, form:
   const old = id ? d.suppliers.find((s) => s.id === id) : undefined;
   if (id && !old) return { error: "Không tìm thấy" };
   const v = p.data;
-  const clash = old && keepNewer(form, SupplierSchema, v, pickOf(old, ["name", "legalName", "taxCode", "address", "website", "paymentTerms", "note", "cityId", "currency", "paymentMethod", "paymentDays", "depositPct", "rating", "star", "status"]));
+  const clash = old && keepNewer(form, SupplierSchema, v, { ...(v.cancelPolicy === undefined ? {} : { cancelPolicy: policyText(old.cancelPolicy) }), ...pickOf(old, ["name", "legalName", "taxCode", "address", "website", "paymentTerms", "note", "cityId", "currency", "paymentMethod", "paymentDays", "depositPct", "rating", "star", "status"]) });
   if (clash) return clash;
   if (d.suppliers.some((s) => s.id !== id && supplierKey(s.name) === supplierKey(v.name))) return { fieldErrors: { name: "Đã có nhà cung cấp tên này" } };
 
@@ -70,7 +73,9 @@ export async function saveSupplier(id: string | undefined, _: ActionState, form:
   let status: SupplierStatus = old?.status ?? (canManageSupplierStatus(user) ? "ACTIVE" : "DRAFT");
   if (v.status && canManageSupplierStatus(user)) status = v.status;
 
+  const policy = v.cancelPolicy === undefined ? undefined : (parsePolicy(v.cancelPolicy) as { tiers: CancelTier[] }).tiers;
   const row = {
+    ...(policy ? { cancelPolicy: policy.length ? JSON.stringify(policy) : null } : {}),
     name: v.name, code, legalName: v.legalName, taxCode: v.taxCode, address: v.address, website: v.website, paymentTerms: v.paymentTerms, note: v.note,
     cityId: city?.id ?? null, region: city?.region ?? old?.region ?? null, currency: v.currency, paymentMethod: v.paymentMethod, paymentDays: v.paymentDays,
     depositPct: v.depositPct, rating: v.rating, star: v.star, types, category: old?.category ?? null, status, active: activeOf(status),
@@ -80,7 +85,7 @@ export async function saveSupplier(id: string | undefined, _: ActionState, form:
   if (id) {
     await updateRow(q, "supplier", id, row);
     if (old!.name !== v.name) await q("UPDATE app.fin_account SET name = 'Trả trước · ' || $2 WHERE supplier_id = $1 AND NOT EXISTS (SELECT 1 FROM app.fin_account a WHERE a.supplier_id IS DISTINCT FROM $1 AND lower(a.name) = lower('Trả trước · ' || $2))", [id, v.name]);
-    await audit(user.id, "supplier", id, "update", { name: v.name, ...(old!.code !== code ? { code: [old!.code, code] } : {}), ...(old!.status !== status ? { status: [old!.status, status] } : {}) });
+    await audit(user.id, "supplier", id, "update", { name: v.name, ...(old!.code !== code ? { code: [old!.code, code] } : {}), ...(old!.status !== status ? { status: [old!.status, status] } : {}), ...(policy && policyText(old!.cancelPolicy) !== policyText(policy) ? { cancelPolicy: [policyText(old!.cancelPolicy) || null, policyText(policy) || null] } : {}) });
   } else {
     sid = await insertRow(q, "supplier", { ...row, createdById: user.id });
     await audit(user.id, "supplier", sid, "create", { name: v.name, code, status });

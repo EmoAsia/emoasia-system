@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { policyLabel } from "@/lib/domain/cancel-policy";
 import { notFound } from "next/navigation";
 import { Download, Pencil } from "lucide-react";
 import { InfoTip } from "@/components/info-tip";
@@ -201,6 +202,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
                   <dt className="text-muted-foreground">Website</dt><dd className="truncate">{s.website ? <a href={s.website.startsWith("http") ? s.website : `https://${s.website}`} target="_blank" rel="noreferrer" className="text-primary hover:underline">{s.website}</a> : "—"}</dd>
                   <dt className="text-muted-foreground">Tiền tệ</dt><dd>{s.currency ?? "VND"}</dd>
                   <dt className="text-muted-foreground">Thanh toán</dt><dd>{paymentTermsLabel(s) ?? "—"}</dd>
+                  <dt className="text-muted-foreground">Chính sách huỷ</dt><dd>{policyLabel(s.cancelPolicy) ?? "—"}</dd>
                   {s.note && <><dt className="text-muted-foreground">Ghi chú</dt><dd className="whitespace-pre-line">{s.note}</dd></>}
                 </dl>
               </CardContent>

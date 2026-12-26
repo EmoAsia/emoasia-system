@@ -37,6 +37,7 @@
 - **NCC hoàn tiền** = `SUPPLIER_REFUND` gắn dịch vụ (số âm trong `d.supplierPayments`, `assertSupplierRefund`). **Trả trước NCC** = quỹ loại `PREPAID` có `supplier_id`, không tính vào tiền công ty (`prepaidFunds`, `payFunds`).
 - **Guide** tính theo guide × booking (`src/lib/domain/finance/guide.ts`), quyết toán ở `/bookings/<id>/costs/guide/<guideId>`; guide thu hộ = `CUSTOMER_IN` có `resource_id`, không quỹ; phần guide đang giữ (`guideCover`) không còn nằm trong "còn phải trả".
 - Nợ NCC qua `countsAsSupplierCost` / `owesSupplier`; hạn trả qua `serviceDueDate`; số cọc đề nghị `depositAsk`; thiếu hoá đơn `missingInvoice`.
+- Phí huỷ điền sẵn khi huỷ với NCC lấy từ `cancelFeeOf` (chính sách NCC theo mốc ngày, không có thì số đã trả), không tự nhân %.
 - Xoá dịch vụ đã có giao dịch hoặc đang trong đề nghị: không xoá, chuyển Huỷ kèm phí huỷ (`cancelServiceTx`, `src/lib/data/ops-cancel.ts`).
 - Sửa giao dịch qua `updateTxn` → `editTxns` (không đổi số tiền / booking / dịch vụ); huỷ chỉ qua `voidTxn`, quyền `canVoidTxn(user, t, b)`. Khoản trả lương (`payroll_id`) không sửa / huỷ ở sổ.
 - Ghi / huỷ chi, thu khác gắn booking gọi `assertTourOpen` trong transaction (tour vừa hoàn tất thì lãi, hoa hồng đã chụp); chúng hiện ở booking › Chi cùng phí ngân hàng.

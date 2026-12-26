@@ -1,5 +1,7 @@
 "use client";
 
+import { parsePolicy, policyLabel, type CancelTier } from "@/lib/domain/cancel-policy";
+import { InfoTip } from "@/components/info-tip";
 import { confirmDialog } from "@/components/confirm-dialog";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -255,11 +257,41 @@ export function SupplierDialog({ s, cities, canStatus, canCode, trigger }: { s?:
               <Input id="depositPct" name="depositPct" type="number" min={0} max={100} step="any" defaultValue={s?.depositPct} />
             </Field>
           </div>
+          <CancelPolicyField tiers={s?.cancelPolicy} error={e.cancelPolicy} />
           <Field label="Ghi chú thanh toán" htmlFor="paymentTerms" className="sm:col-span-2"><Input id="paymentTerms" name="paymentTerms" defaultValue={s?.paymentTerms} /></Field>
           <Field label="Ghi chú" htmlFor="note" className="sm:col-span-2"><Textarea id="note" name="note" rows={2} defaultValue={s?.note} /></Field>
         </>
       )}
     </ActionDialog>
+  );
+}
+
+/** Mốc huỷ: còn dưới N ngày tới ngày dùng → mất % thành tiền */
+function CancelPolicyField({ tiers, error }: { tiers?: CancelTier[] | null; error?: string }) {
+  const [rows, setRows] = useState(() => (tiers ?? []).map((t) => ({ under: String(t.under), pct: String(t.pct) })));
+  const set = (i: number, patch: Partial<(typeof rows)[number]>) => setRows((rs) => rs.map((r, k) => (k === i ? { ...r, ...patch } : r)));
+  const value = rows.filter((r) => r.under.trim() || r.pct.trim()).map((r) => `${r.under.trim()}:${r.pct.trim().replace(",", ".")}`).join(",");
+  const parsed = parsePolicy(value);
+  return (
+    <fieldset className="space-y-2 sm:col-span-2">
+      <legend className="flex items-center gap-1 text-sm font-medium">Chính sách huỷ<InfoTip>Hộp huỷ dịch vụ tự tính phí theo mốc này: đếm ngày từ hôm huỷ tới ngày dùng, nhân % với thành tiền, sửa lại được. Để trống thì hộp huỷ điền số đã trả.</InfoTip></legend>
+      <input type="hidden" name="cancelPolicy" value={value} />
+      {rows.map((r, i) => (
+        <div key={i} className="flex flex-wrap items-center gap-2 text-sm">
+          <span>Còn dưới</span>
+          <Input aria-label={`Số ngày, mốc ${i + 1}`} inputMode="numeric" className="h-8 w-16 px-2" value={r.under} onChange={(e) => set(i, { under: e.target.value })} />
+          <span>ngày, phí</span>
+          <Input aria-label={`Phí %, mốc ${i + 1}`} inputMode="decimal" className="h-8 w-16 px-2" value={r.pct} onChange={(e) => set(i, { pct: e.target.value })} />
+          <span>%</span>
+          <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Xoá mốc ${i + 1}`} onClick={() => setRows((rs) => rs.filter((_, k) => k !== i))}><Trash2 className="size-3.5" /></Button>
+        </div>
+      ))}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Button type="button" variant="outline" size="sm" onClick={() => setRows((rs) => [...rs, { under: "", pct: "" }])}><Plus /> Thêm mốc</Button>
+        {rows.length > 0 && <span className={cn("text-xs", "error" in parsed ? "text-amber-700" : "text-muted-foreground")}>{"error" in parsed ? parsed.error : policyLabel(parsed.tiers)}</span>}
+      </div>
+      {error && <p className="text-xs text-destructive">{error}</p>}
+    </fieldset>
   );
 }
 
