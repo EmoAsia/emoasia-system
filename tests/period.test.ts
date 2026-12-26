@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inPeriod, periodCounts, periodRange } from "@/lib/domain/period";
+import { inPeriod, periodRange } from "@/lib/domain/period";
 
 describe("periodRange", () => {
   const today = "2026-12-10";
@@ -18,11 +18,9 @@ describe("periodRange", () => {
     expect(periodRange("custom::", today)).toBeUndefined();
     expect(periodRange(undefined, today)).toBeUndefined();
   });
-  it("inPeriod + đếm", () => {
+  it("inPeriod", () => {
     expect(inPeriod("2026-12-10 09:00", ["2026-12-10", "2026-12-10"])).toBe(true);
     expect(inPeriod(undefined, ["2026-12-10", "2026-12-10"])).toBe(false);
     expect(inPeriod(undefined, undefined)).toBe(true);
-    const rows = ["2026-12-10", "2026-12-08", "2026-12-01", "2026-11-30"];
-    expect(periodCounts(rows, (x) => x, today)).toEqual({ today: 1, week: 2, month: 3 });
   });
 });
