@@ -2,18 +2,19 @@
 
 import { MethodSelect } from "@/components/method-select";
 import { MoneyInput } from "@/components/money-input";
-import { useMemo, useState } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Ban, Pencil, Plus } from "lucide-react";
-import { saveCategory, saveFund, saveTxn, setTxnFund, setVatInvoiceNo, voidTxn } from "@/app/actions/finance";
+import { saveCategory, saveFund, saveTxn, setTxnFund, setTxnInvoices, setVatInvoiceNo, updateTxn, voidTxn } from "@/app/actions/finance";
 import { ActionDialog, ConfirmCheck } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
 import { FundSelect, suggestFund, type FundOption } from "@/components/fund-select";
+import { SelectionBar } from "@/components/lean";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useRun } from "@/components/use-run";
 import { FIN_ACCOUNT_KIND_LABEL, PL_GROUP_LABEL, TXN_KIND_LABEL } from "@/lib/domain/labels";
-import { FIN_ACCOUNT_KINDS, PL_GROUPS, type FinAccount, type FinCategory, type TxnKind } from "@/lib/domain/finance/types";
+import { FIN_ACCOUNT_KINDS, PL_GROUPS, type FinAccount, type FinCategory, type FinTxn, type TxnKind } from "@/lib/domain/finance/types";
 import { money } from "@/lib/format";
 
 export interface TxnFormData {
@@ -77,7 +78,7 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
             </NativeSelect>
           </Field>
           <Field label="Ngày" htmlFor="date" error={e.date}><Input id="date" name="date" type="date" defaultValue={data.today} /></Field>
-          <FundSelect funds={funds} value={fund} onChange={setFundId} label={INTO_FUND.includes(kind) ? "Vào quỹ" : "Từ quỹ"} required />
+          <FundSelect funds={funds} value={fund} onChange={setFundId} label={INTO_FUND.includes(kind) ? "Vào quỹ" : "Từ quỹ"} spend={INTO_FUND.includes(kind) ? undefined : 0} required />
           {e.accountId && <p className="text-sm text-destructive sm:col-span-2">{e.accountId}</p>}
           {kind === "TRANSFER" && (
             <Field label="Sang quỹ" htmlFor="toAccountId" error={e.toAccountId}>
@@ -153,7 +154,8 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
           <Field label="Phương thức" htmlFor="method"><MethodSelect methods={data.methods} value={method} onChange={setMethod} /></Field>
           {isCompany && <Field label="Đối tượng" htmlFor="counterparty"><Input id="counterparty" name="counterparty" placeholder="Người nhận / người nộp" /></Field>}
           <Field label="Mã giao dịch NH" htmlFor="ref"><Input id="ref" name="ref" /></Field>
-          <Field label="Nội dung" htmlFor="note" className="sm:col-span-2"><Input id="note" name="note" /></Field>
+          <Field label="Nội dung" htmlFor="note"><Input id="note" name="note" /></Field>
+          <Field label="Link chứng từ" htmlFor="attachment" error={e.attachment}><Input id="attachment" name="attachment" placeholder="https://…" /></Field>
           {isCompany && (
             <label className="flex items-center gap-2 text-sm sm:col-span-2">
               <input type="checkbox" name="hasInvoice" /> Có hoá đơn / chứng từ
@@ -169,6 +171,86 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
       )}
     </ActionDialog>
   );
+}
+
+/** Sửa giao dịch đã ghi (lô trả gộp: cả lô). `fund` = false: quỹ không đổi được (chuyển quỹ, tiền ở guide, trả trước NCC) */
+export function EditTxnDialog({ t, label, count, fund, dated, funds, categories, methods, today }: {
+  t: Pick<FinTxn, "id" | "kind" | "date" | "currency" | "accountId" | "categoryId" | "method" | "ref" | "counterparty" | "note" | "recognizedMonth" | "hasInvoice" | "attachment">;
+  label: string; count: number; fund: boolean; /** Phí ngân hàng ghi kèm tiền khách: ngày theo khoản tiền khách */ dated: boolean; funds: FundOption[]; categories: TxnFormData["categories"]; methods: string[]; today: string;
+}) {
+  const company = t.kind === "EXPENSE" || t.kind === "INCOME", f = `e-${t.id}`;
+  return (
+    <ActionDialog
+      trigger={<Button variant="ghost" size="icon" className="size-7 text-muted-foreground print:hidden" aria-label={`Sửa ${label}`} title="Sửa giao dịch"><Pencil className="size-3.5" /></Button>}
+      title="Sửa giao dịch"
+      description={count > 1 ? `${label} · sửa cả lô ${count} khoản` : label}
+      info="Số tiền, booking, dịch vụ ghi sai thì huỷ giao dịch rồi ghi lại."
+      action={updateTxn.bind(null, t.id)}
+      formClassName="sm:grid-cols-2"
+    >
+      {(e) => (
+        <>
+          {dated ? <Field label="Ngày" htmlFor={`${f}-date`} error={e.date}><Input id={`${f}-date`} name="date" type="date" defaultValue={t.date} max={today} /></Field> : <input type="hidden" name="date" value={t.date} />}
+          {fund && <FundSelect id={`${f}-fund`} funds={funds.some((x) => x.id === t.accountId) || !t.accountId ? funds : [{ id: t.accountId, name: "Quỹ đang ghi (ngưng dùng)", currency: t.currency }, ...funds]} defaultValue={t.accountId} label={INTO_FUND.includes(t.kind) ? "Vào quỹ" : "Từ quỹ"} required error={e.accountId} />}
+          {company && (
+            <Field label="Danh mục" htmlFor={`${f}-cat`} error={e.categoryId}>
+              <NativeSelect id={`${f}-cat`} name="categoryId" defaultValue={t.categoryId ?? ""}>
+                {!categories.some((c) => c.id === t.categoryId) && <option value={t.categoryId ?? ""}>{t.categoryId ? "Danh mục đang ghi (ngưng dùng)" : "— Chọn —"}</option>}
+                {categories.filter((c) => c.direction === (t.kind === "EXPENSE" ? "OUT" : "IN")).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </NativeSelect>
+            </Field>
+          )}
+          {company && <Field label="Tháng ghi nhận" htmlFor={`${f}-month`} error={e.recognizedMonth} info="Tháng tính vào Báo cáo tháng. Để trống = theo ngày giao dịch."><Input id={`${f}-month`} name="recognizedMonth" type="month" defaultValue={t.recognizedMonth} /></Field>}
+          <Field label="Phương thức" htmlFor={`${f}-method`}><MethodSelect id={`${f}-method`} methods={methods} defaultValue={t.method} /></Field>
+          {company && <Field label="Đối tượng" htmlFor={`${f}-party`}><Input id={`${f}-party`} name="counterparty" defaultValue={t.counterparty} /></Field>}
+          <Field label="Mã giao dịch NH" htmlFor={`${f}-ref`}><Input id={`${f}-ref`} name="ref" defaultValue={t.ref} /></Field>
+          <Field label="Nội dung" htmlFor={`${f}-note`}><Input id={`${f}-note`} name="note" defaultValue={t.note} /></Field>
+          <Field label="Link chứng từ" htmlFor={`${f}-att`} error={e.attachment}><Input id={`${f}-att`} name="attachment" defaultValue={t.attachment} placeholder="https://…" /></Field>
+          {company && <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="hasInvoice" defaultChecked={!!t.hasInvoice} /> Có hoá đơn / chứng từ</label>}
+          <ConfirmCheck text={e.confirm} />
+        </>
+      )}
+    </ActionDialog>
+  );
+}
+
+const BulkCtx = createContext<{ sel: string[]; toggle: (ids: string[]) => void } | null>(null);
+
+/**
+ * Sổ thu chi đang lọc "Chưa ghi quỹ" / "Chưa có hoá đơn": tick nhiều dòng rồi ghi quỹ / đánh dấu có hoá đơn một lần.
+ * `ids`: mọi giao dịch tick được trên màn.
+ */
+export function LedgerBulk({ mode, ids, funds, children }: { mode?: "fund" | "invoice"; ids: string[]; funds: FundOption[]; children: React.ReactNode }) {
+  const [picked, setPicked] = useState<string[]>([]);
+  const [pending, start] = useRun();
+  if (!mode) return <>{children}</>;
+  const sel = picked.filter((x) => ids.includes(x));
+  const toggle = (xs: string[]) => setPicked(xs.every((x) => sel.includes(x)) ? sel.filter((x) => !xs.includes(x)) : [...new Set([...sel, ...xs])]);
+  const run = (f: () => Promise<{ error?: string; count?: number }>, ok: string) => start(async () => {
+    const r = await f();
+    if (r.error) toast.error(r.error); else { toast.success(`${ok} ${r.count} giao dịch`); setPicked([]); }
+  });
+  return (
+    <BulkCtx.Provider value={{ sel, toggle }}>
+      {children}
+      {sel.length > 0 && (
+        <SelectionBar count={sel.length} onClear={() => setPicked([])} className="print:hidden">
+          {mode === "invoice" ? <Button size="sm" className="bg-gold text-primary hover:bg-gold/90" disabled={pending} onClick={() => run(() => setTxnInvoices(sel), "Đã ghi có hoá đơn cho")}>Đã có hoá đơn</Button> : (
+            <select aria-label="Ghi quỹ cho các dòng đang chọn" disabled={pending} value="" className="h-8 max-w-52 rounded-md border bg-card px-2 text-sm text-foreground" onChange={(e) => { const id = e.target.value; run(() => setTxnFund(sel, id), "Đã ghi quỹ cho"); }}>
+              <option value="">Ghi quỹ…</option>
+              {funds.map((x) => <option key={x.id} value={x.id}>{x.name}{x.currency === "USD" ? " (USD)" : ""}</option>)}
+            </select>
+          )}
+        </SelectionBar>
+      )}
+    </BulkCtx.Provider>
+  );
+}
+
+export function LedgerTick({ ids, label }: { ids: string[]; label: string }) {
+  const c = useContext(BulkCtx);
+  if (!c || !ids.length) return null;
+  return <input type="checkbox" className="size-4 accent-primary print:hidden" aria-label={label} checked={ids.every((x) => c.sel.includes(x))} onChange={() => c.toggle(ids)} />;
 }
 
 /** Huỷ giao dịch / cả lô (bắt ghi lý do; giao dịch huỷ vẫn xem lại được trong Sổ thu chi) */
@@ -229,7 +311,7 @@ export function FundDialog({ fund, holders, methods }: { fund?: FinAccount; hold
               {opts.map((h) => <option key={h} value={h}>{h}{h === fund?.holder && !holders.includes(h) ? " (đã bỏ khỏi danh sách)" : ""}</option>)}
             </NativeSelect>
           </Field>
-          <Field label="Số dư đầu kỳ" htmlFor="openingBalance" error={e.openingBalance}><Input id="openingBalance" name="openingBalance" inputMode="decimal" defaultValue={fund ? String(fund.openingBalance) : "0"} /></Field>
+          <Field label="Số dư đầu kỳ" htmlFor="openingBalance" error={e.openingBalance}><Input id="openingBalance" name="openingBalance" inputMode="decimal" defaultValue={!fund ? "0" : fund.currency === "USD" ? String(fund.openingBalance) : fund.openingBalance.toLocaleString("vi-VN")} /></Field>
           <Field label="Ngày bắt đầu" htmlFor="openingDate" error={e.openingDate}><Input id="openingDate" name="openingDate" type="date" defaultValue={fund?.openingDate} /></Field>
           <Field label="Ghi chú" htmlFor="note"><Input id="note" name="note" defaultValue={fund?.note} /></Field>
           <Field label="Phương thức nhận tiền" className="sm:col-span-2" info="Khách trả bằng phương thức nào thì app gợi ý quỹ này khi ghi / xác nhận tiền về.">

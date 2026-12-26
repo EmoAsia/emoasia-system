@@ -1,17 +1,17 @@
 import Link from "next/link";
 import { FinanceNav } from "../_lib/finance-nav";
 import { financePage } from "../_lib/context";
-import { NativeSelect } from "@/components/form-field";
 import { InfoTip } from "@/components/info-tip";
+import { chipCls } from "@/components/lean";
+import { MonthPicker } from "@/components/month-picker";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { ToneBadge } from "@/components/status-badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { allBookingViews } from "@/lib/data/repo";
-import { fmtDate, fmtMonth } from "@/lib/domain/dates";
-import { monthAdd, monthTours } from "@/lib/domain/finance/reports";
+import { fmtDate } from "@/lib/domain/dates";
+import { monthTours } from "@/lib/domain/finance/reports";
 import { money, moneyShort } from "@/lib/format";
 import { canSeeBooking } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
@@ -30,27 +30,14 @@ export default async function ToursProfitPage({ searchParams }: { searchParams: 
     .filter((p) => (st === "closed" ? p.closed : st === "open" ? !p.closed : true))
     .sort((a, b) => a.booking.endDate.localeCompare(b.booking.endDate));
   const sum = rows.reduce((t, r) => ({ revenue: t.revenue + r.revenue, cost: t.cost + r.cost, profit: t.profit + r.profit, paidSup: t.paidSup + r.supplierPaid }), { revenue: 0, cost: 0, profit: 0, paidSup: 0 });
-  const months = Array.from({ length: 15 }, (_, i) => monthAdd(thisMonth, 2 - i));
   return (
     <>
-      <PageHeader title="Tài chính" />
+      <PageHeader title="Tài chính" info="Theo tháng kết thúc tour. Booking đã huỷ tính vào tháng huỷ: doanh thu là phí huỷ giữ lại, chi phí là phí huỷ NCC." actions={<MonthPicker value={month} current={thisMonth} />} />
       <PageBody>
         <FinanceNav tabs={tabs} active="tours" />
-        <form method="get" className="flex flex-wrap items-end gap-2" aria-label="Lọc lãi tour">
-          <label className="grid gap-1 text-xs text-muted-foreground"><span>Tháng kết thúc tour<InfoTip>Booking đã huỷ tính vào tháng huỷ: doanh thu là phí huỷ giữ lại, chi phí là phí huỷ NCC.</InfoTip></span>
-            <NativeSelect name="m" defaultValue={month} className="h-8 w-36">
-              {months.map((m) => <option key={m} value={m}>{fmtMonth(m)}</option>)}
-            </NativeSelect>
-          </label>
-          <label className="grid gap-1 text-xs text-muted-foreground">Trạng thái
-            <NativeSelect name="st" defaultValue={st} className="h-8 w-36">
-              <option value="">Tất cả</option>
-              <option value="closed">Đã chốt</option>
-              <option value="open">Tạm tính</option>
-            </NativeSelect>
-          </label>
-          <Button size="sm" variant="secondary" type="submit">Xem</Button>
-        </form>
+        <nav aria-label="Trạng thái" className="flex gap-1.5">
+          {([["", "Tất cả"], ["closed", "Đã chốt"], ["open", "Tạm tính"]] as const).map(([k, label]) => <Link key={k} href={`/finance/tours?m=${month}${k ? `&st=${k}` : ""}`} aria-current={st === k ? "page" : undefined} className={chipCls(st === k)}>{label}</Link>)}
+        </nav>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Doanh thu" value={moneyShort(sum.revenue)} hint={`${rows.length} tour · ${rows.filter((r) => !r.closed).length} tạm tính`} />
           <StatCard label="Chi phí (phiếu điều tour)" value={moneyShort(sum.cost)} hint={<>Đã chi thực tế {moneyShort(sum.paidSup)}</>} />
@@ -79,7 +66,7 @@ export default async function ToursProfitPage({ searchParams }: { searchParams: 
                     <TableRow key={r.booking.id}>
                       <TableCell className="pl-4">
                         <Link href={`/bookings/${r.booking.id}`} className="font-medium hover:underline">{r.booking.customerName}</Link>
-                        <div className="font-mono text-xs text-muted-foreground">{r.booking.code}{r.booking.status === "CANCELLED" && " · huỷ"}</div>
+                        <div className="font-mono text-xs text-muted-foreground">{r.booking.bookingNo}{r.booking.status === "CANCELLED" && " · huỷ"}</div>
                       </TableCell>
                       <TableCell className="whitespace-nowrap">{r.booking.status === "CANCELLED" && r.booking.cancelledAt ? `Huỷ ${fmtDate(r.booking.cancelledAt)}` : fmtDate(r.booking.endDate)}</TableCell>
                       <TableCell>{users.get(r.booking.salesId)}</TableCell>

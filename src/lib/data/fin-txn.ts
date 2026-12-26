@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { FinTxn } from "../domain/finance/types";
 import { fmtDate } from "../domain/dates";
-import { insertRow } from "./rows";
+import { insertRow, nullify, updateRow } from "./rows";
 import { DEFAULT_USD_RATE } from "../domain/finance/types";
 import { PayError } from "./pay-guard";
 import type { Query } from "./sql";
@@ -62,13 +62,45 @@ export async function recordTxn(q: Query, t: TxnInput): Promise<string> {
     if ((await q("SELECT 1 FROM app.fin_txn WHERE id = $1", [id])).length) throw new PayError("Khoản này vừa được ghi — tải lại trang để xem");
   }
   // Tiền VND vào / ra quỹ USD: chốt tỉ giá lúc ghi — không thì số dư quỹ USD tự đổi mỗi khi sửa tỉ giá ở Thông số
-  if (!t.fxRate && (t.currency ?? "VND") === "VND" && accs.some((a) => a.currency === "USD")) {
-    const [r] = await q<{ rate: number | null }>("SELECT COALESCE((SELECT (value->>'usdRate')::numeric FROM app.setting WHERE id = 1), $1::numeric) AS rate", [DEFAULT_USD_RATE]);
-    t = { ...t, fxRate: Number(r.rate) };
-  }
+  if (!t.fxRate && (t.currency ?? "VND") === "VND" && accs.some((a) => a.currency === "USD")) t = { ...t, fxRate: await usdRateNow(q) };
   for (const a of accs) if (a.supplier_id) await assertPrepaid(q, t, a.id, a.supplier_id);
   await insertRow(q, "fin_txn", { ...t, id, currency: t.currency ?? "VND", amount: Math.round(t.amount * 100) / 100 });
   return id;
+}
+
+/** Tỉ giá Thông số, đọc trong transaction ghi tiền */
+async function usdRateNow(q: Query): Promise<number> {
+  const [r] = await q<{ rate: number | null }>("SELECT COALESCE((SELECT (value->>'usdRate')::numeric FROM app.setting WHERE id = 1), $1::numeric) AS rate", [DEFAULT_USD_RATE]);
+  return Number(r.rate);
+}
+
+/** Phần của giao dịch sửa được sau khi ghi; số tiền, loại, booking, dịch vụ thì huỷ rồi ghi lại */
+export type TxnPatch = Partial<Pick<FinTxn, "date" | "accountId" | "method" | "ref" | "note" | "counterparty" | "categoryId" | "recognizedMonth" | "hasInvoice" | "attachment">>;
+
+/** Quỹ của giao dịch không đổi được: chuyển quỹ (hai đầu), tiền ở guide, tiền trả trước ở NCC */
+export const fundFixed = (t: Pick<FinTxn, "kind" | "accountId" | "resourceId">, accounts: { id: string; supplierId?: string }[]) =>
+  t.kind === "TRANSFER" || t.kind === "GUIDE_SPEND" || (t.kind === "CUSTOMER_IN" && !!t.resourceId) || !!accounts.find((a) => a.id === t.accountId)?.supplierId;
+
+/**
+ * Sửa giao dịch đã ghi (người gọi kiểm quyền + ghi audit_log). `ids`: khoản đang sửa hoặc cả lô trả gộp. Phí ngân hàng ghi kèm tiền khách
+ * (batch_id = id khoản khách) đi theo ngày và quỹ của khoản đó; đề nghị thanh toán đi theo ngày và quỹ đã chi.
+ */
+export async function editTxns(q: Query, ids: string[], patch: TxnPatch): Promise<void> {
+  const rows = await q<{ id: string; kind: string; currency: string; fx_rate: number | null; account_id: string | null; payment_request_id: string | null; batch_id: string | null }>(
+    `SELECT id, kind, currency, fx_rate, account_id, payment_request_id, batch_id FROM app.fin_txn
+      WHERE (id = ANY($1::uuid[]) OR (batch_id = ANY($1::uuid[]) AND kind = 'EXPENSE')) AND voided_at IS NULL AND NOT needs_confirm ORDER BY id FOR UPDATE`, [ids]);
+  if (ids.some((id) => !rows.some((r) => r.id === id))) throw new PayError("Giao dịch vừa bị huỷ hoặc đổi — tải lại trang");
+  const money: TxnPatch = { ...("date" in patch ? { date: patch.date } : {}), ...("accountId" in patch ? { accountId: patch.accountId } : {}) };
+  const usd = patch.accountId ? (await q<{ currency: string }>("SELECT currency FROM app.fin_account WHERE id = $1", [patch.accountId]))[0]?.currency === "USD" : false;
+  for (const r of rows) {
+    const own = ids.includes(r.id) ? patch : money;
+    if (!Object.keys(own).length) continue;
+    // Tiền VND chuyển sang quỹ USD: chốt tỉ giá như lúc ghi
+    const fx = usd && r.currency === "VND" && !r.fx_rate ? { fxRate: await usdRateNow(q) } : {};
+    await updateRow(q, "fin_txn", r.id, { ...nullify(own, Object.keys(own) as (keyof TxnPatch)[]), ...fx, updatedAt: new Date() });
+  }
+  const reqs = [...new Set(rows.map((r) => r.payment_request_id).filter((x): x is string => !!x))];
+  if (reqs.length && Object.keys(money).length) await q("UPDATE app.payment_request SET paid_date = COALESCE($2::date, paid_date), paid_account_id = COALESCE($3::uuid, paid_account_id) WHERE id = ANY($1::uuid[]) AND status = 'PAID'", [reqs, money.date ?? null, money.accountId ?? null]);
 }
 
 const vnd = (n: number) => `${Math.round(n).toLocaleString("vi-VN")}đ`;
