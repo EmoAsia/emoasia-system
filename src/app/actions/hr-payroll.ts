@@ -11,11 +11,12 @@ import { fmtMonth, todayISO } from "@/lib/domain/dates";
 import { stripThousands } from "@/lib/domain/money-text";
 import { financeEnabled } from "@/lib/features";
 import { canEditPay, canManageHR } from "@/lib/hr/access";
-import { normDays } from "@/lib/hr/domain";
+import { normDays } from "@/lib/hr/calendar";
 import { notifyHr } from "@/lib/hr/notify";
 import { AUTO_KEYS, MANUAL_KEYS, baseOf, editsOf, settlePayslip, type AutoKey, type ManualKey, type Payslip } from "@/lib/hr/payroll";
 import { buildPayroll, lockPayrollBuild, payrollDiff, payrollSales, savePayslipRow, writePayroll } from "@/lib/hr/payroll-data";
-import { hrData, hrUpdate, loadPayslips, lockPayroll } from "@/lib/hr/repo";
+import { hrData, hrUpdate, loadCalendar, loadPayslips, lockPayroll } from "@/lib/hr/repo";
+import { fillSaturdays } from "@/lib/hr/schedule-data";
 import { statutoryAt } from "@/lib/hr/statutory";
 import { requireUser } from "@/lib/session";
 
@@ -39,8 +40,9 @@ export async function createPayroll(month: string): Promise<FormState & { id?: s
   const sales = await payrollSales(today);
   const r = await s.tx(async (q) => {
     await lockPayrollBuild(q);
+    await fillSaturdays(q, month, today);
     // Hai người cùng bấm tạo: người sau không có dòng nào trả về
-    const [pr] = await q<{ id: string }>("INSERT INTO app.hr_payroll (month, norm_days, status) VALUES ($1, $2, 'DRAFT') ON CONFLICT (month) DO NOTHING RETURNING id", [month, normDays(month)]);
+    const [pr] = await q<{ id: string }>("INSERT INTO app.hr_payroll (month, norm_days, status) VALUES ($1, $2, 'DRAFT') ON CONFLICT (month) DO NOTHING RETURNING id", [month, normDays(await loadCalendar(q), month)]);
     if (!pr) return null;
     const slips = await buildPayroll(q, month, sales);
     await writePayroll(q, pr.id, slips);
@@ -59,10 +61,12 @@ export async function recalcPayroll(payrollId: string): Promise<FormState> {
   const pr = (await hrData()).payrolls.find((x) => x.id === payrollId);
   if (!pr) return { error: "Không tìm thấy" };
   const s = await sql();
-  const sales = await payrollSales(todayISO());
+  const today = todayISO(), sales = await payrollSales(today);
   const diff = await s.tx(async (q) => {
     await lockPayrollBuild(q);
     if ((await lockPayroll(q, pr.id)) !== "DRAFT") return null;
+    await fillSaturdays(q, pr.month, today);
+    await hrUpdate(q, "hr_payroll", pr.id, { normDays: normDays(await loadCalendar(q), pr.month) });
     const old = await loadPayslips(q, "WHERE payroll_id = $1", [pr.id]);
     const slips = await buildPayroll(q, pr.month, sales, old);
     await writePayroll(q, pr.id, slips, old);
@@ -74,7 +78,7 @@ export async function recalcPayroll(payrollId: string): Promise<FormState> {
   return { ok: true };
 }
 
-const NON_NEGATIVE = new Set<string>(["unpaidDays", "allowance", "kpiBonus", "leavePayout", "socialReview", "yearEndBonus", "insurance", "pit"]);
+const NON_NEGATIVE = new Set<string>(["unpaidDays", "allowance", "kpiBonus", "holidayPay", "leavePayout", "socialReview", "yearEndBonus", "insurance", "pit"]);
 
 /**
  * Sửa phiếu nháp: chỉ xét ô có trong form (sửa thẳng 1 ô trên bảng hoặc cả hộp thoại).

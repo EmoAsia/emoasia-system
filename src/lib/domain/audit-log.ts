@@ -9,7 +9,7 @@ export const LOG_TYPES = [
   { id: "auth", label: "Đăng nhập", where: "a.entity = 'auth'" },
   { id: "users", label: "Tài khoản & quyền", where: "a.entity = 'app_user'" },
   { id: "as", label: "Đăng nhập thay", where: "a.entity = 'impersonation' AND a.action = 'start'" },
-  { id: "settings", label: "Cài đặt", where: "a.entity IN ('setting', 'integration', 'pancake_staff', 'kpi_tier', 'fin_account')" },
+  { id: "settings", label: "Cài đặt", where: "a.entity IN ('setting', 'integration', 'pancake_staff', 'kpi_tier', 'fin_account', 'holiday')" },
   { id: "data", label: "Xuất / nhập dữ liệu", where: "(a.entity IN ('import', 'export') OR (a.entity = 'catalog' AND a.action LIKE 'import%'))" },
   { id: "bank", label: "Ngân hàng NCC", where: "a.entity = 'supplier' AND a.action LIKE 'bank%'" },
   { id: "links", label: "Link công khai", where: "a.entity = 'booking' AND a.action LIKE '%link%'" },
@@ -44,6 +44,11 @@ const TEXT: Record<string, string> = {
   "setting.features": "Bật / tắt tính năng",
   "setting.ai_access": "Đổi quyền AI theo vai trò",
   "setting.vehicle_rules": "Đổi quy tắc chọn xe",
+  "setting.hr": "Đổi quy định làm việc, phép năm",
+  "holiday.create": "Thêm ngày lễ",
+  "holiday.update": "Sửa ngày lễ",
+  "holiday.delete": "Xoá ngày lễ",
+  "holiday.state": "Thêm lịch lễ nhà nước",
   "kpi_tier.replace": "Đổi bậc thưởng KPI",
   "integration.delete": "Xoá kênh Pancake",
   "integration.webhook_rotated": "Đổi địa chỉ webhook",
@@ -96,5 +101,5 @@ export function logText(r: LogRow, target?: string): string {
   }
   if (key === "setting.update") return `Đổi thông số: ${Object.keys((dt.to ?? {}) as object).join(", ")}`;
   if (r.entity === "mcp" && !r.action.startsWith("oauth")) return `AI gọi ${s("action") ?? r.action}${dt.ok === false ? " · lỗi" : ""}`;
-  return [TEXT[key] ?? `${r.entity} · ${r.action}`, target, s("client") ?? (r.entity === "api_token" || r.entity === "integration" ? s("name") : undefined), r.entity === "supplier" ? s("account") : undefined].filter(Boolean).join(" · ");
+  return [TEXT[key] ?? `${r.entity} · ${r.action}`, target, s("client") ?? (r.entity === "api_token" || r.entity === "integration" ? s("name") : undefined), r.entity === "supplier" ? s("account") : undefined, r.entity === "holiday" ? ((dt.to as { name?: string } | undefined)?.name ?? s("name") ?? s("year")) : undefined].filter(Boolean).join(" · ");
 }

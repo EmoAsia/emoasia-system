@@ -25,7 +25,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const cols: [string, string, number, string?][] = [
     ["Họ tên", "fullName", 26], ["Phòng ban", "dept", 14], ["Chức danh", "title", 20], ["Lương cơ bản", "baseSalary", 14, M], ["Công định mức", "normDays", 10, D], ["Công thực tế", "actualDays", 10, D],
     ["Công thử việc", "probationDays", 10, D], ["Mức thử việc %", "probationRate", 10, D], ["Nghỉ trừ lương", "unpaidDays", 10, D], ["Phép năm dùng", "annualLeaveUsed", 10, D], ["Phép còn", "annualLeaveBalance", 10, D],
-    ["Lương thực tế", "actualPay", 14, M], ["Phụ cấp", "allowance", 13, M], ["Trong đó miễn thuế", "allowanceNontax", 13, M], ["Thưởng KPI", "kpiBonus", 13, M], ["Hoa hồng", "commission", 13, M], ["Bù trừ công", "leaveAdjust", 13, M],
+    ["Lương thực tế", "actualPay", 14, M], ["Phụ cấp", "allowance", 13, M], ["Trong đó miễn thuế", "allowanceNontax", 13, M], ["Thưởng KPI", "kpiBonus", 13, M], ["Hoa hồng", "commission", 13, M], ["Làm ngày lễ", "holidayPay", 13, M], ["Bù trừ công", "leaveAdjust", 13, M],
     ["Phép chưa nghỉ", "leavePayout", 13, M], ["Review MXH", "socialReview", 13, M], ["Thưởng cuối năm", "yearEndBonus", 14, M], ["Khác chịu thuế", "otherTaxable", 13, M], ["Khác không chịu thuế", "otherNontaxable", 13, M],
     ["Gross", "gross", 14, M], ["Lương đóng BH", "insuranceBase", 14, M], ["Bảo hiểm", "insurance", 13, M], ["Thuế TNCN", "pit", 13, M], ["Người phụ thuộc", "dependents", 10, D], ["Tổng khấu trừ", "totalDeductions", 13, M], ["Thực lĩnh", "net", 14, M],
     ["BH công ty đóng", "employerInsurance", 14, M], ["Ghi chú", "note", 30],

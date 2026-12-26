@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
-import { Metric, MetricRow } from "@/components/lean";
+import { Metric, MetricRow, Section } from "@/components/lean";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { ToneBadge } from "@/components/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,18 +8,23 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { fmtDate, fmtMonth, todayISO, vnDay } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
 import { canManageHR } from "@/lib/hr/access";
-import { DEPARTMENT_LABEL, LEAVE_STATUS_LABEL, isEmployed, leaveBalance, leaveTypeText, type Leave } from "@/lib/hr/domain";
+import { eachDay, expiryOf, hasChoice, isSaturday, lastDayOf, leaveStartOf, satDeadline, saturdayPlan, shiftMonth } from "@/lib/hr/calendar";
+import { DEPARTMENT_LABEL, LEAVE_STATUS_LABEL, isEmployed, type Leave } from "@/lib/hr/domain";
+import { bookOf, leaveLeft, leaveUsable, leaveYear } from "@/lib/hr/leave";
 import { hrData } from "@/lib/hr/repo";
 import { requireUser } from "@/lib/session";
 import { CancelLeaveButton, LeaveRequestDialog } from "./hr-client";
-import { LEAVE_TONE, dayNum, leavePeriod, leavePerson, standIns } from "./ui";
+import { LeaveYear } from "./leave-year";
+import { SaturdayTable } from "./saturday-table";
+import { LEAVE_TONE, dayNum, leavePeriod, leavePerson, ownCalendar, saturdayPerson, standIns, wholeLeaves } from "./ui";
 
 export const metadata = { title: "Nhân sự của tôi" };
 
-export default async function MyHrPage({ searchParams }: { searchParams: Promise<{ new?: string }> }) {
+export default async function MyHrPage({ searchParams }: { searchParams: Promise<{ new?: string; y?: string }> }) {
   const user = await requireUser();
   const today = todayISO();
-  const { employees, leaves, adjustments, payrolls, payslips, holidays, holidaySet } = await hrData();
+  const { employees, leaves, adjustments, payrolls, payslips, saturdays, cal } = await hrData();
+  const query = await searchParams;
   const me = employees.find((e) => e.userId === user.id);
 
   if (!me) {
@@ -49,10 +54,17 @@ export default async function MyHrPage({ searchParams }: { searchParams: Promise
     );
   }
 
-  const h = { leaves, adjustments, holidaySet };
-  const b = leaveBalance(me, leaves, adjustments, today, holidaySet);
-  const adjusts = adjustments.filter((a) => a.employeeId === me.id && a.year === b.year);
-  const mine = leaves.filter((l) => l.employeeId === me.id);
+  const book = bookOf(me, leaves, adjustments), thisYear = Number(today.slice(0, 4));
+  const { left, old } = leaveLeft(cal, book, today), usable = leaveUsable(cal, book, today);
+  const soFar = leaveYear(cal, book, thisYear).months.filter((m) => m.month <= today.slice(0, 7));
+  const earned = soFar.reduce((t, m) => t + m.earned + m.adjust, 0), used = soFar.reduce((t, m) => t + m.used, 0);
+  const year = [thisYear - 1, thisYear, thisYear + 1].find((y) => String(y) === query.y) ?? thisYear;
+
+  // Thứ 7 tháng tới: cả phòng cùng chọn trên một lưới; tháng này chỉ nhắc lại lịch của mình
+  const month = today.slice(0, 7), next = shiftMonth(month, 1), now = saturdayPlan(cal, me, month), plan = saturdayPlan(cal, me, next), choice = hasChoice(plan);
+  const people = [me, ...employees.filter((e) => e.id !== me.id && e.department === me.department && isEmployed(e, `${next}-01`))];
+  const dayMonth = (ds: string[]) => ds.map((d) => fmtDate(d).slice(0, 5)).join(", ");
+  const mine = wholeLeaves(leaves.filter((l) => l.employeeId === me.id));
   const shown = new Map(payrolls.filter((p) => p.status !== "DRAFT").map((p) => [p.id, p]));
   const mySlips = payslips.flatMap((p) => { const pr = shown.get(p.payrollId); return p.employeeId === me.id && pr ? [{ p, pr }] : []; }).sort((x, y) => y.pr.month.localeCompare(x.pr.month));
   const cancel = (l: Leave) => (l.status === "PENDING" || (l.status === "APPROVED" && l.startDate > today)) && <CancelLeaveButton leaveId={l.id} />;
@@ -62,19 +74,41 @@ export default async function MyHrPage({ searchParams }: { searchParams: Promise
     <>
       <PageHeader
         title="Nhân sự của tôi"
-        actions={isEmployed(me, today) && <LeaveRequestDialog me={leavePerson(me, h, today)} people={standIns(employees, today)} holidays={holidays.map((x) => x.date)} year={b.year} defaultOpen={(await searchParams).new === "1"} />}
+        actions={isEmployed(me, today) && <LeaveRequestDialog me={leavePerson(me, { leaves, adjustments })} people={standIns(employees, today)} cal={ownCalendar(cal, me.id)} defaultOpen={query.new === "1"} />}
       />
       <PageBody>
         <MetricRow>
           <Metric
-            label="Phép còn dùng được" value={dayNum(b.available)} unit="ngày" tone={b.available < 0 ? "warn" : "good"}
-            hint={`Đã tích luỹ ${dayNum(b.accrued)}${b.adjust ? ` · điều chỉnh ${b.adjust > 0 ? "+" : ""}${dayNum(b.adjust)}` : ""} · đã dùng ${dayNum(b.used)}`}
-            info={<>{dayNum(me.annualLeaveDays)} ngày / năm, cộng dồn theo tháng làm việc; đủ 5 năm thêm 1 ngày.{adjusts.map((a) => <span key={a.id} className="block">{a.days > 0 ? "+" : ""}{dayNum(a.days)} · {a.note}</span>)}</>}
+            label="Phép dùng được" value={dayNum(left < 0 ? left : usable)} unit="ngày" tone={left < 0 ? "warn" : "good"}
+            hint={month < leaveStartOf(cal.settings) ? `Tính từ ${fmtMonth(leaveStartOf(cal.settings))}` : `Năm nay cộng ${dayNum(earned)} · đã nghỉ ${dayNum(used)}`}
+            info="Phép đã cộng tới hôm nay, trừ đơn đã duyệt và đơn chờ duyệt"
           />
-          <Metric label={`Phép cả năm ${b.year}`} value={dayNum(b.entitlement + b.adjust)} unit="ngày" hint={`Còn lại cuối năm: ${dayNum(b.yearEnd)} ngày`} />
-          <Metric label="Đơn chờ duyệt" value={mine.filter((l) => l.status === "PENDING").length} hint={b.pending ? `${dayNum(b.pending)} ngày phép năm đang chờ` : undefined} />
+          {old > 0 && <Metric label={`Phép năm ${thisYear - 1} còn`} value={dayNum(old)} unit="ngày" tone="warn" hint={`Dùng tới ${fmtDate(expiryOf(cal.settings, thisYear))}`} />}
+          <Metric label="Đơn chờ duyệt" value={mine.filter((l) => l.status === "PENDING").length} />
           <Metric label="Vào làm" value={me.startDate ? fmtDate(me.startDate) : "—"} hint={[me.title, DEPARTMENT_LABEL[me.department]].filter(Boolean).join(" · ")} />
         </MetricRow>
+
+        <div className="grid items-start gap-6 xl:grid-cols-[3fr_2fr]">
+        <div className="min-w-0 space-y-6">
+        {(choice || now.need > 0) && isEmployed(me, today) && (
+          <Section
+            title={`Thứ 7 đi làm tháng ${fmtMonth(next)}`}
+            info={`Chọn đủ số thứ 7 phải làm. Quá hạn mà chưa đăng ký thì app tự xếp khi vào tháng. Cần đổi sau hạn thì nhờ quản lý, hoặc xin nghỉ ngày đó.`}
+            action={<span className="text-sm text-muted-foreground">Tháng này: {dayMonth(now.picked ?? []) || "chưa xếp"}</span>}
+          >
+            {!choice ? <p className="text-sm text-muted-foreground">{plan.need ? "Đi làm mọi thứ 7 trong tháng." : "Không phải đi làm thứ 7."}</p> : (
+              <div className="space-y-2">
+                <p className={plan.picked ? "text-sm text-muted-foreground" : "text-sm text-amber-700"}>
+                  {plan.picked ? `Đã đăng ký ${dayMonth(plan.picked)}${today <= satDeadline(cal.settings, next) ? `, đổi được tới ${fmtDate(satDeadline(cal.settings, next))}` : ""}` : `Chọn ${plan.need} thứ 7 đi làm, ${today > satDeadline(cal.settings, next) ? "đã quá hạn" : "hạn"} ${fmtDate(satDeadline(cal.settings, next))}`}
+                </p>
+                <SaturdayTable
+                  month={next} dates={[...eachDay(`${next}-01`, lastDayOf(next))].filter((d) => isSaturday(d) && !cal.holidays.has(d))}
+                  groups={[{ label: DEPARTMENT_LABEL[me.department], people: people.map((e) => saturdayPerson(cal, e, next, { leaves: e.id === me.id ? mine : [], saturdays, today, closed: false }, e.id === me.id ? "SELF" : undefined)) }]}
+                />
+              </div>
+            )}
+          </Section>
+        )}
 
         <Card>
           <CardHeader>
@@ -86,7 +120,7 @@ export default async function MyHrPage({ searchParams }: { searchParams: Promise
               {mine.map((l) => (
                 <li key={l.id} className="py-2.5 text-sm first:pt-0">
                   <div className="flex items-center justify-between gap-2"><b className="font-medium">{leavePeriod(l)}</b><ToneBadge t={LEAVE_TONE[l.status]}>{LEAVE_STATUS_LABEL[l.status]}</ToneBadge></div>
-                  <div className="mt-0.5 flex items-center justify-between gap-2"><span>{dayNum(l.days)} ngày · {leaveTypeText(l.type)}</span>{cancel(l)}</div>
+                  <div className="mt-0.5 flex items-center justify-between gap-2"><span>{dayNum(l.days)} ngày · {l.typeText}</span>{cancel(l)}</div>
                   <div className="text-muted-foreground">{l.reason}{note(l)}</div>
                 </li>
               ))}
@@ -108,7 +142,7 @@ export default async function MyHrPage({ searchParams }: { searchParams: Promise
                     {mine.map((l) => (
                       <TableRow key={l.id}>
                         <TableCell className="whitespace-nowrap">{leavePeriod(l)}</TableCell>
-                        <TableCell>{leaveTypeText(l.type)}</TableCell>
+                        <TableCell>{l.typeText}</TableCell>
                         <TableCell className="text-right tabular-nums">{dayNum(l.days)}</TableCell>
                         <TableCell className="max-w-64 truncate" title={l.reason}>{l.reason}{note(l)}</TableCell>
                         <TableCell><ToneBadge t={LEAVE_TONE[l.status]}>{LEAVE_STATUS_LABEL[l.status]}</ToneBadge></TableCell>
@@ -168,6 +202,9 @@ export default async function MyHrPage({ searchParams }: { searchParams: Promise
             )}
           </CardContent>
         </Card>
+        </div>
+        <LeaveYear cal={cal} book={book} year={year} today={today} href={(y) => `/hr?y=${y}`} />
+        </div>
       </PageBody>
     </>
   );

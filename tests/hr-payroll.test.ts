@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_RULE, monthRange, normDays, paidDates, stateHolidays, withRule, type WorkCalendar } from "@/lib/hr/calendar";
 import { salaryAt, type Employee, type Leave, type SalaryLevel } from "@/lib/hr/domain";
-import { baseOf, buildPayslip, diffPayslip, editsOf, isEdited, monthRange, settlePayslip, type CommissionInput, type NewLine, type PayrollInput, type Payslip } from "@/lib/hr/payroll";
+import { baseOf, buildPayslip, diffPayslip, editsOf, isEdited, settlePayslip, type CommissionInput, type NewLine, type PayrollInput, type Payslip } from "@/lib/hr/payroll";
 import { payrollWarnings } from "@/lib/hr/payroll-check";
 import { incomeTax, insuranceOf, progressiveTax, statutoryAt } from "@/lib/hr/statutory";
 
 /** Tính bảng lương — số hư cấu, tính tay theo tham số 2026 (docs/HR.md) */
 const ST = statutoryAt("2026-10");
-const EMP: Employee = { id: "e", userId: "u", fullName: "NV", department: "SALES", startDate: "2020-01-01", probationRate: 85, taxMethod: "PROGRESSIVE", dependents: 0, annualLeaveDays: 12, kpiEligible: true };
+const EMP: Employee = { id: "e", userId: "u", fullName: "NV", department: "SALES", startDate: "2020-01-01", probationRate: 85, taxMethod: "PROGRESSIVE", dependents: 0, kpiEligible: true };
 const LV: SalaryLevel = { id: "s", employeeId: "e", fromMonth: "2020-01", baseSalary: 13_500_000, insuranceBase: 6_000_000, allowance: 0, allowanceNontax: 0 };
-const input = (o: Partial<PayrollInput> = {}): PayrollInput => ({ month: "2026-10", startMonth: "2026-10", holidays: new Set(), leaves: [], adjustments: [], commissions: [], kpi: new Map(), paid: [], otherSlips: [], ...o });
+/** Đi làm mọi thứ 7 (0 thứ 7 nghỉ), không ngày lễ: tháng 10/2026 đủ 27 công, 500.000 / công */
+const FULL: WorkCalendar = { holidays: new Set(), settings: withRule({ leaveStart: "2026-01" }, "2026-01", { ...DEFAULT_RULE, satOff: 0 }), saturdays: {} };
+const input = (o: Partial<PayrollInput> = {}): PayrollInput => ({ month: "2026-10", startMonth: "2026-10", cal: FULL, holidayWork: [], leaves: [], adjustments: [], commissions: [], kpi: new Map(), paid: [], otherSlips: [], ...o });
 const make = (e: Partial<Employee> = {}, i: Partial<PayrollInput> = {}, lv: Partial<SalaryLevel> = {}) => {
   const b = buildPayslip({ ...EMP, ...e }, { ...LV, ...lv }, input(i));
   return b && { row: settlePayslip(b.base, {}, {}, ST), lines: b.lines, base: b.base };
@@ -56,6 +59,51 @@ describe("công theo thời gian làm việc", () => {
     expect(salaryAt(xs, "e", "2026-10")?.baseSalary).toBe(13_500_000);
     expect(salaryAt(xs, "e", "2026-12")?.baseSalary).toBe(15_000_000);
     expect(salaryAt(xs, "e", "2019-01")?.id).toBe("s");
+  });
+});
+
+describe("lịch thứ 7, ngày lễ, phép năm (lương 10 triệu, số tính tay)", () => {
+  const cal: WorkCalendar = { holidays: paidDates(stateHolidays(2027).map((h) => ({ ...h, id: "" }))), settings: { leaveStart: "2027-01" }, saturdays: { "e|2027-01": ["2027-01-09", "2027-01-16", "2027-01-23"], "e|2027-02": ["2027-02-13"] } };
+  const jan = (e: Partial<Employee> = {}, i: Partial<PayrollInput> = {}) => make({ startDate: "2026-01-01", kpiEligible: false, ...e }, { month: "2027-01", startMonth: "2027-01", cal, ...i }, { baseSalary: 10_000_000 })!;
+  const lv = (o: Partial<Leave>) => leave({ days: 1, ...o });
+
+  it("T1/2027: 24 công; nghỉ 2 ngày còn 1 phép (1 phép + 1 không lương) → 10tr × 23/24 = 9.583.333", () => {
+    expect(normDays(cal, "2027-01")).toBe(24);
+    const leaves = [lv({ type: "ANNUAL", startDate: "2027-01-05", endDate: "2027-01-05" }), lv({ id: "l2", startDate: "2027-01-06", endDate: "2027-01-06" })];
+    expect(jan({}, { leaves }).row).toMatchObject({ normDays: 24, actualDays: 23, unpaidDays: 1, actualPay: 9_583_333, annualLeaveUsed: 1, annualLeaveBalance: 0 });
+  });
+  it("vào làm 10/1: 17/24 công; vào 20/1: 9/24 công", () => {
+    expect(jan({ startDate: "2027-01-10" }).row).toMatchObject({ notEmployedDays: 7, actualDays: 17, actualPay: 7_083_333 });
+    expect(jan({ startDate: "2027-01-20" }).row).toMatchObject({ notEmployedDays: 15, actualDays: 9, actualPay: 3_750_000 });
+  });
+  it("hết thử việc 15/1: 12 công × 85% (11 ngày T2–T6 + thứ 7 9/1) + 12 công đủ lương", () => {
+    expect(jan({ startDate: "2026-12-01", probationEnd: "2027-01-15" }).row).toMatchObject({ probationDays: 12, actualPay: Math.round((10_000_000 / 24) * (12 * 0.85 + 12)) }); // 9.250.000
+  });
+  it("tháng Tết: 21 công, nghỉ Tết hưởng đủ lương; nghỉ không lương thêm 1 ngày trừ 1/21", () => {
+    expect(jan({}, { month: "2027-02" }).row).toMatchObject({ normDays: 21, actualDays: 21, actualPay: 10_000_000 });
+    expect(jan({}, { month: "2027-02", leaves: [lv({ startDate: "2027-02-04", endDate: "2027-02-10" })] }).row).toMatchObject({ unpaidDays: 1, actualPay: 9_523_810 });
+  });
+  it("nghỉ thứ 7 đã đăng ký trừ 1 công; thứ 7 không đăng ký không trừ", () => {
+    expect(jan({}, { leaves: [lv({ startDate: "2027-01-09", endDate: "2027-01-09" })] }).row.actualDays).toBe(23);
+    expect(jan({}, { leaves: [lv({ startDate: "2027-01-30", endDate: "2027-01-30" })] }).row.actualDays).toBe(24);
+  });
+  it("làm 1/1 trả thêm 300% lương ngày (thử việc 85%): 1.250.000; ghi sau khi đã lập lương thì trả ở kỳ sau, bỏ thì thu lại", () => {
+    const holidayWork = [{ employeeId: "e", date: "2027-01-01", days: 1 }];
+    expect(jan({}, { holidayWork })).toMatchObject({ row: { holidayPay: 1_250_000, actualPay: 10_000_000, gross: 11_250_000 }, lines: [{ kind: "HOLIDAY", month: "2027-01", days: 1, amount: 1_250_000 }] });
+    expect(jan({ probationEnd: "2027-01-31" }, { holidayWork }).row.holidayPay).toBe(1_062_500);
+    const later = { month: "2027-02", otherSlips: [{ employeeId: "e", month: "2027-01", baseSalary: 10_000_000, normDays: 24, actualDays: 24, actualPay: 10_000_000 }] };
+    expect(jan({}, { ...later, holidayWork }).row.holidayPay).toBe(1_250_000);
+    const was = [paid({ kind: "HOLIDAY", month: "2027-01", days: 1, amount: 1_250_000 })];
+    expect(jan({}, { ...later, holidayWork, paid: was }).row.holidayPay).toBe(0);
+    expect(jan({}, { ...later, holidayWork: [], paid: was }).row.holidayPay).toBe(-1_250_000);
+  });
+  it("nghỉ việc 15/1: 12 công + phép còn 1 ngày, phép cũ 4 ngày chưa hết hạn", () => {
+    const adjustments = [{ id: "a", employeeId: "e", year: 2026, days: 4 }];
+    expect(jan({ endDate: "2027-01-15" }, { adjustments, cal: { ...cal, saturdays: {} } }).row).toMatchObject({ actualDays: 12, annualLeaveBalance: 5, leavePayout: 2_083_333 }); // 5 × 10tr / 24
+  });
+  it("lương đã chốt rồi mới duyệt đơn cũ: truy trừ ở kỳ sau", () => {
+    const otherSlips = [{ employeeId: "e", month: "2027-01", baseSalary: 10_000_000, normDays: 24, actualDays: 24, actualPay: 10_000_000 }];
+    expect(jan({}, { month: "2027-02", otherSlips, leaves: [lv({ startDate: "2027-01-18", endDate: "2027-01-19", days: 2 })] }).row).toMatchObject({ unpaidDays: 0, leaveAdjust: -833_333 });
   });
 });
 

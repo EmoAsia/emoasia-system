@@ -4,6 +4,7 @@
  * Ngày lưu dạng chuỗi ISO `YYYY-MM-DD` (không giờ) để tránh lệch múi giờ.
  */
 
+import type { HrSettings } from "../hr/calendar";
 import type { LostCode } from "./lost";
 
 export type ISODate = string;
@@ -437,6 +438,8 @@ export interface Settings {
   quoteValidDays?: number;
   /** Hạn chốt dịch vụ với NCC: số ngày trước ngày đến (mặc định 7) */
   serviceCutoffDays?: number;
+  /** Lịch làm việc, phép năm (src/lib/hr/calendar.ts) */
+  hr?: HrSettings;
   /** Feature flags bật/tắt ở Quản trị › Tính năng (không cần deploy) */
   features?: { quotes?: boolean; chatReply?: boolean; mcp?: boolean; finance?: boolean; releaseMenu?: boolean; emailSend?: boolean };
   /** AI (MCP) theo vai trò: Đọc / Ghi — src/lib/mcp/access.ts */

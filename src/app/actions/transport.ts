@@ -10,7 +10,7 @@ import { lockTransport, syncTransportCatalog, transportCodeClash, transportData,
 import { REGIONS } from "@/lib/domain/catalog";
 import { fmtDate } from "@/lib/domain/dates";
 import { lowPrice } from "@/lib/domain/price-edit";
-import { HOLIDAY_KINDS, ROUTE_CODE_RE, ROUTE_KINDS, stdIndex, suggestRouteCode, tariffHref } from "@/lib/domain/transport";
+import { ROUTE_CODE_RE, ROUTE_KINDS, stdIndex, suggestRouteCode, tariffHref } from "@/lib/domain/transport";
 import { canEditSupplierRates, canManageCatalog } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { numField } from "@/lib/zod-num";
@@ -324,37 +324,6 @@ export async function saveTollSegment(id: string | undefined, _: ActionState, fo
     return sid!;
   });
   await audit(user.id, "toll_segment", sid, id ? "update" : "create", { code: v.code, c1: v.priceC1, c2: v.priceC2, c3: v.priceC3 });
-  touch();
-  return { ok: true };
-}
-
-const HolidaySchema = z.object({
-  name: z.string().trim().min(1, "Nhập tên").max(200),
-  dateFrom: date,
-  dateTo: date,
-  kind: z.enum(HOLIDAY_KINDS),
-  active: z.enum(["on"]).optional(),
-});
-
-/** Thêm / sửa ngày lễ (giá lễ tết của nhà xe tính theo lịch này) — tính lại giá xe */
-export async function saveHoliday(id: string | undefined, _: ActionState, form: FormData): Promise<ActionState> {
-  const user = await requireUser();
-  if (!canEditSupplierRates(user)) return { error: "Chỉ Ops Manager, Quản lý hoặc Admin được sửa lịch ngày lễ" };
-  const p = HolidaySchema.safeParse(Object.fromEntries(form));
-  if (!p.success) return errors(p.error);
-  if (p.data.dateTo < p.data.dateFrom) return { fieldErrors: { dateTo: "Ngày kết thúc trước ngày bắt đầu" } };
-  const v = { ...p.data, active: p.data.active === "on" };
-  const { holidays } = await transportData();
-  if (id && !holidays.some((h) => h.id === id)) return { error: "Không tìm thấy ngày lễ" };
-  const s = await sql();
-  const hid = await s.tx(async (q) => {
-    let hid = id;
-    if (id) await updateRow(q, "transport_holiday", id, v);
-    else hid = await insertRow(q, "transport_holiday", v);
-    await syncTransportCatalog(q);
-    return hid!;
-  });
-  await audit(user.id, "transport_holiday", hid, id ? "update" : "create", v);
   touch();
   return { ok: true };
 }
