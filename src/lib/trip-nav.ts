@@ -3,7 +3,7 @@
  * - Request (hồ sơ lead, vẫn mở được sau khi chốt): /requests/<id>[/quotes|/follow-up|/chat|/docs]
  * - Booking (chỉ nghiệp vụ sau chốt): /bookings/<id> — các nhóm theo người làm
  *     Tổng quan · Chương trình (/quotes)
- *     · Booking form — việc của sales trước khi bàn giao (/services, /travellers, /rooming)
+ *     · Booking form — dịch vụ sales bàn giao điều hành (/services) · Danh sách khách (/travellers) · Rooming (/rooming)
  *     · Phiếu điều tour — việc của điều hành (/ops, chỉ hiện khi đã gửi điều hành)
  *     · Tài chính — sales, điều hành, kế toán cùng làm: Thu (/payments: invoice, đợt thu, tiền khách trả; soạn invoice ở /invoices/<id>) · Chi (/costs)
  *     · Chat
@@ -111,14 +111,10 @@ export function bookingNavItems(i: BookingNavInput): TripNavItem[] {
     children.length > 1 ? { ...it, href: children[0].href, children } : { ...children[0], label: it.label, short: it.short ?? children[0].short };
   const out: TripNavItem[] = [{ key: "overview", label: "Tổng quan", href: bookingUrl({ id: i.bookingId }) }];
   if (i.showQuotes) out.push({ key: "quotes", label: "Itinerary & Pricing", short: "Itinerary", count: i.quotesCount || undefined, href: i.quoteRevision ? bookingQuoteUrl({ id: i.bookingId }, i.quoteRevision) : sec("quotes") });
-  // Booking form: sales điền dịch vụ, danh sách khách, phòng rồi bàn giao điều hành (sau khi gửi vẫn sửa được)
-  out.push(
-    group({ key: "services", label: "Booking form", short: "Booking" }, [
-      { key: "services", label: "Dịch vụ", count: i.servicesCount || undefined, href: sec("services") },
-      { key: "travellers", label: "Danh sách khách", count: i.travellersCount || undefined, href: sec("travellers") },
-      { key: "rooming", label: "Rooming", href: sec("rooming") },
-    ]),
-  );
+  // Booking form: dịch vụ sales soạn rồi bàn giao điều hành (sau khi gửi vẫn sửa được)
+  out.push({ key: "services", label: "Booking form", short: "Booking", count: i.servicesCount || undefined, href: sec("services") });
+  out.push({ key: "travellers", label: "Danh sách khách", short: "Khách", count: i.travellersCount || undefined, href: sec("travellers") });
+  out.push({ key: "rooming", label: "Rooming", href: sec("rooming") });
   // Phiếu điều tour: chỗ làm việc của điều hành — có từ khi sales gửi
   if (i.sentToOps) out.push({ key: "ops", label: "Phiếu điều tour", short: "Điều hành", href: sec("ops") });
   out.push(

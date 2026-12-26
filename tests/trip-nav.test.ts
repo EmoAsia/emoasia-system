@@ -22,33 +22,34 @@ describe("request: hồ sơ lead ở /requests/<id> (trước hay sau khi chốt
 });
 
 describe("booking: chỉ nghiệp vụ sau chốt, gom nhóm", () => {
-  it("đã gửi điều hành: Tổng quan · Chương trình · Booking form · Phiếu điều tour · Tài chính · Chat", () => {
+  it("đã gửi điều hành: Tổng quan · Chương trình · Booking form · Danh sách khách · Rooming · Phiếu điều tour · Tài chính · Chat", () => {
     const it = bookingNavItems({ bookingId: "b", requestId: "r", sentToOps: true, showQuotes: true, chatCount: 2 });
-    expect(it.map((x) => x.label)).toEqual(["Tổng quan", "Itinerary & Pricing", "Booking form", "Phiếu điều tour", "Tài chính", "Chat"]);
+    expect(it.map((x) => x.label)).toEqual(["Tổng quan", "Itinerary & Pricing", "Booking form", "Danh sách khách", "Rooming", "Phiếu điều tour", "Tài chính", "Chat"]);
     expect(it.every((x) => x.href.startsWith("/bookings/b"))).toBe(true);
     expect(it.some((x) => x.key === "follow-up" || x.key === "docs")).toBe(false);
     expect(it.find((x) => x.label === "Phiếu điều tour")).toMatchObject({ key: "ops", href: "/bookings/b/ops" });
-    expect(it.find((x) => x.label === "Booking form")!.children!.map((x) => x.href)).toEqual(["/bookings/b/services", "/bookings/b/travellers", "/bookings/b/rooming"]);
+    expect(it.slice(2, 5).map((x) => x.href)).toEqual(["/bookings/b/services", "/bookings/b/travellers", "/bookings/b/rooming"]);
     const fin = it.find((x) => x.label === "Tài chính")!;
     expect(fin.href).toBe("/bookings/b/payments");
     expect(fin.children!.map((x) => x.label)).toEqual(["Thu", "Chi"]);
     expect(fin.children!.map((x) => x.href)).toEqual(["/bookings/b/payments", "/bookings/b/costs"]);
   });
-  it("chưa gửi điều hành: chưa có Phiếu điều tour; Booking form mở Dịch vụ", () => {
+  it("chưa gửi điều hành: chưa có Phiếu điều tour; Booking form, Danh sách khách là mục riêng có số đếm", () => {
     const it = bookingNavItems({ bookingId: "b", requestId: "r", sentToOps: false, servicesCount: 4, travellersCount: 2 });
     expect(it.some((x) => x.key === "ops")).toBe(false);
     const form = it.find((x) => x.label === "Booking form")!;
-    expect(form).toMatchObject({ key: "services", href: "/bookings/b/services" });
-    expect(form.children!.map((x) => x.count)).toEqual([4, 2, undefined]);
+    expect(form).toMatchObject({ key: "services", href: "/bookings/b/services", count: 4 });
+    expect(form.children).toBeUndefined();
+    expect(it.find((x) => x.key === "travellers")!.count).toBe(2);
   });
   it("booking cũ không có request: vẫn có Chương trình (của booking), không có Chat", () => {
     const it = bookingNavItems({ bookingId: "b", showQuotes: true, chatCount: 3 });
-    expect(it.map((x) => x.label)).toEqual(["Tổng quan", "Itinerary & Pricing", "Booking form", "Tài chính"]);
+    expect(it.map((x) => x.label)).toEqual(["Tổng quan", "Itinerary & Pricing", "Booking form", "Danh sách khách", "Rooming", "Tài chính"]);
   });
   it("mục con đang mở → tô nhóm chứa nó", () => {
     const it = bookingNavItems({ bookingId: "b", requestId: "r", sentToOps: true });
-    expect(activeNav(it, "rooming").top!.label).toBe("Booking form");
-    expect(activeNav(it, "travellers").sub!.map((x) => x.key)).toEqual(["services", "travellers", "rooming"]);
+    expect(activeNav(it, "rooming").top!.label).toBe("Rooming");
+    expect(activeNav(it, "travellers").sub).toBeUndefined();
     expect(activeNav(it, "costs").top!.label).toBe("Tài chính");
     expect(activeNav(it, "ops").sub).toBeUndefined();
     expect(activeNav(it, "overview").sub).toBeUndefined();

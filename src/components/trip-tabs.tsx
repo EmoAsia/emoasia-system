@@ -129,7 +129,7 @@ export function TripTabs({ items, active: leaf }: { items: TripNavItem[]; active
   return slot ? createPortal(el, slot) : el;
 }
 
-/** Hàng mục con của nhóm đang mở (vd. Danh sách khách · Rooming) */
+/** Hàng mục con của nhóm đang mở (vd. Thu · Chi) */
 export function TripSubTabs({ items, active }: { items: TripNavItem[]; active: TripNavKey }) {
   const { sub } = activeNav(items, active);
   if (!sub || sub.length < 2) return null;
