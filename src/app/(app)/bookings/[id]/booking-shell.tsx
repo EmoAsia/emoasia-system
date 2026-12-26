@@ -17,6 +17,7 @@ import { serviceHealth } from "@/lib/domain/ops";
 import { bookingStage, nextStep } from "@/lib/domain/trip";
 import type { Booking, User } from "@/lib/domain/types";
 import { canMessageCustomer, canChangeCode, canEditBookingPrice, canEditBookingQuotes, canEditBookingSales, canReassignBookingSales, isOpsTeam, isSalesTeam } from "@/lib/rbac";
+import { requestOrigin } from "@/lib/auth/origin";
 import { tripBarProps } from "@/lib/trip-bar-data";
 import { quotesEnabled } from "@/lib/features";
 import { bookingUrl } from "@/lib/trip-nav";
@@ -72,6 +73,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
     nextDue: nextDue ? { amount: nextDue.remaining, dueDate: nextDue.dueDate } : undefined,
     currency: b.currency,
     fxRate: b.fxRate,
+    voucherLink: b.voucherToken && `${await requestOrigin()}/v/${b.voucherToken}`,
   });
   // Sales phụ trách / hỗ trợ hiện tại vẫn có trong danh sách dù đã khoá / rời team (không thì lưu form sẽ gỡ mất)
   const salesList = d.users

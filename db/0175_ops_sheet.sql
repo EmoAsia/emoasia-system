@@ -18,3 +18,9 @@ UPDATE "app"."ops_service" SET "note" = NULLIF(regexp_replace("note", '( · )?Gi
 -- 4. Hạn chốt dịch vụ: booking tạo trong app trước đây không có → cảnh báo quá hạn không chạy
 UPDATE "app"."booking" SET "cut_off_date" = GREATEST("start_date" - 7, CURRENT_DATE)
  WHERE "cut_off_date" IS NULL AND "status" = 'ACTIVE' AND "ops_status" <> 'COMPLETED' AND "start_date" >= CURRENT_DATE;
+
+-- 5. Mẫu tin trước ngày đến: gửi link xác nhận cuối thay câu "Attached is…"
+UPDATE "app"."message_template" SET "body" = replace("body", 'Attached is your final itinerary with hotel details and guide contact. Please check', 'Here is your final confirmation, with the day-by-day programme, hotel addresses, booking references and guide contact:
+{{voucher_link}}
+
+Please check') WHERE "stage" = 'OPS' AND "body" LIKE '%Attached is your final itinerary with hotel details and guide contact. Please check%';

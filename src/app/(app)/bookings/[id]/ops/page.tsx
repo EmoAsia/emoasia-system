@@ -21,7 +21,7 @@ import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { bookingView, db, getBooking, usersMap } from "@/lib/data/repo";
-import { docLinkUntil } from "@/lib/booking-docs";
+import { docLinkUntil, emergencyPhone } from "@/lib/booking-docs";
 import { addDays, diffDays, fmtDate, todayISO, vnDay } from "@/lib/domain/dates";
 import { canCompleteOps, overpaidOf, serviceAmount, unpriced } from "@/lib/domain/finance";
 import { fundOptionsOf, payFunds, prepaidFunds } from "@/lib/data/funds";
@@ -37,7 +37,7 @@ import { loadBookingForm } from "@/lib/data/booking-form";
 import { programStart } from "@/lib/domain/trip-change";
 import { FlightsCard } from "../travellers/flights-card";
 import { VISA_STATUS_LABEL } from "@/lib/domain/types";
-import { BookingLinkRow } from "./docs-client";
+import { BookingLinkRow, GuideSheetButton } from "./docs-client";
 import { Button } from "@/components/ui/button";
 
 import { RESOURCE_KIND_LABEL, activeAssignments, conflictsFor, dayCount } from "@/lib/domain/resources";
@@ -621,8 +621,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
               </div>
               <Button asChild size="sm" variant="outline"><Link href={`/bookings/${b.id}/rooming`}>Mở rooming list</Link></Button>
             </div>
-            <BookingLinkRow bookingId={b.id} kind="voucher" warn={expired("voucher") ?? (unsure ? `Còn ${unsure} dịch vụ NCC chưa xác nhận — bản gửi khách vẫn hiện như đã chắc chắn` : undefined)} token={b.voucherToken} title="Xác nhận cuối cho khách (tiếng Anh)" hint="Lịch từng ngày, khách sạn + mã đặt chỗ, guide / tài xế, liên hệ khẩn — gửi trước ngày đến rồi đánh dấu ở checklist. Link hết hạn 30 ngày sau ngày về." canEdit={ops || b.salesId === user.id} />
-            <BookingLinkRow bookingId={b.id} kind="guide" warn={expired("guide")} token={b.guideToken} title="Phiếu guide / tài xế" hint="Danh sách đoàn, chuyến bay, ăn uống, dịch vụ từng ngày + SĐT nhà cung cấp, mã đặt chỗ, số hộ chiếu khách. Link hết hạn 7 ngày sau ngày về." canEdit={ops} />
+            <BookingLinkRow bookingId={b.id} kind="voucher" warn={expired("voucher") ?? ([!emergencyPhone(d, b) && "Chưa có số gọi khẩn (WhatsApp của điều hành hoặc số công ty)", unsure && `Còn ${unsure} dịch vụ chưa chắc chắn, khách thấy “to be confirmed”`].filter(Boolean).join(". ") || undefined)} token={b.voucherToken} title="Xác nhận cuối cho khách (tiếng Anh)" hint="Chương trình từng ngày, khách sạn + địa chỉ + mã đặt chỗ, chuyến bay, guide, lái xe, số gọi khẩn. Gửi bằng mẫu tin có {{voucher_link}} thì tự đánh dấu đã gửi. Link hết hạn 30 ngày sau ngày về." canEdit={ops || canMarkFinalConfirmation(user, b)} />
+            <BookingLinkRow bookingId={b.id} kind="guide" warn={expired("guide")} token={b.guideToken} title="Phiếu guide cả đoàn" hint="Mọi ngày của tour, dùng khi guide do nhà cung cấp cử. Guide / tài xế trong danh bạ có phiếu riêng ở mục Guide & tài xế. Có số hộ chiếu khách. Link hết hạn 7 ngày sau ngày về." canEdit={ops} />
           </CardContent>
         </Card>
 
@@ -652,7 +652,10 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                   <span className="text-muted-foreground">· {fmtDate(a.dateFrom)} – {fmtDate(a.dateTo)} ({dayCount(a)} ngày)</span>
                   {a.note && <span className="text-xs italic text-muted-foreground">“{a.note}”</span>}
                   {clash.length > 0 && <span className="text-xs font-medium text-rose-700">⚠ trùng lịch: {clash.map((x) => d.bookings.find((y) => y.id === x.bookingId)?.code).join(", ")}</span>}
-                  {ops && b.opsStatus !== "COMPLETED" && <span className="ml-auto"><RemoveAssignmentButton bookingId={b.id} id={a.id} /></span>}
+                  {ops && <span className="ml-auto flex items-center">
+                    {b.opsStatus !== "NOT_SENT" && b.status !== "CANCELLED" && !(docLinkUntil("guide", b) < today) && <GuideSheetButton bookingId={b.id} assignmentId={a.id} phone={r?.phone} text={`Chào ${r?.name ?? "anh/chị"}, EmoAsia Travel gửi phiếu đoàn ${b.customerName} (${b.code}), ${fmtDate(a.dateFrom)} – ${fmtDate(a.dateTo)}, ${b.adults + b.children} khách:`} sign={[user.name, user.whatsapp].filter(Boolean).join(" · ")} />}
+                    {b.opsStatus !== "COMPLETED" && <RemoveAssignmentButton bookingId={b.id} id={a.id} />}
+                  </span>}
                 </div>
               );
             })}
