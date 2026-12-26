@@ -24,3 +24,6 @@ export function customerPayWarning(
     return f.receivable > 0 ? `Khách chỉ còn phải trả ${n(f.receivable, "VND")}, khoản này ${n(t.amount, "VND")}.` : `Booking đã thu đủ, khoản này ${n(t.amount, "VND")}.`;
   return undefined;
 }
+
+/** Ô xác nhận gửi lại đúng câu cảnh báo đã đọc ("on" = gọi thẳng action, không qua form) */
+export const confirmed = (v: string | undefined, warning: string) => v === "on" || v === warning;

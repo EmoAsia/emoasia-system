@@ -95,6 +95,8 @@ export interface BookingCtx {
   soldTotalUsd: number;
   /** Giá bán booking (VND, cả đoàn) */
   soldVnd?: number;
+  /** Booking tính bằng USD: so giá theo USD (tỷ giá booking có thể khác tỷ giá báo giá) */
+  inUsd?: boolean;
   /** Vốn của bản chính (khi đang xem bản khác) */
   mainCost?: number;
   changes: OpsChanges;
@@ -482,6 +484,9 @@ export function QuoteEditor({
   /** Có khách ở phòng đơn mà số phòng của dòng cao hơn số tự tính → nửa phòng đó bị thu 2 lần */
   const doubled = manual || tourMode || !singles ? [] : [...new Set(lines.filter((l) => l.unit === "ROOM_NIGHT" && l.unitCost > 0 && l.quantity > autoQty(l, ctx).quantity).map((l) => l.name))];
   /** Bình quân / khách gồm phụ thu phòng đơn — so với giá đã chốt của booking (cũng là tổng ÷ số khách) */
+  /** Giá đã chốt của booking và giá bản này theo cùng một tiền tệ: cả hai tính bằng USD thì so USD, không thì VND */
+  const soldCur: QuoteCurrency = bookingCtx?.inUsd && (manual ? h.currency : catalogCurrency(h)) === "USD" ? "USD" : "VND";
+  const sold = bookingCtx ? { currency: soldCur, sold: soldCur === "USD" ? bookingCtx.soldTotalUsd : bookingCtx.soldVnd ?? 0, now: manual ? (soldCur === "USD" ? mTotals.total : mTotals.totalPrice) : soldCur === "USD" ? totals.clientTotal : totals.totalPrice } : undefined;
   const soldUsd = bookingCtx ? Math.round(bookingCtx.soldTotalUsd / pax) : 0;
   const avgUsd = singles ? toUsd(totals.totalPrice / pax, h.usdRate) : totals.pricePerPaxUsd;
   /** Tour mẫu: bảng "Giá từ" theo cỡ đoàn, tính từ dịch vụ đang soạn (chưa lưu cũng được) */
@@ -804,8 +809,9 @@ export function QuoteEditor({
   // Bảng tick: chỗ chương trình cần mà chưa có dịch vụ (không chặn gửi — sales có thể đánh dấu "không cần")
   const cov = useMemo(() => coverage(days, lines, skips), [days, lines, skips]);
   const covGaps = useMemo(() => (manual || tourMode ? [] : coverageGaps(cov, days)), [manual, tourMode, cov, days]);
+  const daysWarn = !tourMode && trip?.days && trip.days !== days.length ? [`${tripName} ghi ${trip.days} ngày, chương trình ${days.length} ngày`] : [];
   const tripWarn = tripOff ? [`${tripName} ghi ${tripNowText}, bản này tính cho ${tripLabel({ startDate: h.startDate, pax })}`] : [];
-  const sendWarns: QuoteWarn[] = manual ? [...tripWarn, ...(unitOdd ? [unitOdd] : []), ...(titleWarn ? [titleWarn] : [])] : [...tripWarn, ...warnings, ...(covGaps.length ? [`Còn ${covGaps.length} chỗ chương trình cần mà chưa có dịch vụ: ${gapSummary(covGaps)}`] : [])];
+  const sendWarns: QuoteWarn[] = manual ? [...tripWarn, ...daysWarn, ...(unitOdd ? [unitOdd] : []), ...(titleWarn ? [titleWarn] : [])] : [...tripWarn, ...daysWarn, ...warnings, ...(covGaps.length ? [`Còn ${covGaps.length} chỗ chương trình cần mà chưa có dịch vụ: ${gapSummary(covGaps)}`] : [])];
   const [sendOpen, setSendOpen] = useState(false);
   /** Tạo RV mới khi chuyến đã đổi → popup chọn theo chuyến hiện tại / giữ như bản này */
   const [sourceOpen, setSourceOpen] = useState(false);
@@ -1331,8 +1337,7 @@ export function QuoteEditor({
           onOpenChange={setPushOpen}
           revision={quote.revision}
           isMain={bookingCtx.isMain}
-          soldVnd={bookingCtx.soldVnd ?? 0}
-          quoteVnd={totals.totalPrice}
+          price={sold!}
           pending={pending}
           onConfirm={confirmPush}
         />
@@ -1386,7 +1391,7 @@ export function QuoteEditor({
           />
         )}
         {manual && part === "pricing" && tiersCard}
-        {manual && part === "pricing" && <ManualFooter t={mTotals} usdRate={h.usdRate} sold={bookingCtx?.soldVnd} />}
+        {manual && part === "pricing" && <ManualFooter t={mTotals} usdRate={h.usdRate} price={sold} />}
 
         {!manual && part === "pricing" && (
           <TickGrid
@@ -1660,16 +1665,16 @@ function PriceLinesCard({
 }
 
 /** Giá tay · Tính giá: thanh tổng dính đáy (cùng kiểu thanh đáy Bảng tick) */
-function ManualFooter({ t, usdRate, sold }: { t: ReturnType<typeof manualTotals>; usdRate: number; sold?: number }) {
+function ManualFooter({ t, usdRate, price }: { t: ReturnType<typeof manualTotals>; usdRate: number; price?: SoldPrice }) {
   const cur = t.currency;
   const cell = (label: string, value: React.ReactNode, extra?: React.ReactNode, cls?: string) => (
     <span className={cls}><span className="block text-[10px] uppercase opacity-70">{label}</span><b className="tabular-nums">{value}</b>{extra}</span>
   );
-  const diff = sold !== undefined && sold > 0 ? t.totalPrice - sold : 0;
+  const diff = price?.sold ? Math.round(price.now) - Math.round(price.sold) : 0;
   return (
     <div className="sticky bottom-0 z-20 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-xl bg-primary px-4 py-2 text-primary-foreground">
-      {sold !== undefined && sold > 0 && cell("Giá đã chốt", `${money(sold)}đ`, undefined, "max-sm:hidden")}
-      {sold !== undefined && sold > 0 && cell("Giá hiện tại", `${money(t.totalPrice)}đ`, diff !== 0 && <span className={cn("ml-1 text-xs font-semibold", diff > 0 ? "text-amber-300" : "text-emerald-300")}>{diff > 0 ? "+" : "−"}{money(Math.abs(diff))}</span>)}
+      {!!price?.sold && cell("Giá đã chốt", fmtMoney(price.sold, price.currency), undefined, "max-sm:hidden")}
+      {!!price?.sold && cell("Giá hiện tại", fmtMoney(price.now, price.currency), diff !== 0 && <span className={cn("ml-1 text-xs font-semibold", diff > 0 ? "text-amber-300" : "text-emerald-300")}>{diff > 0 ? "+" : "−"}{fmtMoney(Math.abs(diff), price.currency)}</span>)}
       {cell(`Tổng đoàn · ${t.pax} khách`, fmtMoney(t.total, cur))}
       {cell("/ khách", fmtMoney(t.perPax, cur), undefined, "max-sm:hidden")}
       {cur !== "VND" && usdRate > 0 && cell(`Quy đổi · tỉ giá ${usdRate.toLocaleString("vi-VN")}`, `${money(t.totalPrice)}đ`, undefined, "max-sm:hidden")}
@@ -2730,19 +2735,20 @@ function Seg({ label, value, options, onChange, disabled, hideLabel }: { label: 
 }
 
 /** Booking: gửi bản cập nhật cho điều hành — giá theo bản này khác giá bán đã chốt → chọn giữ hay cập nhật giá bán */
-function PushOpsDialog({ open, onOpenChange, revision, isMain, soldVnd, quoteVnd, pending, onConfirm }: {
+interface SoldPrice { currency: QuoteCurrency; sold: number; now: number }
+
+function PushOpsDialog({ open, onOpenChange, revision, isMain, price, pending, onConfirm }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   revision: number;
   isMain: boolean;
-  soldVnd: number;
-  quoteVnd: number;
+  price: SoldPrice;
   pending: boolean;
   onConfirm: (price: boolean) => void;
 }) {
   const [choice, setChoice] = useState<"keep" | "update" | "">("");
-  const diff = quoteVnd - soldVnd;
-  const differs = soldVnd > 0 && diff !== 0;
+  const diff = Math.round(price.now) - Math.round(price.sold);
+  const differs = price.sold > 0 && diff !== 0;
   return (
     <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) setChoice(""); }}>
       <DialogContent className="sm:max-w-md">
@@ -2756,9 +2762,9 @@ function PushOpsDialog({ open, onOpenChange, revision, isMain, soldVnd, quoteVnd
         {differs && (
           <div className="space-y-3 text-sm">
             <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 rounded-lg border bg-muted/40 px-3 py-2">
-              <span className="text-muted-foreground">Giá bán booking</span><span className="text-right tabular-nums">{fmtMoney(soldVnd, "VND")}</span>
+              <span className="text-muted-foreground">Giá bán booking</span><span className="text-right tabular-nums">{fmtMoney(price.sold, price.currency)}</span>
               <span className="text-muted-foreground">Theo RV{revision}</span>
-              <span className="text-right tabular-nums">{fmtMoney(quoteVnd, "VND")} <b className={diff > 0 ? "text-amber-700 dark:text-amber-300" : "text-emerald-700"}>({diff > 0 ? "+" : "−"}{fmtMoney(Math.abs(diff), "VND")})</b></span>
+              <span className="text-right tabular-nums">{fmtMoney(price.now, price.currency)} <b className={diff > 0 ? "text-amber-700 dark:text-amber-300" : "text-emerald-700"}>({diff > 0 ? "+" : "−"}{fmtMoney(Math.abs(diff), price.currency)})</b></span>
             </div>
             <div className="grid gap-2" role="radiogroup" aria-label="Giá bán">
               <label className="flex items-start gap-2"><input type="radio" name="pushPrice" className="mt-1" checked={choice === "keep"} onChange={() => setChoice("keep")} /> <span>Giữ giá bán{diff > 0 && <span className="block text-xs text-muted-foreground">công ty chịu chênh</span>}</span></label>

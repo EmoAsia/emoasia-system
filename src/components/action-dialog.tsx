@@ -111,12 +111,12 @@ export function ActionDialog({
   );
 }
 
-/** Server thấy điều bất thường (trùng, số lạ) → hiện câu cảnh báo kèm ô xác nhận; tick rồi lưu lại là ghi. Action đọc `confirm=on` */
+/** Server thấy điều bất thường (trùng, số lạ) → hiện câu cảnh báo kèm ô xác nhận; tick rồi lưu lại là ghi. Tick gắn với đúng câu đó: sửa số ra cảnh báo khác thì phải tick lại */
 export function ConfirmCheck({ text }: { text?: string }) {
   if (!text) return null;
   return (
     <label className="col-span-full flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-      <input type="checkbox" name="confirm" className="mt-1" />
+      <input key={text} type="checkbox" name="confirm" value={text} className="mt-1" />
       <span>{text} <b className="font-medium">Đã kiểm tra, vẫn ghi.</b></span>
     </label>
   );

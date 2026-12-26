@@ -1,7 +1,7 @@
 import "server-only";
 import { diffDays } from "@/lib/domain/dates";
-import { minMarginFor } from "@/lib/domain/finance";
-import { defaultMargins, quoteTotals, type Quote, type QuoteLine } from "@/lib/domain/quote";
+import { bookingToVnd, minMarginFor, sellingPriceRaw } from "@/lib/domain/finance";
+import { defaultMargins, marginForPrice, quoteTotals, type Quote, type QuoteLine } from "@/lib/domain/quote";
 import { shiftRooms } from "@/lib/domain/quote-auto";
 import { manualTotals, scalePaxLines } from "@/lib/domain/quote-price";
 import { lineCoster } from "@/lib/domain/quote-reprice";
@@ -26,8 +26,8 @@ export function newQuoteInfo(own: QuoteOwnerRef, r?: Lead, b?: Booking) {
 /** Ngày đến, số khách đang ghi ở request / booking (`undefined` = chưa ghi) */
 export function tripNow(own: QuoteOwnerRef, r?: Lead, b?: Booking): TripNow {
   return b && own.bookingId
-    ? { startDate: b.startDate, pax: b.adults + b.children, adults: b.adults, children: b.children }
-    : { startDate: r?.travelStart, pax: r?.pax, paxMax: r?.paxMax };
+    ? { startDate: b.startDate, pax: b.adults + b.children, adults: b.adults, children: b.children, days: diffDays(b.startDate, b.endDate) + 1 }
+    : { startDate: r?.travelStart, pax: r?.pax, paxMax: r?.paxMax, days: r?.days };
 }
 
 type PriceData = Pick<DB, "products" | "productPrices" | "settings">;
@@ -144,9 +144,13 @@ export function draftFromOther(d: DB, src: Quote, customerName: string | undefin
 
 /**
  * Chốt booking với số khách / ngày đến khác báo giá: bản chính của booking, Booking form và phiếu điều tour tính lại cho chuyến thật.
- * Khác RV mới: giữ tỉ giá, mức phụ thu và giá cỡ nhóm ĐÃ GỬI khách (giá / khách khớp giá đã báo cho cỡ đó).
+ * Khác RV mới: giữ tỉ giá, mức phụ thu và giá cỡ nhóm đã gửi; giá bán là giá vừa chốt với khách (`sold`), vốn đổi thì % lãi đổi —
+ * khách mở lại link vẫn thấy đúng giá đã đồng ý. Chốt dưới vốn thì để giá tính lại (booking hiện cảnh báo lệch giá).
  */
-export function quoteForTrip(d: QuoteData, q: Quote, trip: { adults: number; children: number; startDate: ISODate }): { quote: Quote; lines: QuoteLine[] } {
+export function quoteForTrip(
+  d: QuoteData, q: Quote, trip: { adults: number; children: number; startDate: ISODate },
+  sold?: Pick<Booking, "landTourVN" | "landTourIntl" | "airfare" | "currency" | "fxRate">,
+): { quote: Quote; lines: QuoteLine[] } {
   const pax0 = Math.max(1, q.adults + q.children), pax = Math.max(1, trip.adults + trip.children);
   if (pax === pax0 && trip.startDate === q.startDate) return { quote: { ...q, ...trip }, lines: linesOf(d, q) };
   const to = { ...trip, rooms: shiftRooms(q.rooms, pax0, pax), singleGuests: Math.min(q.singleGuests ?? 0, pax) };
@@ -156,5 +160,10 @@ export function quoteForTrip(d: QuoteData, q: Quote, trip: { adults: number; chi
   }
   const { lines, margins } = retrip(d, q, { ...to, usdRate: q.usdRate });
   const quote = { ...q, ...to, ...margins, paxTiers: cleanTiers(q.paxTiers ?? [], pax) };
+  if (sold && sellingPriceRaw(sold) > 0) {
+    const { per, clientTotal, pax: n } = quoteTotals(quote, lines);
+    const total = per.currency === "VND" ? bookingToVnd(sold, sellingPriceRaw(sold)) : sold.currency === "USD" ? sellingPriceRaw(sold) : sellingPriceRaw(sold) / per.rate;
+    quote.marginLand = marginForPrice(quote, lines, Math.round((total - (clientTotal - per.total * n)) / n)) ?? quote.marginLand;
+  }
   return { quote: { ...quote, ...money(quote, lines) }, lines };
 }
