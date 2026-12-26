@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { audit, db, getUser } from "@/lib/data/repo";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
+import { patchSettings as store } from "@/lib/data/settings-store";
 import { sql } from "@/lib/data/sql";
 import { openWork, openWorkText } from "@/lib/domain/open-work";
 import { todayISO } from "@/lib/domain/dates";
@@ -141,15 +142,7 @@ const SettingsSchema = z.object({
   invoicePaymentInfo: z.string().trim().max(2000).optional(),
 }).partial();
 
-/** Ghi một phần thông số, giữ các phần khác; khoá dòng để hai người lưu cùng lúc không đè mất phần của nhau. Trả về giá trị cũ */
-async function patchSettings(patch: (old: Record<string, unknown>) => Record<string, unknown>): Promise<Record<string, unknown>> {
-  return (await sql()).tx(async (q) => {
-    const row = (await q<{ value: Record<string, unknown> }>("SELECT value FROM app.setting WHERE id = 1 FOR UPDATE"))[0];
-    const old = row?.value ?? {};
-    await q("INSERT INTO app.setting (id, value) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET value = EXCLUDED.value", [JSON.stringify({ ...old, ...patch(old) })]);
-    return old;
-  });
-}
+const patchSettings = async (patch: Parameters<typeof store>[1]) => (await sql()).tx((q) => store(q, patch));
 
 /** Thông số kinh doanh (Quản trị + Quản lý) — không đụng feature flag */
 export async function saveSettings(_: FormState, form: FormData): Promise<FormState> {

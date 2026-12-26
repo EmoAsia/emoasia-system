@@ -86,6 +86,7 @@ const FIELDS: { k: AutoKey | ManualKey; label: string; auto?: boolean; signed?: 
   { k: "allowance", label: "Phụ cấp", auto: true },
   { k: "commission", label: "Hoa hồng", auto: true, signed: true },
   { k: "kpiBonus", label: "Thưởng KPI", auto: true },
+  { k: "holidayPay", label: "Làm ngày lễ", auto: true, info: "Trả thêm % lương ngày cho ngày lễ đã ghi đi làm ở Nghỉ phép & lịch làm việc" },
   { k: "leaveAdjust", label: "Bù trừ công tháng trước", auto: true, signed: true, info: "Nghỉ không lương ghi hoặc huỷ sau khi tháng đó đã lập lương" },
   { k: "leavePayout", label: "Phép chưa nghỉ", auto: true, info: "Trả khi nghỉ việc: số phép còn lại × lương cơ bản / công định mức" },
   { k: "socialReview", label: "Thưởng review MXH" },

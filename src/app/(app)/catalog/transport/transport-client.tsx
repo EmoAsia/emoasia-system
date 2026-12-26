@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { CalendarPlus, Pencil, Plus } from "lucide-react";
-import { copyTariff, saveHoliday, saveRoute, saveTariff, saveTollSegment } from "@/app/actions/transport";
+import { copyTariff, saveRoute, saveTariff, saveTollSegment } from "@/app/actions/transport";
 import { ActionDialog } from "@/components/action-dialog";
 import { DataTable } from "@/components/data-table";
 import { Field, NativeSelect } from "@/components/form-field";
@@ -17,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { REGIONS, REGION_LABEL, type Region } from "@/lib/domain/catalog";
 import { addDays } from "@/lib/domain/dates";
-import { HOLIDAY_KINDS, HOLIDAY_KIND_LABEL, ROUTE_KINDS, ROUTE_KIND_LABEL, type TollSegment, type TransportHoliday, type TransportRoute, type TransportTariff, tariffHref } from "@/lib/domain/transport";
+import { ROUTE_KINDS, ROUTE_KIND_LABEL, type TollSegment, type TransportRoute, type TransportTariff, tariffHref } from "@/lib/domain/transport";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -277,35 +277,6 @@ export function SegmentDialog({ s }: { s?: TollSegment }) {
           <div className="flex items-center gap-2">
             <Checkbox id="seg-active" name="active" defaultChecked={s?.active ?? true} />
             <Label htmlFor="seg-active">Đang dùng</Label>
-          </div>
-        </>
-      )}
-    </ActionDialog>
-  );
-}
-
-export function HolidayDialog({ h }: { h?: TransportHoliday }) {
-  return (
-    <ActionDialog
-      trigger={h ? <Button variant="ghost" size="icon" aria-label={`Sửa ${h.name}`}><Pencil /></Button> : <Button size="sm" variant="outline"><Plus /> Thêm ngày lễ</Button>}
-      title={h ? `Sửa: ${h.name}` : "Thêm ngày lễ"}
-      info="Nhà xe có % lễ tết: trong khoảng ngày này giá xe cộng % (trên phần xe, không tính cao tốc / lưu đêm). Định mức báo giá không tự cộng, màn báo giá nhắc dịp lễ kèm % của nhà xe."
-      action={saveHoliday.bind(null, h?.id)}
-      formClassName="sm:grid-cols-2"
-    >
-      {(e) => (
-        <>
-          <Field label="Tên *" htmlFor="name" error={e.name} className="sm:col-span-2"><Input id="name" name="name" defaultValue={h?.name} placeholder="Tết Nguyên đán 2028" /></Field>
-          <Field label="Từ ngày *" htmlFor="dateFrom" error={e.dateFrom}><Input id="dateFrom" name="dateFrom" type="date" defaultValue={h?.dateFrom} /></Field>
-          <Field label="Đến ngày *" htmlFor="dateTo" error={e.dateTo}><Input id="dateTo" name="dateTo" type="date" defaultValue={h?.dateTo} /></Field>
-          <Field label="Loại" htmlFor="kind">
-            <NativeSelect id="kind" name="kind" defaultValue={h?.kind ?? "PEAK"}>
-              {HOLIDAY_KINDS.map((k) => <option key={k} value={k}>{HOLIDAY_KIND_LABEL[k]}</option>)}
-            </NativeSelect>
-          </Field>
-          <div className="flex items-center gap-2 self-end pb-2">
-            <Checkbox id="hol-active" name="active" defaultChecked={h?.active ?? true} />
-            <Label htmlFor="hol-active">Đang dùng</Label>
           </div>
         </>
       )}

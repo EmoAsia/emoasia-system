@@ -9,17 +9,19 @@ import { db } from "@/lib/data/repo";
 import { canManageBusinessSettings } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { pickTab } from "@/lib/tabs";
+import { todayISO } from "@/lib/domain/dates";
 import { CityList } from "./city-list";
 import { HolidayList } from "./holiday-list";
+import { HrRulesForm } from "./hr-settings";
 import { CompanySettingsForm, ListSettingsForm, PricingSettingsForm } from "./settings-forms";
 import { VehicleRulesForm } from "./vehicle-rules-form";
 
 export const metadata = { title: "Thông số kinh doanh" };
 
-const TABS = ["pricing", "company", "lists"] as const;
+const TABS = ["pricing", "company", "hr", "lists"] as const;
 
 /**
- * Quản lý › Thông số kinh doanh (Quản trị + Quản lý), chia tab: Giá & báo giá (+ quy tắc chọn xe) · Công ty & invoice · Danh mục chọn.
+ * Quản lý › Thông số kinh doanh (Quản trị + Quản lý), chia tab: Giá & báo giá (+ quy tắc chọn xe) · Công ty & invoice · Nhân sự (thứ 7, phép năm, ngày lễ) · Danh mục chọn.
  * Bậc thưởng KPI ở Hoa hồng & KPI; việc hệ thống (người dùng, tính năng, tích hợp, import) ở nhóm Quản trị (/admin/*).
  */
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
@@ -35,6 +37,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <TabsList>
             <TabsTrigger value="pricing">Giá & báo giá</TabsTrigger>
             <TabsTrigger value="company">Công ty & invoice</TabsTrigger>
+            <TabsTrigger value="hr">Nhân sự</TabsTrigger>
             <TabsTrigger value="lists">Danh mục chọn</TabsTrigger>
           </TabsList>
           <TabsContent value="pricing" className="space-y-4">
@@ -58,9 +61,15 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <CardContent><CompanySettingsForm s={d.settings} /></CardContent>
             </Card>
           </TabsContent>
+          <TabsContent value="hr" className="space-y-4">
+            <Card>
+              <CardHeader><CardTitle>Lịch làm việc & phép năm</CardTitle></CardHeader>
+              <CardContent><HrRulesForm s={d.settings.hr ?? {}} month={todayISO().slice(0, 7)} /></CardContent>
+            </Card>
+            <HolidayList edit />
+          </TabsContent>
           <TabsContent value="lists" className="space-y-4">
             <CityList />
-            <HolidayList />
             <Card>
               <CardHeader><CardTitle>Danh mục chọn<InfoTip>Các lựa chọn trong form request / thanh toán</InfoTip></CardTitle></CardHeader>
               <CardContent><ListSettingsForm s={d.settings} /></CardContent>

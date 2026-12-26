@@ -1,12 +1,12 @@
 "use client";
 
 import { confirmDialog } from "@/components/confirm-dialog";
-import { CalendarClock, Check, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
-  addHoliday, addLeaveAdjustment, cancelLeave, carryOverLeave, decideLeave, deleteHoliday, deleteLeaveAdjustment, deleteSalary, requestLeave, saveEmployee, saveSalary,
+  addLeaveAdjustment, cancelLeave, decideLeave, deleteLeaveAdjustment, deleteSalary, requestLeave, saveEmployee, saveSalary,
 } from "@/app/actions/hr";
 import { ActionDialog, toastNotice } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
@@ -15,10 +15,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useRun as useSafeRun } from "@/components/use-run";
-import { fmtDate, fmtMonth, vnDay } from "@/lib/domain/dates";
-import {
-  DEPARTMENT_LABEL, DEPARTMENTS, LEAVE_LIMIT, LEAVE_TYPES, holidaysIn, leaveTypeText, workingDays, type Employee, type LeaveAdjustment, type LeaveType, type SalaryLevel,
-} from "@/lib/hr/domain";
+import { fmtDate, fmtMonth, todayISO, vnDay } from "@/lib/domain/dates";
+import { saturdayPlan, type WorkCalendar } from "@/lib/hr/calendar";
+import { DEPARTMENT_LABEL, DEPARTMENTS, LEAVE_LIMIT, LEAVE_TYPES, leaveTypeText, type Employee, type LeaveAdjustment, type LeaveType, type SalaryLevel } from "@/lib/hr/domain";
+import { leaveUsable, partDays, planLeave, type LeaveBook } from "@/lib/hr/leave";
 import { TAX_METHOD_LABEL, TAX_METHODS } from "@/lib/hr/statutory";
 
 type Res = { ok?: boolean; error?: string; notice?: string; id?: string };
@@ -44,18 +44,17 @@ export function useRun() {
 
 /* ---------------- Nghỉ phép ---------------- */
 
-/** Phép năm còn xin được tới cuối năm (đã trừ đơn chờ duyệt) */
-export interface LeavePerson { id: string; userId?: string; fullName: string; left: number }
+/** Người xin nghỉ, kèm dữ liệu để form tự tính số ngày và số phép còn dùng được */
+export interface LeavePerson { id: string; userId?: string; fullName: string; book: LeaveBook }
 
-export function LeaveRequestDialog({ me, employees, people, holidays, year, defaultOpen }: {
+export function LeaveRequestDialog({ me, employees, people, cal, defaultOpen }: {
   /** Tự xin nghỉ */
   me?: LeavePerson;
   /** Quản lý tạo hộ: danh sách chọn */
   employees?: LeavePerson[];
   /** Người thay (nhân viên có tài khoản) */
   people: { userId: string; fullName: string }[];
-  holidays: string[];
-  year: number;
+  cal: WorkCalendar;
   defaultOpen?: boolean;
 }) {
   const [v, setV] = useState({ emp: "", type: "ANNUAL" as LeaveType, s: "", e: "", part: "", sh: false, eh: false });
@@ -64,9 +63,12 @@ export function LeaveRequestDialog({ me, employees, people, holidays, year, defa
   const oneDay = !!v.s && v.e === v.s;
   // Một ngày: nghỉ chiều = bắt đầu từ buổi chiều, nghỉ sáng = kết thúc buổi sáng (cách lưu của đơn)
   const startHalf = oneDay ? v.part === "PM" : v.sh, endHalf = oneDay ? v.part === "AM" : v.eh;
-  const off = new Set(holidays);
-  const days = v.s && v.e >= v.s ? workingDays(v.s, v.e, startHalf, endHalf, off) : 0;
-  const skipped = v.s && v.e >= v.s ? holidaysIn(v.s, v.e, off) : 0;
+  const book = who?.book, range = !!v.s && v.e >= v.s;
+  const parts = useMemo(() => (book && range ? planLeave(cal, book, { type: v.type, startDate: v.s, endDate: v.e, startHalf, endHalf }) : []), [cal, book, range, v.type, v.s, v.e, startHalf, endHalf]);
+  const usable = useMemo(() => (book && v.type === "ANNUAL" ? leaveUsable(cal, book, v.s || todayISO()) : 0), [cal, book, v.type, v.s]);
+  const days = parts.reduce((t, p) => t + p.days, 0), unpaid = v.type === "ANNUAL" ? partDays(parts, "UNPAID") : 0;
+  // Thứ 7 của tháng chưa đăng ký: chưa biết có phải đi làm không
+  const openSat = book && range && [v.s.slice(0, 7), v.e.slice(0, 7)].some((m) => saturdayPlan(cal, book.employee, m).picked === undefined);
   const limit = LEAVE_LIMIT[v.type];
   return (
     <ActionDialog
@@ -93,7 +95,7 @@ export function LeaveRequestDialog({ me, employees, people, holidays, year, defa
           <Field
             htmlFor="hr-type" label="Loại nghỉ" error={err.type} className="col-span-full"
             info="Nghỉ ốm, thai sản: công ty không trả lương ngày nghỉ, BHXH chi trả. Kết hôn 3 ngày, con kết hôn 1 ngày, tang bố mẹ / vợ chồng / con 3 ngày hưởng nguyên lương."
-            hint={v.type === "ANNUAL" && who && (!v.s || v.s.startsWith(String(year))) ? `Còn ${num(who.left)} ngày phép năm ${year}` : limit && days > limit ? <span className="text-amber-700">Luật cho {limit} ngày hưởng lương, đơn này {num(days)} ngày</span> : undefined}
+            hint={v.type === "ANNUAL" && who ? `Dùng được ${num(usable)} ngày phép${v.s ? ` tại ${fmtDate(v.s)}` : ""}` : limit && days > limit ? <span className="text-amber-700">Luật cho {limit} ngày hưởng lương, đơn này {num(days)} ngày</span> : undefined}
           >
             <NativeSelect id="hr-type" name="type" value={v.type} onChange={(e) => set({ type: e.target.value as LeaveType })}>
               {LEAVE_TYPES.map((t) => <option key={t} value={t}>{leaveTypeText(t)}</option>)}
@@ -126,10 +128,11 @@ export function LeaveRequestDialog({ me, employees, people, holidays, year, defa
           )}
           {startHalf && <input type="hidden" name="startHalf" value="on" />}
           {endHalf && <input type="hidden" name="endHalf" value="on" />}
-          {v.s && v.e >= v.s && (
+          {range && who && (
             <p className="col-span-full text-sm" aria-live="polite">
               Số ngày nghỉ: <b>{num(days)}</b>
-              <span className="text-muted-foreground"> (không tính Chủ nhật{skipped ? `, ${skipped} ngày lễ` : ""})</span>
+              {unpaid > 0 && <b className="text-amber-700"> · {days > unpaid ? `${num(days - unpaid)} ngày phép năm, ` : ""}{num(unpaid)} ngày không lương</b>}
+              <span className="text-muted-foreground"> (không tính Chủ nhật, ngày lễ, thứ 7 nghỉ{openSat ? "; thứ 7 chưa đăng ký tính sau khi đăng ký" : ""})</span>
             </p>
           )}
           <Field htmlFor="hr-reason" label="Lý do" error={err.reason} className="col-span-full">
@@ -181,13 +184,13 @@ export function CancelLeaveButton({ leaveId, name }: { leaveId: string; name?: s
   );
 }
 
-export function AdjustmentDialog({ employee, year, rows }: { employee: { id: string; fullName: string }; year: number; rows: (LeaveAdjustment & { by?: string })[] }) {
+export function AdjustmentDialog({ employee, years, left, rows }: { employee: { id: string; fullName: string }; years: { year: number; expiry: string }[]; left: number; rows: (LeaveAdjustment & { by?: string })[] }) {
   const { pending, run } = useRun();
   return (
     <ActionDialog
       trigger={<Button size="sm" variant="ghost">± Phép</Button>}
       title={`Điều chỉnh phép năm · ${employee.fullName}`}
-      info="Phép tồn năm trước, phép thưởng… Số âm để trừ."
+      info="Số dư ban đầu, phép thưởng… Số âm để trừ. Phép còn của năm trước ghi vào năm đó: app tự chuyển sang năm sau, dùng tới hết hạn."
       action={addLeaveAdjustment}
       submitLabel="Thêm"
       formClassName="grid-cols-2"
@@ -206,69 +209,16 @@ export function AdjustmentDialog({ employee, year, rows }: { employee: { id: str
             </ul>
           )}
           <input type="hidden" name="employeeId" value={employee.id} />
-          <Field htmlFor="hr-year" label="Năm" error={err.year}><Input id="hr-year" name="year" type="number" defaultValue={year} /></Field>
+          <p className="col-span-full text-sm">Phép còn hôm nay: <b>{num(left)}</b> ngày</p>
+          <Field htmlFor="hr-year" label="Phép của năm" error={err.year}>
+            <NativeSelect id="hr-year" name="year" defaultValue={years[0]?.year}>{years.map((y) => <option key={y.year} value={y.year}>{y.year} (dùng tới {fmtDate(y.expiry)})</option>)}</NativeSelect>
+          </Field>
           <Field htmlFor="hr-days" label="Số ngày" error={err.days}><Input id="hr-days" name="days" type="number" step="0.5" required /></Field>
           <Field htmlFor="hr-note" label="Lý do" error={err.note} className="col-span-full"><Input id="hr-note" name="note" required /></Field>
         </>
       )}
     </ActionDialog>
   );
-}
-
-/** Chuyển phép chưa nghỉ sang năm sau cho mọi người một lượt */
-export function CarryOverDialog({ year, rows }: { year: number; rows: { id: string; fullName: string; left: number; carried?: number }[] }) {
-  return (
-    <ActionDialog
-      trigger={<Button size="sm" variant="outline"><CalendarClock /> Chuyển phép {year}</Button>}
-      title={`Chuyển phép ${year} sang ${year + 1}`}
-      info="Điền sẵn số phép còn lại cuối năm, sửa theo quy định công ty (0 = không chuyển). Lưu lại lần nữa thì ghi đè, không cộng thêm."
-      action={carryOverLeave.bind(null, year)}
-      successMessage={`Đã chuyển phép sang ${year + 1}`}
-    >
-      {(err) => (
-        <table className="w-full text-sm">
-          <thead><tr className="text-left text-xs text-muted-foreground"><th className="py-1 font-medium">Nhân viên</th><th className="py-1 text-right font-medium">Còn lại</th><th className="w-28 py-1 pl-3 font-medium">Số ngày chuyển</th></tr></thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id} className="border-t">
-                <td className="py-1.5">{r.fullName}</td>
-                <td className="py-1.5 text-right tabular-nums">{num(r.left)}</td>
-                <td className="py-1.5 pl-3">
-                  <Input name={`days-${r.id}`} aria-label={`Số ngày chuyển của ${r.fullName}`} type="number" min="0" step="0.5" className="h-8" defaultValue={r.carried ?? Math.max(0, r.left)} />
-                  {err[`days-${r.id}`] && <p className="text-xs text-destructive">{err[`days-${r.id}`]}</p>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </ActionDialog>
-  );
-}
-
-/* ---------------- Ngày lễ (Thông số kinh doanh › Danh mục chọn) ---------------- */
-
-export function HolidayDialog() {
-  return (
-    <ActionDialog
-      trigger={<Button size="sm" variant="outline"><Plus /> Thêm</Button>}
-      title="Ngày lễ" action={addHoliday} formClassName="sm:grid-cols-2"
-      info="Ngày nghỉ bù cũng thêm ở đây. Đơn nghỉ đã gửi được tính lại số ngày."
-    >
-      {(err) => (
-        <>
-          <Field htmlFor="hr-name" label="Tên" error={err.name} className="col-span-full"><Input id="hr-name" name="name" required /></Field>
-          <Field htmlFor="hr-start" label="Từ ngày" error={err.start}><Input id="hr-start" name="start" type="date" required /></Field>
-          <Field htmlFor="hr-end" label="Đến ngày" error={err.end}><Input id="hr-end" name="end" type="date" /></Field>
-        </>
-      )}
-    </ActionDialog>
-  );
-}
-
-export function DeleteHolidayButton({ date, name }: { date: string; name: string }) {
-  const { pending, run } = useRun();
-  return <Button size="icon" variant="ghost" className="size-7" disabled={pending} aria-label={`Xoá ${name} ${fmtDate(date)}`} onClick={() => confirmDialog(`Xoá ${name} ${fmtDate(date)}? Đơn nghỉ trùng ngày này bị tính thêm ngày.`, "Xoá").then((ok) => { if (ok) run(() => deleteHoliday(date), "Đã xoá"); })}><Trash2 /></Button>;
 }
 
 /* ---------------- Hồ sơ nhân viên ---------------- */
@@ -314,7 +264,7 @@ export function EmployeeDialog({ employee: e, users }: { employee?: Employee; us
           <Field htmlFor="hr-grade" label="Bậc" error={err.grade}><Input id="hr-grade" name="grade" defaultValue={e?.grade} /></Field>
           <Field htmlFor="hr-startDate" label="Ngày vào làm" error={err.startDate} info="Tháng đầu trả lương từ ngày này"><Input id="hr-startDate" name="startDate" type="date" defaultValue={e?.startDate} /></Field>
           <Field htmlFor="hr-endDate" label="Ngày làm cuối" error={err.endDate} info="Điền khi nghỉ việc: lương tính tới ngày này, thêm tiền phép chưa nghỉ; hoa hồng tour về sau vẫn trả ở các kỳ lương tiếp theo"><Input id="hr-endDate" name="endDate" type="date" defaultValue={e?.endDate} /></Field>
-          <Field htmlFor="hr-probationEnd" label="Hết thử việc" error={err.probationEnd} info="Hưởng mức thử việc tới hết ngày này, sau đó đủ lương. Trống = không thử việc"><Input id="hr-probationEnd" name="probationEnd" type="date" defaultValue={e?.probationEnd} /></Field>
+          <Field htmlFor="hr-probationEnd" label="Hết thử việc" error={err.probationEnd} info="Hưởng mức thử việc tới hết ngày này, sau đó đủ lương và bắt đầu được cộng phép năm. Trống = không thử việc"><Input id="hr-probationEnd" name="probationEnd" type="date" defaultValue={e?.probationEnd} /></Field>
           <Field htmlFor="hr-probationRate" label="Mức thử việc (%)" error={err.probationRate}><Input id="hr-probationRate" name="probationRate" type="number" min="0" max="100" defaultValue={e?.probationRate ?? 85} /></Field>
           {!e && <SalaryFields err={err} />}
           <Field htmlFor="hr-taxMethod" label="Thuế TNCN" error={err.taxMethod} info="Luỹ tiến: hợp đồng từ 3 tháng. Khấu trừ 10%: thử việc ký riêng hoặc hợp đồng dưới 3 tháng, từ 5.000.000 mỗi lần trả. Không khấu trừ: có cam kết thu nhập">
@@ -323,7 +273,6 @@ export function EmployeeDialog({ employee: e, users }: { employee?: Employee; us
             </NativeSelect>
           </Field>
           <Field htmlFor="hr-dependents" label="Người phụ thuộc" error={err.dependents}><Input id="hr-dependents" name="dependents" type="number" min="0" defaultValue={e?.dependents ?? 0} /></Field>
-          <Field htmlFor="hr-annualLeaveDays" label="Phép năm (ngày / năm)" error={err.annualLeaveDays} info="Chưa gồm phép thâm niên: cứ đủ 5 năm app tự cộng 1 ngày"><Input id="hr-annualLeaveDays" name="annualLeaveDays" type="number" min="0" step="0.5" defaultValue={e?.annualLeaveDays ?? 12} /></Field>
           <Field htmlFor="hr-bankName" label="Ngân hàng" error={err.bankName}><Input id="hr-bankName" name="bankName" defaultValue={e?.bankName} /></Field>
           <Field htmlFor="hr-bankAccount" label="Số tài khoản" error={err.bankAccount}><Input id="hr-bankAccount" name="bankAccount" inputMode="numeric" defaultValue={e?.bankAccount} /></Field>
           <Field htmlFor="hr-bankHolder" label="Chủ tài khoản" error={err.bankHolder} info="Trống = họ tên nhân viên"><Input id="hr-bankHolder" name="bankHolder" defaultValue={e?.bankHolder} /></Field>

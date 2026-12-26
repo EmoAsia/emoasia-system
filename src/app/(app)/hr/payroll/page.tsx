@@ -10,7 +10,7 @@ import { fmtMonth, todayISO } from "@/lib/domain/dates";
 import { money, moneyShort } from "@/lib/format";
 import { canManageHR } from "@/lib/hr/access";
 import { DEPARTMENT_LABEL, DEPARTMENTS } from "@/lib/hr/domain";
-import { monthRange } from "@/lib/hr/payroll";
+import { monthRange } from "@/lib/hr/calendar";
 import { hrData } from "@/lib/hr/repo";
 import { requireUser } from "@/lib/session";
 import { CreatePayrollButton } from "./payroll-client";

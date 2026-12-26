@@ -71,7 +71,7 @@
 
 - **Giá để tính tiền** qua `effectivePrice` / `catalogCostInfo` (chưa có giá mới thì lấy cùng ngày năm trước, nhãn `oldYear`); `priceFor` là giá chính xác, chỉ cho sửa / nhập / xuất. Hiện / sửa / xuất / nhập dùng chung `listPrice`.
 - **Sửa giá** qua `priceEditError`, theo năm qua `planYearPrice` / `setYearCost` (`price-edit.ts`, `actions/rates.ts`), khoá bằng `lockPrices`. Giá xe tự sinh (`isAutoPriced`) không sửa tay ở đường nào.
-- **Xe**: tuyến chỉ thêm / sửa ở Dịch vụ & giá › Xe. Dịp lễ chỉ nhắc % nhà xe (`holidayRates`), không tự cộng.
+- **Xe**: tuyến chỉ thêm / sửa ở Dịch vụ & giá › Xe. Dịp lễ chỉ nhắc % nhà xe (`holidayRates`), không tự cộng; lịch lễ dùng chung với nhân sự (`app.holiday`).
 - **File danh mục**: cột ẩn `_goc` = các ô lúc xuất, chỉ ghi ô đã sửa.
 
 ## Request, khách, Pancake
@@ -84,6 +84,8 @@
 
 ## Nhân sự, lương
 
+- **Lịch làm việc và phép** không tính lại ở màn: ngày phải làm `dayWork`, công định mức `normDays`, số ngày nghỉ `leaveDays` / `leaveDaysBetween` (`src/lib/hr/calendar.ts`), số phép `leaveLeft` / `leaveUsable`, tách đơn `planLeave` (`leave.ts`). Đổi lịch lễ hoặc thứ 7 thì gọi `recountLeaves` trong cùng transaction.
+- **Quy định nhân sự** đọc qua `ruleAt(settings, tháng)`, thêm con số mới vào `HrRule` + `DEFAULT_RULE` + form ở Thông số kinh doanh › Nhân sự; không viết số cứng, không đọc quy định hiện tại cho tháng cũ.
 - Bảng lương tính bằng hàm thuần `buildPayslip` + `settlePayslip` (`src/lib/hr/payroll.ts`); mỗi khoản hoa hồng / KPI / ngày nghỉ đã tính ghi ở `hr_payslip_line`, kỳ khác chỉ lấy phần chênh; ô khác `hr_payslip.auto` là đã sửa tay, Tính lại giữ nguyên. Tạo / tính lại / chốt / xoá gọi `lockPayrollBuild` rồi `lockPayroll`; `payrollSales()` gọi trước khi mở transaction.
 - Số thuế, bảo hiểm theo luật ở `STATUTORY` (`src/lib/hr/statutory.ts`), luật đổi thì thêm một kỳ. Lương theo tháng lấy từ `hr_salary` (`salaryAt`).
 

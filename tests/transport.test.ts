@@ -29,13 +29,13 @@ describe("giá xe theo biểu giá (cùng quy tắc view app.transport_quote)", 
     expect([toll("r", 7), toll("r", 16), toll("r", 45), toll("other", 16)]).toEqual([720000, 1080000, 1424000, 0]);
   });
   it("dịp lễ: % của nhà xe ưu tiên cùng miền, không có thì mức cao nhất; tuyến nhiều ngày chạm lễ ở ngày nào cũng nhắc", () => {
-    const h = [{ name: "Lễ 30/4", dateFrom: "2027-04-30", dateTo: "2027-05-01", active: true }, { name: "Đã tắt", dateFrom: "2027-04-30", dateTo: "2027-05-01", active: false }];
+    const h = [{ name: "Lễ 30/4", dateFrom: "2027-04-30", dateTo: "2027-05-01", surcharge: "PEAK" as const }, { name: "Chỉ nghỉ", dateFrom: "2027-04-30", dateTo: "2027-05-01" }];
     const t = (o: object) => ({ region: "NORTH" as const, validFrom: "2027-01-01", validTo: "2027-12-31", preferred: false, holidayPct: 30, active: true, ...o });
     const rates = holidayRates(h, [t({ holidayPct: 25, preferred: true }), t({}), t({ region: "CENTRAL", holidayPct: 20 }), t({ region: "CENTRAL", holidayPct: 35 }), t({ region: "SOUTH", validTo: "2027-03-31" })]);
-    expect(rates.map((x) => [x.region, x.pct])).toEqual([["NORTH", 25], ["CENTRAL", 35]]);
+    expect(rates.map((x) => [x.region, x.pct])).toEqual([[undefined, 0], ["NORTH", 25], ["CENTRAL", 35]]);
     expect(holidayOf(rates, "NORTH", "2027-04-28", "2027-05-01")).toMatchObject({ name: "Lễ 30/4", pct: 25 });
     expect(holidayOf(rates, "NORTH", "2027-04-28", "2027-04-29")).toBeUndefined();
-    expect(holidayOf(rates, "SOUTH", "2027-04-30", "2027-04-30")).toBeUndefined();
+    expect(holidayOf(rates, "SOUTH", "2027-04-30", "2027-04-30")).toMatchObject({ name: "Lễ 30/4", pct: 0 }); // chưa nhà xe nào ghi %: vẫn nhắc
     expect(holidayPatch({ unitCost: 7_500_000 }, 25)).toEqual({ unitCost: 9_375_000, costManual: true });
   });
 });
