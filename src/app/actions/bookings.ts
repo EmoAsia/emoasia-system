@@ -605,8 +605,8 @@ export async function patchServices(bookingId: string, ids: string[], input: z.i
   const res = await txOrError(s, async (t) => {
     await stillOperating(t, bookingId);
     const now = new Map((await lockServices(t, ok.map((x) => x.id))).map((x) => [x.id, x.status]));
-    // NCC trả lời đúng lúc đang bấm: không ghi đè tình trạng mới
-    for (const x of ok) if (now.get(x.id) !== x.status) why.set(x.id, "vừa được cập nhật");
+    // NCC trả lời đúng lúc đang bấm: không ghi đè tình trạng mới (sửa giá, ghi chú… thì không vướng)
+    if (patch.status || reconfirmed) for (const x of ok) if (now.get(x.id) !== x.status) why.set(x.id, "vừa được cập nhật");
     ok = ok.filter((x) => !why.has(x.id));
     if (!ok.length && rows.length === 1 && why.get(one.id) === "vừa được cập nhật") throw new PayError("Dòng này vừa được cập nhật, tải lại trang");
     if (patch.status === "CANCELLED" && cancelFee !== undefined && ok.length === 1 && one.status !== "CANCELLED") {

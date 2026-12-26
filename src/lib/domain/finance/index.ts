@@ -11,6 +11,14 @@ export function serviceAmount(s: Pick<OpsService, "unitPrice" | "quantity">): nu
   return (s.unitPrice || 0) * (s.quantity || 0);
 }
 
+/**
+ * Dịch vụ là khoản phải trả NCC — một quy tắc cho Chi của booking, Trả NCC, Công nợ, Bookings, Tổng quan:
+ * booking đã gửi điều hành (chưa gửi = sales mới dự kiến, chưa đặt với NCC) và dịch vụ còn phải trả (`owesSupplier`: không huỷ, NCC không
+ * từ chối, không phải dòng Chi phí chuẩn import). Dịch vụ chưa được NCC xác nhận vẫn tính (dự trù tiền ra), màn trả tiền không tick sẵn.
+ * Huỷ booking không tự huỷ dịch vụ: phần điều hành chưa huỷ với NCC vẫn là nợ.
+ */
+export const countsAsSupplierCost = (s: Pick<OpsService, "status" | "description" | "supplierId" | "resourceId">, b: Pick<Booking, "opsStatus"> | undefined): boolean => !!b && b.opsStatus !== "NOT_SENT" && owesSupplier(s);
+
 /** Chi phí = Σ dịch vụ trong Phiếu điều tour (gồm giá vốn vé MB), bỏ dịch vụ Huỷ (D6, D9, D11) */
 export function opsCost(services: OpsService[]): number {
   return services.filter((s) => s.status !== "CANCELLED").reduce((t, s) => t + serviceAmount(s), 0);
@@ -118,7 +126,7 @@ export function bookingFinance(
   for (const p of supplierPayments) if (ids.has(p.opsServiceId)) paidOf.set(p.opsServiceId, (paidOf.get(p.opsServiceId) ?? 0) + p.amount);
   const supplierPaid = [...paidOf.values()].reduce((t, n) => t + n, 0);
   // Còn phải trả tính theo từng dịch vụ (như màn Trả NCC): tiền trả thừa / tiền của dịch vụ đã huỷ không bù cho NCC khác
-  const supplierDue = services.reduce((t, s) => t + (!owesSupplier(s) ? 0 : Math.max(0, serviceAmount(s) - (paidOf.get(s.id) ?? 0) - (extras.cover?.get(s.id) ?? 0))), 0);
+  const supplierDue = services.reduce((t, s) => t + (countsAsSupplierCost(s, b) ? Math.max(0, serviceAmount(s) - (paidOf.get(s.id) ?? 0) - (extras.cover?.get(s.id) ?? 0)) : 0), 0);
   const supplierOver = services.reduce((t, s) => t + overpaidOf(s, paidOf.get(s.id) ?? 0), 0);
   return {
     price,

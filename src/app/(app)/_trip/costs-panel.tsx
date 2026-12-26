@@ -11,7 +11,7 @@ import { supplierOverpaid } from "@/lib/domain/supplier-ledger";
 import { SupplierRefundList } from "./supplier-refunds";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { fmtDate } from "@/lib/domain/dates";
-import { serviceAmount, type BookingFinance } from "@/lib/domain/finance";
+import { countsAsSupplierCost, serviceAmount, type BookingFinance } from "@/lib/domain/finance";
 import { guideAdvances, guideCover, isUnsettled } from "@/lib/domain/finance/guide";
 import { groupBySupplier } from "@/lib/domain/ops";
 import { bankUnverified } from "@/lib/domain/supplier-alerts";
@@ -24,7 +24,7 @@ import { PaySupplierDialog } from "../bookings/[id]/ops/ops-actions";
 import { SupplierTxnsCard } from "../bookings/[id]/ops/supplier-txns-card";
 import { payRequestsData } from "@/lib/data/payment-requests";
 import { PAY_REQ_STATUS_LABEL, requestedByService, serviceRequestState } from "@/lib/domain/payment-request";
-import { depositMet, missingPayee, owesSupplier, payeeKey, supplierKey } from "@/lib/domain/suppliers";
+import { depositMet, missingPayee, payeeKey, supplierKey } from "@/lib/domain/suppliers";
 
 /**
  * Tài chính › Chi của booking: công nợ NCC theo từng nhà cung cấp (giá vốn, đã trả, còn nợ, nút trả),
@@ -44,7 +44,7 @@ export async function CostsPanel({ d, b, user, finance, today }: { d: DB; b: Boo
     .map((g) => {
       const rows = g.services
         .map((s) => ({ s, amt: serviceAmount(s), paid: paidBySvc.get(s.id) ?? 0, covered: cover.get(s.id) ?? 0 }))
-        .map((x) => ({ ...x, open: owesSupplier(x.s) ? Math.max(0, x.amt - x.paid - x.covered) : 0 }))
+        .map((x) => ({ ...x, open: countsAsSupplierCost(x.s, b) ? Math.max(0, x.amt - x.paid - x.covered) : 0 }))
         .filter((x) => x.amt > 0 || x.paid > 0)
         .sort((a, c) => (a.s.date ?? "9").localeCompare(c.s.date ?? "9"));
       const amt = rows.reduce((t, x) => t + x.amt, 0);
@@ -58,7 +58,7 @@ export async function CostsPanel({ d, b, user, finance, today }: { d: DB; b: Boo
   const guideHeld = held.reduce((t, g) => t + Math.max(0, g.outstanding), 0), guideOwed = held.reduce((t, g) => t + Math.max(0, -g.outstanding), 0);
   const over = supplierOverpaid(services, d.supplierPayments, [b]);
   const deposit = new Map(d.suppliers.map((x) => [x.id, x.depositPct]));
-  const depositOpen = (s: OpsService) => !!s.depositDue && owesSupplier(s) && !depositMet(serviceAmount(s), paidBySvc.get(s.id) ?? 0, deposit.get(s.supplierId ?? ""));
+  const depositOpen = (s: OpsService) => !!s.depositDue && countsAsSupplierCost(s, b) && !depositMet(serviceAmount(s), paidBySvc.get(s.id) ?? 0, deposit.get(s.supplierId ?? ""));
   const nextDeposit = services
     .filter(depositOpen)
     .sort((a, c) => a.depositDue!.localeCompare(c.depositDue!))[0];
@@ -66,7 +66,7 @@ export async function CostsPanel({ d, b, user, finance, today }: { d: DB; b: Boo
   return (
     <div className="@container space-y-4">
       <div className="grid grid-cols-2 gap-3 sm:gap-4 @3xl:grid-cols-4">
-        <StatCard label="Tổng chi phí" value={money(finance.cost)} info="Không tính dịch vụ huỷ" />
+        <StatCard label="Tổng chi phí" value={money(finance.cost)} info="Không tính dịch vụ huỷ; gồm phí ngân hàng, chi khác gắn booking" hint={finance.extraCost ? `chi khác ${money(finance.extraCost)}` : undefined} />
         <StatCard label="Đã trả NCC" value={money(finance.supplierPaid)} />
         <StatCard label="Còn phải trả NCC" info={guideHeld > 0 ? "Không gồm phần đã nằm trong tiền guide đang giữ" : undefined} value={money(finance.supplierDue)} tone={finance.supplierDue > 0.5 ? "warn" : "good"} hint={nextDeposit ? `hạn cọc gần nhất ${fmtDate(nextDeposit.depositDue)}` : undefined} />
         <StatCard label={guideOwed > guideHeld ? "Công ty nợ guide" : "Guide còn giữ"} value={money(Math.max(guideHeld, guideOwed))} tone={guideHeld + guideOwed > 0 ? "warn" : undefined} info="Tạm ứng + thu hộ khách − đã quyết toán − đã hoàn ứng" />

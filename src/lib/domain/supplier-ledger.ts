@@ -3,18 +3,12 @@
  * Trả NCC (/operations/payables), phải trả & dòng tiền (/finance),
  * danh sách / hồ sơ NCC (/suppliers) và cảnh báo NCC.
  *
- * Quy tắc tính một dịch vụ vào nợ NCC (`countsAsSupplierCost`):
- * - booking đã gửi điều hành (chưa gửi = sales mới dự kiến, chưa đặt với NCC);
- * - dịch vụ còn phải trả (`owesSupplier`): không huỷ, NCC không từ chối, không phải dòng Chi phí chuẩn của booking import.
- * Dịch vụ chưa được NCC xác nhận vẫn tính (dự trù tiền ra); màn trả tiền ghi rõ tình trạng và không tick sẵn.
- * Huỷ booking không tự huỷ dịch vụ: điều hành huỷ từng dịch vụ với NCC, phần chưa huỷ vẫn là nợ.
+ * Dịch vụ nào là nợ NCC: `countsAsSupplierCost` (finance/index.ts), dùng chung với số "Còn phải trả NCC" của booking.
  */
-import { overpaidOf, serviceAmount } from "./finance";
+import { countsAsSupplierCost, overpaidOf, serviceAmount } from "./finance";
 import { monthEnd } from "./finance/reports";
-import { depositMet, isImportCostLine, owesSupplier, payeeKey, supplierDueDate, supplierKey, type PayTerms } from "./suppliers";
+import { depositMet, isImportCostLine, payeeKey, supplierDueDate, supplierKey, type PayTerms } from "./suppliers";
 import type { Booking, ISODate, OpsService, SupplierPayment } from "./types";
-
-export const countsAsSupplierCost = (s: Pick<OpsService, "status" | "description" | "supplierId" | "resourceId">, b: Pick<Booking, "opsStatus"> | undefined): boolean => !!b && b.opsStatus !== "NOT_SENT" && owesSupplier(s);
 
 /** Một dịch vụ trong sổ NCC */
 export interface SupplierLine {

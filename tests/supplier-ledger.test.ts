@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { countsAsSupplierCost, isOutstanding, missingInvoice, outstandingBySupplier, statementPeriod, supplierLines, supplierOverpaid, supplierStatement } from "@/lib/domain/supplier-ledger";
+import { countsAsSupplierCost } from "@/lib/domain/finance";
+import { isOutstanding, missingInvoice, outstandingBySupplier, statementPeriod, supplierLines, supplierOverpaid, supplierStatement } from "@/lib/domain/supplier-ledger";
 import { depositAsk, IMPORT_COST_DESCRIPTION } from "@/lib/domain/suppliers";
 import type { Booking, OpsService } from "@/lib/domain/types";
 
@@ -10,6 +11,7 @@ describe("sổ công nợ NCC (một nguồn tính)", () => {
   it("quy tắc tính: chưa gửi điều hành, huỷ, NCC từ chối, chi phí chuẩn import → bỏ; phí huỷ → tính", () => {
     expect(countsAsSupplierCost(sv({}), bk("b", { opsStatus: "NOT_SENT" }))).toBe(false);
     expect(countsAsSupplierCost(sv({ status: "CANCELLED" }), bk("b"))).toBe(false);
+    expect(countsAsSupplierCost(sv({ status: "CANCELLED", category: "CANCELLATION" }), bk("b"))).toBe(false);
     expect(countsAsSupplierCost(sv({ status: "DECLINED" }), bk("b"))).toBe(false);
     expect(countsAsSupplierCost(sv({ status: "PENDING" }), bk("b"))).toBe(true);
     expect(countsAsSupplierCost(sv({ category: "CANCELLATION" }), bk("b"))).toBe(true);
