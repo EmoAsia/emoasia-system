@@ -460,10 +460,10 @@ export function RequestsTable({
 
   // Ô lọc Sales: chính mình đứng đầu
   const mineFirst = [...salesOptions.filter((o) => o.value === meId).map((o) => ({ ...o, label: `${o.label} (tôi)` })), ...salesOptions.filter((o) => o.value !== meId)];
-  // Mỗi tab chỉ có cột mang thông tin: Không chốt → Lý do thay Việc tiếp; đang mở → chưa có Booking. Không xem được báo giá / không nhắn khách → bỏ cột tương ứng
+  // Mỗi tab chỉ có cột mang thông tin: Đã chốt / Không chốt → bỏ Trạng thái (trùng tên tab); Không chốt → Lý do thay Việc tiếp; đang mở → chưa có Booking. Không xem được báo giá / không nhắn khách → bỏ cột tương ứng
   const hide = new Set([
     ...(showQuotes ? [] : ["quoteState"]), ...(canMessage ? [] : ["contact"]),
-    ...(tab === "lost" ? ["nextFollowUpAt", "bookingNo"] : tab === "won" ? ["nextFollowUpAt", "lostCode"] : tab === "all" ? ["lostCode"] : ["lostCode", "bookingNo"]),
+    ...(tab === "lost" ? ["status", "nextFollowUpAt", "bookingNo"] : tab === "won" ? ["status", "nextFollowUpAt", "lostCode"] : tab === "all" ? ["lostCode"] : ["lostCode", "bookingNo"]),
   ]);
   const cols = columns.filter((c) => !hide.has((c as { accessorKey?: string }).accessorKey ?? c.id ?? ""));
   const has = (id: string) => !hide.has(id);

@@ -44,7 +44,7 @@ export function ContactButtons({ phone, email, name, compact, onUse }: {
   ].filter((x): x is Exclude<typeof x, "" | undefined | false> => !!x);
   if (!items.length) return null;
   return (
-    <span className={cn("inline-flex flex-wrap items-center", compact ? "gap-1" : "gap-1.5")}>
+    <span className={cn("inline-flex items-center", compact ? "gap-1" : "flex-wrap gap-1.5")}>
       {items.map(({ c, href, label, icon: Icon, blank }) => (
         <a
           key={c}

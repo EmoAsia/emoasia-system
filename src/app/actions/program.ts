@@ -44,6 +44,8 @@ export async function confirmProgram(input: { token: string; name: string; note?
   const s = await sql();
   await s.tx(async (tx) => {
     // Bấm 2 lần / mở 2 tab: chỉ lần đầu được ghi và báo sales
+    // Khoá request trước báo giá — cùng thứ tự với Tạo booking, không thì hai bên chờ nhau
+    const cur = r && !r.bookingId ? await lockRequest(tx, r.id) : undefined;
     const won = await tx(
       "UPDATE app.quote SET customer_confirmed_at = now(), customer_confirm_name = $2, customer_confirm_note = $3 WHERE id = $1 AND customer_confirmed_at IS NULL RETURNING id",
       [q.id, p.data.name, p.data.note || null],
@@ -57,13 +59,12 @@ export async function confirmProgram(input: { token: string; name: string; note?
       return;
     }
     // Request chưa có booking: khách xác nhận = RV đã chốt (bản chốt cũ về "Đã gửi khách")
-    if (r && !r.bookingId) {
+    if (r && cur && !cur.bookingId) {
       await tx("UPDATE app.quote SET status = 'SENT' WHERE request_id = $1 AND booking_id IS NULL AND id <> $2 AND status = 'ACCEPTED'", [r.id, q.id]);
       await updateRow(tx, "quote", q.id, { status: "ACCEPTED" });
       // Khách đồng ý → sales liên hệ nhận cọc ngay hôm nay; request đã Không chốt thì mở lại
-      const cur = await lockRequest(tx, r.id), today = todayISO();
-      const lost = cur?.state.status === "LOST";
-      if (cur && (lost || !cur.state.nextFollowUpAt || cur.state.nextFollowUpAt > today))
+      const today = todayISO(), lost = cur.state.status === "LOST";
+      if (lost || !cur.state.nextFollowUpAt || cur.state.nextFollowUpAt > today)
         await saveState(tx, r.id, cur.state, stateAfter(cur.state, lost ? "FOLLOW_UP" : cur.state.status, { nextFollowUpAt: today }, today), lost ? "status" : "reschedule", {}, { auto: true });
     }
     await insertRow(tx, "audit_log", { entity: "request", entityId: q.requestId, action: "quote.confirmed", detail: { revision: q.revision, name: p.data.name, note: p.data.note } });
