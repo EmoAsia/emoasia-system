@@ -90,7 +90,7 @@ describe("Drive", () => {
     connect();
     const r = await actAs(sales.id, () => loadPassportFolder(bk, "https://drive.google.com/drive/folders/linkfolder0001"));
     expect(r.folders).toMatchObject([{ id: "linkfolder0001", noCode: true, files: [{ id: "pp3", pick: true }] }]);
-    const tour = tourRefs({ id: bk, code: CODE, bookingNo: "EA27-9998" }, []);
+    const tour = tourRefs({ id: bk, code: CODE }, []);
     expect((await downloadTourFile("pp3", tour, "linkfolder0001")).toString()).toBe("jpg");
     await expect(downloadTourFile("pp3", tour)).rejects.toThrow("không nằm trong thư mục");
   });
@@ -98,7 +98,7 @@ describe("Drive", () => {
     connect();
     const BOB = "020227-S2-BOB-5D-2P";
     await q("INSERT INTO app.booking (code, customer_name, sales_id, adults, closed_at, start_date, end_date, land_tour_vn) VALUES ($1,'Bob',$2,2,$3,$4,$5,1000000)", [BOB, other.id, todayISO(), addDays(todayISO(), 60), addDays(todayISO(), 64)]);
-    const tour = tourRefs({ id: bk, code: CODE, bookingNo: "EA27-9998" }, [{ id: "x", code: BOB, bookingNo: "EA27-9999" }]);
+    const tour = tourRefs({ id: bk, code: CODE }, [{ id: "x", code: BOB }]);
     expect((await actAs(sales.id, () => loadPassportFolder(bk, "https://drive.google.com/drive/folders/otherfolder001"))).error).toContain("của booking khác");
     await expect(downloadTourFile("pp2", tour, "root")).rejects.toThrow("không nằm trong thư mục");
     expect((await downloadTourFile("pp1", tour)).toString()).toBe("jpg");

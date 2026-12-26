@@ -10,7 +10,7 @@ import { requireUser } from "@/lib/session";
 
 export interface PassportFolder { id: string; name: string; noCode?: boolean; files: { id: string; name: string; folder?: string; pick: boolean }[] }
 
-/** Ảnh / PDF trên Drive của tour: tự tìm thư mục theo code tour hoặc số booking, hoặc theo link dán vào. `off` = app chưa nối Drive */
+/** Ảnh / PDF trên Drive của tour: tự tìm thư mục theo code tour, hoặc theo link dán vào. `off` = app chưa nối Drive */
 export async function loadPassportFolder(bookingId: string, link?: string): Promise<{ error?: string; off?: boolean; folders?: PassportFolder[] }> {
   const user = await requireUser();
   const [b, d] = await Promise.all([getBooking(bookingId), db()]);

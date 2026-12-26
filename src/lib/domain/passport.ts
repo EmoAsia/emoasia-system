@@ -151,7 +151,7 @@ export function matchTraveller<T extends Known>(p: Pick<ScannedPassport, "name" 
   return hits.length === 1 ? hits[0] : undefined;
 }
 
-/** Tên thư mục có chứa code tour / số booking (đứng riêng, không dính chữ số khác) */
+/** Tên thư mục có chứa code tour (đứng riêng, không dính chữ số khác) */
 export function folderHasRef(folder: string, refs: string[]): boolean {
   return refs.some((r) => {
     const x = r.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -159,11 +159,11 @@ export function folderHasRef(folder: string, refs: string[]): boolean {
   });
 }
 
-/** Tour đang mở + cách nhận ra thư mục của booking khác (đã huỷ cũng tính) */
-export function tourRefs<T extends { id: string; code: string; bookingNo: string }>(b: T, all: T[]) {
-  const others = all.filter((x) => x.id !== b.id).flatMap((x) => [x.code, x.bookingNo]).map((x) => x?.trim()).filter((x) => !!x);
+/** Tour đang mở (theo code tour, không theo số booking) + cách nhận ra thư mục của booking khác (đã huỷ cũng tính) */
+export function tourRefs<T extends { id: string; code: string }>(b: T, all: T[]) {
+  const others = all.filter((x) => x.id !== b.id).map((x) => x.code?.trim()).filter((x) => !!x);
   return {
-    refs: [b.code, b.bookingNo],
+    refs: [b.code],
     isOther: (name: string) => { const up = name.toUpperCase(); return folderHasRef(name, others.filter((x) => up.includes(x.toUpperCase()))); },
   };
 }
