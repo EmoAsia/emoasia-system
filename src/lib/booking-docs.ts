@@ -1,5 +1,5 @@
 import "server-only";
-import type { CoreDB as DB } from "./data/repo";
+import type { CoreDB as DB, QuoteParts } from "./data/repo";
 import { sql } from "./data/sql";
 import { rowsOf } from "./data/core-cache";
 import { boardForDay } from "./domain/board";
@@ -23,7 +23,7 @@ export const isSure = (s: OpsService) => !!s.selfBooked || (s.status === "BOOKED
  * Dữ liệu chung cho xác nhận cuối (khách) và phiếu guide: mỗi ngày gồm chương trình của bản chính + dịch vụ ở Phiếu điều tour.
  * Bỏ dòng đã huỷ, đang Cần huỷ và phí huỷ NCC (chi phí nội bộ).
  */
-export function bookingDocData(d: DB, b: Booking) {
+export function bookingDocData(d: DB & Pick<QuoteParts, "quoteDays">, b: Booking) {
   const flights = sortFlights(d.flights.filter((f) => f.bookingId === b.id));
   const own = rowsOf(d.services, "bookingId", b.id).filter((s) => s.category !== "CANCELLATION" && s.status !== "CANCELLED" && s.pendingAction !== "CANCEL");
   const main = b.acceptedQuoteId ? d.quotes.find((q) => q.id === b.acceptedQuoteId) : undefined;

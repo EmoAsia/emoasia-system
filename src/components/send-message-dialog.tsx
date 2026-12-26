@@ -77,7 +77,7 @@ export function MessageComposer({
   const needVoucher = !!target.bookingId && body.includes("[voucher_link]");
   const addVoucher = async () => {
     setBusy(true);
-    const r = await createBookingLink(target.bookingId!, "voucher");
+    const r = await createBookingLink(target.bookingId!, "voucher").catch(() => ({ error: "Mất kết nối, thử lại" }));
     setBusy(false);
     if (!("token" in r) || !r.token) return void toast.error(("error" in r && r.error) || "Không tạo được link");
     setBody((x) => x.replaceAll("[voucher_link]", `${window.location.origin}/v/${r.token}`));

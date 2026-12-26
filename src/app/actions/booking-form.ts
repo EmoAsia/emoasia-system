@@ -5,7 +5,7 @@ import { z } from "zod";
 import { loadBookingForm, sendFormVersion } from "@/lib/data/booking-form";
 import { citiesData } from "@/lib/data/cities";
 import { mainQuoteServices } from "@/lib/data/quote-copy";
-import { audit, dbWithCatalog, getBooking } from "@/lib/data/repo";
+import { audit, dbWithCatalog, getBooking, withQuotes } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { txOrError } from "@/lib/data/pay-guard";
@@ -115,7 +115,7 @@ export async function sendFormUpdate(bookingId: string): Promise<{ error?: strin
   const { user, b, error } = await load(bookingId);
   if (!b) return { error };
   if (b.opsStatus === "NOT_SENT") return { error: "Chưa gửi điều hành — dùng nút Gửi điều hành" };
-  const fill = mainQuoteServices(await dbWithCatalog(), b, await citiesData());
+  const fill = mainQuoteServices(await withQuotes(await dbWithCatalog(), [b.acceptedQuoteId]), b, await citiesData());
   let out: { version: number; summary: string } | undefined;
   const res = await txOrError(await sql(), async (t) => {
     const r = await sendFormVersion(t, b.id, user.id, fill, false);

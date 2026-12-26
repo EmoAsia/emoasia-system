@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import { Link2, Link2Off, Star } from "lucide-react";
 import { toast } from "sonner";
 import { linkSupplierProductForm, setPreferredSupplier, unlinkSupplierProduct } from "@/app/actions/rates";
@@ -9,6 +9,7 @@ import { Field } from "@/components/form-field";
 import { SupplierPicker, type SupplierOption } from "@/components/supplier-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useRun } from "@/components/use-run";
 import { cn } from "@/lib/utils";
 
 /** D22 GĐ2 — NCC ↔ dịch vụ chung và giá NCC sửa ngay trong bảng */
@@ -97,7 +98,7 @@ export function LinkSupplierDialog({
 
 /** Nút ★ ưu tiên + bỏ gắn */
 export function LinkActions({ linkId, preferred, label }: { linkId: string; preferred: boolean; label: string }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <span className="inline-flex">
       <Button

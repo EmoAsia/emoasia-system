@@ -16,6 +16,7 @@ const OPTIONS: [SupplierReply, string, string][] = [
   ["DECLINE", "Hết chỗ / Từ chối", "bg-rose-600 text-white"],
 ];
 
+const LOST: { ok?: boolean; error?: string } = { error: "Mất kết nối, chưa gửi được. Anh/chị thử lại giúp em." };
 const BY_KEY = "emo-supplier-by";
 const savedBy = () => { try { return localStorage.getItem(BY_KEY) ?? ""; } catch { return ""; } };
 const keepBy = (v: string) => { try { if (v.trim()) localStorage.setItem(BY_KEY, v.trim()); } catch { /* chế độ ẩn danh */ } };
@@ -32,7 +33,7 @@ export function ConfirmAll({ token, count }: { token: string; count: number }) {
         e.preventDefault();
         setState({ pending: true });
         keepBy(by);
-        const r = await supplierConfirmAll({ token, bookingRef: ref, by });
+        const r = await supplierConfirmAll({ token, bookingRef: ref, by }).catch(() => LOST);
         setState({ error: r.error });
       }}
     >
@@ -78,7 +79,7 @@ export function ReplyForm({ token, serviceId, defaultRef, booked, answered, toda
             e.preventDefault();
             setState({ pending: true });
             keepBy(by);
-            const r = await supplierRespond({ token, serviceId, reply, bookingRef: ref, holdUntil: hold, note, by, driverInfo: driver });
+            const r = await supplierRespond({ token, serviceId, reply, bookingRef: ref, holdUntil: hold, note, by, driverInfo: driver }).catch(() => LOST);
             setState(r.ok ? { done: OPTIONS.find((o) => o[0] === reply)![1] } : { error: r.error });
           }}
         >

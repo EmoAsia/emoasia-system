@@ -2,7 +2,7 @@
 
 import { InfoTip } from "@/components/info-tip";
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
-import { unstable_isUnrecognizedActionError, usePathname } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
 import { useFocusError } from "@/components/use-focus-error";
+import { guard } from "@/components/use-run";
 import { cn } from "@/lib/utils";
 
 export type ActionState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; /** Lưu được nhưng có điều cần biết → toast cảnh báo */ notice?: string; /** Nút Mở trong toast đó */ noticeHref?: string };
@@ -198,16 +199,6 @@ function hash(s: string): string {
   return (h >>> 0).toString(36);
 }
 
-/** Lưu không tới nơi (mất mạng, app vừa cập nhật): giữ nguyên form và báo, không để cả trang văng. Lỗi server / chuyển trang (có digest) ném tiếp */
-const keepForm = (action: (state: ActionState, form: FormData) => Promise<ActionState>) => async (state: ActionState, form: FormData): Promise<ActionState> => {
-  try {
-    return await action(state, form);
-  } catch (e) {
-    if (typeof (e as { digest?: unknown }).digest === "string") throw e;
-    return { error: unstable_isUnrecognizedActionError(e) ? "App vừa cập nhật — tải lại trang rồi mở lại form, phần đang nhập vẫn còn" : "Mất kết nối, chưa chắc đã lưu. Kiểm tra mạng rồi bấm Lưu lại" };
-  }
-};
-
 function InnerForm({
   action,
   submitLabel,
@@ -227,7 +218,7 @@ function InnerForm({
   className?: string;
   children: (errors: Record<string, string>) => React.ReactNode;
 }) {
-  const [state, formAction, pending] = useActionState(keepForm(action), {});
+  const [state, formAction, pending] = useActionState(guard(action), {});
   const [opId, setOpId] = useState(() => (once ? crypto.randomUUID() : undefined));
   const again = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -308,7 +299,7 @@ function InlineInner({
   onDone: (state: ActionState) => void;
   children: (errors: Record<string, string>) => React.ReactNode;
 }) {
-  const [state, formAction, pending] = useActionState(keepForm(action), {});
+  const [state, formAction, pending] = useActionState(guard(action), {});
   useEffect(() => {
     if (state.ok) onDone(state);
     // eslint-disable-next-line react-hooks/exhaustive-deps

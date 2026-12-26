@@ -1,13 +1,13 @@
 "use client";
 
-import { useTransition } from "react";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { createTour } from "@/app/actions/tours";
 import { Button } from "@/components/ui/button";
+import { useRun } from "@/components/use-run";
 
 export function CreateTourButton() {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Button
       size="sm"

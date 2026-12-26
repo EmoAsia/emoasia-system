@@ -20,7 +20,7 @@ import { SVC_TONE } from "./service-tone";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { bookingView, db, getBooking, usersMap } from "@/lib/data/repo";
+import { bookingView, db, getBooking, usersMap, withQuotes } from "@/lib/data/repo";
 import { docLinkUntil, emergencyPhone } from "@/lib/booking-docs";
 import { addDays, diffDays, fmtDate, todayISO, vnDay } from "@/lib/domain/dates";
 import { canCompleteOps, overpaidOf, serviceAmount, unpriced } from "@/lib/domain/finance";
@@ -97,7 +97,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const b = await getBooking(id);
   if (!b || !canSeeBooking(user, b)) notFound();
   const today = todayISO();
-  const d = await db();
+  const d = await withQuotes(await db(), [b.acceptedQuoteId]);
   const payGuard = await supplierExtras();
   const users = await usersMap();
   const req = b.requestId ? d.requests.find((x) => x.id === b.requestId) : undefined;

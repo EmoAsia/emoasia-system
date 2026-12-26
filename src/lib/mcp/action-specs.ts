@@ -1,7 +1,7 @@
 import { LOST_CODES, LOST_LABEL } from "../domain/lost";
 import { paxText } from "../domain/pax-range";
 import { payeeKey } from "@/lib/domain/suppliers";
-import type { DB } from "../data/seed";
+import type { CatalogDB } from "../data/repo";
 import { DAY_TYPES, PAX_TYPES, PRODUCT_CATEGORIES, REGIONS, SEASONS, UNITS } from "../domain/catalog";
 import { FLIGHT_BOOKED_BY, FLIGHT_DIRECTIONS } from "../domain/flights";
 import { SERVICE_REQUEST_CATEGORIES, hotelRooms } from "../domain/ops";
@@ -53,7 +53,7 @@ export interface ActionSpec {
   args?: ArgSpec[];
   fields?: FieldSpec[];
   /** Giá trị hiện tại của form (thao tác sửa) — undefined khi tạo mới / không tìm thấy (action tự báo lỗi) */
-  prefill?: (d: DB, a: Args, fields: Rec) => Rec | undefined;
+  prefill?: (d: CatalogDB, a: Args, fields: Rec) => Rec | undefined;
   /** Chặn thêm (ngoài quyền của action): trả câu lỗi */
   deny?: (a: Args, fields: Rec) => string | null;
 }

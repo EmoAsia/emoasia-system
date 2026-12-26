@@ -10,8 +10,6 @@ export interface NavItem {
   href: string;
   label: string;
   icon: keyof typeof ICONS;
-  badge?: number;
-  soon?: boolean;
 }
 export interface NavGroup {
   label: string;

@@ -2,11 +2,11 @@
 
 import { keepValues } from "@/components/action-dialog";
 import { useActionState, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { SendHorizonal } from "lucide-react";
 import { addInternalNote, type NoteState } from "@/app/actions/notes";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { guard } from "@/components/use-run";
 import { mentionQuery } from "@/lib/domain/mention";
 import { fold } from "@/lib/search-text";
 import { cn } from "@/lib/utils";
@@ -20,18 +20,26 @@ export function NoteComposer({
   /** Người có thể @nhắc tên (xem được chuyến đi này) */
   mentionables?: { id: string; name: string; role?: string }[];
 }) {
-  const [state, action, pending] = useActionState<NoteState, FormData>(addInternalNote.bind(null, target), {});
+  const [state, action, pending] = useActionState<NoteState, FormData>(guard(addInternalNote.bind(null, target)), {});
   const formRef = useRef<HTMLFormElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [mq, setMq] = useState<{ start: number; query: string } | null>(null);
   const [active, setActive] = useState(0);
+  // Chữ chưa gửi giữ trong tab này: tải lại trang, sang mục khác rồi quay lại vẫn còn
+  const draftKey = `note:${target.bookingId ?? target.requestId}`;
+  const keepDraft = (text: string) => { try { if (text.trim()) sessionStorage.setItem(draftKey, text); else sessionStorage.removeItem(draftKey); } catch { /* bộ nhớ trình duyệt bị chặn */ } };
+  useEffect(() => {
+    try { if (inputRef.current && !inputRef.current.value) inputRef.current.value = sessionStorage.getItem(draftKey) ?? ""; } catch { /* bỏ qua */ }
+  }, [draftKey]);
   useEffect(() => {
     if (state.ok) {
+      keepDraft("");
       formRef.current?.reset();
       setMq(null);
       inputRef.current?.focus();
       if (state.mentioned) toast.success(`Đã gửi và báo cho ${state.mentioned} người được nhắc`);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ chạy khi có kết quả gửi
   }, [state]);
 
   const options = mq ? mentionables.filter((m) => fold(m.name).split(/\s+/).some((w) => w.startsWith(fold(mq.query))) || fold(m.name).startsWith(fold(mq.query))).slice(0, 6) : [];
@@ -47,6 +55,7 @@ export function NoteComposer({
     const caret = el.selectionStart ?? el.value.length;
     const text = `${el.value.slice(0, mq.start)}@${m.name} ${el.value.slice(caret)}`;
     el.value = text;
+    keepDraft(text);
     const pos = mq.start + m.name.length + 2;
     el.setSelectionRange(pos, pos);
     el.focus();
@@ -84,7 +93,7 @@ export function NoteComposer({
           title="Enter để gửi, Shift+Enter xuống dòng"
           className="min-h-11 resize-none border-amber-300 bg-amber-50"
           aria-label="Internal note"
-          onInput={(e) => refresh(e.currentTarget)}
+          onInput={(e) => { keepDraft(e.currentTarget.value); refresh(e.currentTarget); }}
           onClick={(e) => refresh(e.currentTarget)}
           onBlur={() => setTimeout(() => setMq(null), 100)}
           onKeyDown={(e) => {
@@ -118,16 +127,4 @@ export function NoteComposer({
       {state.error && <p className="text-xs text-destructive">{state.error}</p>}
     </form>
   );
-}
-
-/** Tự tải lại ghi chú mới mỗi 30 giây khi tab đang mở */
-export function NotesAutoRefresh({ intervalMs = 30_000 }: { intervalMs?: number }) {
-  const router = useRouter();
-  useEffect(() => {
-    const id = setInterval(() => {
-      if (document.visibilityState === "visible") router.refresh();
-    }, intervalMs);
-    return () => clearInterval(id);
-  }, [router, intervalMs]);
-  return null;
 }

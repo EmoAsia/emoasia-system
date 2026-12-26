@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { KeyRound, LogIn, Pencil, Plus } from "lucide-react";
 import {
@@ -13,6 +13,7 @@ import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useRun } from "@/components/use-run";
 import { ROLE_LABEL, TEAM_LABEL } from "@/lib/domain/labels";
 import { ROLES, TEAMS, type User } from "@/lib/domain/types";
 
@@ -76,7 +77,7 @@ export function SignInDialog({ userId, name }: { userId: string; name: string })
   const [open, setOpen] = useState(false);
   const [temp, setTemp] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Dialog
       open={open}
@@ -159,7 +160,7 @@ export function SignInDialog({ userId, name }: { userId: string; name: string })
 
 /** Quản trị đăng nhập thay người dùng (không cần mật khẩu, hết hạn 1 giờ, ghi nhật ký) */
 export function ImpersonateButton({ userId, name }: { userId: string; name: string }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Button
       variant="ghost"

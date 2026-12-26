@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { resolveCancel, resolveCancels, resolveChange } from "@/app/actions/ops-pending";
 import { withdrawRequest } from "@/app/actions/payment-requests";
@@ -15,6 +15,7 @@ import { SERVICE_STATUSES, type ServiceCategory, type ServiceStatus } from "@/li
 import { Copy } from "lucide-react";
 import { PayeePick } from "./service-cells";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { useRun } from "@/components/use-run";
 import { money } from "@/lib/format";
 
 /**
@@ -28,7 +29,7 @@ export function ResolveChangeButton({ bookingId, serviceId, title, changes, cate
   const [open, setOpen] = useState(false);
   const init = { payee: other ? undefined : payee, price: other || !unitPrice ? "" : String(Math.round(unitPrice)), ref: other ? "" : bookingRef ?? "", status: (other ? "PENDING" : status) as ServiceStatus };
   const [v, setV] = useState(init);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (o) setV(init); }}>
       <DialogTrigger asChild><Button size="sm" variant="outline">Đã đổi</Button></DialogTrigger>
@@ -84,7 +85,7 @@ export function SupplierNoteButton({ text, phone }: { text: string; phone?: stri
 /** Huỷ 1 dịch vụ với NCC: phí huỷ NCC giữ (điền sẵn số đã trả), phần còn lại NCC phải hoàn */
 export function CancelServiceDialog({ description, paid, onClose, run }: { description: string; paid: number; onClose: () => void; run: (fee: number) => Promise<{ error?: string; refund?: number }> }) {
   const [fee, setFee] = useState(paid > 0 ? String(Math.round(paid)) : "");
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const back = Math.max(0, Math.round(paid) - (Number(fee) || 0));
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -130,7 +131,7 @@ export function ResolveCancelButton({ bookingId, serviceId, description, paid }:
 
 /** Booking huỷ mà NCC cho huỷ hết, không mất phí: bấm một lần */
 export function ResolveAllCancelButton({ bookingId, serviceIds }: { bookingId: string; serviceIds: string[] }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Button size="sm" variant="outline" disabled={pending} onClick={() => {
       if (!confirm(`Đã huỷ cả ${serviceIds.length} dịch vụ với NCC, không mất phí huỷ?`)) return;
@@ -146,7 +147,7 @@ export function ResolveAllCancelButton({ bookingId, serviceIds }: { bookingId: s
 
 /** Rút đề nghị thanh toán khi kế toán chưa lập lệnh */
 export function WithdrawRequestButton({ id, label }: { id: string; label: string }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={pending} aria-label={`Rút đề nghị ${label}`}
       onClick={() => { if (confirm(`Rút đề nghị ${label}?`)) start(async () => { const r = await withdrawRequest(id); if (r.error) toast.error(r.error); else toast.success("Đã rút đề nghị"); }); }}>

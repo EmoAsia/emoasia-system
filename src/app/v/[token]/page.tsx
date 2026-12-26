@@ -5,7 +5,7 @@ import { PrintButton } from "@/components/program/program-client";
 import { RichText } from "@/components/program/program-view";
 import { programDocOf } from "@/app/(app)/_trip/docs-card";
 import { bookingDocData, customerNames, docLinkUntil, emergencyPhone, findByToken, isSure, roomText } from "@/lib/booking-docs";
-import { computeView, db } from "@/lib/data/repo";
+import { computeView, db, withQuotes } from "@/lib/data/repo";
 import { serviceTime } from "@/lib/domain/board";
 import { todayISO } from "@/lib/domain/dates";
 import { messageVars, waDigits, whatsappLink } from "@/lib/domain/message";
@@ -70,7 +70,7 @@ export default async function VoucherPage({ params }: { params: Promise<{ token:
       </Shell>
     );
   }
-  const { days, hotels, travellers, flights, owner, sales, hasProgram } = bookingDocData(d, b);
+  const { days, hotels, travellers, flights, owner, sales, hasProgram } = bookingDocData(await withQuotes(d, [b.acceptedQuoteId]), b);
   const nameOf = await customerNames(d, [...hotels.map((x) => x.s), ...days.flatMap((x) => x.entry?.services ?? [])]);
   const link = hasProgram ? undefined : programDocOf(b, d.documents, d.quotes)?.url;
   const f = computeView(d, b, todayISO()).finance;

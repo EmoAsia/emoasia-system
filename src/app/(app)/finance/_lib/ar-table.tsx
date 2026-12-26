@@ -63,7 +63,7 @@ export function ArTable({ rows, byBucket, total, users, bookings }: { rows: ArRo
                         <TableRow key={r.id}>
                           <TableCell className="pl-4">
                             <Link href={bookingUrl({ id: r.id })} className="font-medium hover:underline">{b.customerName}</Link>
-                            <div className="font-mono text-xs text-muted-foreground">{b.code} · đi {fmtDate(b.startDate)}</div>
+                            <div className="font-mono text-xs text-muted-foreground">{b.code} · đến {fmtDate(b.startDate)}</div>
                           </TableCell>
                           <TableCell>{users.get(b.salesId)?.name}</TableCell>
                           <TableCell className="text-xs">

@@ -1,7 +1,7 @@
 "use client";
 import { MethodSelect } from "@/components/method-select";
 import { MoneyInput } from "@/components/money-input";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, Pencil, Printer, RotateCcw, Trash2, Wallet } from "lucide-react";
 import { addOpsLog, changeBookingCode, completeOps, deleteService, paySupplier, reopenOps, updateOpsInfo } from "@/app/actions/bookings";
@@ -15,10 +15,11 @@ import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useRun } from "@/components/use-run";
 import { type Booking } from "@/lib/domain/types";
 
 export function DeleteServiceButton({ bookingId, serviceId }: { bookingId: string; serviceId: string }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Button variant="ghost" size="icon" className="size-7" aria-label="Xoá" disabled={pending} onClick={() => confirm("Xoá dịch vụ này?") && start(async () => { const r = await deleteService(bookingId, serviceId); if (r?.error) toast.error(r.error); })}>
       <Trash2 className="size-3.5" />
@@ -91,7 +92,7 @@ export interface CompleteSummary { revenue: number; cost: number; /** Chỉ ngư
 export function CompleteOpsButton({ bookingId, blocker, warning, ended = true, sum }: { bookingId: string; blocker?: string; /** Điều nên xử lý trước, vẫn hoàn tất được */ warning?: string; ended?: boolean; sum: CompleteSummary }) {
   const [open, setOpen] = useState(false);
   const [free, setFree] = useState(false);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const row = (label: string, value: number, cls?: string) => <div className="flex justify-between gap-3 py-1.5"><dt className="text-muted-foreground">{label}</dt><dd className={cn("font-medium tabular-nums", cls)}>{money(value)}</dd></div>;
   return (
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); setFree(false); }}>

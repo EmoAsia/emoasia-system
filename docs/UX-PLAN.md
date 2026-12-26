@@ -132,7 +132,7 @@ Cỡ: S ≈ ½–1 ngày · M ≈ 1–3 ngày · L ≈ 3–5 ngày (ước lư�
 | 1.6 Chat trong panel | ❌ Đã gỡ | Bỏ cùng panel phải; Chat dùng mục Chat của booking |
 | 1.7 Xử lý liên tục | ✅ | Thu chi › Tiền về chờ xác nhận; Follow-up đến hạn (nút Tạo / Ctrl K) |
 | 2.5 Màn thành công sau chốt | ✅ | Đầu Tổng quan booking mới: Invoice & đợt thu · Danh sách khách · Booking form |
-| 2.6 Nhớ bộ lọc + vị trí | ✅ | Bộ lọc đã nhớ từ trước (`storageKey`); thêm: Back về danh sách trả lại trang + vị trí cuộn |
+| 2.6 Nhớ bộ lọc + vị trí | ✅ | Nhớ lâu dài: ô lọc, thời gian, cột, sắp xếp (`storageKey`). Chữ tìm, lọc nhanh và bộ lọc đến từ link (Dashboard…) chỉ sống trong lần xem đó; Back / F5 trả lại nguyên danh sách, trang + vị trí cuộn |
 | 2.1 Thẻ di chuột | ✅ | `entity-hover.tsx`: một bộ nghe chung, mọi link booking / request / khách / NCC (trừ menu, hộp thoại, link của chính đối tượng dòng bảng); tóm tắt + link việc tiếp + sao chép SĐT NCC; chưa có nút làm luôn (ghi tiền, gửi tin) |
 | 2.4 Invoice trong ngăn | ✅ | `invoice-sheet.tsx`: bấm link invoice / Tạo invoice → ngăn lớn (trình soạn + xem trước); lưu / gửi / huỷ tải lại ngăn, xoá thì đóng; bản đã gửi (`?v=`) và Ctrl bấm vẫn mở trang đầy đủ. Lưu xong giữ ngăn mở (để Gửi tiếp); còn thay đổi chưa lưu thì hỏi trước khi đóng |
 | 2.7 Trạng thái đề nghị TT | ✅ | Trạng thái trên dòng dịch vụ đã có ở phiếu điều tour + Chi; thêm: Kế toán chi / từ chối thì báo cả người đề nghị (khi họ không phải điều hành phụ trách) |
@@ -144,6 +144,14 @@ Cỡ: S ≈ ½–1 ngày · M ≈ 1–3 ngày · L ≈ 3–5 ngày (ước lư�
 | Gọn đầu bảng (phương án J) | ✅ | Mockup `docs/mockups/topnav/list-toolbar.html`. Cả 2 giao diện: tab lên dòng tiêu đề (`ListTabs` → ô `data-header-tabs` của `PageHeader`, điện thoại giữ trong trang); dòng lọc: tìm · ô lọc · cụm [Lọc thêm \| Bộ lọc] · nút xổ *Cần xử lý* bên phải (`DataTable` prop `todo`, thay hàng chip); dòng 3: Nhóm theo + số dòng / phân trang. Giao diện mới: chọn cột ở tiêu đề cột ⋯; giao diện cũ: icon cột trong cụm lọc |
 | 3.6 Bỏ giao diện cũ | ✅ | Gỡ cờ `uxShell`, `app-sidebar.tsx`, `ui/sidebar.tsx`, `shell-context.tsx`, `use-mobile.ts`; mọi nhánh `shell === "b4"` thành mặc định; ô bật / tắt cờ ở Quản trị › Tính năng đã bỏ |
 | GĐ3 còn lại | ⏳ | Cần quyết định thêm |
+
+## Khung app: lỗi mạng, số tự cập nhật (12/2026)
+
+- **Gọi server action từ client**: nút bấm dùng `useRun()` (thay `useTransition`), form có state bọc `guard(action)` — `src/components/use-run.ts`. Rớt mạng, hết phiên, app vừa cập nhật, server lỗi → báo tại chỗ, chữ đang nhập còn nguyên; không bắt thì React thay cả trang bằng trang lỗi. `tests/live-db.test.ts` quét code, gọi trần là đỏ. Lưới cuối: `(app)/error.tsx`, `app/error.tsx`, `global-error.tsx`; link công khai hỏng: `app/not-found.tsx` (song ngữ).
+- **Hết phiên**: action trả 401 / digest `EMO_SESSION_EXPIRED` cho form tự báo; mở trang thì nhớ địa chỉ (cookie `emo_return`), đăng nhập xong quay lại đúng trang. Phiên tự gia hạn khi còn dùng, tối đa 90 ngày từ lúc đăng nhập.
+- **Tự cập nhật**: `GET /api/pulse` (`src/lib/data/shell-counts.ts`) trả số trên chuông / menu, tin mới nhất, bản app đang chạy; `LiveProvider` (`src/components/live.tsx`) hỏi mỗi 30 giây khi tab đang hiện, khi quay lại tab, khi chuyển trang. Trang cần tự làm mới đặt `<AutoRefresh watch="trip:<id>" />` (hoặc `leads`): chỉ tải lại khi thứ đó đổi. App có bản mới thì hiện nút Tải lại, không tự tải lại trang.
+- **Ctrl K**: thêm số invoice, nhà cung cấp, tour mẫu, guide & tài xế; chưa gõ gì thì hiện hồ sơ vừa mở.
+- **Nội dung báo giá** (`quote_day` / `quote_line` / `quote_block`) không nằm trong `db()`: lấy bằng `quoteParts(ids)` / `withQuotes(d, ids)` cho đúng bản cần xem.
 
 ## Lỗi chuyển trang của Next 15.5 (12/2026)
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCheck, Download, ExternalLink, Paperclip, Send, UserRound } from "lucide-react";
 import { markChatAnswered, sendChatReply, syncChatHistory } from "@/app/actions/chat";
@@ -8,6 +8,7 @@ import { NativeSelect } from "@/components/form-field";
 import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useRun } from "@/components/use-run";
 import type { ChatConversationView } from "@/lib/integrations/chat";
 import { cn } from "@/lib/utils";
 
@@ -84,9 +85,9 @@ export function ChatThread({
   const [tplId, setTplId] = useState("");
   const [error, setError] = useState<string>();
   const [info, setInfo] = useState<string>();
-  const [sending, startSend] = useTransition();
-  const [syncing, startSync] = useTransition();
-  const [marking, startMark] = useTransition();
+  const [sending, startSend] = useRun();
+  const [syncing, startSync] = useRun();
+  const [marking, startMark] = useRun();
   /** Chặn gửi trùng: Ctrl + Enter bấm liên tiếp nhanh hơn lúc nút kịp khoá */
   const busy = useRef(false);
   const input = useRef<HTMLTextAreaElement>(null);

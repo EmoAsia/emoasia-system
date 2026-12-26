@@ -6,7 +6,7 @@ import { RESOURCE_KIND_LABEL } from "@/lib/domain/resources";
 import { notFound } from "next/navigation";
 import { ServiceStatusBadge } from "@/components/status-badge";
 import { bookingDocData, docLinkUntil, emergencyPhone, findGuideSheet } from "@/lib/booking-docs";
-import { db } from "@/lib/data/repo";
+import { db, withQuotes } from "@/lib/data/repo";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
 import type { OpsService } from "@/lib/domain/types";
@@ -42,7 +42,7 @@ export default async function GuideSheetPage({ params }: { params: Promise<{ tok
       </main>
     );
   }
-  const { days: all, travellers, flights: allFlights, owner } = bookingDocData(d, b);
+  const { days: all, travellers, flights: allFlights, owner } = bookingDocData(await withQuotes(d, [b.acceptedQuoteId]), b);
   const inMine = (day: string) => !mine || (mine.a.dateFrom <= day && day <= mine.a.dateTo);
   const days = all.filter((x) => inMine(x.day)), flights = allFlights.filter((f) => inMine(f.arrDate) || inMine(f.depDate));
   const formNote = (await loadBookingForm(b.id)).versions.at(-1)?.note;

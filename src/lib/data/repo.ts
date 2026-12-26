@@ -28,8 +28,12 @@ import { cachedTable, freezeInDev, rowsOf, tableVersions } from "./core-cache";
 export type { DB };
 /** Danh mục (dịch vụ, giá, NCC cung cấp) — lớn, chỉ nạp ở màn cần (`catalogData` / `dbWithCatalog`) */
 export type CatalogData = Pick<DB, "products" | "productPrices" | "supplierProducts">;
-/** Dữ liệu vận hành nạp ở mọi màn (không gồm danh mục) */
-export type CoreDB = Omit<DB, keyof CatalogData>;
+/** Nội dung báo giá (ngày, dịch vụ, đoạn chương trình) — đổi mỗi lần tự lưu, chỉ nạp theo bản cần xem (`quoteParts`) */
+export type QuoteParts = Pick<DB, "quoteDays" | "quoteLines" | "quoteBlocks">;
+/** Dữ liệu vận hành nạp ở mọi màn (không gồm danh mục, nội dung báo giá) */
+export type CoreDB = Omit<DB, keyof CatalogData | keyof QuoteParts>;
+/** Dữ liệu vận hành + danh mục */
+export type CatalogDB = CoreDB & CatalogData;
 
 const utc = (cols: string[]) => cols.map((c) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS ${c}`).join(", ");
 
@@ -55,10 +59,7 @@ export const CORE_TABLES = {
   message_log: () => `SELECT id, request_id, booking_id, user_id, template_id, channel, body, email_status, email_to, ${utc(["created_at"])} FROM app.message_log ORDER BY app.message_log.created_at`,
   supplier: () => "SELECT * FROM app.supplier ORDER BY name",
   quote: () => `SELECT *, ${utc(["created_at", "updated_at", "sent_at", "first_viewed_at", "last_viewed_at", "customer_confirmed_at", "dates_changed_at"])} FROM app.quote ORDER BY request_id, revision`,
-  quote_day: () => "SELECT * FROM app.quote_day ORDER BY quote_id, day_no",
-  quote_line: () => "SELECT * FROM app.quote_line ORDER BY quote_id, day_no NULLS LAST, sort",
   content_block: () => "SELECT * FROM app.content_block ORDER BY kind, sort, title",
-  quote_block: () => "SELECT * FROM app.quote_block ORDER BY quote_id, kind, sort",
   supplier_request: () => `SELECT id, booking_id, supplier_id, supplier_name, token, channel, message, created_by_id, ${utc(["created_at", "viewed_at", "responded_at"])} FROM app.supplier_request ORDER BY app.supplier_request.created_at`,
   resource: () => "SELECT * FROM app.resource ORDER BY kind, name",
   resource_assignment: () => "SELECT * FROM app.resource_assignment ORDER BY date_from",
@@ -86,12 +87,12 @@ export const db = cache(async (): Promise<CoreDB> => {
   const hit = assembled.get(s);
   if (key && hit?.key === key) return hit.data;
   const all = <T,>(table: keyof typeof CORE_TABLES) => cachedTable(s, versions, table, async () => (await s.query(CORE_TABLES[table]())).map((r) => fromRow<T>(r)));
-  const [users, requests, followUps, documents, bookings, finTxns, travellers, flights, services, finAccounts, opsLogs, kpiTiers, settingRows, internalNotes, customers, messageTemplates, messageLogs, suppliers, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments, customerInvoices, finCategories] =
+  const [users, requests, followUps, documents, bookings, finTxns, travellers, flights, services, finAccounts, opsLogs, kpiTiers, settingRows, internalNotes, customers, messageTemplates, messageLogs, suppliers, quotes, contentBlocks, supplierRequests, resources, assignments, customerInvoices, finCategories] =
     await Promise.all([
       all<User>("app_user"), all<Lead>("request"), all<FollowUp>("follow_up"), all<DocumentLink>("document_link"), all<Booking>("booking"), all<FinTxn>("fin_txn"),
       all<Traveller>("traveller"), all<Flight>("booking_flight"), all<OpsService>("ops_service"), all<FinAccount>("fin_account"), all<OpsLog>("ops_log"), all<KpiTier>("kpi_tier"),
       all<{ value: Settings }>("setting"), all<InternalNote>("internal_note"), all<Customer>("customer"), all<MessageTemplate>("message_template"), all<MessageLog>("message_log"),
-      all<Supplier>("supplier"), all<Quote>("quote"), all<QuoteDay>("quote_day"), all<QuoteLine>("quote_line"), all<ContentBlock>("content_block"), all<QuoteBlock>("quote_block"),
+      all<Supplier>("supplier"), all<Quote>("quote"), all<ContentBlock>("content_block"),
       all<SupplierRequest>("supplier_request"), all<Resource>("resource"), all<Assignment>("resource_assignment"), all<CustomerInvoice>("customer_invoice"), all<FinCategory>("fin_category"),
     ]);
   const freeze = freezeInDev(s);
@@ -99,13 +100,31 @@ export const db = cache(async (): Promise<CoreDB> => {
   const payments = freeze(toPayments(finTxns));
   const supplierPayments = freeze(toSupplierPayments(finTxns));
   const out: CoreDB = {
-    users, requests, followUps, documents, bookings, payments, travellers, flights, services, supplierPayments, opsLogs, kpiTiers, internalNotes, customers, messageTemplates, messageLogs, suppliers, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments,
+    users, requests, followUps, documents, bookings, payments, travellers, flights, services, supplierPayments, opsLogs, kpiTiers, internalNotes, customers, messageTemplates, messageLogs, suppliers, quotes, contentBlocks, supplierRequests, resources, assignments,
     customerInvoices, finTxns, finAccounts, finCategories,
     settings: settingRows[0]?.value ?? DEFAULT_SETTINGS,
   };
   if (key) assembled.set(s, { key, data: out });
   return out;
 });
+
+const partsOf = cache(async (key: string): Promise<QuoteParts> => {
+  const { query } = await sql(), ids = key.split(",");
+  const all = async <T,>(table: string, order: string) => (await query(`SELECT * FROM app.${table} WHERE quote_id = ANY($1::uuid[]) ORDER BY quote_id, ${order}`, [ids])).map((r) => fromRow<T>(r));
+  const [quoteDays, quoteLines, quoteBlocks] = await Promise.all([
+    all<QuoteDay>("quote_day", "day_no"), all<QuoteLine>("quote_line", "day_no NULLS LAST, sort"), all<QuoteBlock>("quote_block", "kind, sort"),
+  ]);
+  return { quoteDays, quoteLines, quoteBlocks };
+});
+
+/** Nội dung của các báo giá này (id trống bỏ qua). Không nằm trong `db()`: có người đang soạn là đổi liên tục, cả app phải đọc lại ba bảng nặng nhất */
+export async function quoteParts(ids: (ID | null | undefined)[]): Promise<QuoteParts> {
+  const xs = [...new Set(ids.filter((x): x is ID => isUuid(x ?? undefined)))].sort();
+  return xs.length ? partsOf(xs.join(",")) : { quoteDays: [], quoteLines: [], quoteBlocks: [] };
+}
+
+/** `d` kèm nội dung của các báo giá `ids` */
+export const withQuotes = async <D extends CoreDB>(d: D, ids: (ID | null | undefined)[]): Promise<D & QuoteParts> => ({ ...d, ...(await quoteParts(ids)) });
 
 // Không bao giờ nạp password_hash (tránh lọt sang client component)
 const USER_COLS = `id, email, name, role, sales_code, code_tag, rate_solo, rate_pair_main, rate_pair_sub, kpi_target, whatsapp, login_methods, teams,
@@ -180,7 +199,7 @@ export function productGroupIndex(products: Product[]): Map<string, ProductGroup
 }
 
 /** Dữ liệu vận hành + danh mục — cho màn cần cả hai (báo giá, điều tour, NCC…) */
-export const dbWithCatalog = cache(async (): Promise<DB> => {
+export const dbWithCatalog = cache(async (): Promise<CatalogDB> => {
   const [core, cat] = await Promise.all([db(), catalogData()]);
   return { ...core, ...cat };
 });

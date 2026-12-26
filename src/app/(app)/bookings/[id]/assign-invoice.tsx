@@ -1,13 +1,13 @@
 "use client";
 
-import { useTransition } from "react";
 import { toast } from "sonner";
 import { assignPaymentInvoice } from "@/app/actions/invoice";
 import { cn } from "@/lib/utils";
+import { useRun } from "@/components/use-run";
 
 /** Khoản khách trả thuộc invoice nào (booking có từ 2 invoice): đổi ngay trên dòng tiền, không phải xoá ghi lại */
 export function AssignInvoiceSelect({ txnId, value, invoices, label }: { txnId: string; value?: string; invoices: { id: string; label: string }[]; label: string }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <select
       aria-label={`Invoice của khoản ${label}`}

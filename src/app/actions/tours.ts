@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { cleanDayImages } from "@/lib/domain/program";
-import { audit, dbWithCatalog } from "@/lib/data/repo";
+import { audit, dbWithCatalog, quoteParts } from "@/lib/data/repo";
 import { quoteTrip } from "@/lib/domain/quote-owner";
 import { QUOTES_DISABLED, quotesOn } from "@/lib/data/features";
 import { insertMany, insertRow, updateRow } from "@/lib/data/rows";
@@ -201,9 +201,7 @@ export async function saveQuoteAsTour(quoteId: string, name: string) {
   const customer = b?.customerName ?? r?.customerName;
   const clean = (s?: string) => (mentionsName(s, customer) ? undefined : s);
   const title = name.trim().slice(0, 300) || clean(qt.title) || NEW_TOUR_NAME;
-  const days = d.quoteDays.filter((x) => x.quoteId === quoteId);
-  const lines = d.quoteLines.filter((x) => x.quoteId === quoteId);
-  const blocks = d.quoteBlocks.filter((x) => x.quoteId === quoteId);
+  const { quoteDays: days, quoteLines: lines, quoteBlocks: blocks } = await quoteParts([qt.id]);
   const named = [
     ...days.filter((x) => mentionsName(`${x.title ?? ""} ${x.descriptionEn ?? ""}`, customer)).map((x) => `ngày ${x.dayNo}`),
     ...blocks.filter((x) => mentionsName(`${x.title} ${x.bodyEn}`, customer)).map((x) => `“${x.title || BLOCK_KIND_LABEL[x.kind]}”`),

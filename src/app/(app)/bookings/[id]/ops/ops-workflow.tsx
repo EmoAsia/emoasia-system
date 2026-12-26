@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Check, Copy, Mail, MessageCircle, Send } from "lucide-react";
 import { toast } from "sonner";
 import { sendSupplierEmail } from "@/app/actions/email";
@@ -15,11 +15,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useRun } from "@/components/use-run";
 import { mailtoLink, whatsappLink } from "@/lib/domain/message";
 
 /** Chọn điều hành phụ trách booking */
 export function OpsOwnerSelect({ bookingId, value, options, disabled }: { bookingId: string; value?: string; options: { id: string; name: string }[]; disabled?: boolean }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <NativeSelect
       aria-label="Điều hành phụ trách"
@@ -42,7 +43,7 @@ export function OpsOwnerSelect({ bookingId, value, options, disabled }: { bookin
 
 /** Đánh dấu đã / chưa gửi xác nhận cuối cho khách */
 export function FinalConfirmationToggle({ bookingId, sent, disabled }: { bookingId: string; sent: boolean; disabled?: boolean }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Button
       size="sm"
@@ -63,7 +64,7 @@ export function SupplierRequestButton({ bookingId, supplierKey, supplierName, co
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
   const setOpen = (o: boolean) => { setOpenState(o); onOpenChange?.(o); };
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const [data, setData] = useState<{ message: string; link: string; phone?: string; email?: string; requestId?: string } | null>(null);
   const [text, setText] = useState("");
   // Gửi email từ app (docs/EMAIL.md)

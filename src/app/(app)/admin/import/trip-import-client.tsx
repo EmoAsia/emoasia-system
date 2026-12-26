@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Repeat, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { convertLegacy, previewTripImport, runTripImport, type LegacyConvert, type TripPreview } from "@/app/actions/trip-import";
@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useRun } from "@/components/use-run";
 import { TRIP_TAB_LABEL, TRIP_TABS, type TripTab } from "@/lib/import/trip-template";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -28,7 +29,7 @@ export function TripImport() {
   const [done, setDone] = useState<RunResult | null>(null);
   const [showWarn, setShowWarn] = useState(true);
   const [open, setOpen] = useState<TripTab | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
 
   const run = (kind: "preview" | "import") =>
     start(async () => {
@@ -216,7 +217,7 @@ export function LegacyConvertCard() {
   const form = useRef<HTMLFormElement>(null);
   const [res, setRes] = useState<LegacyConvert | null>(null);
   const [showWarn, setShowWarn] = useState(false);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
 
   const run = () =>
     start(async () => {

@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { quickCreateSupplier } from "@/app/actions/suppliers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useRun } from "@/components/use-run";
 import { GUIDE_PREFIX, SUPPLIER_STATUS_LABEL, SUPPLIER_TYPE_LABEL, SUPPLIER_TYPES, supplierKey, type SupplierStatus, type SupplierType } from "@/lib/domain/suppliers";
 import { cn } from "@/lib/utils";
 
@@ -57,7 +58,7 @@ export function SupplierPicker({
   const [hi, setHi] = useState(0);
   const [create, setCreate] = useState<{ type: SupplierType; similar?: { id: string; name: string; code: string } }>();
   const [msg, setMsg] = useState<string>();
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const ref = useRef<HTMLInputElement>(null);
   const selected = list.find((x) => x.id === sel);
 

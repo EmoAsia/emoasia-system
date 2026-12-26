@@ -2,14 +2,15 @@
 
 import { keepValues } from "@/components/action-dialog";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useActionState, useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { useActionState, useCallback, useEffect, useMemo, useState } from "react";
 import { Bell, Check, Send } from "lucide-react";
 import { toast } from "sonner";
 import { markAllNotificationsRead, markNotificationRead, notificationPanel, type PanelItem } from "@/app/actions/notifications";
 import { addInternalNote } from "@/app/actions/notes";
+import { useCheckNow } from "@/components/live";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { guard, toastActionError, useRun } from "@/components/use-run";
 import { cn } from "@/lib/utils";
 
 const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -23,10 +24,10 @@ export function NotificationDrawer({ count, className }: { count: number; classN
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<PanelItem[] | null>(null);
   const [tab, setTab] = useState<Tab>("unread");
-  const [, start] = useTransition();
-  const router = useRouter();
+  const [, start] = useRun();
+  const checkNow = useCheckNow();
 
-  const load = useCallback(() => { notificationPanel().then(setItems); }, []);
+  const load = useCallback(() => { notificationPanel().then(setItems, (e) => { toastActionError(e); setItems((x) => x ?? []); }); }, []);
   useEffect(() => { if (open) load(); }, [open, load]);
 
   const shown = useMemo(() => (items ?? []).filter((i) => (tab === "unread" ? i.unread : tab === "mention" ? i.mention : true)), [items, tab]);
@@ -43,11 +44,11 @@ export function NotificationDrawer({ count, className }: { count: number; classN
 
   const markRead = (id: string) => {
     setItems((xs) => xs?.map((x) => (x.id === id ? { ...x, unread: false } : x)) ?? null);
-    start(() => markNotificationRead(id));
+    start(async () => { await markNotificationRead(id); checkNow?.(); });
   };
   const readAll = () => {
     setItems((xs) => xs?.map((x) => ({ ...x, unread: false })) ?? null);
-    start(async () => { await markAllNotificationsRead(); toast.success("Đã đánh dấu đọc hết"); router.refresh(); });
+    start(async () => { await markAllNotificationsRead(); toast.success("Đã đánh dấu đọc hết"); checkNow?.(); });
   };
 
   return (
@@ -118,7 +119,7 @@ function Row({ it, onRead, onOpen }: { it: PanelItem; onRead: () => void; onOpen
 
 /** Trả lời @ ngay trong ngăn: ghi một ghi chú nội bộ vào chuyến đi đó */
 function Reply({ target, onDone }: { target: { requestId?: string; bookingId?: string }; onDone: () => void }) {
-  const [state, action, pending] = useActionState(addInternalNote.bind(null, target), {});
+  const [state, action, pending] = useActionState(guard(addInternalNote.bind(null, target)), {});
   useEffect(() => {
     if (state && "ok" in state && state.ok) { toast.success("Đã gửi ghi chú"); onDone(); }
   }, [state, onDone]);

@@ -12,7 +12,7 @@ import { copyQuoteTo, opsServicesForQuote } from "@/lib/data/quote-copy";
 import { quoteForTrip } from "@/lib/data/quote-source";
 import { insertServicesWithForm } from "@/lib/data/booking-form";
 import { citiesData } from "@/lib/data/cities";
-import { audit, db, dbWithCatalog, getBooking, getRequest, getUser, impersonatorTag } from "@/lib/data/repo";
+import { audit, db, dbWithCatalog, getBooking, getRequest, getUser, impersonatorTag, withQuotes } from "@/lib/data/repo";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql, type Query } from "@/lib/data/sql";
 import { writeNewRequest } from "@/lib/data/trip-writes";
@@ -443,7 +443,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
     if (!sp || !isSalesTeam(sp)) return { fieldErrors: { supportSalesId: "Người này không thuộc team Sales" } };
   }
   if ((await db()).bookings.some((b) => codeEq(b.code, v.code) && b.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng cho booking khác" } };
-  const d = await dbWithCatalog();
+  const d = await withQuotes(await dbWithCatalog(), [v.quoteId]);
   const settings = d.settings;
   // Báo giá trong app tắt → chốt booking nhập tay như cũ, bỏ qua quoteId
   if (v.quoteId && !quotesEnabled(d.settings)) v.quoteId = undefined;

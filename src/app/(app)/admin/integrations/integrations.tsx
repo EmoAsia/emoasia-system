@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Copy, Link2, Pencil, Plus, ShieldCheck, Trash2, Webhook } from "lucide-react";
 import { checkChannel, removeChannel, rotateWebhook, saveChannel } from "@/app/actions/integrations";
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useRun } from "@/components/use-run";
 import { SILENT_HOURS, dayHoursSince } from "@/lib/inbox";
 import type { IntegrationChannel } from "@/lib/integrations/store";
 import { cn } from "@/lib/utils";
@@ -48,7 +49,7 @@ export function ChannelDialog({ c, canStoreToken }: { c?: IntegrationChannel; ca
 
 function WebhookButton({ c }: { c: IntegrationChannel }) {
   const [url, setUrl] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Dialog onOpenChange={(o) => !o && setUrl(null)}>
       <DialogTrigger asChild>
@@ -87,7 +88,7 @@ function WebhookButton({ c }: { c: IntegrationChannel }) {
 }
 
 function CheckButton({ id }: { id: string }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Button variant="outline" size="sm" disabled={pending} onClick={() => start(async () => {
       const r = await checkChannel(id);
@@ -101,7 +102,7 @@ function CheckButton({ id }: { id: string }) {
 
 /** Trang đã có hội thoại → Ngừng dùng (giữ chat); trang chưa nhận tin nào → xoá hẳn */
 function RemoveButton({ c }: { c: IntegrationChannel }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const keep = c.chats > 0;
   // Đã ngừng dùng
   if (keep && !c.active && !c.hasToken && !c.hasWebhook) return null;

@@ -14,6 +14,7 @@ export function InfoTip({ children, label = "Giải thích", className }: { chil
       <PopoverTrigger asChild>
         <button
           type="button"
+          data-slot="info-tip"
           aria-label={label}
           className={cn("ml-1 inline-flex size-5 shrink-0 translate-y-px items-center justify-center rounded-full align-middle text-muted-foreground transition-colors hover:bg-muted hover:text-foreground", className)}
         >

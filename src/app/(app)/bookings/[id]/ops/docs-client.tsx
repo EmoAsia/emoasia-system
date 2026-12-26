@@ -1,7 +1,7 @@
 "use client";
 
 import { InfoTip } from "@/components/info-tip";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Check, Copy, Download, ExternalLink, FileCheck2, Link2, Link2Off, Save, Send } from "lucide-react";
 import { toast } from "sonner";
 import { createBookingLink, createGuideLink, revokeBookingLink, saveRooms, setInvoice } from "@/app/actions/ops-docs";
@@ -12,11 +12,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { useRun } from "@/components/use-run";
 
 /** Một dòng link (xác nhận cuối cho khách / phiếu guide): tạo, chép, mở, tắt */
 export function BookingLinkRow({ bookingId, kind, token, title, hint, warn, canEdit }: { /** Điều cần biết trước khi gửi */ warn?: string; bookingId: string; kind: "voucher" | "guide"; token?: string; title: string; hint: string; canEdit: boolean }) {
   const [t, setT] = useState(token);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const [copied, setCopied] = useState(false);
   const path = kind === "voucher" ? "v" : "g";
   const url = t ? `${typeof window === "undefined" ? "" : window.location.origin}/${path}/${t}` : "";
@@ -53,7 +54,7 @@ export function BookingLinkRow({ bookingId, kind, token, title, hint, warn, canE
 export function GuideSheetButton({ bookingId, assignmentId, text, sign, phone }: { bookingId: string; assignmentId: string; text: string; sign: string; phone?: string }) {
   const [url, setUrl] = useState<string>();
   const [v, setV] = useState("");
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const open = () => start(async () => {
     const r = await createGuideLink(bookingId, assignmentId);
     if (!r.token) return void toast.error(r.error ?? "Không tạo được link");
@@ -88,7 +89,7 @@ export function InvoiceButton({ bookingId, serviceId, invoiceNo, receivedAt, tod
   const setOpen = (o: boolean) => { setOpenState(o); onOpenChange?.(o); };
   const [no, setNo] = useState(invoiceNo ?? "");
   const [date, setDate] = useState(receivedAt ?? today);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       {openProp === undefined && <DialogTrigger asChild>
@@ -118,7 +119,7 @@ export function InvoiceButton({ bookingId, serviceId, invoiceNo, receivedAt, tod
 export function RoomEditor({ bookingId, travellers, canEdit }: { bookingId: string; travellers: { id: string; name: string; room?: string }[]; canEdit: boolean }) {
   const [rooms, setRooms] = useState<Record<string, string>>(Object.fromEntries(travellers.map((t) => [t.id, t.room ?? ""])));
   const [saved, setSaved] = useState(rooms);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <div className="space-y-2">
       <div className="grid gap-2 sm:grid-cols-2">

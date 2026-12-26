@@ -13,7 +13,7 @@ import { logMessage } from "@/app/actions/messages";
 import * as O from "@/app/actions/ops";
 import * as D from "@/app/actions/ops-docs";
 import { bookingDocData, findGuideSheet } from "@/lib/booking-docs";
-import { db } from "@/lib/data/repo";
+import { db, withQuotes } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import { actAs } from "@/lib/session";
@@ -94,8 +94,8 @@ describe("Phiếu guide", () => {
     expect((await actAs(salesU, () => D.createGuideLink(b, as[0].id))).error).toBeTruthy();
   });
   it("dòng đang Cần huỷ không lên lịch của khách lẫn guide", async () => {
-    const d = await db();
-    const doc = bookingDocData(d, d.bookings.find((x) => x.id === b)!);
+    const d0 = await db(), bk = d0.bookings.find((x) => x.id === b)!;
+    const doc = bookingDocData(await withQuotes(d0, [bk.acceptedQuoteId]), bk);
     expect(doc.hotels.map((x) => x.s.supplierName)).toEqual([sup.name, "KS Từ Chối"]);
     expect(doc.days[2].stays).toEqual([]);
   });

@@ -1,15 +1,15 @@
 "use client";
 
-import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Link2 } from "lucide-react";
 import { linkRequestBooking } from "@/app/actions/requests";
 import { Button } from "@/components/ui/button";
+import { useRun } from "@/components/use-run";
 
 export function LinkButton({ requestId, bookingId, label }: { requestId: string; bookingId: string; label: string }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Button
       size="sm"

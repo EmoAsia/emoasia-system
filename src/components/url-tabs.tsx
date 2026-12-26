@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useTransition, type ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import { useRouter } from "next/navigation";
 import { Tabs } from "@/components/ui/tabs";
+import { useRun } from "@/components/use-run";
 
 /**
  * Tabs nhớ tab đang mở trên URL (`?tab=…`): gửi link thẳng tới tab, tải lại / lưu xong không nhảy về tab đầu.
@@ -12,7 +13,7 @@ import { Tabs } from "@/components/ui/tabs";
 export function UrlTabs({ value, first, param = "tab", navigate, ...props }: Omit<ComponentProps<typeof Tabs>, "value" | "defaultValue" | "onValueChange"> & { value: string; first: string; param?: string; navigate?: boolean }) {
   const [tab, setTab] = useState(value);
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Tabs
       {...props}

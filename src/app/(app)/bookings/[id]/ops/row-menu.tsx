@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { duplicateService } from "@/app/actions/bookings";
 import { Copy, CopyPlus, FileCheck2, MessageSquareShare, MoreHorizontal, Send, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { FundOption } from "@/components/fund-select";
+import { useRun } from "@/components/use-run";
 import { InvoiceButton } from "./docs-client";
 import { SupplierRequestButton } from "./ops-workflow";
 import { PaySupplierDialog } from "./ops-actions";
@@ -32,7 +33,7 @@ export function ServiceRowMenu({ bookingId, bookingNo, serviceId, label, today, 
   pay?: { due: number; bankUnverified?: boolean; funds?: FundOption[]; methods: string[] };
 }) {
   const [open, setOpen] = useState<"req" | "pay" | "inv" | "send" | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const pick = usePayPick(serviceId);
   if (!invoice && !pay && !pick && !copy && !send) return null;
   const dup = (next: boolean) => start(async () => {

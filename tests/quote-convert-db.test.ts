@@ -7,13 +7,14 @@ vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async 
 vi.mock("next/navigation", () => ({ redirect: (u: string) => { throw new Error(`REDIRECT ${u}`); }, notFound: () => { throw new Error("404"); } }));
 import { saveQuote } from "@/app/actions/quotes";
 import { convertToBooking } from "@/app/actions/requests";
-import { db, dbWithCatalog } from "@/lib/data/repo";
+import { db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
 import { quoteForTrip } from "@/lib/data/quote-source";
 import { todayISO } from "@/lib/domain/dates";
 import { sellingPrice } from "@/lib/domain/finance";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { actAs } from "@/lib/session";
+import { dbq, dbqCatalog } from "./db-quotes";
 
 let admin = "";
 const q = async <T = Record<string, unknown>,>(t: string, p?: unknown[]) => (await sql()).query<T>(t, p);
@@ -50,7 +51,7 @@ async function quote(name: string) {
   return { r, x };
 }
 const convert = async (r: string, x: string, o: { adults: number; startDate: string; endDate: string; pick: (p: ReturnType<typeof quoteForBooking>) => { landTourVN: number; landTourIntl: number; airfare: number } }) => {
-  const d = await db(), src = d.quotes.find((y) => y.id === x)!;
+  const d = await dbq(), src = d.quotes.find((y) => y.id === x)!;
   const p = o.pick(quoteForBooking(src, d.quoteDays.filter((y) => y.quoteId === x), d.quoteLines.filter((y) => y.quoteId === x)));
   const usd = (n: number) => String(n / 25_500);
   const f = new FormData();
@@ -60,7 +61,7 @@ const convert = async (r: string, x: string, o: { adults: number; startDate: str
   })) f.set(k, v);
   const res = await as(() => convertToBooking(r, {}, f)).catch((e: Error) => { if (!e.message.includes("REDIRECT")) throw e; return undefined; });
   expect(res).toBeUndefined();
-  const after = await db();
+  const after = await dbq();
   const b = after.bookings.find((y) => y.requestId === r)!;
   const main = after.quotes.find((y) => y.id === b.acceptedQuoteId)!;
   return { b, main, lines: after.quoteLines.filter((l) => l.quoteId === main.id), services: after.services.filter((s) => s.bookingId === b.id) };
@@ -120,7 +121,7 @@ describe("chốt booking từ báo giá", () => {
   });
   it("bản giá tay cũ: đơn giá đã thoả thuận × số khách mới, ngày và số khách theo chuyến thật", async () => {
     const { x } = await quote("giatay");
-    const d = await dbWithCatalog(), src = d.quotes.find((y) => y.id === x)!;
+    const d = await dbqCatalog(), src = d.quotes.find((y) => y.id === x)!;
     const manual = { ...src, pricingMode: "MANUAL" as const, priceLines: [{ category: "LAND_VN" as const, price: 500, per: "PAX" as const, quantity: 2 }, { category: "OTHER" as const, price: 100, per: "GROUP" as const, quantity: 1 }] };
     const r = quoteForTrip(d, manual, { adults: 3, children: 0, startDate: "2027-03-12" });
     expect(r.quote).toMatchObject({ adults: 3, startDate: "2027-03-12", totalPrice: (3 * 500 + 100) * 25_500 });
