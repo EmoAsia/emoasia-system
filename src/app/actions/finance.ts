@@ -64,7 +64,7 @@ const TxnSchema = z.object({
   date,
   currency: z.enum(["VND", "USD"]).default("VND"),
   amount: z.preprocess(stripThousands, z.coerce.number({ invalid_type_error: "Nhập số" }).positive("Nhập số tiền")),
-  fxRate: z.preprocess((v) => (v === "" ? undefined : stripThousands(v)), z.coerce.number({ invalid_type_error: "Nhập số" }).positive("Tỉ giá phải > 0").optional()),
+  fxRate: z.preprocess((v) => (v === "" ? undefined : stripThousands(v)), z.coerce.number({ invalid_type_error: "Nhập số" }).positive("Tỷ giá phải > 0").optional()),
   accountId: uuidOpt,
   toAccountId: uuidOpt,
   categoryId: uuidOpt,
@@ -107,7 +107,7 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
     if (!b) return { fieldErrors: { bookingCode: "Không tìm thấy booking với số / code này" } };
     bookingId = b.id;
   }
-  // USD không nhập tỉ giá: tiền của booking USD theo tỉ giá booking (không thì khách trả đủ vẫn hiện còn nợ), còn lại theo Thông số
+  // USD không nhập tỷ giá: tiền của booking USD theo tỷ giá booking (không thì khách trả đủ vẫn hiện còn nợ), còn lại theo Thông số
   const bk = bookingId ? d.bookings.find((x) => x.id === bookingId) : undefined;
   const isCustomer = v.kind === "CUSTOMER_IN" || v.kind === "CUSTOMER_REFUND";
   const fx = v.currency === "USD" ? v.fxRate || (isCustomer && bk?.currency === "USD" ? bk.fxRate : undefined) || d.settings.usdRate : 1;
@@ -211,7 +211,7 @@ export async function setTxnFund(ids: string[], accountId: string): Promise<{ er
   const bad = fundError(d, accountId);
   if (bad) return { error: bad };
   const usd = d.finAccounts.find((a) => a.id === accountId)!.currency === "USD";
-  // Tiền VND vào quỹ USD: chốt tỉ giá lúc ghi như recordTxn
+  // Tiền VND vào quỹ USD: chốt tỷ giá lúc ghi như recordTxn
   const done = await (await sql()).query<{ id: string }>(
     `UPDATE app.fin_txn SET account_id = $2, fx_rate = CASE WHEN $3 AND currency = 'VND' THEN COALESCE(fx_rate, $4) ELSE fx_rate END, updated_at = now()
       WHERE id = ANY($1::uuid[]) AND account_id IS NULL AND voided_at IS NULL AND NOT needs_confirm AND kind NOT IN ('GUIDE_SPEND', 'TRANSFER')

@@ -180,7 +180,7 @@ export interface HolderBalance {
   holder?: string;
   /** khoá `${kind}|${currency}` → số dư theo tiền tệ quỹ */
   cells: Record<string, number>;
-  /** Tổng quy VND (USD × tỉ giá) */
+  /** Tổng quy VND (USD × tỷ giá) */
   totalVnd: number;
 }
 

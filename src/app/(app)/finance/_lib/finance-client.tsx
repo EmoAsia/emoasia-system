@@ -70,7 +70,7 @@ function TxnForm({ data, open, onOpenChange }: { data: TxnFormData; open: boolea
   const picked = all.find((p) => p.id === svc);
   const funds = kind === "SUPPLIER_PAY" && picked?.prepaid ? [picked.prepaid, ...data.funds] : data.funds;
   const isCompany = kind === "EXPENSE" || kind === "INCOME";
-  // Cảnh báo khi tiền tệ đang nhập khác tiền tệ quỹ (vẫn ghi được: quy theo tỉ giá)
+  // Cảnh báo khi tiền tệ đang nhập khác tiền tệ quỹ (vẫn ghi được: quy theo tỷ giá)
   const mismatch = [fund, kind === "TRANSFER" ? toFundId : ""].map((id) => funds.find((f) => f.id === id)).filter((f): f is FundOption => !!f && f.currency !== cur);
   return (
     <ActionDialog
@@ -159,10 +159,10 @@ function TxnForm({ data, open, onOpenChange }: { data: TxnFormData; open: boolea
           <Field label={`Số tiền (${cur})`} htmlFor="amount" error={e.amount}>
             <MoneyInput id="amount" name="amount" currency={cur} defaultValue={picked && cur === "VND" ? Math.round(picked.due) : ""} key={(picked?.id ?? "x") + cur} />
           </Field>
-          {cur === "USD" && <Field label="Tỉ giá" htmlFor="fxRate" error={e.fxRate} info="VND / 1 USD lúc giao dịch — lưu cùng giao dịch, đổi tỉ giá trong Thông số không làm đổi số đã ghi"><MoneyInput id="fxRate" name="fxRate" defaultValue={data.usdRate} /></Field>}
+          {cur === "USD" && <Field label="Tỷ giá" htmlFor="fxRate" error={e.fxRate} info="VND / 1 USD lúc giao dịch — lưu cùng giao dịch, đổi tỷ giá trong Thông số không làm đổi số đã ghi"><MoneyInput id="fxRate" name="fxRate" defaultValue={data.usdRate} /></Field>}
           {mismatch.length > 0 && (
             <p className="text-sm text-amber-700 sm:col-span-2">
-              {mismatch.map((f) => f.name).join(", ")} là quỹ {mismatch[0].currency} — số tiền đang nhập {cur}, sẽ quy theo tỉ giá.
+              {mismatch.map((f) => f.name).join(", ")} là quỹ {mismatch[0].currency} — số tiền đang nhập {cur}, sẽ quy theo tỷ giá.
             </p>
           )}
           <Field label="Phương thức" htmlFor="method"><MethodSelect methods={data.methods} value={method} onChange={setMethod} /></Field>

@@ -109,11 +109,12 @@ export function overrideMargin(r: CatalogTierResult, landPerPaxUsd: number, usdR
 
 /**
  * Kiểm bảng giá cỡ nhóm trước khi gửi khách: thiếu giá vốn, lỗ, lãi dưới mức tối thiểu của cỡ đó,
- * giá / khách của đoàn đông hơn lại cao hơn đoàn ít hơn (khách sẽ hỏi).
+ * giá / khách của đoàn đông hơn lại cao hơn đoàn ít hơn (khách sẽ hỏi). `main.landUsd` = 0: đoàn có trẻ em trả giá riêng,
+ * ngủ chung nên giá người lớn không so được với cỡ nhóm toàn người lớn.
  */
 export function tierWarnings(main: { pax: number; landUsd: number }, tiers: PaxTier[], calc: Map<number, CatalogTierResult>, usdRate: number): string[] {
   const out: string[] = [];
-  const prices = [{ pax: main.pax, usd: main.landUsd }];
+  const prices = main.landUsd > 0 ? [{ pax: main.pax, usd: main.landUsd }] : [];
   for (const t of cleanTiers(tiers, main.pax)) {
     const r = calc.get(t.pax);
     const usd = t.auto ? r?.landPerPaxUsd ?? 0 : t.price;
@@ -233,14 +234,14 @@ export function programPriceTable(q: AnyQuote & { paxTiers?: PaxTier[] }, catalo
   const os = q.pricingMode !== "MANUAL" && osUsd > 0 && m.landPerPax > m.overseasPerPax && tiers.every((t) => t.overseas !== undefined && Math.abs(t.overseas - osUsd) <= 1 && t.price > osUsd) ? m.overseasPerPax : 0;
   const name = m.overseasPerPax > 0 && !os ? LAND_INCL_OVERSEAS : "Land tour";
   const all = [...tiers.map((t) => ({ pax: t.pax, price: tierPrice(t.price - (os ? osUsd : 0)), main: false })), { pax: m.pax, price: m.landPerPax - os, main: true }].sort((a, b) => a.pax - b.pax);
+  const split = guestSplit(q), kids = hasChildRate(split), who = payersEn(split);
   const rows: PriceRow[] = all.map((t) => ({
     label: `${name} – group of ${t.pax}`,
     value: `${fmtMoney(t.price, cur)} / person`,
-    ...(t.main ? { highlight: true, sub: "your group" } : {}),
+    ...(t.main ? { highlight: true, sub: "your group", ...(kids ? { who } : {}) } : {}),
   }));
   if (os) rows.push({ label: PRICE_LINE_CATEGORY_EN.LAND_INTL, value: `${fmtMoney(os, cur)} / person` });
   // Trẻ em của nhóm đang báo: 1 dòng, đã gồm tour nước ngoài
-  const split = guestSplit(q), kids = hasChildRate(split), who = payersEn(split);
   if (kids) { const { child } = quoteTotals(q, catalogLines), v = child.land + child.overseas; rows.push({ label: childLabel(split.children), value: v > 0 ? `${fmtMoney(v, cur)} / person` : "Free", instead: true }); }
   let flight = 0;
   if (q.pricingMode === "MANUAL") {

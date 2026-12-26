@@ -344,7 +344,7 @@ export function supplierPriceFor(
   return priceFor(prices, product.unit, date, pax, { supplierId });
 }
 
-/** Giá đổi ra VND (giá USD × tỉ giá) — điều tour ghi VND, ghi chú giá gốc */
+/** Giá đổi ra VND (giá USD × tỷ giá) — điều tour ghi VND, ghi chú giá gốc */
 export function priceVnd(p: Pick<ProductPrice, "cost" | "currency">, usdRate: number): number {
   return p.currency === "USD" ? Math.round(p.cost * usdRate) : p.cost;
 }
@@ -358,7 +358,7 @@ export function nightlyPrices(prices: ProductPrice[], unit: Unit, date: ISODate,
 export interface CostOpts { usdRate: number; pax?: number; nights?: number; oldPct?: number }
 
 /**
- * Giá vốn danh mục của 1 dòng báo giá, VND (giá USD × tỉ giá). Ở nhiều đêm có giá khác nhau (cuối tuần, giao mùa)
+ * Giá vốn danh mục của 1 dòng báo giá, VND (giá USD × tỷ giá). Ở nhiều đêm có giá khác nhau (cuối tuần, giao mùa)
  * → bình quân / đêm, để đơn giá × số đêm đúng tổng các đêm. Dịch vụ chưa từng có giá → undefined (không đoán).
  * `oldYear`: có đêm phải lấy giá cũ (năm cũ nhất đang dùng); `noTet`: có đêm Tết mà giá đang dùng không phải giá Tết;
  * `tariff`: xe chưa có định mức, đang lấy giá nhà xe; `noVat`: giá ghi rõ chưa gồm VAT (chưa ghi rõ thì không nhắc).

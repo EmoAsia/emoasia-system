@@ -96,7 +96,7 @@ export async function setOpsOwner(bookingId: string, ownerId: string | null) {
   if (owner && owner.id !== user.id && owner.id !== b.opsOwnerId) {
     await insertRow(q, "notification", {
       userId: owner.id, actorId: user.id, kind: "OPS_ASSIGNED", bookingId: b.id, requestId: b.requestId,
-      text: `${user.name} giao bạn điều hành ${b.code} — ${b.customerName}, khởi hành ${b.startDate.split("-").reverse().join("/")}`,
+      text: `${user.name} giao bạn điều hành ${b.code} — ${b.customerName}, đến ${b.startDate.split("-").reverse().join("/")}`,
     });
   }
   await audit(user.id, "booking", bookingId, "ops_owner", { to: owner?.name ?? null });

@@ -174,7 +174,7 @@ describe("không mất giao dịch tiền", () => {
 });
 
 describe("số tiền đúng", () => {
-  it("tỉ giá gõ 25.500 là 25500; không gõ thì theo tỉ giá booking", async () => {
+  it("tỷ giá gõ 25.500 là 25500; không gõ thì theo tỷ giá booking", async () => {
     const b = await booking({ currency: "USD", fx_rate: 26_000, land_tour_vn: 2000 });
     S.user = U.acc;
     await BK.addPayment(b, {}, fd({ date: D, currency: "USD", originalAmount: "1000", fxRate: "25.500", kind: "DEPOSIT", accountId: FU }));
@@ -226,7 +226,7 @@ describe("số tiền đúng", () => {
     expect((await view(b)).finance.supplierDue).toBe(5 * M);
   });
 
-  it("quỹ USD nhận tiền đổi từ VND: số dư không đổi khi sửa tỉ giá Thông số", async () => {
+  it("quỹ USD nhận tiền đổi từ VND: số dư không đổi khi sửa tỷ giá Thông số", async () => {
     const v = await fund("ZZ v", "VND", 100 * M), u = await fund("ZZ u", "USD");
     S.user = U.acc;
     expect(await FI.saveTxn({}, fd({ kind: "TRANSFER", date: D, amount: "51.000.000", currency: "VND", accountId: v, toAccountId: u }))).toMatchObject({ ok: true });

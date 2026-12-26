@@ -279,7 +279,7 @@ export async function sendToOps(id: string, ownerId: string): Promise<FormState>
     if (owner.id !== user.id) {
       await insertRow(t, "notification", {
         userId: owner.id, actorId: user.id, kind: "OPS_ASSIGNED", bookingId: b.id, requestId: b.requestId,
-        text: `Booking mới gửi điều hành: ${b.code} — ${b.customerName}, khởi hành ${b.startDate.split("-").reverse().join("/")} (từ ${user.name})`,
+        text: `Booking mới gửi điều hành: ${b.code} — ${b.customerName}, đến ${b.startDate.split("-").reverse().join("/")} (từ ${user.name})`,
       });
     }
   });
@@ -293,7 +293,7 @@ const PaymentSchema = z.object({
   date,
   currency: z.enum(["VND", "USD"]),
   originalAmount: z.preprocess(stripThousands, z.coerce.number().positive("Nhập số tiền")),
-  fxRate: z.preprocess((x) => (x === "" || x == null ? undefined : stripThousands(x)), z.coerce.number({ invalid_type_error: "Nhập tỉ giá" }).positive("Tỉ giá phải lớn hơn 0").optional()),
+  fxRate: z.preprocess((x) => (x === "" || x == null ? undefined : stripThousands(x)), z.coerce.number({ invalid_type_error: "Nhập tỷ giá" }).positive("Tỷ giá phải lớn hơn 0").optional()),
   method: opt,
   // Hoàn tiền là tiền ra, đi đường riêng: refundCustomer (actions/refunds.ts)
   kind: z.enum(["DEPOSIT", "BALANCE"]),
