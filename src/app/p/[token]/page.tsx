@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProgramView, programTitle } from "@/components/program/program-view";
 import { isOutsideVisitor, recordProgramView, serviceNamesEn } from "@/lib/data/program-views";
-import { db } from "@/lib/data/repo";
+import { db, quoteParts } from "@/lib/data/repo";
 import { quoteTrip } from "@/lib/domain/quote-owner";
 import { todayISO } from "@/lib/domain/dates";
 import { parseDayImages } from "@/lib/domain/program";
@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: { params: Promise<{ token: st
   const { b } = quoteTrip(x.d, x.q);
   const title = programTitle(x.q, b?.bookingNo), description = "Your private travel itinerary by EmoAsia Travel";
   // Ảnh xem trước khi dán link vào WhatsApp / Messenger: ảnh đầu tiên của chương trình, không có thì logo
-  const image = x.d.quoteDays.filter((y) => y.quoteId === x.q.id).sort((a, c) => a.dayNo - c.dayNo).flatMap((y) => parseDayImages(y.imageUrl))[0]?.url ?? `${await requestOrigin()}/icon-512.png`;
+  const image = (await quoteParts([x.q.id])).quoteDays.flatMap((y) => parseDayImages(y.imageUrl))[0]?.url ?? `${await requestOrigin()}/icon-512.png`;
   return { title: { absolute: title }, description, robots: { index: false, follow: false }, openGraph: { title: x.q.title || "Your Vietnam itinerary", description, siteName: "EmoAsia Travel", type: "website", images: [image] } };
 }
 

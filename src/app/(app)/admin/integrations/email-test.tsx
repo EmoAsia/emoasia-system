@@ -1,14 +1,14 @@
 "use client";
 
-import { useTransition } from "react";
 import { Mail } from "lucide-react";
 import { toast } from "sonner";
 import { sendTestEmail } from "@/app/actions/email";
 import { Button } from "@/components/ui/button";
+import { useRun } from "@/components/use-run";
 
 /** Gửi thư thử cho chính mình (Quản trị › Tích hợp › Email) */
 export function EmailTestButton({ disabled }: { disabled?: boolean }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Button
       size="sm"

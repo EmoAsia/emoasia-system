@@ -17,6 +17,7 @@ import { sql } from "@/lib/data/sql";
 import { addDays } from "@/lib/domain/dates";
 import { selectableSupplier } from "@/lib/domain/suppliers";
 import { actAs } from "@/lib/session";
+import { dbq } from "./db-quotes";
 
 type Row = { id: string; d: string; date: string; co: string; qty: number; st: string; pa: string | null; sn: string | null; br: string | null };
 let admin = "", opsU = "", salesU = "", supA = "", supB = "", guides: { id: string; name: string }[] = [];
@@ -93,7 +94,7 @@ describe("dời ngày tour", () => {
 
   it("booking từ báo giá: dời rồi Gửi cập nhật từ Tính giá không nhân đôi dịch vụ, không mất NCC", async () => {
     await q(`UPDATE app.setting SET value = jsonb_set(value, '{features}', coalesce(value->'features', '{}'::jsonb) || '{"quotes": true}') WHERE id = 1`);
-    const d = await db();
+    const d = await dbq();
     let tried = 0;
     for (const b of d.bookings.filter((x) => x.acceptedQuoteId && x.opsStatus === "IN_PROGRESS" && x.status !== "CANCELLED")) {
       const live = async () => (await svcs(b.id)).filter((x) => x.st !== "CANCELLED");

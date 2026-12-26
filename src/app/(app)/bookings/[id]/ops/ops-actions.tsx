@@ -1,7 +1,7 @@
 "use client";
 import { MethodSelect } from "@/components/method-select";
 import { MoneyInput } from "@/components/money-input";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, Pencil, Printer, RotateCcw, Trash2, Wallet } from "lucide-react";
 import { addOpsLog, changeBookingCode, completeOps, deleteService, paySupplier, reopenOps, updateOpsInfo } from "@/app/actions/bookings";
@@ -12,10 +12,11 @@ import { usePayFund } from "@/components/use-pay-fund";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useRun } from "@/components/use-run";
 import { type Booking } from "@/lib/domain/types";
 
 export function DeleteServiceButton({ bookingId, serviceId }: { bookingId: string; serviceId: string }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Button variant="ghost" size="icon" className="size-7" aria-label="Xoá" disabled={pending} onClick={() => confirm("Xoá dịch vụ này?") && start(async () => { const r = await deleteService(bookingId, serviceId); if (r?.error) toast.error(r.error); })}>
       <Trash2 className="size-3.5" />
@@ -85,7 +86,7 @@ export function OpsInfoDialog({ b, bkkOptions }: { b: Booking; bkkOptions: strin
 /** Hoàn tất tour (điều hành phụ trách / Ops Manager / Quản lý) */
 /** `ended` = tour đã kết thúc → nút chính; chưa kết thúc → nút phụ, hỏi lại trước khi chốt */
 export function CompleteOpsButton({ bookingId, blocker, warning, ended = true, size = "sm" }: { bookingId: string; blocker?: string; /** Điều nên xử lý trước, vẫn hoàn tất được */ warning?: string; ended?: boolean; size?: "sm" | "xs" | "default" }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Button
       size={size === "xs" ? "sm" : size}

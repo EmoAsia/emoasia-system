@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { PageHeader } from "@/components/page-header";
-import { NotesAutoRefresh } from "@/components/internal-notes-client";
+import { AutoRefresh } from "@/components/live";
 import { matchCustomer } from "@/lib/data/customers";
 import { markLinkRead } from "@/lib/data/notifications";
 import { db } from "@/lib/data/repo";
@@ -46,7 +46,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const mine = scope === "MINE" ? user.id : undefined;
   // Xử lý nốt sự kiện webhook chưa xử lý (sự kiện cũ / lỗi tạm thời)
   await processChatEvents({ limit: 500 }).catch(() => 0);
-  // Gọi Pancake sau khi trả trang — không bắt người dùng chờ; kết quả hiện ở lần tải sau (trang tự làm mới 20 giây / lần). Lỗi thì bỏ qua:
+  // Gọi Pancake sau khi trả trang — không bắt người dùng chờ; kết quả hiện ở lần tải sau (trang tự làm mới). Lỗi thì bỏ qua:
   // tên quảng cáo mới, danh sách tag, tin bị lỡ khi webhook im lặng
   after(() => Promise.all([refreshAdNames().catch(() => 0), refreshPancakeTags().catch(() => 0), catchUpChats().catch(() => 0)]));
 
@@ -200,7 +200,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <PageHeader title="Pancake Leads" />
-      <NotesAutoRefresh intervalMs={20_000} />
+      {/* Có tin mới thì tải lại ngay; thêm mỗi 2 phút để trang tự hỏi Pancake khi webhook im lặng (after() ở trên) */}
+      <AutoRefresh watch="leads" everyMs={120_000} />
       <LeadsInbox
         items={items}
         detail={detail}

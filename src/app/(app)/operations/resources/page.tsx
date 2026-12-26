@@ -51,7 +51,7 @@ export default async function ResourcesPage() {
                     {list.map((r) => {
                       const as = activeAssignments(d).filter((a) => a.resourceId === r.id);
                       return (
-                        <tr key={r.id} className={cn("border-t", !r.active && "opacity-50")}>
+                        <tr key={r.id} id={`r-${r.id}`} className={cn("scroll-mt-32 border-t", !r.active && "opacity-50")}>
                           <td className="px-4 py-1.5">
                             <div className="font-medium">{r.name}{!r.active && <ToneBadge t="gray" className="ml-1">Ngưng</ToneBadge>}</div>
                             <div className="text-xs text-muted-foreground">

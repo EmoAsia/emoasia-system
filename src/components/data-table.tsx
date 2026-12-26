@@ -97,22 +97,29 @@ interface SavedView {
 /** Lần bấm Back / Forward gần nhất — chỉ khôi phục trang + vị trí cuộn khi quay lại bằng Back (UX-PLAN 2.6) */
 let lastPopAt = 0;
 if (typeof window !== "undefined") window.addEventListener("popstate", () => { lastPopAt = Date.now(); });
-/** localStorage có thể bị chặn (chế độ riêng tư…) — lỗi thì bỏ qua */
-function readLS<T>(key: string): T | null {
+/** Vừa Back / Forward, hoặc vừa tải lại trang này (F5): trả lại đúng danh sách đang xem */
+const cameBack = () =>
+  Date.now() - lastPopAt < 3000 ||
+  (performance.now() < 10_000 && (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.type === "reload");
+/** Bộ nhớ trình duyệt có thể bị chặn (chế độ riêng tư…) — lỗi thì bỏ qua. "local" = nhớ lâu dài, "session" = trong tab này */
+type Store = "localStorage" | "sessionStorage";
+function readLS<T>(key: string, store: Store = "localStorage"): T | null {
   try {
-    const v = window.localStorage.getItem(key);
+    const v = window[store].getItem(key);
     return v ? (JSON.parse(v) as T) : null;
   } catch {
     return null;
   }
 }
-function writeLS(key: string, value: unknown) {
+function writeLS(key: string, value: unknown, store: Store = "localStorage") {
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
+    window[store].setItem(key, JSON.stringify(value));
   } catch {
     /* bỏ qua */
   }
 }
+/** Phần bộ lọc được nhớ cho lần vào sau: chỉ ô lọc + thời gian, thứ nhìn thấy ngay trên thanh lọc. Chữ tìm và lọc nhanh chỉ sống trong lần xem đó */
+const filterKey = (s: Pick<ViewState, "filters" | "period">) => JSON.stringify([s.filters ?? [], s.period ?? {}]);
 
 /** Bộ lọc truyền qua URL; xoá khỏi thanh địa chỉ sau khi đọc để tải lại không áp lần nữa */
 function readUrlFilters(): ViewState | null {
@@ -232,39 +239,42 @@ export function DataTable<T>({
   const [per, setPer] = useState<PeriodState>({});
   const [quick, setQuick] = useState<string | undefined>();
   const [views, setViews] = useState<SavedView[]>([]);
-  const loaded = useRef(false);
+  /** Đã khôi phục trạng thái đang nhớ → từ đây mới ghi lại */
+  const [ready, setReady] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
 
+  /** Bộ lọc đến từ link (Dashboard, Tổng quan…): không ghi đè bộ lọc đang nhớ cho tới khi người dùng tự đổi */
+  const linked = useRef<string | undefined>(undefined);
+  /** Đọc địa chỉ một lần cho mỗi bảng (đọc xong là xoá khỏi địa chỉ) */
+  const link = useRef<{ key?: string; state: ViewState | null } | null>(null);
   // Khôi phục trạng thái lần trước (sau khi mount để không lệch hydrate)
   useEffect(() => {
-    const fromUrl = readUrlFilters();
-    if (storageKey) {
-      const last = readLS<ViewState>(`dt:${storageKey}:last`);
-      if (last) {
-        setSorting(last.sorting ?? initialSorting);
-        setFilters(last.filters ?? []);
-        setVisibility(last.visibility ?? initialHidden);
-        setQuery(last.query ?? "");
-        setPer(last.period ?? {});
-        setQuick(last.quick);
-      }
-      setViews(readLS<SavedView[]>(`dt:${storageKey}:views`) ?? []);
+    const fromUrl = link.current && link.current.key === storageKey ? link.current.state : (readUrlFilters() ?? (initialQuery ? { query: initialQuery } : null));
+    link.current = { key: storageKey, state: fromUrl };
+    const last = storageKey ? readLS<ViewState>(`dt:${storageKey}:last`) : null;
+    const back = storageKey && !fromUrl && cameBack() ? readLS<ViewState & { linked?: string }>(`dt:${storageKey}:now`, "sessionStorage") : null;
+    const st: ViewState | null = back ?? (fromUrl ? { sorting: last?.sorting, visibility: last?.visibility, ...fromUrl } : last && { ...last, query: undefined, quick: undefined });
+    if (st) {
+      setSorting(st.sorting ?? initialSorting);
+      setFilters(st.filters ?? []);
+      setVisibility(st.visibility ?? initialHidden);
+      setQuery(st.query ?? "");
+      setPer(st.period ?? {});
+      setQuick(st.quick);
     }
-    // Link từ trang khác (vd. Tổng quan): ?quick=…&per=…&pf=…&f.<cột>=… — thay bộ lọc đang nhớ
-    if (fromUrl) {
-      setFilters(fromUrl.filters ?? []);
-      setQuery("");
-      setPer(fromUrl.period ?? {});
-      setQuick(fromUrl.quick);
-    }
-    if (initialQuery) { setFilters([]); setQuery(initialQuery); }
-    loaded.current = true;
+    linked.current = back ? back.linked : fromUrl ? filterKey(fromUrl) : undefined;
+    if (storageKey) setViews(readLS<SavedView[]>(`dt:${storageKey}:views`) ?? []);
+    setReady(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storageKey]);
   useEffect(() => {
-    if (storageKey && loaded.current) writeLS(`dt:${storageKey}:last`, { sorting, filters, visibility, query, period: per, quick });
-  }, [storageKey, sorting, filters, visibility, query, per, quick]);
+    if (!storageKey || !ready) return;
+    const now = { sorting, filters, visibility, period: per };
+    if (linked.current !== undefined && linked.current !== filterKey(now)) linked.current = undefined;
+    writeLS(`dt:${storageKey}:now`, { ...now, query, quick, linked: linked.current }, "sessionStorage");
+    writeLS(`dt:${storageKey}:last`, linked.current === undefined ? now : { ...readLS<ViewState>(`dt:${storageKey}:last`), sorting, visibility });
+  }, [storageKey, ready, sorting, filters, visibility, query, per, quick]);
   const applyView = (v: ViewState) => {
     setSorting(v.sorting ?? []);
     setFilters(v.filters ?? []);
@@ -365,6 +375,19 @@ export function DataTable<T>({
   // Bộ lọc của cột chỉ có ở tab khác (vd. Lý do ở tab Không chốt) không tính
   const colIds = new Set(table.getAllLeafColumns().map((c) => c.id));
   const activeFilters = filters.filter((f) => f.value !== "__all" && colIds.has(f.id)).length + (query ? 1 : 0) + (range ? 1 : 0) + (quickDef ? 1 : 0);
+  const clearFilters = () => {
+    setFilters([]);
+    setQuery("");
+    setPer((p) => ({ field: p.field }));
+    setQuick(undefined);
+  };
+  /** Không có dòng nào: nói rõ do đang lọc / tìm, bỏ lọc ngay tại chỗ */
+  const nothing = activeFilters > 0 && data.length > 0 ? (
+    <span className="inline-flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
+      {query ? `Không tìm thấy “${query}”${activeFilters > 1 ? " với bộ lọc này" : ""}` : "Không có kết quả với bộ lọc này"}
+      <Button variant="outline" size="sm" onClick={clearFilters}>{query && activeFilters === 1 ? "Xoá chữ tìm" : "Xoá lọc"}</Button>
+    </span>
+  ) : empty;
   const ctl: SummaryCtl = {
     quick,
     toggleQuick: (k) => setQuick((q) => (q === k ? undefined : k)),
@@ -577,7 +600,7 @@ export function DataTable<T>({
             )}
           </div>
         )}
-        {quickDef && !todoItems && (
+        {quickDef && !todoItems?.some((i) => i.key === quick) && (
           <Button variant="secondary" size="sm" onClick={() => setQuick(undefined)} aria-label={`Bỏ lọc ${quickDef.label}`}>
             {quickDef.label} <X />
           </Button>
@@ -586,12 +609,7 @@ export function DataTable<T>({
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => {
-              setFilters([]);
-              setQuery("");
-              setPer((p) => ({ field: p.field }));
-              setQuick(undefined);
-            }}
+            onClick={clearFilters}
           >
             Xoá lọc <X />
           </Button>
@@ -616,7 +634,7 @@ export function DataTable<T>({
       )}
       {mobileCard && (
         <div className="space-y-2 md:hidden">
-          {pageRows.length === 0 && <p className="rounded-lg border bg-card px-4 py-8 text-center text-sm text-muted-foreground">{empty}</p>}
+          {pageRows.length === 0 && <div className="rounded-lg border bg-card px-4 py-8 text-center text-sm text-muted-foreground">{nothing}</div>}
           {pageRows.map(({ r: row, g }, idx) => (
             <Fragment key={row.id}>
               {g && g.key !== pageRows[idx - 1]?.g?.key && (
@@ -637,7 +655,7 @@ export function DataTable<T>({
           ))}
         </div>
       )}
-      <div ref={wrapRef} className={cn("rounded-lg border bg-card", mobileCard && "max-md:hidden", stickyScrollbar ? "overflow-clip" : "overflow-hidden")}>
+      <div ref={wrapRef} className={cn("@container rounded-lg border bg-card", mobileCard && "max-md:hidden", stickyScrollbar ? "overflow-clip" : "overflow-hidden")}>
         <Table ref={tableRef} className={cn(stickyScrollbar && PIN.table)} containerClassName={cn(stickyScrollbar && PIN.container)}>
           <TableHeader className="bg-muted/70">
             {table.getHeaderGroups().map((hg) => (
@@ -698,8 +716,9 @@ export function DataTable<T>({
           <TableBody>
             {table.getRowModel().rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={colCount} className="h-24 text-center text-muted-foreground">
-                  {empty}
+                <TableCell colSpan={colCount} className="h-24 p-0 text-muted-foreground">
+                  {/* Giữa khung nhìn, không phải giữa bảng (bảng rộng hơn màn thì chữ lệch ra ngoài) */}
+                  <div className={cn("sticky left-0 flex justify-center px-4 text-center", stickyScrollbar && PIN.first)} style={{ width: "min(100%, 100cqw)" }}>{nothing}</div>
                 </TableCell>
               </TableRow>
             )}

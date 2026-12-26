@@ -13,6 +13,7 @@ import { allBookingViews, db } from "@/lib/data/repo";
 import { kpiRevenue, kpiTier } from "@/lib/domain/commission";
 import { followUpBySales, followUpDue, type FollowUpSalesRow } from "@/lib/domain/follow-up";
 import { LOST_LABEL, isJunk, lostByReason } from "@/lib/domain/lost";
+import { marginToCheck } from "@/lib/domain/booking-list";
 import { fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { changePct, monthFigures, requestFunnel, salesRowUsers, winRate, type Funnel } from "@/lib/domain/overview";
@@ -175,25 +176,25 @@ function FunnelCard({ f, prev, month, reasons }: { f: Funnel; prev: Funnel; mont
 }
 
 /** Booking có margin bất thường */
-function MarginCard({ views, names }: { views: Views; names: Map<string, string> }) {
-  const flagged = views.filter((v) => v.booking.status !== "CANCELLED" && v.finance.marginFlag);
+function MarginCard({ views, names, today }: { views: Views; names: Map<string, string>; today: string }) {
+  const flagged = views.filter((v) => marginToCheck(v.booking, v.finance.marginFlag, today)).sort((a, b) => a.booking.startDate.localeCompare(b.booking.startDate));
   if (!flagged.length) return null;
   return (
     <Card className="border-amber-300 bg-amber-50/50 dark:bg-amber-950/20">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-amber-700">
           <AlertTriangle className="size-4" /> Booking cần kiểm tra margin · {flagged.length}
-          <InfoTip>Margin cao bất thường khi tour chưa chốt (chi phí có thể chưa nhập đủ), hoặc thấp hơn mức tối thiểu.</InfoTip>
+          <InfoTip>Margin cao bất thường khi tour chưa chốt (chi phí có thể chưa nhập đủ), hoặc thấp hơn mức tối thiểu. Chỉ tính booking chưa hoàn tất tour, chưa về quá 30 ngày.</InfoTip>
         </CardTitle>
       </CardHeader>
       <CardContent className="px-0">
         <Table>
           <TableBody>
-            {flagged.map(({ booking: b, finance: f }) => (
+            {flagged.slice(0, 10).map(({ booking: b, finance: f }) => (
               <TableRow key={b.id}>
                 <TableCell className="px-6">
                   <Link href={`/bookings/${b.id}`} className="font-medium hover:underline">{b.code}</Link>
-                  <div className="text-xs text-muted-foreground">{names.get(b.salesId) ?? "—"} · đi {fmtDate(b.startDate)}</div>
+                  <div className="text-xs text-muted-foreground">{names.get(b.salesId) ?? "—"} · đến {fmtDate(b.startDate)}</div>
                 </TableCell>
                 <TableCell className="text-right">
                   <div className="tabular-nums">{pct(f.marginPct)}</div>
@@ -204,6 +205,7 @@ function MarginCard({ views, names }: { views: Views; names: Map<string, string>
             ))}
           </TableBody>
         </Table>
+        {flagged.length > 10 && <div className="px-6 pt-3"><Link href="/bookings?tab=all&quick=margin" className="text-sm font-medium text-primary hover:underline">Xem tất cả ({flagged.length})</Link></div>}
       </CardContent>
     </Card>
   );
@@ -405,7 +407,7 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
         </div>
       )}
 
-      <MarginCard views={views} names={names} />
+      <MarginCard views={views} names={names} today={today} />
 
       <Card>
         <CardHeader>
@@ -589,7 +591,7 @@ async function OpsDashboard({ user, month, today }: { user: User; month: string;
           />
         </div>
       )}
-      {seeMoney && <MarginCard views={all} names={new Map(d.users.map((u) => [u.id, u.name]))} />}
+      {seeMoney && <MarginCard views={all} names={new Map(d.users.map((u) => [u.id, u.name]))} today={today} />}
       <UpcomingTours title={mineOnly ? "Tour sắp khởi hành của tôi" : "Tour sắp khởi hành"} views={upcoming} />
     </>
   );

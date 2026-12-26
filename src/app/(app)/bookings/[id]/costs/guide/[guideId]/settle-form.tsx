@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { settleGuide } from "@/app/actions/guide-settle";
@@ -10,6 +10,7 @@ import { InfoTip } from "@/components/info-tip";
 import { MoneyInput } from "@/components/money-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useRun } from "@/components/use-run";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -35,7 +36,7 @@ export function GuideSettleForm({ bookingId, guideId, guideName, rows, held, adv
   const [finish, setFinish] = useState(ended);
   const [accountId, setAccountId] = useState("");
   const [payeeInfo, setPayeeInfo] = useState("");
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const n = (v: string) => Number(v) || 0;
   const now = Object.values(sel).reduce((t, v) => t + n(v), 0) + extras.reduce((t, x) => t + n(x.amount), 0);
   const after = Math.round(held - now);

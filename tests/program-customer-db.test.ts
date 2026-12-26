@@ -18,6 +18,7 @@ import { programStatus } from "@/lib/domain/program-state";
 import { quoteTrip } from "@/lib/domain/quote-owner";
 import { quoteForEdit, tourForEdit } from "@/lib/mcp/edit-data";
 import { actAs } from "@/lib/session";
+import { dbq } from "./db-quotes";
 
 vi.setConfig({ testTimeout: 60_000 });
 const q = async <T = Record<string, unknown>,>(t: string, p?: unknown[]) => (await sql()).query<T>(t, p);
@@ -25,12 +26,12 @@ let admin = "", req = "", quote = "", token = "";
 const as = <T,>(fn: () => Promise<T>) => actAs(admin, fn);
 const redirected = async (fn: () => Promise<unknown>): Promise<string> => { try { return JSON.stringify(await as(fn)); } catch (e) { return String((e as Error).message).replace("REDIRECT ", ""); } };
 const get = async () => (await db()).quotes.find((x) => x.id === quote)!;
-const editInput = async (id: string) => { const d = await dbWithCatalog(); return quoteForEdit({ d, user: d.users.find((u) => u.id === admin)!, baseUrl: "" } as never, id).input; };
+const editInput = async (id: string) => { const d = await dbWithCatalog(); return (await quoteForEdit({ d, user: d.users.find((u) => u.id === admin)!, baseUrl: "" } as never, id)).input; };
 const notes = async () => q<{ body: string; author_id: string | null; request_id: string | null; booking_id: string | null }>("SELECT body, author_id, request_id, booking_id FROM app.internal_note WHERE author_id IS NULL ORDER BY created_at");
 
 beforeAll(async () => {
   await q(`UPDATE app.setting SET value = jsonb_set(value, '{features}', coalesce(value->'features', '{}'::jsonb) || '{"quotes": true}') WHERE id = 1`);
-  const d = await db();
+  const d = await dbq();
   admin = d.users.find((u) => u.role === "ADMIN")!.id;
   const src = d.quotes.find((x) => x.requestId && !x.bookingId && d.quoteLines.some((l) => l.quoteId === x.id && l.category === "HOTEL"))!;
   req = d.requests.find((r) => !r.bookingId && r.salesId && r.id !== src.requestId && !d.quotes.some((x) => x.requestId === r.id))!.id;
@@ -50,7 +51,7 @@ describe("lưu và gửi", () => {
     ];
     expect(await as(() => saveQuote(quote, { ...input, blocks: [...blocks, { kind: "POLICY", title: "Children", bodyEn: "", sort: 3 }] } as never))).toHaveProperty("error");
     expect(await as(() => saveQuote(quote, { ...input, blocks } as never))).toMatchObject({ ok: true });
-    const rows = (await db()).quoteBlocks.filter((b) => b.quoteId === quote);
+    const rows = (await dbq()).quoteBlocks.filter((b) => b.quoteId === quote);
     expect(rows.map((b) => [b.kind, b.title, b.bodyEn, b.autoKey ?? null, !!b.hidden]).sort()).toEqual([
       ["INCLUDED", "Airport pick-up with name board", "", null, false], ["INCLUDED", "Water", "", "WATER", true], ["POLICY", "Cancellation", "Free until 30 days before arrival", null, false],
     ]);
@@ -60,7 +61,7 @@ describe("lưu và gửi", () => {
     const last = Math.max(...input.days.map((x) => x.dayNo));
     const city = input.days.find((x) => x.cityId)!.cityId;
     expect(await as(() => saveQuote(quote, { ...input, days: input.days.map((x) => ({ ...x, cityId: city })) } as never))).toMatchObject({ ok: true });
-    const d = (await db()).quoteDays.filter((x) => x.quoteId === quote).sort((a, b) => a.dayNo - b.dayNo);
+    const d = (await dbq()).quoteDays.filter((x) => x.quoteId === quote).sort((a, b) => a.dayNo - b.dayNo);
     expect(d.at(-1)).toMatchObject({ dayNo: last, cityId: city });
     expect([d.at(-1)!.overnight ?? null, !!d[0].overnight]).toEqual([null, true]);
   });

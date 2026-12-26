@@ -12,6 +12,7 @@ import { sql } from "@/lib/data/sql";
 import type { QuoteSource } from "@/lib/domain/quote-source";
 import { quotesForBooking } from "@/lib/quote-booking";
 import { actAs } from "@/lib/session";
+import { dbq } from "./db-quotes";
 
 vi.setConfig({ testTimeout: 40_000 });
 const q = async <T = Record<string, unknown>,>(t: string, p?: unknown[]) => (await sql()).query<T>(t, p);
@@ -24,7 +25,7 @@ const create = async (source: QuoteSource) => { expect(await redirected(() => cr
 
 beforeAll(async () => {
   await q(`UPDATE app.setting SET value = jsonb_set(value, '{features}', coalesce(value->'features', '{}'::jsonb) || '{"quotes": true}') WHERE id = 1`);
-  const d = await db();
+  const d = await dbq();
   admin = d.users.find((u) => u.role === "ADMIN")!.id;
   const src = d.quotes.find((x) => x.requestId && !x.bookingId && d.quoteLines.some((l) => l.quoteId === x.id && l.productId && l.category === "HOTEL"))!;
   req = d.requests.find((r) => !r.bookingId && r.salesId && !d.quotes.some((x) => x.requestId === r.id))!.id;
@@ -49,7 +50,7 @@ describe("RV mới từ revision trước", () => {
     expect(p.trip!.nowPrice).toBe(`USD ${x.pricePerPaxUsd.toLocaleString("en-US")}`);
     expect(x.paxTiers?.[0]).toMatchObject({ pax: 4, auto: true });
     expect(x.paxTiers![0].price).toBeGreaterThan(1);
-    const d = await db();
+    const d = await dbq();
     const perGuest = (id: string) => d.quoteLines.filter((l) => l.quoteId === id && l.category === "HOTEL" && l.unit === "ROOM_NIGHT").map((l) => l.quantity);
     expect(perGuest(x.id)).not.toEqual(perGuest(rv1));
     const keep = await create({ kind: "rev", id: rv1, keepTrip: true });
@@ -71,7 +72,7 @@ describe("tạo booking từ RV đã gửi", () => {
     expect(await actAs(admin, () => sendQuote(b.id))).toEqual({ ok: true });
     await q("UPDATE app.quote SET customer_confirm_note = 'Vegetarian meals, twin beds' WHERE id = $1", [b.id]);
     // Bản khách chốt đứng đầu, rồi bản gửi mới nhất; bản nháp không có trong danh sách
-    expect(quotesForBooking(await db(), req, "2026-12-20").map((x) => x.revision)).toEqual([a.revision, b.revision]);
+    expect(quotesForBooking(await dbq(), req, "2026-12-20").map((x) => x.revision)).toEqual([a.revision, b.revision]);
     expect(await redirected(() => convertToBooking(req, {}, form("FROM-SENT-1", b.id)))).toBeUndefined();
     const d = await db();
     const bk = d.bookings.find((x) => x.requestId === req)!;

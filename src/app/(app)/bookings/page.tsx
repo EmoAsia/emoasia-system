@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { bookingUrl } from "@/lib/trip-nav";
+import { rowsOf } from "@/lib/data/core-cache";
 import { allBookingViews, db, usersMap } from "@/lib/data/repo";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { can, canSeeBooking, canSeeProfit, isOpsTeam, isSalesTeam } from "@/lib/rbac";
@@ -46,6 +47,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         bookingNo: b.bookingNo,
         code: b.code,
         customerName: b.customerName,
+        find: [...rowsOf(d0.customerInvoices, "bookingId", b.id).map((x) => x.invoiceNo), b.phone, b.email].filter(Boolean).join(" "),
         salesId: b.salesId,
         salesName: users.get(b.salesId)?.name ?? "",
         supportSalesId: b.supportSalesId ?? "",
@@ -77,7 +79,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         profit: showProfit ? f.profit : null,
         // Chưa có chi phí → chưa tính được margin (tránh hiện 100%)
         margin: showProfit && f.cost > 0 ? f.marginPct : null,
-        marginFlag: showProfit && f.cost > 0 ? f.marginFlag : null,
+        marginFlag: showProfit ? f.marginFlag : null,
         paid: money(f.paid, 0),
         receivable: money(f.receivable, 0),
         overdue: money(f.overdue, 0),

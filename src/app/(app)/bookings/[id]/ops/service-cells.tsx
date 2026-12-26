@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, useTransition } from "react";
+import { useId, useRef, useState } from "react";
 import { ChevronDown, MessageSquarePlus } from "lucide-react";
 import { toast } from "sonner";
 import { patchServices } from "@/app/actions/bookings";
@@ -13,6 +13,7 @@ import { formatThousands } from "@/lib/domain/money-text";
 import { SERVICE_STATUSES, type ServiceStatus } from "@/lib/domain/types";
 import { cn } from "@/lib/utils";
 import { SupplierPicker } from "@/components/supplier-picker";
+import { useRun } from "@/components/use-run";
 import { SERVICE_SUPPLIER_TYPES } from "@/lib/domain/suppliers";
 import type { ServiceCategory } from "@/lib/domain/types";
 import { saveOpsTodo } from "@/app/actions/bookings";
@@ -25,7 +26,7 @@ type Patch = Parameters<typeof patchServices>[2];
 type Ref = { bookingId: string; serviceId: string; label: string };
 
 function useSave({ bookingId, serviceId }: Ref) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const save = (patch: Patch, onFail?: () => void, onOk?: () => void) =>
     start(async () => {
       const r = await patchServices(bookingId, [serviceId], patch);
@@ -241,7 +242,7 @@ export function RefCell({ value, ...ref }: Ref & { value?: string }) {
 
 /** Việc còn lại của tour — tự lưu khi rời ô */
 export function OpsTodo({ bookingId, value, editable }: { bookingId: string; value?: string; editable: boolean }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   // Có thể hiện 2 nơi (trang ở màn nhỏ + panel)
   const id = useId();
   if (!editable && !value) return null;
