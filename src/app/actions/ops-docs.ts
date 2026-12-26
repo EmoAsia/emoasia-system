@@ -10,7 +10,8 @@ import { recordTxn } from "@/lib/data/fin-txn";
 import { fundError } from "@/lib/data/funds";
 import { assertPayable, txOrError } from "@/lib/data/pay-guard";
 import { sql } from "@/lib/data/sql";
-import { todayISO } from "@/lib/domain/dates";
+import { fmtDate, todayISO } from "@/lib/domain/dates";
+import { docLinkUntil } from "@/lib/booking-docs";
 import { serviceAmount } from "@/lib/domain/finance";
 import { newShareToken } from "@/lib/domain/program";
 import type { Booking, User } from "@/lib/domain/types";
@@ -129,6 +130,7 @@ export async function createBookingLink(bookingId: string, kind: "voucher" | "gu
   if (!canBookingLink(user, b, kind)) return { error: "Bạn không có quyền" };
   const existing = kind === "voucher" ? b.voucherToken : b.guideToken;
   if (existing) return { ok: true, token: existing };
+  if (docLinkUntil(kind, b) < todayISO()) return { error: `Link này chỉ mở được tới ${fmtDate(docLinkUntil(kind, b))} — tour đã kết thúc` };
   const token = newShareToken((n) => randomBytes(n));
   await updateRow((await sql()).query, "booking", bookingId, kind === "voucher" ? { voucherToken: token } : { guideToken: token });
   await audit(user.id, "booking", bookingId, kind === "voucher" ? "voucher_link" : "guide_link", {});
