@@ -5,7 +5,7 @@ const T = "2026-12-26";
 // Hộ chiếu mẫu của ICAO 9303 (Utopia), không phải người thật
 const L1 = "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<";
 const L2 = "L898902C36UTO7408122F1204159ZE184226B<<<<<10";
-const raw = (o: Partial<RawPassport> = {}): RawPassport => ({ surname: "ERIKSSON", givenNames: "ANNA MARIA", sex: "F", dob: "1974-08-12", passportNo: "L898902C3", passportExpiry: "2012-04-15", nationality: "Australia", mrzLine1: L1, mrzLine2: L2, ...o });
+const raw = (o: Partial<RawPassport> = {}): RawPassport => ({ surname: "ERIKSSON", givenNames: "ANNA MARIA", middleName: null, sex: "F", dob: "1974-08-12", passportNo: "L898902C3", passportExpiry: "2012-04-15", nationality: "Australia", mrzLine1: L1, mrzLine2: L2, ...o });
 
 describe("MRZ", () => {
   it("chữ số kiểm tra theo ICAO 9303", () => {
@@ -40,9 +40,23 @@ describe("kiểm bản AI chép", () => {
     const de = "P<D<<MUELLER<<JOERG".padEnd(44, "<").replace("P<D<<", "P<D<<");
     expect(reviewPassport(raw({ surname: "Müller", givenNames: "Jörg", mrzLine1: de }), T)!.issues.name).toBeUndefined();
   });
+  it("middle name in riêng (hộ chiếu Philippines): ghép vào cuối tên, không báo lệch dù MRZ không có", () => {
+    const r = reviewPassport(raw({ middleName: "Dela Cruz" }), T)!;
+    expect([r.name, r.issues.name]).toEqual(["ERIKSSON ANNA MARIA DELA CRUZ", undefined]);
+    // MRZ có cả middle name
+    const full = reviewPassport(raw({ givenNames: "ANNA", middleName: "MARIA" }), T)!;
+    expect([full.name, full.issues.name]).toEqual(["ERIKSSON ANNA MARIA", undefined]);
+    // AI chép trùng vào cả hai ô
+    expect(reviewPassport(raw({ middleName: "MARIA" }), T)!.name).toBe("ERIKSSON ANNA MARIA");
+    // Given names đọc sai vẫn bị báo
+    expect(reviewPassport(raw({ givenNames: "ANNE MARIA", middleName: "DELA CRUZ" }), T)!.issues.name).toBeTruthy();
+  });
+  it("đọc lại có middle name vẫn ghép đúng khách đã lưu thiếu middle name", () => {
+    expect(matchTraveller({ name: "SANTOS ANA REYES" }, [{ id: "a", name: "SANTOS ANA" }, { id: "b", name: "SANTOS BEN" }])?.id).toBe("a");
+  });
   it("mất MRZ → mọi ô quan trọng cần xem lại; không có gì → bỏ", () => {
     expect(Object.keys(reviewPassport(raw({ mrzLine1: null, mrzLine2: null }), T)!.issues).sort()).toEqual(["dob", "name", "passportExpiry", "passportNo"]);
-    expect(reviewPassport({ surname: null, givenNames: null, sex: null, dob: null, passportNo: null, passportExpiry: null, nationality: null, mrzLine1: null, mrzLine2: null }, T)).toBeUndefined();
+    expect(reviewPassport({ surname: null, givenNames: null, middleName: null, sex: null, dob: null, passportNo: null, passportExpiry: null, nationality: null, mrzLine1: null, mrzLine2: null }, T)).toBeUndefined();
   });
   it("ngày không có thật, quốc tịch lạ → để trống và báo", () => {
     const r = reviewPassport(raw({ mrzLine2: null, dob: "1974-02-31", nationality: "Utopia" }), T)!;

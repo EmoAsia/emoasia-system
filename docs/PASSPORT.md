@@ -8,7 +8,7 @@ Booking › Danh sách khách › **Đọc hộ chiếu**: lấy ảnh / PDF h�
 2. Mỗi file gọi `POST /api/bookings/<id>/passports`, 4 file một lúc. Route chứ không phải server action vì server action chạy lần lượt. Ảnh thu còn 2000px; app **không lưu ảnh**.
 3. Claude chép chữ in + 2 dòng MRZ (`src/lib/ai/passport.ts`), **code kiểm lại** (`src/lib/domain/passport.ts`):
    - Số hộ chiếu, ngày sinh, ngày hết hạn có chữ số kiểm tra trong MRZ: đúng thì lấy số trong MRZ, sai hoặc mất MRZ thì tô vàng.
-   - Tên không có chữ số kiểm tra: so tên in với tên trong MRZ, khác thì tô vàng.
+   - Tên không có chữ số kiểm tra: so tên in với tên trong MRZ, khác thì tô vàng. Hộ chiếu có ô *Middle name* riêng (Philippines): ghép vào cuối tên (họ + tên + middle name); MRZ có thể không có phần này nên không kiểm được, cần nhìn ảnh.
 4. Xem lại cạnh ảnh, sửa, chọn *Khách mới* hoặc *Cập nhật: <khách>* (tự ghép theo số hộ chiếu / tên), bấm **Lưu** → `savePassports`: ô trống không xoá số cũ, trùng số hộ chiếu trong đoàn thì bỏ qua, điều hành được báo.
 
 **Không đọc lại thứ đã đọc** (mỗi lần đọc là một lần trả tiền): đóng hộp thoại khi chưa Lưu thì kết quả còn tới khi rời trang; file Drive đã lưu ghi *Đã lưu* và không chọn sẵn. Muốn đọc nữa thì bấm **Đọc lại** ở file đó hoặc trên thẻ hộ chiếu (kết quả mới thay kết quả cũ, đọc lỗi thì giữ kết quả cũ). App chỉ nhớ khoá file (`id:md5`, `audit_log` action `passport_saved`), không nhớ kết quả đọc; ảnh thay mới thì khoá đổi, tính là file mới. Ảnh tải từ máy lên không được nhớ.
