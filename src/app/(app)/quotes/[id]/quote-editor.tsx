@@ -67,7 +67,7 @@ import {
 import { cityNorm, cityOfText, cityTerms, productInCity, productInRegion, type City } from "@/lib/domain/city";
 import { overnightWarnings, staysForNight } from "@/lib/domain/overnight";
 import { money } from "@/lib/format";
-import { numText, parseNumText, selectAllProps } from "@/lib/num-text";
+import { NUM_ERROR, numText, parseNumText, readNum, selectAllProps, showNum } from "@/lib/num-text";
 import { cn } from "@/lib/utils";
 
 type Line = QuoteLine & { key: string; rowId?: string };
@@ -1975,22 +1975,31 @@ function NumInput({ value, onChange, step = 1, min = 0, className, disabled, ari
   );
 }
 
-/** Ô tiền: hiện có dấu chấm nghìn, nhận số gõ có/không dấu. `lazy`: áp dụng khi Enter / rời ô (tỉ giá: gõ từng số không tính lại cả bảng) */
+/** Ô tiền: hiện có dấu chấm nghìn, nhận "1.250.000", "950k", "1,2tr". `lazy`: áp dụng khi Enter / rời ô (tỉ giá: gõ từng số không tính lại cả bảng) */
 function MoneyInput({ value, onChange, disabled, className, ariaLabel, "aria-label": al, lazy }: { value: number; onChange: (v: number) => void; disabled?: boolean; className?: string; ariaLabel?: string; "aria-label"?: string; lazy?: boolean }) {
   const [text, setText] = useState<string | null>(null);
-  const read = (t: string) => Number(t.replace(/[^\d]/g, "")) || 0;
+  /** Chữ đang gõ dở / không đọc được → undefined: giữ số cũ */
+  const read = (t: string) => { const n = readNum(t, "VND"); return n === null ? 0 : n; };
+  const bad = text !== null && read(text) === undefined;
   return (
     <Input
-      inputMode="numeric"
+      inputMode="decimal"
       aria-label={ariaLabel ?? al}
+      aria-invalid={bad || undefined}
       disabled={disabled}
-      value={text ?? (value ? value.toLocaleString("vi-VN") : "")}
+      value={text ?? (value ? showNum(value, "VND") : "")}
       {...selectAllProps}
       onChange={(e) => {
         setText(e.target.value);
-        if (!lazy) onChange(read(e.target.value));
+        const n = lazy ? undefined : read(e.target.value);
+        if (n !== undefined) onChange(n);
       }}
-      onBlur={() => { if (lazy && text !== null && read(text) !== value) onChange(read(text)); setText(null); }}
+      onBlur={() => {
+        const n = text === null ? undefined : read(text);
+        if (bad) toast.error(NUM_ERROR.VND);
+        else if (lazy && n !== undefined && n !== value) onChange(n);
+        setText(null);
+      }}
       onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
       className={cn("text-right tabular-nums", className)}
     />

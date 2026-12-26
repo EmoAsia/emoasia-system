@@ -16,6 +16,7 @@ import { RESOURCE_KINDS, activeAssignments, conflictsFor } from "@/lib/domain/re
 import { canEditOps, canOperateBooking, canSeeBooking } from "@/lib/rbac";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import { requireUser } from "@/lib/session";
+import { numField } from "@/lib/zod-num";
 import type { ChangePreview } from "./bookings";
 
 const touch = () => revalidatePath("/", "layout");
@@ -27,7 +28,7 @@ const ResourceSchema = z.object({
   kind: z.enum(RESOURCE_KINDS),
   name: z.string().trim().min(2, "Nhập tên").max(120),
   phone: opt, region: opt, languages: opt, vehicle: opt, note: opt,
-  dailyRate: z.union([z.literal("").transform(() => null), z.coerce.number().min(0)]),
+  dailyRate: numField("VND", { max: 1e9 }),
   active: z.enum(["on"]).optional(),
 });
 
@@ -35,8 +36,7 @@ const ResourceSchema = z.object({
 export async function saveResource(id: string | undefined, _: ActionState, form: FormData): Promise<ActionState> {
   const user = await requireUser();
   if (!canEditOps(user)) return { error: "Chỉ điều hành được sửa danh bạ guide / tài xế" };
-  const raw = Object.fromEntries(form);
-  const p = ResourceSchema.safeParse({ ...raw, dailyRate: String(raw.dailyRate ?? "").replace(/[.,\s]/g, "") });
+  const p = ResourceSchema.safeParse(Object.fromEntries(form));
   if (!p.success) return errors(p.error);
   const v = { ...p.data, active: p.data.active === "on" };
   const q = (await sql()).query;
