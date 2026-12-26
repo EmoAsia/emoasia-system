@@ -38,7 +38,6 @@ export default async function GuideSettlePage({ params }: { params: Promise<{ id
   const st = guideSettle(guide.id, b.id, d, requestedByService(pr.requests, pr.lines));
   const g = st.balance;
   const waitingBack = d.finTxns.filter((t) => t.bookingId === b.id && t.resourceId === guide.id && t.kind === "GUIDE_RETURN" && isAwaitingConfirm(t)).reduce((t, x) => t + x.amount, 0);
-  const waitingIn = d.finTxns.filter((t) => t.bookingId === b.id && t.resourceId === guide.id && t.kind === "CUSTOMER_IN" && isAwaitingConfirm(t) && !t.flagNote).reduce((t, x) => t + x.amount, 0);
   const asked = pr.requests.filter((r) => r.resourceId === guide.id && isOpenRequest(r) && (r.kind === "ADVANCE" || r.kind === "SETTLE") && pr.lines.some((l) => l.requestId === r.id && l.bookingId === b.id));
   const askedSettle = asked.filter((r) => r.kind === "SETTLE").reduce((t, r) => t + r.amount, 0);
   const row = (l: (typeof st.mine)[number], mine: boolean): SettleRow => ({
@@ -58,7 +57,7 @@ export default async function GuideSettlePage({ params }: { params: Promise<{ id
       <p className="hidden text-sm print:block">{b.bookingNo} · {b.code} · {b.customerName} · {fmtDate(b.startDate)} → {fmtDate(b.endDate)}</p>
       <MetricRow>
         <Metric label="Tạm ứng" value={money(g.advance)} hint={asked.some((r) => r.kind === "ADVANCE") ? `đang đề nghị ${money(asked.filter((r) => r.kind === "ADVANCE").reduce((t, r) => t + r.amount, 0))}` : undefined} />
-        {g.collected + waitingIn > 0 && <Metric label="Thu hộ khách" value={money(g.collected)} hint={waitingIn ? `${money(waitingIn)} chờ kế toán xác nhận` : undefined} />}
+        {g.collected > 0 && <Metric label="Thu hộ khách" value={money(g.collected)} />}
         <Metric label="Đã quyết toán" value={money(g.spend)} hint={st.done.length ? `${st.done.length} khoản` : undefined} />
         <Metric label="Đã hoàn ứng" value={money(g.returned)} hint={waitingBack ? `${money(waitingBack)} chờ kế toán xác nhận` : undefined} />
         <Metric label={g.outstanding < -0.5 ? "Công ty nợ guide" : "Guide còn giữ"} value={money(Math.abs(g.outstanding))} tone={isUnsettled(g) ? "warn" : "good"} hint={askedSettle ? `đang đề nghị chi bù ${money(askedSettle)}` : undefined} />
@@ -68,7 +67,7 @@ export default async function GuideSettlePage({ params }: { params: Promise<{ id
         <GuideSettleForm
           key={`${g.outstanding}|${rows.map((r) => `${r.id}:${r.due}`).join()}`}
           bookingId={b.id} guideId={guide.id} guideName={guide.name} rows={rows}
-          held={g.outstanding} advance={g.advance} collected={g.collected} spend={g.spend} returned={g.returned} waitingIn={waitingIn} waitingBack={waitingBack} askedSettle={askedSettle}
+          held={g.outstanding} advance={g.advance} collected={g.collected} spend={g.spend} returned={g.returned} waitingBack={waitingBack} askedSettle={askedSettle}
           ended={b.endDate <= today || b.status === "CANCELLED"} closed={b.opsStatus === "COMPLETED"} direct={canManageFinance(user)} funds={fundOptionsOf(d)} today={today}
         />
       )}
