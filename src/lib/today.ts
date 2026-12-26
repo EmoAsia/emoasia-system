@@ -2,7 +2,6 @@ import { isImportCostLine } from "./domain/suppliers";
 import { addDays, diffDays } from "./domain/dates";
 import { bookingUrl, quoteHref, requestUrl } from "./trip-nav";
 import type { BookingFinance } from "./domain/finance";
-import { scheduleStatus, type PaymentDue } from "./domain/schedule";
 import type { Booking, FollowUp, ISODate, Lead, OpsService, Traveller, User } from "./domain/types";
 import { followUpContext, noReplyStreak } from "./domain/follow-up";
 import { isOpenRequest } from "./domain/request-list";
@@ -95,7 +94,6 @@ export interface TodayInput {
   requests: Lead[];
   bookings: Booking[];
   finance: Map<string, BookingFinance>;
-  paymentDues: PaymentDue[];
   /** Báo giá (để nhắc chốt booking khi khách đã xác nhận chương trình) */
   quotes?: Pick<Quote, "id" | "requestId" | "bookingId" | "revision" | "status" | "customerConfirmedAt" | "customerConfirmName" | "viewCount" | "sentAt">[];
   /** Lịch sử follow-up (ngữ cảnh cho việc follow-up: lần thứ mấy, feedback gần nhất) */
@@ -114,7 +112,7 @@ const isManager = (u: User) => managesSales(u);
 const tripHref = (b: Booking) => `/bookings/${b.id}`;
 const label = (name: string, code?: string) => (code ? `${name} · ${code}` : name);
 
-export function todayTasks({ user, today, requests, bookings, finance, paymentDues, quotes = [], services = [], travellers = [], flights = [], followUps = [] }: TodayInput): Task[] {
+export function todayTasks({ user, today, requests, bookings, finance, quotes = [], services = [], travellers = [], flights = [], followUps = [] }: TodayInput): Task[] {
   const tasks: Task[] = [];
   const mgr = isManager(user);
   const isSales = user.role === "SALES";
@@ -187,9 +185,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
     for (const b of live) {
       if (isSales && !mineB(b)) continue;
       const f = finance.get(b.id);
-      const dues = paymentDues.filter((x) => x.bookingId === b.id);
-      if (!f || dues.length === 0 || f.receivable <= 0) continue;
-      const open = scheduleStatus(dues, f.paid + f.awaiting, today, 3).filter((x) => x.state === "OVERDUE" || x.state === "DUE_SOON" || (x.state === "PARTIAL" && days(x.dueDate) <= 3));
+      const open = (f?.dues ?? []).filter((x) => x.state !== "PAID" && !x.waiting && days(x.dueDate) <= 3);
       if (open.length === 0 || (mgr && !isSales && !open.some((x) => x.state === "OVERDUE"))) continue;
       const first = open[0];
       const amount = open.reduce((t, x) => t + x.remaining, 0);

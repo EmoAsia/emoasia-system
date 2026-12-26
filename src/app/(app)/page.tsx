@@ -75,7 +75,7 @@ export default async function HomePage() {
           // Việc của riêng mình (không phải việc cả đội khi là Sales Manager / Quản lý) → tính như vai trò Sales
           calls: salesCalls(todayTasks({
             user: { ...user, role: "SALES" }, today, requests: myReq, bookings: views.filter((v) => v.booking.salesId === user.id).map((v) => v.booking),
-            finance: new Map(views.map((v) => [v.booking.id, v.finance])), paymentDues: d.paymentDues, quotes, followUps: d.followUps,
+            finance: new Map(views.map((v) => [v.booking.id, v.finance])), quotes, followUps: d.followUps,
           }), today),
           notSent: views.filter((v) => v.booking.salesId === user.id && v.booking.status !== "CANCELLED" && v.booking.opsStatus === "NOT_SENT" && v.booking.endDate >= today).length,
         };
@@ -119,7 +119,7 @@ export default async function HomePage() {
           incoming: { n: inc.length, total: sum(inc) },
           order: { n: st("PENDING").length, total: sum(st("PENDING")), late: st("PENDING").filter((r) => r.dueDate && r.dueDate < today).length },
           bank: { n: st("ORDERED").length, total: sum(st("ORDERED")) },
-          overdue: overdueDues(views, d.paymentDues, today),
+          overdue: overdueDues(views),
         };
       })()
     : null;

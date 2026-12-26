@@ -5,6 +5,7 @@ import { z } from "zod";
 import { recordTxn } from "@/lib/data/fin-txn";
 import { assertPayable, PayError, txOrError } from "@/lib/data/pay-guard";
 import { deadRequestLines, payRequestsData } from "@/lib/data/payment-requests";
+import { fundError } from "@/lib/data/funds";
 import { audit, db } from "@/lib/data/repo";
 import { insertMany, insertRow } from "@/lib/data/rows";
 import { sql, type Query } from "@/lib/data/sql";
@@ -131,8 +132,9 @@ export async function markPaid(ids: string[], input: z.input<typeof PaidSchema>,
   const r = await financeLoad(ids, ["ORDERED", "PENDING"]);
   if ("error" in r) return { error: r.error };
   const { user, picked, lines, d } = r;
-  if (p.data.accountId && !d.finAccounts.some((a) => a.id === p.data.accountId && a.active)) return { error: "Quỹ không hợp lệ" };
   const accountId = p.data.accountId || undefined;
+  const noFund = fundError(d, accountId);
+  if (noFund) return { error: noFund };
   const s = await sql();
   const res = await txOrError(s, async (q) => {
     // Khoá mọi dịch vụ một lần, theo thứ tự id như các đường trả tiền khác — khoá dần từng đề nghị có thể khoá chéo nhau

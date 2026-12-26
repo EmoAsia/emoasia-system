@@ -67,6 +67,8 @@ export interface FinAccount {
   currency: "VND" | "USD";
   /** Người giữ (thủ quỹ / chủ TK cá nhân) */
   holder?: string;
+  /** Phương thức thanh toán đổ vào quỹ này — gợi ý quỹ khi ghi / xác nhận tiền khách (db/0167) */
+  methods?: string[];
   /** Số dư đầu kỳ tại ngày bắt đầu (theo tiền tệ của quỹ) */
   openingBalance: number;
   openingDate?: ISODate;

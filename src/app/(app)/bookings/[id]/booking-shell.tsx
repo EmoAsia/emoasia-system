@@ -14,7 +14,6 @@ import { CODE_ISSUE_LABEL, checkTourCode } from "@/lib/domain/code";
 import { diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { messageVars } from "@/lib/domain/message";
 import { serviceHealth } from "@/lib/domain/ops";
-import { scheduleStatus } from "@/lib/domain/schedule";
 import { bookingStage, nextStep } from "@/lib/domain/trip";
 import type { Booking, User } from "@/lib/domain/types";
 import { canMessageCustomer, canChangeCode, canEditBookingPrice, canEditBookingSales, canReassignBookingSales, isOpsTeam, isSalesTeam } from "@/lib/rbac";
@@ -53,7 +52,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
   const editBk = canEditBookingSales(user, b);
   const issues = checkTourCode(b.code, { start: b.startDate, days: diffDays(b.startDate, b.endDate) + 1, pax: b.adults + b.children });
   const bar = await tripBarProps(user, b, "overview");
-  const nextDue = b.status === "CANCELLED" ? undefined : scheduleStatus(d.paymentDues.filter((x) => x.bookingId === b.id), f.paid + f.awaiting, today).find((x) => x.state !== "PAID");
+  const nextDue = f.dues.find((x) => x.state !== "PAID");
   const templates = d.messageTemplates.filter((t) => t.active);
   // Điều hành / marketing không liên hệ khách
   const canMessage = canMessageCustomer(user);
@@ -67,7 +66,8 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
     pax: b.adults + b.children,
     days: diffDays(b.startDate, b.endDate) + 1,
     total: f.price,
-    paid: f.paid,
+    paid: f.credited,
+    balance: f.receivable,
     nextDue: nextDue ? { amount: nextDue.remaining, dueDate: nextDue.dueDate } : undefined,
     currency: b.currency,
     fxRate: b.fxRate,

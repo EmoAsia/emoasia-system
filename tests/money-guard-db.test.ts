@@ -27,6 +27,8 @@ const D = "2026-12-20";
 const M = 1_000_000;
 let U: Record<"acc" | "sales" | "s2" | "s3" | "ops", User>;
 let sup = "";
+/** Quỹ VND / USD: tiền thật vào ra phải ghi quỹ */
+let F = "", FU = "";
 let n = 0;
 
 async function insert(table: string, v: Record<string, unknown>) {
@@ -60,6 +62,8 @@ beforeAll(async () => {
   };
   U = { acc: await mk("ACCOUNTANT", []), sales: await mk("SALES", ["SALES"]), s2: await mk("SALES", ["SALES"]), s3: await mk("SALES", ["SALES"]), ops: await mk("OPERATOR", ["OPS"]) };
   sup = await insert("supplier", { name: "ZZ NCC" });
+  F = await fund("ZZ quỹ VND", "VND");
+  FU = await fund("ZZ quỹ USD", "USD");
 }, 120_000);
 afterEach(() => vi.useRealTimers());
 
@@ -71,7 +75,7 @@ describe("không trả NCC hai lần", () => {
     const id = await request(sv, 10 * M);
     await PR.markOrdered([id]);
     expect(await OD.paySupplierBatch({ date: D, items: [{ serviceId: sv, amount: 10 * M }], confirmUnverified: true })).toMatchObject({ ok: true });
-    expect((await PR.markPaid([id], { date: D })).error).toContain("đã trả đủ");
+    expect((await PR.markPaid([id], { date: D, accountId: F })).error).toContain("đã trả đủ");
     expect(await paid(sv)).toBe(10 * M);
     expect((await q("SELECT status FROM app.payment_request WHERE id=$1", [id]))[0].status).toBe("ORDERED");
   });
@@ -82,7 +86,7 @@ describe("không trả NCC hai lần", () => {
     S.user = U.ops; await BK.patchServices(b, [sv], { status: "CANCELLED" });
     S.user = U.acc;
     expect((await q("SELECT status, reject_reason FROM app.payment_request WHERE id = $1", [id]))[0]).toEqual({ status: "REJECTED", reject_reason: "Đã huỷ “KS”" });
-    expect((await PR.markPaid([id], { date: D })).error).toBeTruthy();
+    expect((await PR.markPaid([id], { date: D, accountId: F })).error).toBeTruthy();
     expect(await paid(sv)).toBe(0);
   });
 
@@ -90,12 +94,12 @@ describe("không trả NCC hai lần", () => {
     const b = await booking();
     const [a, c, e, g, h] = [await service(b, 10 * M), await service(b, 10 * M), await service(b, 10 * M), await service(b, 10 * M), await service(b, 10 * M)];
     const id = await request(a, 10 * M);
-    const r1 = await Promise.all([PR.markPaid([id], { date: D }), PR.markPaid([id], { date: D })]);
+    const r1 = await Promise.all([PR.markPaid([id], { date: D, accountId: F }), PR.markPaid([id], { date: D, accountId: F })]);
     expect(r1.filter((x) => !x.error)).toHaveLength(1);
     expect(await paid(a)).toBe(10 * M);
 
     const id2 = await request(c, 10 * M);
-    await Promise.all([PR.markPaid([id2], { date: D }), PR.rejectRequests([id2], "trùng")]);
+    await Promise.all([PR.markPaid([id2], { date: D, accountId: F }), PR.rejectRequests([id2], "trùng")]);
     const st = (await q("SELECT status FROM app.payment_request WHERE id=$1", [id2]))[0].status;
     expect([st, await paid(c)]).toEqual(st === "PAID" ? ["PAID", 10 * M] : ["REJECTED", 0]);
 
@@ -162,7 +166,7 @@ describe("không mất giao dịch tiền", () => {
     S.user = U.sales;
     await BK.addPayment(b, {}, fd({ date: D, currency: "VND", originalAmount: 5 * M, kind: "DEPOSIT" }));
     const id = (await q<{ id: string }>("SELECT id FROM app.fin_txn WHERE booking_id=$1", [b]))[0].id;
-    S.user = U.acc; await confirmCustomerPayments([id]);
+    S.user = U.acc; await confirmCustomerPayments([{ id, accountId: F }]);
     S.user = U.sales;
     expect((await FI.voidTxn({ id }, "nhầm")).error).toContain("Kế toán");
     expect((await view(b)).finance.paid).toBe(5 * M);
@@ -173,10 +177,10 @@ describe("số tiền đúng", () => {
   it("tỉ giá gõ 25.500 là 25500; không gõ thì theo tỉ giá booking", async () => {
     const b = await booking({ currency: "USD", fx_rate: 26_000, land_tour_vn: 2000 });
     S.user = U.acc;
-    await BK.addPayment(b, {}, fd({ date: D, currency: "USD", originalAmount: "1000", fxRate: "25.500", kind: "DEPOSIT" }));
+    await BK.addPayment(b, {}, fd({ date: D, currency: "USD", originalAmount: "1000", fxRate: "25.500", kind: "DEPOSIT", accountId: FU }));
     expect((await view(b)).finance.paid).toBe(25_500_000);
     const no = (await db()).bookings.find((x) => x.id === b)!.bookingNo;
-    await FI.saveTxn({}, fd({ kind: "CUSTOMER_IN", date: D, currency: "USD", amount: 1000, bookingCode: no }));
+    await FI.saveTxn({}, fd({ kind: "CUSTOMER_IN", date: D, currency: "USD", amount: 1000, bookingCode: no, accountId: FU, confirm: "on" }));
     expect((await view(b)).finance.paid).toBe(51_500_000);
   });
 
@@ -184,7 +188,7 @@ describe("số tiền đúng", () => {
     const b = await booking({ currency: "USD", fx_rate: 25_000, land_tour_vn: 1000 });
     S.user = U.acc;
     const i1 = (await IV.createInvoice(b)).id!;
-    await BK.addPayment(b, {}, fd({ date: D, currency: "USD", originalAmount: "300", fxRate: "25000", kind: "DEPOSIT", invoiceId: i1 }));
+    await BK.addPayment(b, {}, fd({ date: D, currency: "USD", originalAmount: "300", fxRate: "25000", kind: "DEPOSIT", invoiceId: i1, accountId: FU }));
     await IV.voidInvoice(i1, true);
     await IV.createInvoice(b);
     const d = await db();
@@ -196,7 +200,7 @@ describe("số tiền đúng", () => {
     const b = await booking({ currency: "USD", fx_rate: 25_000, land_tour_vn: 1000 });
     S.user = U.acc;
     const i1 = (await IV.createInvoice(b)).id!, i2 = (await IV.createInvoice(b)).id!;
-    await BK.addPayment(b, {}, fd({ date: D, currency: "USD", originalAmount: "300", fxRate: "25000", kind: "DEPOSIT", invoiceId: i1 }));
+    await BK.addPayment(b, {}, fd({ date: D, currency: "USD", originalAmount: "300", fxRate: "25000", kind: "DEPOSIT", invoiceId: i1, accountId: FU }));
     await IV.voidInvoice(i1, true); await IV.voidInvoice(i1, false);
     expect((await q("SELECT invoice_id FROM app.fin_txn WHERE booking_id = $1", [b])).map((x) => x.invoice_id)).toEqual([i1]);
     expect(i2).not.toBe(i1);
