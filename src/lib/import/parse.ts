@@ -3,6 +3,7 @@
  * Hàm thuần — không đọc DB — để test được.
  */
 import type { ISODate } from "../domain/types";
+import { plainNumber } from "../num-text";
 
 /** CSV theo RFC 4180: dấu phẩy, ngoặc kép, xuống dòng trong ô */
 export function parseCsv(text: string): string[][] {
@@ -83,23 +84,8 @@ export function readTable(src: string | string[][], required: string[]): { rows:
 export function parseMoney(v: string): number | null {
   const s = v.replace(/\s/g, "").replace(/[₫đ]|VND|VNĐ/gi, "").replace("−", "-");
   if (!s || s === "-") return 0;
-  if (!/^-?\d[\d.,]*$/.test(s)) return null;
-  const last = Math.max(s.lastIndexOf("."), s.lastIndexOf(","));
-  if (last < 0) return Number(s);
-  const sep = s[last];
-  const other = sep === "." ? "," : ".";
-  const once = s.indexOf(sep) === last;
-  const thousands = (x: string, t: string) => (x.replace("-", "").split(t).every((g, i) => (i ? g.length === 3 : g.length >= 1 && g.length <= 3)) ? x.split(t).join("") : null);
-  let t: string | null;
-  if (s.includes(other)) {
-    // Có cả 2 dấu: dấu sau cùng là thập phân, dấu kia là phân cách nghìn
-    const int = once ? thousands(s.slice(0, last), other) : null;
-    t = int !== null && last < s.length - 1 ? `${int}.${s.slice(last + 1)}` : null;
-  } else {
-    const digits = s.length - last - 1;
-    t = once && digits > 0 && (digits !== 3 || /^-?0[.,]/.test(s)) ? s.replace(sep, ".") : thousands(s, sep);
-  }
-  return t === null ? null : Number(t);
+  const n = plainNumber(s.replace(/^-/, ""));
+  return n === undefined ? null : s.startsWith("-") ? -n : n;
 }
 
 /** Số trong ô Excel → chữ mà `parseMoney` đọc lại đúng: 1234.567 → "1234.5670" (3 số lẻ dễ nhầm thành phân cách nghìn), không dùng dạng 1e-7 */

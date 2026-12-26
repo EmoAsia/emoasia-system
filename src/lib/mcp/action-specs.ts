@@ -270,7 +270,6 @@ export const ACTION_SPECS = {
     group: "Danh mục & giá", desc: "Thêm hạng phòng / loại cabin cho khách sạn, tàu — chép từ hạng có sẵn.",
     args: [arg("fromId", "id hạng phòng gốc"), arg("label", "tên hạng phòng mới"), arg("copyPrices", "chép giá", { type: "boolean" })],
   },
-  mark_option_reviewed: { group: "Danh mục & giá", desc: "Bỏ cờ cần rà của dịch vụ tạo nhanh.", args: [arg("productId", "id dịch vụ")] },
   save_content_block: {
     group: "Danh mục & giá", desc: "Thêm / sửa đoạn nội dung chương trình (Included, Excluded…).", args: [opt("blockId", "id đoạn để sửa")], fields: BLOCK_FIELDS,
     prefill: (d, a) => (a.blockId ? pick(byId(d.contentBlocks, a.blockId), names(BLOCK_FIELDS)) : undefined),
@@ -285,8 +284,8 @@ export const ACTION_SPECS = {
   },
   set_preferred_supplier: { group: "Danh mục & giá", desc: "Đặt / bỏ NCC ưu tiên.", args: [arg("linkId", "id liên kết NCC–dịch vụ"), arg("preferred", "true / false", { type: "boolean" })] },
   set_supplier_cost: {
-    group: "Danh mục & giá", desc: "Đặt giá riêng của NCC cho dịch vụ.",
-    args: [arg("supplierId", "id NCC"), arg("productId", "id dịch vụ"), opt("priceId", "id dòng giá chuẩn làm gốc"), arg("cost", "giá", { type: "number" })],
+    group: "Danh mục & giá", desc: "Đặt giá Thường của NCC cho dịch vụ trong một năm.",
+    args: [arg("supplierId", "id NCC"), arg("productId", "id dịch vụ"), opt("year", "năm, bỏ trống = năm nay", { type: "number" }), arg("cost", "giá", { type: "number" })],
   },
 
   // ---- NCC, guide & tài xế

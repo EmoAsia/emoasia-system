@@ -1,5 +1,5 @@
 import "server-only";
-import { addServiceOption, markOptionReviewed } from "@/app/actions/catalog-grid";
+import { addServiceOption } from "@/app/actions/catalog-grid";
 import { saveCity, saveContentBlock, savePrice, saveProduct } from "@/app/actions/catalog";
 import { importChatToRequest, linkChat, moveChat } from "@/app/actions/chat-link";
 import { syncChatHistory } from "@/app/actions/chat";
@@ -9,7 +9,7 @@ import { markAllNotificationsRead } from "@/app/actions/notifications";
 import { createBookingLink, saveRooms } from "@/app/actions/ops-docs";
 import { createSupplierRequest, setFinalConfirmation, setOpsOwner } from "@/app/actions/ops";
 import { createQuote, declineQuote, saveQuote, sendQuote, shareQuote, type SaveQuoteInput } from "@/app/actions/quotes";
-import { linkSupplierProduct, setPreferredSupplier, setSupplierCost } from "@/app/actions/rates";
+import { linkSupplierProduct, setPreferredSupplier, setYearCost } from "@/app/actions/rates";
 import { addDocument, convertToBooking, createDirectBooking, linkRequestBooking, setRequestStatus, updateRequest } from "@/app/actions/requests";
 import { assignResource, saveResource, shiftTour } from "@/app/actions/resources";
 import { linkFreeTextSupplier, quickCreateSupplier, saveContact, saveContract, saveSupplier, setSupplierStatus } from "@/app/actions/suppliers";
@@ -83,12 +83,11 @@ const RUN: Record<ActionName, Run> = {
   save_product: (a, f) => saveProduct(O(a.productId), st, f),
   save_price: (a, f) => savePrice(S(a.productId), O(a.priceId), st, f),
   add_service_option: (a) => addServiceOption(S(a.fromId), S(a.label), a.copyPrices === true),
-  mark_option_reviewed: (a) => markOptionReviewed(S(a.productId)),
   save_content_block: (a, f) => saveContentBlock(O(a.blockId), st, f),
   create_city: (_, f) => saveCity(undefined, st, f),
   link_supplier_product: (a) => linkSupplierProduct({ supplierId: S(a.supplierId), productId: S(a.productId), preferred: a.preferred === true, supplierRef: O(a.supplierRef) }),
   set_preferred_supplier: (a) => setPreferredSupplier(S(a.linkId), a.preferred === true),
-  set_supplier_cost: (a) => setSupplierCost({ supplierId: S(a.supplierId), productId: S(a.productId), priceId: O(a.priceId), cost: Number(a.cost) }),
+  set_supplier_cost: (a) => setYearCost({ supplierId: S(a.supplierId), productId: S(a.productId), year: a.year ? Number(a.year) : undefined, cost: Number(a.cost) }),
 
   save_supplier: (a, f) => saveSupplier(O(a.supplierId), st, f),
   quick_create_supplier: (a) => quickCreateSupplier({ name: S(a.name), type: S(a.type), cityId: O(a.cityId), phone: O(a.phone), force: a.force === true }),

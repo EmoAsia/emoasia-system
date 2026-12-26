@@ -8,7 +8,7 @@ import { minus } from "./price-expiry";
  */
 const PRODUCT_KEYS = [
   "id", "code", "serviceCode", "optionLabel", "nameEn", "vehicleSeats", "category", "region", "name", "unit", "vehicle", "km",
-  "supplierId", "ruleNote", "descriptionEn", "cityIds", "needsReview", "quoteSort", "perPax", "transportRouteId", "vehicleTypeId", "transportFee", "active",
+  "supplierId", "ruleNote", "descriptionEn", "cityIds", "quoteSort", "perPax", "transportRouteId", "vehicleTypeId", "transportFee", "active",
 ] as const satisfies readonly (keyof Product)[];
 
 const PRICE_KEYS = [

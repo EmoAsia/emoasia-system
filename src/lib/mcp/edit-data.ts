@@ -109,7 +109,7 @@ export function searchCatalog(c: ToolCtx, cities: City[], a: SearchCatalogArgs) 
       // Giá 1 đơn vị dùng cho mấy khách (cabin, thuyền): số lượng = khách ÷ perPax làm tròn lên, gửi kèm perPax ở dòng báo giá
       perPax: p.perPax ?? null, ...(p.perPaxUnclear ? { perPaxUnclear: true } : {}),
       region: p.region ?? null, cities: (p.cityIds ?? []).map((id) => cityCode.get(id)).filter(Boolean), supplier: supplierName(p.supplierId),
-      km: p.km ?? null, vehicleSeats: p.vehicleSeats ?? null, needsReview: !!p.needsReview,
+      km: p.km ?? null, vehicleSeats: p.vehicleSeats ?? null,
       // Hết giá: giá cũ mà màn báo giá đang dùng
       ...(() => {
         const own = c.d.productPrices.filter((x) => x.productId === p.id && !x.supplierId);

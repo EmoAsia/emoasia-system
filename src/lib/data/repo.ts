@@ -133,7 +133,7 @@ async function loadCatalog(): Promise<CatalogData> {
   const all = async <T,>(table: Table, order: string) => (await s.query(`SELECT * FROM app.${table} ${order}`)).map((r) => fromRow<T>(r));
   const [products, productPrices, supplierProducts] = await Promise.all([
     all<Product>("product", "ORDER BY category, region, name"),
-    all<ProductPrice>("product_price", "ORDER BY valid_from, season"),
+    all<ProductPrice>("product_price", "ORDER BY valid_from, season, cost DESC, id"),
     all<SupplierProduct>("supplier_product", "ORDER BY created_at"),
   ]);
   const data = { products: withCabinPax(products, productPrices, todayISO()), productPrices, supplierProducts };

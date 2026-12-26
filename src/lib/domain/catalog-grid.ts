@@ -154,15 +154,6 @@ export function priceGrid(optionIds: string[], prices: ProductPrice[], year?: nu
   return { slots: [...slots.values()].sort(compareSlots), cells, years: [...years].sort((a, b) => a - b) };
 }
 
-/** Đọc số tiền gõ / dán: "1.250.000", "1,250,000", "1 250 000" → 1250000; USD giữ phần thập phân "12.5" */
-export function parseMoney(raw: string, currency: "VND" | "USD" = "VND"): number | null | undefined {
-  const t = raw.trim();
-  if (!t) return null;
-  const clean = currency === "USD" ? t.replace(/[,\s$]/g, "") : t.replace(/[.,\s₫đ]/gi, "");
-  const n = Number(clean);
-  return Number.isFinite(n) && n >= 0 && n <= 1e12 ? n : undefined;
-}
-
 /** Bảng dán từ Excel / Sheet: dòng tách \n, cột tách tab */
 export function parsePasted(text: string): string[][] {
   return text.replace(/\r/g, "").replace(/\n+$/, "").split("\n").map((r) => r.split("\t"));
