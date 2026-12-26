@@ -19,7 +19,7 @@ import type { Traveller } from "@/lib/domain/types";
 import { cn } from "@/lib/utils";
 
 type Known = Pick<Traveller, "id" | "name" | "dob" | "passportNo">;
-interface Item { key: string; name: string; file?: File; driveId?: string; state: "wait" | "reading" | "done" | "error"; error?: string; url?: string; pdf?: boolean }
+interface Item { key: string; name: string; file?: File; driveId?: string; folderId?: string; state: "wait" | "reading" | "done" | "error"; error?: string; url?: string; pdf?: boolean }
 interface Row extends ScannedPassport { key: string; item: string; on: boolean; travellerId: string }
 
 const PARALLEL = 4;
@@ -75,7 +75,7 @@ function Scan({ bookingId, existing, pax, startDate, close }: { bookingId: strin
     patch(it.key, { state: "reading", error: undefined });
     try {
       const body = new FormData();
-      if (it.driveId) body.set("driveId", it.driveId);
+      if (it.driveId) { body.set("driveId", it.driveId); if (it.folderId) body.set("folderId", it.folderId); }
       else {
         const blob = await shrink(it.file!);
         if (blob.size > MAX_BYTES) throw new Error("File lớn hơn 4 MB");
@@ -128,7 +128,7 @@ function Scan({ bookingId, existing, pax, startDate, close }: { bookingId: strin
   return (
     <>
       <div className="grid gap-3 md:grid-cols-2">
-        <DriveBox bookingId={bookingId} onPick={(files) => add(files.filter((f) => !items.some((x) => x.driveId === f.id)).map((f) => ({ name: f.name, driveId: f.id, pdf: /\.pdf$/i.test(f.name) })))} />
+        <DriveBox bookingId={bookingId} onPick={(files) => add(files.filter((f) => !items.some((x) => x.driveId === f.id)).map((f) => ({ name: f.name, driveId: f.id, folderId: f.folderId, pdf: /\.pdf$/i.test(f.name) })))} />
         <div
           className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed p-4 text-sm"
           onDragOver={(e) => e.preventDefault()}
@@ -221,7 +221,7 @@ function PassportCard({ r, it, existing, startDate, edit, clash }: { r: Row; it?
 }
 
 /** Thư mục Drive của tour: app tìm theo code tour / số booking, không thấy thì dán link */
-function DriveBox({ bookingId, onPick }: { bookingId: string; onPick: (files: { id: string; name: string }[]) => void }) {
+function DriveBox({ bookingId, onPick }: { bookingId: string; onPick: (files: { id: string; name: string; folderId: string }[]) => void }) {
   const [pending, start] = useRun();
   const [link, setLink] = useState("");
   const [res, setRes] = useState<{ error?: string; off?: boolean; folders?: PassportFolder[] }>();
@@ -231,7 +231,7 @@ function DriveBox({ bookingId, onPick }: { bookingId: string; onPick: (files: { 
     setRes(r);
     setOn(new Set(r.folders?.flatMap((f) => f.files.filter((x) => x.pick).map((x) => x.id))));
   });
-  const files = res?.folders?.flatMap((f) => f.files) ?? [];
+  const files = res?.folders?.flatMap((f) => f.files.map((x) => ({ ...x, folderId: f.id }))) ?? [];
   const picked = files.filter((f) => on.has(f.id));
   return (
     <div className="grid content-start gap-2 rounded-md border p-3 text-sm">
@@ -240,8 +240,8 @@ function DriveBox({ bookingId, onPick }: { bookingId: string; onPick: (files: { 
       )}
       {res?.off && <p className="text-amber-700 dark:text-amber-300">App chưa nối Google Drive (Quản trị › Tích hợp).</p>}
       {res?.error && <p className="text-destructive">{res.error}</p>}
-      {res?.folders?.length === 0 && <p className="text-amber-700 dark:text-amber-300">Không thấy thư mục nào mang code tour này.</p>}
-      {res && !res.off && !res.folders?.length && (
+      {res?.folders?.length === 0 && <p className="text-amber-700 dark:text-amber-300">Không thấy thư mục mang code tour này. Dán link thư mục:</p>}
+      {res && !res.off && !files.length && (
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (link.trim()) load(link); }}>
           <Input aria-label="Link thư mục Drive" placeholder="Link thư mục Drive" className="h-8" value={link} onChange={(e) => setLink(e.target.value)} />
           <Button type="submit" size="sm" variant="outline" disabled={pending || !link.trim()}>Mở</Button>
@@ -250,6 +250,7 @@ function DriveBox({ bookingId, onPick }: { bookingId: string; onPick: (files: { 
       {res?.folders?.map((f, i) => (
         <div key={i} className="min-w-0">
           <div className="font-medium break-all">{f.name}</div>
+          {f.noCode && <p className="text-amber-700 dark:text-amber-300">Tên thư mục không có code tour này, kiểm tra đúng đoàn.</p>}
           {f.files.length === 0 && <p className="text-muted-foreground">Không có ảnh / PDF.</p>}
           <div className="max-h-40 overflow-y-auto">
             {f.files.map((x) => (

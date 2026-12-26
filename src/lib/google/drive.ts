@@ -37,16 +37,26 @@ async function list(q: string, corpora?: string): Promise<DriveFile[]> {
 const info = async (id: string) =>
   (await (await get(`${API}/${encodeURIComponent(id)}?${new URLSearchParams({ supportsAllDrives: "true", fields: "id,name,mimeType,size,parents,thumbnailLink" })}`)).json()) as DriveFile;
 
-/** Chính nó hoặc một thư mục cha (tối đa 4 cấp) mang code tour / số booking này */
-async function underTour(f: DriveFile, refs: string[]): Promise<boolean> {
-  let at: DriveFile | undefined = f;
-  for (let i = 0; at && i < 5; i++) {
-    if (at.mimeType === FOLDER && folderHasRef(at.name, refs)) return true;
+/** Tour đang mở: `refs` = code tour + số booking của nó; `isOther` = tên thư mục mang code của booking khác */
+export interface TourRef { refs: string[]; isOther: (folderName: string) => boolean }
+
+/**
+ * File / thư mục thuộc đâu, dò lên tối đa 5 cấp: "tour" = dưới thư mục mang code tour này; "other" = dưới thư mục của booking khác;
+ * "link" = dưới thư mục người dùng dán link (tên không có code nào); undefined = không thuộc các nơi trên.
+ */
+async function placeOf(f: DriveFile, tour: TourRef, linkId?: string): Promise<"tour" | "other" | "link" | undefined> {
+  let at: DriveFile | undefined = f, linked = false;
+  for (let i = 0; at && i < 6; i++) {
+    if (at.mimeType === FOLDER) {
+      if (folderHasRef(at.name, tour.refs)) return "tour";
+      if (tour.isOther(at.name)) return "other";
+      if (at.id === linkId) linked = true;
+    }
     const up: string | undefined = at.parents?.[0];
     // Hết phần được chia sẻ thì thư mục cha không đọc được
     at = up ? await info(up).catch((e) => { if (e instanceof DriveError) return undefined; throw e; }) : undefined;
   }
-  return false;
+  return linked ? "link" : undefined;
 }
 
 /** Thư mục có tên chứa code tour hoặc số booking */
@@ -55,18 +65,19 @@ export async function findTourFolders(refs: string[]): Promise<DriveFile[]> {
   return (await list(`mimeType = '${FOLDER}' and trashed = false and (${names})`, "allDrives")).filter((f) => folderHasRef(f.name, refs));
 }
 
-/** Thư mục người dùng dán link; không thuộc tour này → DriveError */
-export async function tourFolder(id: string, refs: string[]): Promise<DriveFile> {
+/** Thư mục người dùng dán link. Tên không có code tour này thì vẫn mở, `noCode` để nhắc kiểm lại; của booking khác → DriveError */
+export async function linkedFolder(id: string, tour: TourRef): Promise<DriveFile & { noCode: boolean }> {
   const f = await info(id);
   if (f.mimeType !== FOLDER) throw new DriveError("Link này không phải thư mục Drive");
-  if (!(await underTour(f, refs))) throw new DriveError(`Thư mục "${f.name}" không có code tour ${refs[0]} trong tên. Đổi tên thư mục, hoặc tải ảnh lên`);
-  return f;
+  const place = await placeOf(f, tour, id);
+  if (place === "other") throw new DriveError(`Thư mục "${f.name}" là của booking khác`);
+  return { ...f, noCode: place !== "tour" };
 }
 
-/** Ảnh + PDF trong thư mục và thư mục con 1 cấp. Có thư mục con / file tên hộ chiếu thì `pick` chỉ các file đó; không thì mọi ảnh */
-export async function passportFiles(folderId: string): Promise<(DriveFile & { folder?: string; pick: boolean })[]> {
+/** Ảnh + PDF trong thư mục và thư mục con 1 cấp (trừ thư mục của booking khác). Có thư mục con / file tên hộ chiếu thì `pick` chỉ các file đó; không thì mọi ảnh */
+export async function passportFiles(folderId: string, isOther: TourRef["isOther"]): Promise<(DriveFile & { folder?: string; pick: boolean })[]> {
   const kids = await list(`'${folderId}' in parents and trashed = false`);
-  const subs = kids.filter((f) => f.mimeType === FOLDER).slice(0, 20);
+  const subs = kids.filter((f) => f.mimeType === FOLDER && !isOther(f.name)).slice(0, 20);
   const inside = await Promise.all(subs.map(async (s) => (await list(`'${s.id}' in parents and trashed = false`)).map((f) => ({ ...f, folder: s.name }))));
   const files = [...kids.map((f) => ({ ...f, folder: undefined as string | undefined })), ...inside.flat()].filter((f) => f.mimeType.startsWith("image/") || f.mimeType === "application/pdf");
   const named = (f: (typeof files)[number]) => looksPassport(f.name) || (!!f.folder && looksPassport(f.folder));
@@ -74,10 +85,11 @@ export async function passportFiles(folderId: string): Promise<(DriveFile & { fo
   return files.map((f) => ({ ...f, pick: any ? named(f) : f.mimeType.startsWith("image/") }));
 }
 
-/** Tải 1 file thuộc tour này (kiểm lại thư mục cha: id file gửi từ trình duyệt). HEIC lấy bản JPG Drive dựng sẵn */
-export async function downloadTourFile(id: string, refs: string[]): Promise<Buffer> {
+/** Tải 1 file thuộc tour này hoặc thư mục đã dán link `linkId` (kiểm lại thư mục cha: id gửi từ trình duyệt). HEIC lấy bản JPG Drive dựng sẵn */
+export async function downloadTourFile(id: string, tour: TourRef, linkId?: string): Promise<Buffer> {
   const f = await info(id);
-  if (f.mimeType === FOLDER || !(await underTour(f, refs))) throw new DriveError("File không nằm trong thư mục của tour này");
+  const place = f.mimeType === FOLDER ? undefined : await placeOf(f, tour, linkId);
+  if (place !== "tour" && place !== "link") throw new DriveError("File không nằm trong thư mục của tour này");
   if (/hei[cf]/i.test(f.mimeType)) {
     if (!f.thumbnailLink) throw new DriveError("Drive chưa đọc được ảnh HEIC này, đổi sang JPG rồi thử lại");
     return Buffer.from(await (await get(f.thumbnailLink.replace(/=s\d+$/, "=s2000"))).arrayBuffer());

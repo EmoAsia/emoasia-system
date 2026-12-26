@@ -159,6 +159,15 @@ export function folderHasRef(folder: string, refs: string[]): boolean {
   });
 }
 
+/** Tour đang mở + cách nhận ra thư mục của booking khác (đã huỷ cũng tính) */
+export function tourRefs<T extends { id: string; code: string; bookingNo: string }>(b: T, all: T[]) {
+  const others = all.filter((x) => x.id !== b.id).flatMap((x) => [x.code, x.bookingNo]).map((x) => x?.trim()).filter((x) => !!x);
+  return {
+    refs: [b.code, b.bookingNo],
+    isOther: (name: string) => { const up = name.toUpperCase(); return folderHasRef(name, others.filter((x) => up.includes(x.toUpperCase()))); },
+  };
+}
+
 /** Link / ID thư mục Drive → ID */
 export function driveFolderId(link: string): string | undefined {
   const s = link.trim();

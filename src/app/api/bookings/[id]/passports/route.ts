@@ -4,7 +4,7 @@ import { readPassports, ScanError, passportModel, type PassportFile } from "@/li
 import { SESSION_EXPIRED } from "@/lib/auth/expired";
 import { audit, db, getBooking } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
-import { reviewPassport } from "@/lib/domain/passport";
+import { reviewPassport, tourRefs } from "@/lib/domain/passport";
 import { passportScanEnabled } from "@/lib/features";
 import { DriveError, downloadTourFile } from "@/lib/google/drive";
 import { canEditTravellers, canSeeBooking } from "@/lib/rbac";
@@ -31,10 +31,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!passportScanEnabled(d.settings)) return fail("Đọc hộ chiếu đang tắt (Quản trị › Tính năng)", 403);
 
   const form = await req.formData().catch(() => undefined);
-  const up = form?.get("file"), driveId = form?.get("driveId");
+  const up = form?.get("file"), driveId = form?.get("driveId"), folderId = form?.get("folderId");
   try {
     let data: Buffer;
-    if (typeof driveId === "string" && driveId) data = await downloadTourFile(driveId, [b.code, b.bookingNo]);
+    if (typeof driveId === "string" && driveId) data = await downloadTourFile(driveId, tourRefs(b, d.bookings), typeof folderId === "string" ? folderId : undefined);
     else if (up instanceof File && up.size > 0) {
       if (up.size > MAX_UPLOAD) return fail("File lớn hơn 4 MB");
       data = Buffer.from(await up.arrayBuffer());
