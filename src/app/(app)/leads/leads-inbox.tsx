@@ -8,6 +8,7 @@ import {
   AlertTriangle, ArrowLeft, ChevronDown, ExternalLink, Inbox, Link2, ListChecks, MessageCircle, MessagesSquare, PartyPopper, Phone, Plus, RotateCcw, Search, SquarePen, UserRound, X,
 } from "lucide-react";
 import { askPancakeMapping, createLeadFromChat, linkChatToRequest, setChatIgnored, startNewTrip } from "@/app/actions/leads";
+import { toastNotice } from "@/components/action-dialog";
 import { ChatThread, type ChatTemplateOption } from "@/components/chat-thread";
 import { CustomerField, useCustomerForm } from "@/components/customer-form";
 import { Field, NativeSelect } from "@/components/form-field";
@@ -523,7 +524,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
         description: salesName && !selfOnly ? `Đã giao ${salesName} — sales nhận được thông báo` : undefined,
         action: res.requestId ? { label: "Mở", onClick: () => router.push(`/requests/${res.requestId}`) } : undefined,
       });
-      if (res.notice) toast.warning(res.notice);
+      toastNotice(res);
       goNext();
     });
   const link = (value: string, label?: string) =>

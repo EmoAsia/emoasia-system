@@ -16,7 +16,8 @@ import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { recordTxn, voidTxns } from "@/lib/data/fin-txn";
 import { assertPayable, PayError, servicesWithMoney, txOrError } from "@/lib/data/pay-guard";
 import { sql } from "@/lib/data/sql";
-import { contactConflictNotice, tripProfilePatch } from "@/lib/domain/customer";
+import { conflictNotice } from "@/lib/data/customers";
+import { tripProfilePatch } from "@/lib/domain/customer";
 import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { BOOKING_CURRENCIES } from "@/lib/domain/types";
 import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
@@ -35,7 +36,7 @@ import { samePerson } from "@/lib/domain/traveller-paste";
 import { citiesData } from "@/lib/data/cities";
 import { requireUser } from "@/lib/session";
 
-export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; notice?: string };
+export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; notice?: string; noticeHref?: string };
 
 const opt = z.string().trim().optional().transform((v) => (v ? v : undefined));
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày");
@@ -172,7 +173,8 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
   if (diff.length) await notifyOps(await q(), b, user, `${user.name} sửa booking: ${diff.join(" · ")}`);
   touch(b.id);
   const shifted = moved ? `Đã dời ${moved} dịch vụ trong Booking form theo ngày đến mới (${delta > 0 ? "+" : ""}${delta} ngày)` : undefined;
-  return { ok: true, notice: [contactConflictNotice(conflicts), shifted].filter(Boolean).join(". ") || undefined };
+  const clash = conflictNotice(user, d, conflicts);
+  return { ok: true, notice: [clash.notice, shifted].filter(Boolean).join(". ") || undefined, noticeHref: clash.noticeHref };
 }
 
 export async function setBookingStatus(id: string, _: FormState, form: FormData): Promise<FormState> {

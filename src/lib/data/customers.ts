@@ -1,8 +1,8 @@
 import type { Query } from "./sql";
-import { rowsOf } from "./core-cache";
+import { rowsOf } from "./index-by";
 import { fromRow, insertRow, updateRow } from "./rows";
 import {
-  customerKind, customerPatch, emailKey, findCustomer, otherPerson, phoneKey, withoutContactConflicts, type ContactConflict, type CustomerFields, type CustomerKind,
+  contactConflictNotice, customerKind, customerPatch, emailKey, findCustomer, otherPerson, phoneKey, withoutContactConflicts, type ContactConflict, type CustomerFields, type CustomerKind,
 } from "../domain/customer";
 import { fmtDate } from "../domain/dates";
 import { REQUEST_STATUS_LABEL } from "../domain/labels";
@@ -58,6 +58,12 @@ export function customerOption(c: Customer, d: Trips): CustomerOption {
 export function otherTripsOf(d: Trips, customerId: string | undefined, requestId: string | undefined): { requests: number; bookings: number } {
   const trips = customerId ? tripsOfCustomer(d, customerId).filter((t) => t.r.id !== requestId) : [];
   return { requests: trips.length, bookings: liveBookings(trips).length };
+}
+
+/** Câu báo SĐT / email không ghi được vào hồ sơ vì đã thuộc khách khác, kèm link hồ sơ kia khi người dùng mở được */
+export function conflictNotice(user: User, d: Trips, conflicts: ContactConflict[] = []): { notice?: string; noticeHref?: string } {
+  const other = conflicts.find((c) => canSeeCustomer(user, c.ownerId, d));
+  return { notice: contactConflictNotice(conflicts), noticeHref: other && `/customers/${other.ownerId}` };
 }
 
 /** Khách người dùng được xem (undefined = tất cả) */

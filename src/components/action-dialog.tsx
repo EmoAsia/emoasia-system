@@ -12,7 +12,12 @@ import {
 import { useFocusError } from "@/components/use-focus-error";
 import { cn } from "@/lib/utils";
 
-export type ActionState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; /** Lưu được nhưng có điều cần biết → toast cảnh báo */ notice?: string };
+export type ActionState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; /** Lưu được nhưng có điều cần biết → toast cảnh báo */ notice?: string; /** Nút Mở trong toast đó */ noticeHref?: string };
+
+/** Toast cảnh báo của `ActionState.notice` (lâu hơn toast thường: có việc phải làm tiếp) */
+export function toastNotice(st: Pick<ActionState, "notice" | "noticeHref">) {
+  if (st.notice) toast.warning(st.notice, { duration: 10_000, action: st.noticeHref ? { label: "Mở", onClick: () => window.open(st.noticeHref, "_blank") } : undefined });
+}
 
 /**
  * Gửi form qua onSubmit thay vì `action=`: React 19 tự xoá trắng form sau mỗi lần gửi kiểu `action=`,
@@ -91,7 +96,7 @@ export function ActionDialog({
             if (again) setKey((k) => k + 1);
             else setOpen(false);
             toast.success(successMessage);
-            if (st.notice) toast.warning(st.notice);
+            toastNotice(st);
           }}
           className={formClassName}
         >
@@ -252,7 +257,7 @@ export function InlineActionForm({
       className={className}
       onDone={(st) => {
         toast.success(successMessage);
-        if (st.notice) toast.warning(st.notice);
+        toastNotice(st);
         setKey((k) => k + 1);
       }}
     >

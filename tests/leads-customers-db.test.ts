@@ -353,6 +353,7 @@ describe("trang Pancake", () => {
 
   it("sales chưa ghép nhân viên Pancake → báo Quản trị đúng 1 lần", async () => {
     await q("DELETE FROM app.notification WHERE link = '/admin/integrations'");
+    await q("UPDATE app.pancake_staff SET user_id = NULL WHERE user_id = $1", [sales2.id]);
     S.user = sales2;
     expect(await hasPancakeStaff(sales2.id)).toBe(false);
     await askPancakeMapping();

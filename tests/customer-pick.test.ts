@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { customerPatch, searchCustomers, contactConflictNotice, tripProfilePatch } from "@/lib/domain/customer";
+import { customerPatch, searchCustomers, contactConflictNotice, duplicateContacts, mergeCustomer, otherPerson, tripProfilePatch } from "@/lib/domain/customer";
 
 describe("customerPatch", () => {
   const cur = { name: "Ms. Anna Lee", phone: "+61 400 000 111", email: "", nationality: "" };
@@ -55,8 +55,25 @@ describe("sửa request / booking → hồ sơ khách", () => {
   it("SĐT / email đã thuộc khách khác → không ghi, báo lại", () => {
     const r = tripProfilePatch(me, { phone: "+84 912 345 678", email: "BOB@x.com" }, [me, other]);
     expect(r.patch).toEqual({});
-    expect(r.conflicts).toEqual([{ field: "phone", owner: "Mr. Bob" }, { field: "email", owner: "Mr. Bob" }]);
+    expect(r.conflicts).toEqual([{ field: "phone", owner: "Mr. Bob", ownerId: "c2" }, { field: "email", owner: "Mr. Bob", ownerId: "c2" }]);
     expect(contactConflictNotice(r.conflicts)).toMatch(/SĐT đã thuộc khách Mr\. Bob, email đã thuộc khách Mr\. Bob/);
     expect(contactConflictNotice([])).toBeUndefined();
+  });
+});
+
+describe("gộp 2 hồ sơ khách", () => {
+  it("ô một bên có thì lấy bên đó; cả hai có thì theo bên giữ, SĐT không dùng vào ghi chú", () => {
+    const a = { name: "Emma", phone: "0911 111 111", nationality: "Australia", note: "ăn chay" }, b = { name: "Ms. Emma Carter", phone: "+84 922 222 222", email: "e@x.com", note: "ăn chay" };
+    expect(mergeCustomer(a, b)).toEqual({ name: "Emma", phone: "0911 111 111", email: "e@x.com", nationality: "Australia", note: "ăn chay\nSĐT khác: +84 922 222 222" });
+    expect(mergeCustomer(a, b, ["name", "phone"])).toMatchObject({ name: "Ms. Emma Carter", phone: "+84 922 222 222", note: "ăn chay\nSĐT khác: 0911 111 111" });
+    // Cùng một số viết khác kiểu → không ghi thừa
+    expect(mergeCustomer({ phone: "0911 111 111" }, { phone: "+84 911 111 111" }).note).toBeUndefined();
+  });
+  it("tìm hồ sơ trùng liên hệ", () => {
+    const xs = [{ id: "1", name: "A", phone: "0911 111 111" }, { id: "2", name: "B", phone: "+84 911 111 111" }, { id: "3", name: "C", phone: "+61 911 111 111" }, { id: "4", name: "D", email: "d@x.com" }, { id: "5", name: "E", email: "D@x.com " }];
+    expect(Object.fromEntries(duplicateContacts(xs))).toEqual({ 1: ["2"], 2: ["1"], 4: ["5"], 5: ["4"] });
+  });
+  it("tên khác hẳn thì không tự ghép", () => {
+    expect([otherPerson("Mr. Test Bravo", "Mr. Noah Wilson"), otherPerson("Noah W", "Mr. Noah Wilson"), otherPerson("Trần Đạt", "Mr. Dat Tran")]).toEqual([true, false, false]);
   });
 });

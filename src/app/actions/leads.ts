@@ -9,9 +9,8 @@ import { ChatTaken, attachChat, attachSamePerson } from "@/lib/data/chat-writes"
 import { notifyRequestAssigned, notifySharedCustomer } from "@/lib/data/trip-notify";
 import { sql } from "@/lib/data/sql";
 import { buildTourCode, findRequestByRef, salesTag } from "@/lib/domain/code";
-import { canSeeCustomer, customerChoice, duplicateCustomerError, openTripSales, resolveCustomer } from "@/lib/data/customers";
+import { canSeeCustomer, conflictNotice, customerChoice, duplicateCustomerError, openTripSales, resolveCustomer } from "@/lib/data/customers";
 import { todayISO } from "@/lib/domain/dates";
-import { contactConflictNotice } from "@/lib/domain/customer";
 import { toursData } from "@/lib/data/tours";
 import { canLinkChat, chatLeadScope, isSalesTeam } from "@/lib/rbac";
 import { isIgnoreReason, type IgnoreReason } from "@/lib/inbox";
@@ -19,7 +18,7 @@ import { hasPancakeStaff, isMyChat } from "@/lib/integrations/leads";
 import type { User } from "@/lib/domain/types";
 import { requireUser } from "@/lib/session";
 
-export type LeadFormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; requestId?: string; notice?: string };
+export type LeadFormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; requestId?: string; notice?: string; noticeHref?: string };
 
 const opt = z.string().trim().optional().transform((v) => (v ? v : undefined));
 const optInt = z
@@ -91,7 +90,7 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
   if (choice.customerId && !canSeeCustomer(user, choice.customerId, d)) return { error: "Không tìm thấy khách hàng đã chọn" };
   const s = await sql();
   let returning = false;
-  let notice: string | undefined;
+  let clash: ReturnType<typeof conflictNotice> = {};
   const made = await s.tx(async (q) => {
     // Khoá hội thoại: chỉ tạo khi còn Mới / Đã bỏ qua (chống bấm 2 lần / 2 người cùng xử lý)
     const [conv] = await q("SELECT id FROM app.chat_conversation WHERE id = $1::uuid AND status IN ('NEW','IGNORED') FOR UPDATE", [conversationId]);
@@ -99,7 +98,7 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
     const { nationality, ...rest } = v;
     const cus = await resolveCustomer(q, d.customers, { name: v.customerName, phone: v.phone, email: v.email, nationality }, choice);
     returning = cus.matched;
-    notice = contactConflictNotice(cus.conflicts ?? []);
+    clash = conflictNotice(user, d, cus.conflicts);
     const id = await insertRow(q, "request", {
       ...rest,
       customerId: cus.id,
@@ -123,7 +122,7 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
   await audit(user.id, "request", made.id, "create_from_chat", { conversationId, code, salesId: sales.id, returningCustomer: returning, pickedCustomer: !!choice.customerId });
   if (made.from.fromRequestId) await audit(user.id, "request", made.from.fromRequestId, "chat.unlink", { conversationId, name: made.from.name, channel: made.from.channel, to: code });
   touch();
-  return { ok: true, requestId: made.id, notice };
+  return { ok: true, requestId: made.id, ...clash };
 }
 
 /**
