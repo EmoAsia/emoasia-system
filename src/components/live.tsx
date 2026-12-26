@@ -33,6 +33,8 @@ export function LiveProvider({ initial, build, children }: { initial: ShellCount
   const [loadedBuild] = useState(build);
   const stale = useRef(false);
   const busy = useRef(false);
+  /** Có người hỏi trong lúc đang hỏi dở → hỏi thêm một lượt (trang vừa mở cần mốc phiên bản ngay) */
+  const again = useRef(false);
 
   /** Nhận số mới; có tin mới hơn tin đã thấy thì báo góc màn hình */
   const take = useCallback((c: ShellCounts) => {
@@ -45,8 +47,10 @@ export function LiveProvider({ initial, build, children }: { initial: ShellCount
   // Layout vừa dựng lại (router.refresh)
   useEffect(() => take(initial), [initial, take]);
 
+  const checkRef = useRef<() => Promise<void>>(async () => {});
   const check = useCallback(async () => {
-    if (busy.current || document.visibilityState !== "visible" || !navigator.onLine) return;
+    if (document.visibilityState !== "visible" || !navigator.onLine) return;
+    if (busy.current) { again.current = true; return; }
     busy.current = true;
     try {
       const qs = new URLSearchParams([...watching.current.keys()].map((k) => ["w", k]));
@@ -73,8 +77,10 @@ export function LiveProvider({ initial, build, children }: { initial: ShellCount
       }
     } catch { /* rớt mạng: lượt sau hỏi lại */ } finally {
       busy.current = false;
+      if (again.current) { again.current = false; void checkRef.current(); }
     }
   }, [take, loadedBuild]);
+  checkRef.current = check;
 
   useEffect(() => { void check(); }, [pathname, check]);
   useEffect(() => {
