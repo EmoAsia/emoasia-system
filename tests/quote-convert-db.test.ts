@@ -105,6 +105,19 @@ describe("chốt booking từ báo giá", () => {
     expect(c.main.totalCost).toBe(1_350_000 * 2 + 5_000_000 + 990_000 * 2 + 500_000 + 80_000 * 2);
     expect(sellingPrice(c.b)).toBe(c.main.totalPrice);
   });
+  it("3 khách (báo giá không có cỡ này), giá thoả thuận: vốn tính lại, giá khách thấy ở link = giá đã chốt, % lãi là lãi thật", async () => {
+    const { r, x } = await quote("thoathuan");
+    const c = await convert(r, x, { adults: 3, startDate: "2027-03-20", endDate: "2027-03-22", pick: () => ({ landTourVN: 3 * 250 * 25_500, landTourIntl: 0, airfare: 0 }) });
+    expect([c.main.pricePerPaxUsd, c.main.startDate, c.main.adults]).toEqual([250, "2027-03-20", 3]);
+    expect(sellingPrice(c.b)).toBe(c.main.totalPrice);
+    expect(c.main.totalCost).toBe(1_350_000 * 1.5 * 2 + 5_000_000 * 1.5 + 850_000 * 3 + 500_000 + 80_000 * 3);
+    expect(c.main.marginLand).toBeCloseTo((1 - c.main.totalCost / c.main.totalPrice) * 100, 1);
+  });
+  it("chốt thấp hơn vốn: bản chính giữ giá tính lại để booking cảnh báo lệch giá", async () => {
+    const { r, x } = await quote("duoivon");
+    const c = await convert(r, x, { adults: 3, startDate: "2027-03-21", endDate: "2027-03-23", pick: () => ({ landTourVN: 3 * 100 * 25_500, landTourIntl: 0, airfare: 0 }) });
+    expect(c.main.pricePerPaxUsd).toBeGreaterThan(100);
+  });
   it("bản giá tay cũ: đơn giá đã thoả thuận × số khách mới, ngày và số khách theo chuyến thật", async () => {
     const { x } = await quote("giatay");
     const d = await dbWithCatalog(), src = d.quotes.find((y) => y.id === x)!;

@@ -60,6 +60,8 @@ export interface TripNow {
   paxMax?: number;
   adults?: number;
   children?: number;
+  /** Số ngày tour — chỉ để nhắc, không tự thêm / bớt ngày chương trình */
+  days?: number;
 }
 
 /** Bản báo giá khác ngày đến / số khách so với request / booking (chỗ nào chuyến chưa ghi thì không tính là khác) */

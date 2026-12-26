@@ -187,21 +187,6 @@ export function tariffIndex(rates: TariffRate[], kms: TariffKm[], prices: Tariff
     tariffQuote(t, r, fixed.get(`${t.id}|${r.id}|${vehicle.id}`), km.get(`${t.id}|${r.id}`), rate.get(`${t.id}|${vehicle.id}`), tollOf?.(r.id, vehicle.seats));
 }
 
-/**
- * Giá chuẩn (báo giá) của tuyến × loại xe: biểu giá ưu tiên cùng miền tuyến; không có thì giá thấp nhất.
- * Trả về id biểu giá được chọn.
- */
-export function standardTariff<T extends Pick<TransportTariff, "id" | "region" | "preferred">, Q extends { tariff: T; price: number }>(
-  route: Pick<TransportRoute, "region">,
-  quotes: Q[],
-): (Q & { preferred: boolean }) | undefined {
-  if (!quotes.length) return undefined;
-  const pref = quotes.find((q) => q.tariff.preferred && (q.tariff.region ?? null) === (route.region ?? null));
-  if (pref) return { ...pref, preferred: true };
-  const min = [...quotes].sort((a, b) => a.price - b.price)[0];
-  return { ...min, preferred: false };
-}
-
 /** Bỏ dấu, chữ thường, gộp khoảng trắng — so tên tuyến khi import */
 export const foldRoute = (s: string) =>
   s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();

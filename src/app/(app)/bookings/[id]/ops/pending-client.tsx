@@ -42,7 +42,11 @@ export function ResolveCancelButton({ bookingId, serviceId, description }: { boo
             onClick={() => start(async () => {
               const r = await resolveCancel(bookingId, serviceId, Number(fee) || 0);
               if (r.error) toast.error(r.error);
-              else { toast.success("Đã huỷ dịch vụ"); setOpen(false); }
+              else {
+                if (r.refund) toast.warning(`NCC phải hoàn ${r.refund.toLocaleString("vi-VN")}đ — ghi ở Chi khi nhận được`);
+                else toast.success("Đã huỷ dịch vụ");
+                setOpen(false);
+              }
             })}
           >
             Đã huỷ

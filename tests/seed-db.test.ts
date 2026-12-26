@@ -78,6 +78,13 @@ describe("dữ liệu mẫu trong DB", () => {
     expect(over).toEqual([]);
   });
 
+  it("tiền ra: guide chưa quyết toán (có thu hộ), NCC phải hoàn, NCC có tiền trả trước, đề nghị hoàn tiền khách", async () => {
+    expect(await n("app.fin_txn WHERE kind = 'CUSTOMER_IN' AND resource_id IS NOT NULL")).toBeGreaterThan(0);
+    expect(await n("app.ops_service o WHERE o.status = 'CANCELLED' AND EXISTS (SELECT 1 FROM app.fin_txn t WHERE t.ops_service_id = o.id AND t.kind = 'SUPPLIER_PAY')")).toBe(1);
+    expect(await n("app.fin_account WHERE kind = 'PREPAID' AND supplier_id IS NOT NULL")).toBe(1);
+    expect(await n("app.payment_request WHERE kind = 'REFUND' AND status = 'PENDING'")).toBe(1);
+  });
+
   it("nạp lại dữ liệu mẫu: không lỗi, không nhân đôi", async () => {
     const tables = ["product", "product_price", "transport_route", "transport_tariff", "booking", "fin_txn", "payment_request", "email_log", "app_user", "toll_segment"];
     const count = async () => Object.fromEntries(await Promise.all(tables.map(async (t) => [t, await n(`app.${t}`)])));

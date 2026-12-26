@@ -11,6 +11,7 @@ import { voidTxn } from "@/app/actions/finance";
 import * as P from "@/app/actions/ops-pending";
 import { confirmCustomerPayments, flagCustomerPayments } from "@/app/actions/payment-confirm";
 import * as R from "@/app/actions/payment-requests";
+import { refundCustomer } from "@/app/actions/refunds";
 import { computeView, db, getBooking } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
 import { depositState } from "@/lib/domain/booking-state";
@@ -51,6 +52,7 @@ const edit = async (b: string, patch: Record<string, string>, who = U.sales, was
 };
 const snap = async (b: string) => { const x = (await getBooking(b))!; return { code: x.code, customerName: x.customerName, startDate: x.startDate, endDate: x.endDate, closedAt: x.closedAt, adults: x.adults, children: x.children, landTourVN: x.landTourVN, landTourIntl: x.landTourIntl, airfare: x.airfare, currency: x.currency ?? "VND", fxRate: x.fxRate ?? 1, note: x.note }; };
 
+const refund = async (b: string, amount: number) => expect(await actAs(U.acc.id, () => refundCustomer(b, {}, fd({ date: T, currency: "VND", originalAmount: String(amount), note: "Hoàn huỷ tour", accountId: fund })))).toEqual({ ok: true });
 beforeAll(async () => {
   const d = await db();
   const pick = (role: string, team?: string) => d.users.filter((u) => u.active && u.role === role && (!team || (u.teams ?? []).includes(team as never)));
@@ -99,7 +101,7 @@ describe("huỷ booking", () => {
     // Không còn đợt phải thu
     expect(f.dues).toEqual([]);
     // Hoàn khách xong → hết nợ, doanh thu vẫn là phí huỷ
-    await pay(U.acc, b, 4_000_000, "REFUND");
+    await refund(b, 4_000_000);
     expect((await view(b)).finance).toMatchObject({ revenue: 2_000_000, refundDue: 0, paid: 2_000_000 });
   });
 
@@ -133,7 +135,7 @@ describe("huỷ booking", () => {
     const [s1, s2, s3, o1] = [await svc(b), await svc(b, "BOOKED", { supplier_id: sup2 }), await svc(b, "BOOKED"), await svc(other)];
     const req = async (...ids: string[]) => (await actAs(U.ops.id, () => R.createPaymentRequest({ items: ids.map((serviceId) => ({ serviceId, amount: 4_000_000 })), kind: "FULL" }))).id!;
     const [merged, alone, ordered] = [await req(s1, o1), await req(s2), await req(s3)];
-    await actAs(U.acc.id, () => R.markOrdered([ordered]));
+    await actAs(U.acc.id, () => R.markOrdered([ordered], { confirmUnverified: true }));
     await q("DELETE FROM app.notification");
     await cancel(b, 0);
     const row = async (id: string) => (await q<{ status: string; amount: number; n: number; why: string | null }>("SELECT status, amount::int AS amount, reject_reason AS why, (SELECT count(*)::int FROM app.payment_request_line WHERE request_id = r.id) AS n FROM app.payment_request r WHERE id = $1", [id]))[0];
@@ -151,7 +153,7 @@ describe("huỷ booking", () => {
     await q("UPDATE app.ops_service SET pending_action = 'CANCEL' WHERE id = $1", [s]);
     expect((await actAs(U.acc.id, () => R.markOrdered([id!]))).error).toMatch(/đã huỷ/);
     await q("UPDATE app.ops_service SET pending_action = NULL WHERE id = $1", [s]);
-    expect(await actAs(U.acc.id, () => R.markOrdered([id!]))).toEqual({ count: 1 });
+    expect(await actAs(U.acc.id, () => R.markOrdered([id!], { confirmUnverified: true }))).toEqual({ count: 1 });
     // Đổi tình trạng Huỷ trên bảng → Kế toán được báo dừng lệnh
     await q("DELETE FROM app.notification");
     await actAs(U.ops.id, () => B.patchServices(b, [s], { status: "CANCELLED" }));
@@ -172,7 +174,7 @@ describe("huỷ booking", () => {
     const { tourProfit } = await import("@/lib/domain/finance/reports");
     const profit = async () => tourProfit((await getBooking(b))!, (await view(b)).finance).revenue;
     expect(await profit()).toBe(6_000_000);
-    await pay(U.acc, b, 5_000_000, "REFUND");
+    await refund(b, 5_000_000);
     expect(await profit()).toBe(1_000_000);
   });
 

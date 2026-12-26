@@ -21,22 +21,28 @@ import { cn } from "@/lib/utils";
 import { AddPaymentDialog, type PaymentFormProps } from "../bookings/[id]/booking-actions";
 import { useSelection } from "./cash-client";
 
-/** Khoản tiền khách sales đã báo, chờ Kế toán xác nhận */
+/** Tiền vào do sales / điều hành báo (tiền khách, NCC hoàn, guide hoàn ứng), chờ Kế toán xác nhận */
 export interface IncomingRow {
-  id: string; bookingId: string; bookingNo: string; customer: string; date: string;
-  /** VND theo tỷ giá sales ghi */
+  id: string; href: string; bookingId: string; bookingNo: string; customer: string; date: string;
+  /** VND theo tỷ giá người ghi */
   amount: number;
   currency: "VND" | "USD";
   /** Số tiền theo tiền tệ khách trả */
   value: number;
   fxRate?: number;
-  kind: string; refund: boolean; invoice?: string; method?: string; by?: string; accountId?: string; flag?: string; note?: string;
+  /** Tiền khách; không thì NCC hoàn / guide hoàn ứng */
+  fromCustomer: boolean;
+  /** NCC · dịch vụ, tên guide */
+  detail?: string;
+  /** Tiền không về quỹ công ty: guide thu hộ, NCC giữ lại trừ kỳ sau → không chọn quỹ */
+  heldBy?: string;
+  kind: string; invoice?: string; method?: string; by?: string; accountId?: string; flag?: string; note?: string;
   /** Các khoản đang chờ của booking vượt số khách còn phải trả bao nhiêu (VND), 0 = không vượt */
   over: number;
 }
 
 const overText = (n: number) => `Vượt số khách còn phải trả ${money(n)}đ, có thể ghi trùng`;
-const signedSum = (rows: IncomingRow[]) => rows.reduce((t, r) => t + (r.refund ? -r.amount : r.amount), 0);
+const sum = (rows: IncomingRow[]) => rows.reduce((t, r) => t + r.amount, 0);
 
 export function IncomingTable({ rows, funds, today }: { rows: IncomingRow[]; funds?: FundOption[]; today: string }) {
   const s = useSelection(rows.map((r) => r.id));
@@ -47,29 +53,29 @@ export function IncomingTable({ rows, funds, today }: { rows: IncomingRow[]; fun
   const [queue, setQueue] = useState<IncomingRow[]>();
   const picked = rows.filter((r) => s.sel.has(r.id));
   const fund = (r: IncomingRow) => fundOf[r.id] ?? r.accountId ?? suggestFund(funds, r.method, r.currency)?.id ?? "";
-  const missing = funds?.length ? picked.filter((r) => !fund(r)) : [];
+  const missing = funds?.length ? picked.filter((r) => !r.heldBy && !fund(r)) : [];
   // Hàng đợi chốt lúc mở: xác nhận xong một khoản thì `rows` ngắn đi, không được làm nhảy thứ tự đang duyệt
   const runner = queue && <IncomingRunner queue={queue} funds={funds} today={today} onClose={() => setQueue(undefined)} />;
   // `runner` luôn ở cùng vị trí: xác nhận khoản cuối thì bảng rỗng nhưng hộp thoại đang mở không bị dựng lại từ đầu
   if (rows.length === 0) return <div className="space-y-3">{runner}<p className="py-10 text-center text-sm text-muted-foreground">Không có khoản nào chờ xác nhận.</p></div>;
   const confirm = () => start(async () => {
-    const r = await confirmCustomerPayments(picked.map((x) => ({ id: x.id, accountId: fund(x) || undefined })));
+    const r = await confirmCustomerPayments(picked.map((x) => ({ id: x.id, accountId: (!x.heldBy && fund(x)) || undefined })));
     if (r.error) toast.error(r.error); else { toast.success(`Đã xác nhận ${r.count} khoản`); s.clear(); }
   });
   const flag = () => start(async () => {
     const r = await flagCustomerPayments([...s.sel], reason);
-    if (r.error) toast.error(r.error); else { toast.success("Đã báo sales"); s.clear(); setFlagOpen(false); setReason(""); }
+    if (r.error) toast.error(r.error); else { toast.success("Đã báo người ghi"); s.clear(); setFlagOpen(false); setReason(""); }
   });
   return (
     <div className="space-y-3">
       {runner}
       <div className="flex flex-wrap items-center gap-2">
-        <p className="flex-1 text-sm text-muted-foreground">{rows.length} khoản · {money(signedSum(rows))}đ</p>
+        <p className="flex-1 text-sm text-muted-foreground">{rows.length} khoản · {money(sum(rows))}đ</p>
         <Button size="sm" variant="outline" onClick={() => setQueue(rows)}>Xử lý lần lượt</Button>
       </div>
       {s.sel.size > 0 && (
         <div className="sticky top-28 z-10 flex flex-wrap items-center gap-2 rounded-lg bg-muted px-3 py-2">
-          <span className="text-sm"><b>{s.sel.size}</b> khoản · {money(signedSum(picked))}đ</span>
+          <span className="text-sm"><b>{s.sel.size}</b> khoản · {money(sum(picked))}đ</span>
           {missing.length > 0 && <span className="text-xs text-amber-700">{missing.length} khoản chưa chọn quỹ</span>}
           <span className="flex-1" />
           <Button size="sm" variant="ghost" disabled={pending} onClick={() => setFlagOpen(true)}>Chưa thấy tiền</Button>
@@ -87,7 +93,7 @@ export function IncomingTable({ rows, funds, today }: { rows: IncomingRow[]; fun
               <th className="py-2 font-medium">Phương thức</th>
               {!!funds?.length && <th className="py-2 font-medium">Vào quỹ</th>}
               <th className="py-2 font-medium">Ngày trả</th>
-              <th className="py-2 font-medium">Sales ghi</th>
+              <th className="py-2 font-medium">Người ghi</th>
               <th className="py-2 pr-2"><span className="sr-only">Thao tác</span></th>
             </tr>
           </thead>
@@ -96,20 +102,21 @@ export function IncomingTable({ rows, funds, today }: { rows: IncomingRow[]; fun
               <tr key={r.id} className={s.sel.has(r.id) ? "bg-primary/5" : undefined}>
                 <td className="py-2 pl-2 align-top"><input type="checkbox" aria-label={`Chọn ${r.bookingNo} ${money(r.amount)}`} checked={s.sel.has(r.id)} onChange={() => s.toggle(r.id)} className="size-4 accent-primary" /></td>
                 <td className="py-2 align-top">
-                  <Link href={`/bookings/${r.bookingId}/payments`} className="font-medium hover:underline">{r.customer}</Link>
+                  <Link href={r.href} className="font-medium hover:underline">{r.customer}</Link>
                   <div className="font-mono text-xs text-muted-foreground">{r.bookingNo}</div>
                 </td>
                 <td className="py-2 align-top">
                   {r.kind}{r.invoice && <span className="ml-1 font-mono text-xs text-muted-foreground">{r.invoice}</span>}
+                  {r.detail && <div className="max-w-64 truncate text-xs text-muted-foreground" title={r.detail}>{r.detail}</div>}
                   {r.flag && <div className="text-xs text-rose-700">Chưa thấy tiền: {r.flag}</div>}
                   {r.over > 0 && <div className="text-xs text-amber-700">{overText(r.over)}</div>}
                   {r.note && <div className="max-w-64 truncate text-xs text-muted-foreground" title={r.note}>{r.note}</div>}
                 </td>
-                <td className={cn("py-2 text-right align-top tabular-nums", r.refund && "text-rose-700")}>{r.refund && "−"}{moneyCur(r.value, r.currency)}{r.currency === "USD" && <div className="text-xs text-muted-foreground">{money(r.amount)}đ</div>}</td>
+                <td className="py-2 text-right align-top tabular-nums">{moneyCur(r.value, r.currency)}{r.currency === "USD" && <div className="text-xs text-muted-foreground">{money(r.amount)}đ</div>}</td>
                 <td className="py-2 align-top">{r.method ?? "—"}</td>
                 {!!funds?.length && (
                   <td className="py-1.5 align-top">
-                    <FundPicker funds={funds} value={fund(r)} onChange={(v) => setFundOf((x) => ({ ...x, [r.id]: v }))} currency={r.currency} label={`Quỹ ${r.bookingNo}`} />
+                    {r.heldBy ? <span className="text-xs text-muted-foreground">{r.heldBy}</span> : <FundPicker funds={funds} value={fund(r)} onChange={(v) => setFundOf((x) => ({ ...x, [r.id]: v }))} currency={r.currency} label={`Quỹ ${r.bookingNo}`} />}
                   </td>
                 )}
                 <td className="py-2 align-top whitespace-nowrap">{fmtDate(r.date)}</td>
@@ -124,10 +131,10 @@ export function IncomingTable({ rows, funds, today }: { rows: IncomingRow[]; fun
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Chưa thấy tiền</DialogTitle>
-            <DialogDescription>{s.sel.size} khoản · sales sẽ nhận thông báo kèm lý do.</DialogDescription>
+            <DialogDescription>{s.sel.size} khoản · người ghi nhận thông báo kèm lý do.</DialogDescription>
           </DialogHeader>
           <Textarea aria-label="Lý do" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ví dụ: sao kê chưa có khoản này, sai số tiền…" />
-          <DialogFooter><Button disabled={pending || !reason.trim()} onClick={flag}>Báo sales</Button></DialogFooter>
+          <DialogFooter><Button disabled={pending || !reason.trim()} onClick={flag}>Báo người ghi</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
@@ -147,7 +154,7 @@ function FundPicker({ funds, value, onChange, currency, label }: { funds: FundOp
 }
 
 /**
- * Đối chiếu sao kê từng khoản: sửa số thực nhận / tỷ giá / ngày về nếu khác sales báo, chọn quỹ → Xác nhận (Y) · Chưa thấy tiền (N) · Bỏ qua (→);
+ * Đối chiếu sao kê từng khoản: sửa số thực nhận / tỷ giá / ngày về nếu khác số đã báo, chọn quỹ → Xác nhận (Y) · Chưa thấy tiền (N) · Bỏ qua (→);
  * xong khoản này tự sang khoản kế.
  */
 export function IncomingRunner({ queue, funds, today, onClose }: { queue: IncomingRow[]; funds?: FundOption[]; today: string; onClose: () => void }) {
@@ -197,9 +204,11 @@ function IncomingItem({ r, funds, today, skip, onNext }: { r: IncomingRow; funds
   const usd = r.currency === "USD";
   const cash = (n: number) => moneyCur(n, r.currency);
   const diff = Math.round((Number(got) - r.value) * 100) / 100;
-  const noFund = !!funds?.length && !account;
+  const noFund = !!funds?.length && !account && !r.heldBy;
+  // Chỉ tiền khách chuyển về công ty mới có phí ngân hàng; guide thu hộ thì đưa bao nhiêu ghi bấy nhiêu
+  const feeable = r.fromCustomer && !r.heldBy;
   const confirm = () => start(async () => {
-    const x = await confirmCustomerPayments([{ id: r.id, accountId: account || undefined, received: Number(got), fxRate: usd ? Number(fx) : undefined, date, short: diff < 0 && !r.refund ? short : undefined }]);
+    const x = await confirmCustomerPayments([{ id: r.id, accountId: (!r.heldBy && account) || undefined, received: Number(got), fxRate: usd ? Number(fx) : undefined, date, short: diff < 0 && feeable ? short : undefined }]);
     if (x.error) return void toast.error(x.error);
     toast.success(`Đã xác nhận ${cash(Number(got))} · ${r.customer}`);
     onNext(true);
@@ -207,7 +216,7 @@ function IncomingItem({ r, funds, today, skip, onNext }: { r: IncomingRow; funds
   const flag = () => reason.trim() && start(async () => {
     const x = await flagCustomerPayments([r.id], reason);
     if (x.error) return void toast.error(x.error);
-    toast.success("Đã báo sales");
+    toast.success("Đã báo người ghi");
     onNext(true);
   });
   useEffect(() => {
@@ -225,8 +234,9 @@ function IncomingItem({ r, funds, today, skip, onNext }: { r: IncomingRow; funds
     <div className="space-y-4">
       <div className="space-y-1">
         <div className="text-xs text-muted-foreground">{r.by ? `${r.by} ghi` : "Ghi"} · {fmtDate(r.date)}{r.method ? ` · ${r.method}` : ""}</div>
-        <div className={cn("text-3xl font-semibold tabular-nums", r.refund && "text-rose-700")}>{r.refund && "−"}{cash(r.value)}{usd && <span className="ml-2 text-base font-normal text-muted-foreground">{money(r.amount)}đ</span>}</div>
+        <div className="text-3xl font-semibold tabular-nums">{cash(r.value)}{usd && <span className="ml-2 text-base font-normal text-muted-foreground">{money(r.amount)}đ</span>}</div>
         <div className="text-sm"><b>{r.customer}</b> <span className="font-mono text-xs text-muted-foreground">{r.bookingNo}</span> · {r.kind}{r.invoice && <span className="ml-1 font-mono text-xs text-muted-foreground">{r.invoice}</span>}</div>
+        {r.detail && <div className="text-sm">{r.detail}</div>}
         {r.note && <div className="text-sm text-muted-foreground">{r.note}</div>}
         {r.flag && <div className="text-sm text-rose-700">Đã báo chưa thấy tiền: {r.flag}</div>}
         {r.over > 0 && <div className="text-sm text-amber-700">{overText(r.over)}. <Link href={`/bookings/${r.bookingId}/payments`} className="font-medium underline" target="_blank">Xem tiền khách</Link></div>}
@@ -242,20 +252,20 @@ function IncomingItem({ r, funds, today, skip, onNext }: { r: IncomingRow; funds
             </Field>
           </>
         )}
-        <FundSelect funds={funds} label={r.refund ? "Từ quỹ" : "Vào quỹ"} className="col-span-2" value={account} onChange={setAccount} required currency={r.currency} />
+        {r.heldBy ? <p className="col-span-2 text-sm text-muted-foreground">Tiền đang ở {r.heldBy}, chưa vào quỹ công ty.</p> : <FundSelect funds={funds} label="Vào quỹ" className="col-span-2" value={account} onChange={setAccount} required currency={r.currency} />}
       </div>
-      {diff < 0 && !r.refund && Number(got) > 0 && (
+      {diff < 0 && feeable && Number(got) > 0 && (
         <fieldset className="space-y-1.5 rounded-lg border px-3 py-2 text-sm">
           <legend className="px-1 text-xs text-muted-foreground">Thiếu {cash(-diff)}</legend>
           <label className="flex items-start gap-2"><input type="radio" name="short" className="mt-1" checked={short === "FEE"} onChange={() => setShort("FEE")} /><span>Phí ngân hàng, công ty chịu<span className="block text-xs text-muted-foreground">Khách tính đã trả đủ {cash(r.value)}; ghi chi phí {cash(-diff)} vào booking</span></span></label>
           <label className="flex items-start gap-2"><input type="radio" name="short" className="mt-1" checked={short === "UNDERPAID"} onChange={() => setShort("UNDERPAID")} /><span>Khách trả thiếu<span className="block text-xs text-muted-foreground">Khách còn phải trả thêm {cash(-diff)}</span></span></label>
         </fieldset>
       )}
-      {diff > 0 && <p className="text-sm text-amber-700">Nhiều hơn số sales báo {cash(diff)}, ghi theo số thực nhận.</p>}
+      {diff > 0 && <p className="text-sm text-amber-700">{r.fromCustomer ? `Nhiều hơn số đã báo ${cash(diff)}, ghi theo số thực nhận.` : `Nhiều hơn số đã báo ${cash(diff)}: bấm Chưa thấy tiền để người ghi báo lại cho đúng.`}</p>}
       {flagging ? (
         <div className="space-y-2">
           <Textarea aria-label="Lý do" rows={2} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ví dụ: sao kê chưa có khoản này, sai số tiền…" />
-          <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setFlagging(false)}>Thôi</Button><Button disabled={pending || !reason.trim()} onClick={flag}>Báo sales</Button></div>
+          <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setFlagging(false)}>Thôi</Button><Button disabled={pending || !reason.trim()} onClick={flag}>Báo người ghi</Button></div>
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">
@@ -268,7 +278,7 @@ function IncomingItem({ r, funds, today, skip, onNext }: { r: IncomingRow; funds
   );
 }
 
-export interface PickBooking extends Pick<PaymentFormProps, "id" | "invoices" | "preset" | "usdRate"> {
+export interface PickBooking extends Pick<PaymentFormProps, "id" | "invoices" | "preset" | "usdRate" | "guides"> {
   no: string; code?: string; customer: string; start: string; receivable: number;
   /** Khoản sales đã báo, chờ Kế toán xác nhận */
   waiting: IncomingRow[];
@@ -315,7 +325,7 @@ export function RecordIncomeButton({ bookings, methods, today, funds, canConfirm
                   </span>
                   <span className={cn("shrink-0 text-right text-xs tabular-nums", x.receivable > 0 ? "text-amber-700" : "text-muted-foreground")}>
                     {x.receivable > 0 ? `còn ${money(x.receivable)}` : "đã thu đủ"}
-                    {x.waiting.length > 0 && <span className="block">chờ xác nhận {money(signedSum(x.waiting))}</span>}
+                    {x.waiting.length > 0 && <span className="block">chờ xác nhận {money(sum(x.waiting))}</span>}
                   </span>
                 </button>
               </li>
@@ -328,7 +338,7 @@ export function RecordIncomeButton({ bookings, methods, today, funds, canConfirm
           key={b.id}
           open
           onOpenChange={(o) => { if (!o) setB(null); }}
-          id={b.id} invoices={b.invoices} preset={b.preset} usdRate={b.usdRate}
+          id={b.id} invoices={b.invoices} preset={b.preset} usdRate={b.usdRate} guides={b.guides}
           methods={methods} today={today} funds={funds}
           head={
             <div className="space-y-2">
