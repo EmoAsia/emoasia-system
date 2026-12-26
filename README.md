@@ -16,6 +16,7 @@ Thiết kế & các quyết định: [`docs/DESIGN.md`](docs/DESIGN.md).
 | Biến | Ý nghĩa |
 |---|---|
 | `DATABASE_URL` | Postgres (Supabase pooler, role `emo_app`) |
+| `DATABASE_CA` | Chứng chỉ gốc (PEM) tải ở Supabase › Database › SSL Configuration: app kiểm đúng máy chủ Supabase. Chưa đặt thì kết nối vẫn mã hoá nhưng không kiểm; đặt sai thì app không vào được database, thử ở Preview trước |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | OAuth client (Google Cloud Console). Redirect URI: `https://<domain>/api/auth/google/callback` |
 | `GOOGLE_HOSTED_DOMAIN` | (tuỳ chọn) `emoasiatravel.com` — gợi ý chọn tài khoản Workspace |
 | `DEMO_SEED` | `1` = nạp dữ liệu mẫu khi DB trống, cho phép "Reset dữ liệu mẫu" |

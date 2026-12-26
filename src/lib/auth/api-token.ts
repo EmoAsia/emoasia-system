@@ -93,14 +93,14 @@ export async function createApiToken(q: Query, userId: string, name: string, day
 }
 
 /**
- * Tra token → người dùng (id). Null nếu không có / đã thu hồi / hết hạn / tài khoản ngưng hoạt động.
+ * Tra token → người dùng (id). Null nếu không có / đã thu hồi / hết hạn / tài khoản ngưng hoạt động / còn mật khẩu tạm chưa đổi.
  * Cập nhật last_used_at (thưa).
  */
 export async function verifyApiToken(q: Query, token: string): Promise<{ tokenId: string; userId: string; scope: string } | null> {
   const [t] = await q<{ id: string; userId: string; scope: string; stale: boolean }>(
     `SELECT t.id, t.user_id AS "userId", t.scope, (t.last_used_at IS NULL OR t.last_used_at < now() - make_interval(mins => ${TOUCH_MINUTES})) AS stale
        FROM app.api_token t JOIN app.app_user u ON u.id = t.user_id
-      WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > now() AND u.active
+      WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > now() AND u.active AND NOT u.must_change_password
         AND (t.access_expires_at IS NULL OR t.access_expires_at > now())`,
     [sha256(token)],
   );
@@ -122,7 +122,7 @@ export async function countActiveTokens(q: Query, userId: string): Promise<numbe
   return r?.n ?? 0;
 }
 
-/** Khoá tài khoản: thu hồi mọi token / kết nối AI (cả chờ nhận) — mở khoá lại không tự sống lại */
+/** Khoá tài khoản, đặt lại mật khẩu: thu hồi mọi token / kết nối AI (cả chờ nhận) — mở khoá lại không tự sống lại */
 export async function revokeUserApiTokens(q: Query, userId: string, byId: string): Promise<void> {
   await q("UPDATE app.api_token SET revoked_at = now(), revoked_by_id = $2, refresh_hash = NULL WHERE user_id = $1 AND revoked_at IS NULL", [userId, byId]);
 }

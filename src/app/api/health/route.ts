@@ -3,15 +3,14 @@ import { sql } from "@/lib/data/sql";
 
 export const dynamic = "force-dynamic";
 
-/** Kiểm tra kết nối DB (không trả về thông tin nhạy cảm) */
+/** Kiểm tra kết nối DB. Ai cũng gọi được nên chỉ trả lời còn chạy hay không */
 export async function GET() {
   const started = Date.now();
   try {
-    const s = await sql();
-    const r = await s.query<{ n: number }>("SELECT count(*)::int AS n FROM app.app_user");
-    return NextResponse.json({ ok: true, db: s.kind, users: r[0].n, ms: Date.now() - started });
+    await (await sql()).query("SELECT 1 FROM app.app_user LIMIT 1");
+    return NextResponse.json({ ok: true, ms: Date.now() - started });
   } catch (e) {
-    console.error("health", e); // chi tiết (tên máy chủ, tài khoản DB) chỉ ở log
-    return NextResponse.json({ ok: false, code: (e as { code?: string }).code }, { status: 500 });
+    console.error("health", e);
+    return NextResponse.json({ ok: false }, { status: 500 });
   }
 }
