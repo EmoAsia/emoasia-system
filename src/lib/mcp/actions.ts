@@ -24,6 +24,7 @@ import type { DB } from "@/lib/data/seed";
 import type { PricingMode } from "@/lib/domain/quote-price";
 import type { SupplierStatus, SupplierType } from "@/lib/domain/suppliers";
 import { chatPrefill, defaultChatSource } from "@/lib/integrations/link";
+import type { IgnoreReason } from "@/lib/inbox";
 import { adsSource } from "@/lib/integrations/pancake";
 import { actAs } from "@/lib/session";
 import { ACTION_SPECS, buildForm, checkArgs, type ActionName, type ActionSpec, type Args } from "./action-specs";
@@ -102,7 +103,7 @@ const RUN: Record<ActionName, Run> = {
   link_chat: (a) => linkChat(S(a.conversationId), S(a.requestId)),
   move_chat: (a) => moveChat(S(a.conversationId), S(a.requestRef)),
   import_chat_to_request: (a) => importChatToRequest(S(a.requestId), S(a.input)),
-  set_chat_ignored: (a) => setChatIgnored(S(a.conversationId), a.ignored === true),
+  set_chat_ignored: (a) => setChatIgnored(S(a.conversationId), a.ignored === true, O(a.reason) as IgnoreReason | undefined),
   sync_chat_history: (a) => syncChatHistory(S(a.conversationId)),
   save_template: (a, f) => saveTemplate(O(a.templateId), st, f),
   log_message: (a) =>
@@ -120,7 +121,7 @@ function navigation(e: unknown): { redirectTo?: string; notFound?: boolean } | n
 }
 
 /**
- * Form tạo request ở Pancake chat điền sẵn từ hội thoại; AI không thấy SĐT / email (bị che) nên phải lấy ở đây,
+ * Form tạo request ở Pancake Leads điền sẵn từ hội thoại; AI không thấy SĐT / email (bị che) nên phải lấy ở đây,
  * không thì request thiếu liên hệ và tạo trùng khách. Quyền trên hội thoại do action kiểm.
  */
 async function leadPrefill(d: DB, conversationId: string): Promise<Record<string, unknown> | undefined> {

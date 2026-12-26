@@ -56,6 +56,11 @@ export async function markAllRead(userId: string) {
   await (await sql()).query("UPDATE app.notification SET read_at = now() WHERE user_id = $1 AND read_at IS NULL", [userId]);
 }
 
+/** Đánh dấu đã đọc thông báo mở tới 1 địa chỉ (khi người dùng đang xem chính địa chỉ đó) */
+export async function markLinkRead(userId: string, link: string) {
+  await (await sql()).query("UPDATE app.notification SET read_at = now() WHERE user_id = $1 AND link = $2 AND read_at IS NULL", [userId, link]);
+}
+
 /** Đường dẫn mở thông báo; không có khi tin không gắn chuyến nào (vd. request vừa chuyển cho người khác) */
 export function notificationHref(n: Pick<AppNotification, "requestId" | "bookingId" | "link"> & { kind?: AppNotification["kind"] }): string | undefined {
   if (n.link) return n.link;
