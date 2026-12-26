@@ -464,6 +464,9 @@ export function TickGrid({
             <div className="font-medium">{c === "gap" ? `Thiếu ${SECTION_SHORT[sec]} · Ngày ${d}${dm(d) ? ` ${dm(d)}` : ""}` : `Không cần ${SECTION_SHORT[sec]} · Ngày ${d}${dm(d) ? ` ${dm(d)}` : ""}`}</div>
             {c === "gap" ? (
               <>
+                {sec === "hotel" && !dayCity(d) && onOpenDay && (
+                  <div className="mt-1 text-xs text-muted-foreground">Chương trình chưa chọn nơi nghỉ đêm này. <button type="button" className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => onOpenDay(d)}>Chọn nơi nghỉ</button></div>
+                )}
                 <Input autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="Lý do (vd. khách tự túc)" className="mt-2 h-8" aria-label="Lý do không cần" onKeyDown={(e) => e.key === "Enter" && setSkip(sec, d, true, note)} />
                 <div className="mt-2 flex gap-2">
                   <Button size="sm" onClick={() => setSkip(sec, d, true, note)}>Không cần</Button>
@@ -922,7 +925,7 @@ export function TickGrid({
                         {ops && <span className={cn("mt-0.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium", OPS_CLS[ops.tone])}>{ops.label}</span>}
                       </td>
                       <td className="border-b max-sm:order-2 max-sm:col-start-2">{others.length > 0 && <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] text-primary"><span className="sm:hidden">cả ngày </span>{rangeText(others)}</span>}</td>
-                      <td data-label="Số lượng" className={cn("border-b py-1 pr-2 text-right tabular-nums max-sm:order-3 max-sm:col-start-3", M_LABEL)}><QtyCell l={l} ctx={ctx} editable={editable} unit={unitShort(l)} onPatch={(p) => patchLine(l, p)} /></td>
+                      <td data-label="Số lượng" className={cn("border-b py-1 pr-2 text-right tabular-nums max-sm:order-3 max-sm:col-start-3", M_LABEL)}><QtyCell l={l} ctx={ctx} editable={editable} unit={qtyUnit(l)} onPatch={(p) => patchLine(l, p)} /></td>
                       <td data-label="Đơn giá" className={cn("border-b py-1 pr-1 text-right tabular-nums max-sm:order-4 max-sm:col-start-4", M_LABEL)}><PriceCell lines={[l]} label={`Giá vốn ${l.name} ngày ${d}`} editable={editable} tourMode={tourMode} catalogOf={catalogOf} onPatch={(p) => patchLine(l, p)} /></td>
                       <td className="border-b pr-3 text-right font-medium tabular-nums max-sm:col-start-4 max-sm:row-start-1">{money(amt)}</td>
                     </tr>
@@ -940,7 +943,7 @@ export function TickGrid({
                   out.push(
                     <tr key={`gap-${sec.key}-${d}`} className={cn("bg-amber-50/60 dark:bg-amber-500/5", M_ROW)}>
                       <td className="border-b" />
-                      <td className="border-b py-1.5 pl-1 font-medium text-amber-900 max-sm:col-span-2 dark:text-amber-100"><Tag s={sec.key} />{`${SECTION_SHORT[sec.key][0].toUpperCase()}${SECTION_SHORT[sec.key].slice(1)}${cityId ? ` · ${cityName(cityId) ?? ""}` : ""}`}</td>
+                      <td className="border-b py-1.5 pl-1 font-medium text-amber-900 max-sm:col-span-2 dark:text-amber-100"><Tag s={sec.key} />{`${SECTION_SHORT[sec.key][0].toUpperCase()}${SECTION_SHORT[sec.key].slice(1)}${cityId ? ` · ${cityName(cityId) ?? ""}` : sec.key === "hotel" ? " · chưa chọn nơi nghỉ" : ""}`}</td>
                       <td className="border-b py-1 pr-2 max-sm:order-1 max-sm:col-span-3 max-sm:col-start-2">
                         <OptionCombo ariaLabel={`Chọn ${SECTION_SHORT[sec.key]} ngày ${d}`} missing disabled={!editable} options={options} elsewhere={other} elsewhereLabel={hotel ? "nơi khác" : "ít dùng / miền khác"}
                           placeholder={options.length ? `Gõ tìm (${options.length})…` : "Danh mục chưa có, gõ tìm…"} priceOf={(x) => priceOf(x, d)}
@@ -986,7 +989,7 @@ export function TickGrid({
                   <td className="border-b py-1.5 pl-1 max-sm:col-span-2"><Tag s={sectionOf(l.category)} />{l.name}</td>
                   <td className="border-b max-sm:hidden" />
                   <td className="border-b text-xs text-muted-foreground max-sm:order-1 max-sm:col-start-2">{l.times !== 1 && `× ${l.times.toLocaleString("vi-VN")} ngày`}</td>
-                  <td data-label="Số lượng" className={cn("border-b py-1 pr-2 text-right tabular-nums max-sm:order-2 max-sm:col-start-3", M_LABEL)}><QtyCell l={l} ctx={ctx} editable={editable} unit={unitShort(l)} onPatch={(p) => patchLine(l, p)} /></td>
+                  <td data-label="Số lượng" className={cn("border-b py-1 pr-2 text-right tabular-nums max-sm:order-2 max-sm:col-start-3", M_LABEL)}><QtyCell l={l} ctx={ctx} editable={editable} unit={qtyUnit(l)} onPatch={(p) => patchLine(l, p)} /></td>
                   <td data-label="Đơn giá" className={cn("border-b py-1 pr-1 text-right tabular-nums max-sm:order-3 max-sm:col-start-4", M_LABEL)}><PriceCell lines={[l]} label={`Giá vốn ${l.name}`} editable={editable} tourMode={tourMode} catalogOf={catalogOf} onPatch={(p) => patchLine(l, p)} /></td>
                   <td className="border-b pr-3 text-right font-medium tabular-nums max-sm:col-start-4 max-sm:row-start-1">{money(lineAmount(l))}</td>
                 </tr>
@@ -1222,8 +1225,10 @@ const COL_SECTIONS: SectionCols[] = [
   { ...secOf("flight"), qty: "Số khách" },
   { ...secOf("overseas"), qty: "Số lượng" },
 ];
+/** Đơn vị của ô Số lượng: dịch vụ giá / ngày thì số lượng là guide, xe hoặc khách (số ngày ở cột riêng) */
+const qtyUnit = (l: Line) => (l.unit === "DAY" ? (l.category === "GUIDE" ? "guide" : l.category === "TRANSPORT" ? "xe" : "khách") : unitShort(l));
 /** Đơn vị ghi cạnh số lượng khi tiêu đề cột chưa nói đủ */
-const unitTag = (col: SectionCols, l: Line) => (["ticket", "misc", "flight", "overseas"].includes(col.key) || (col.key === "transport" && l.unit !== "VEHICLE_TRIP") || (col.type && col.mid === "Số đêm" && l.unit !== "ROOM_NIGHT") ? (l.unit === "DAY" ? "khách" : unitShort(l)) : "");
+const unitTag = (col: SectionCols, l: Line) => (["ticket", "misc", "flight", "overseas"].includes(col.key) || (col.key === "transport" && l.unit !== "VEHICLE_TRIP") || (col.type && col.mid === "Số đêm" && l.unit !== "ROOM_NIGHT") ? qtyUnit(l) : "");
 
 const CELL = "h-7 rounded-md border bg-transparent px-1 text-right tabular-nums disabled:opacity-70";
 const CELL_MAN = "border-amber-500 bg-amber-50 dark:bg-amber-500/10";

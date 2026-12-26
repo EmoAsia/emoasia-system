@@ -54,6 +54,11 @@ describe("dịch vụ theo miền", () => {
     expect(autoDaysFor(P({ region: "SOUTH" }), tour).days).toEqual([6, 7, 8]);
     expect(autoDaysFor(P({}), tour).days).toHaveLength(8);
   });
+  it("ngày giữa chưa chọn nơi nghỉ: vẫn thuộc miền của ngày trước", () => {
+    const hole = tour.map((d) => (d.dayNo === 5 ? { dayNo: 5 } : d));
+    expect(autoDaysFor(P({ region: "CENTRAL" }), hole).days).toEqual([4, 5]);
+    expect(autoDaysFor(P({ region: "SOUTH" }), hole).days).toEqual([6, 7, 8]);
+  });
   it("chương trình chưa ghi nơi nào: guide mọi ngày như cũ; tới miền khác: không gán", () => {
     expect(autoDaysFor(P({ region: "NORTH" }), [{ dayNo: 1 }, { dayNo: 2 }]).days).toEqual([1, 2]);
     expect(autoDaysFor(P({ region: "PHU_QUOC" }), tour)).toEqual({ days: [], whole: false });
@@ -79,6 +84,7 @@ describe("dịch vụ theo miền", () => {
     // Khách sạn phải đúng thành phố của đêm đó
     expect(offPlaceDays(P({ category: "HOTEL", unit: "ROOM_NIGHT", name: "KS", cityIds: [HN] }), [1, 2, 3], tour)).toEqual([2]);
     expect(offPlaceDays(P({}), [1, 8], tour)).toEqual([]);
+    expect(offPlaceDays(P({ category: "WATER", unit: "PAX", name: "Nước uống", region: "NORTH" }), [6], tour)).toEqual([]);
   });
   it("2 guide cả ngày cùng một ngày; guide đón tiễn không tính", () => {
     const g = (name: string, dayNo: number) => ({ category: "GUIDE" as const, name, productId: name, dayNo });

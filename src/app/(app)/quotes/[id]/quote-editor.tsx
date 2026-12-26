@@ -539,6 +539,15 @@ export function QuoteEditor({
     setPartState(v);
     localStorage.setItem("quotePart", v);
   };
+  /** Đêm thiếu nơi nghỉ (bấm ở bảng tính giá) → mở đúng ngày ở Chương trình, con trỏ ở ô Overnight */
+  const openStay = (d: number) => {
+    setTickFull(false); setPart("itinerary"); setStudioDay(d);
+    requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLElement>(`[aria-label="Điểm đến ngày ${d}"]`);
+      el?.scrollIntoView({ block: "center" });
+      el?.focus({ preventScroll: true });
+    });
+  };
   const cityRegion = useCallback((id: string) => cityById.get(id)?.region, [cityById]);
   /** Thành phố đã chọn ở các ngày (lên đầu ô Điểm đến, làm nút lọc ở Bảng tick) */
   const usedCityIds = [...new Set(days.flatMap((d) => [d.cityId, ...(d.destCityIds ?? [])]).filter((x): x is string => !!x))];
@@ -1386,7 +1395,7 @@ export function QuoteEditor({
             groups={groups}
             productsById={productsById}
             autoOf={autoOf}
-            onOpenDay={(d) => { setTickFull(false); setPart("itinerary"); setStudioDay(d); }}
+            onOpenDay={openStay}
             ctx={ctx}
             editable={editable}
             priceOf={priceOf}

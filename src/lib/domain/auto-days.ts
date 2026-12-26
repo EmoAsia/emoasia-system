@@ -85,11 +85,12 @@ export function autoDaysFor(p: AutoProduct, days: AutoDay[]): AutoDays {
 
   // Không gắn thành phố
   if (!pc.length) {
-    // Guide / xe theo ngày: các ngày ở miền của dịch vụ (ngày về chưa ghi nơi nào thì theo đêm trước); không rõ miền → mọi ngày
+    // Guide / xe theo ngày: các ngày ở miền của dịch vụ (ngày chưa ghi nơi nào, ngày về: theo ngày trước đó); không rõ miền → mọi ngày
     if (perDay) {
-      const known = p.areaIds && days.some((d) => citiesOfDay(d).length > 0);
-      const where = (d: AutoDay) => { const cs = citiesOfDay(d); return cs.length || d.dayNo < n ? cs : citiesOfDay(days.find((x) => x.dayNo === n - 1)); };
-      return { days: days.filter((d) => !known || where(d).some((c) => p.areaIds!.includes(c))).map((d) => d.dayNo), whole: false };
+      const sorted = [...days].sort((a, b) => a.dayNo - b.dayNo);
+      let last = citiesOfDay(sorted.find((d) => citiesOfDay(d).length)); // nơi đang ở, tính tới ngày đang xét
+      const here = sorted.filter((d) => { const cs = citiesOfDay(d); const at = cs.length ? cs : last; last = d.cityId ? [d.cityId] : at; return !p.areaIds || !at.length || at.some((c) => p.areaIds!.includes(c)); });
+      return { days: here.map((d) => d.dayNo), whole: false };
     }
     // Theo khách / ngày (nước, tips) hoặc 1 lần (visa, bảo hiểm, phụ thu): cả tour
     return { days: [], whole: true };
@@ -127,13 +128,16 @@ export function autoDaysFor(p: AutoProduct, days: AutoDay[]): AutoDays {
 export function offPlaceDays(p: AutoProduct, used: number[], days: AutoDay[]): number[] {
   const nightly = isNightlyP(p);
   const ok = [...(p.cityIds ?? []), ...(nightly ? [] : p.areaIds ?? [])];
-  if (!ok.length || (nightly && !p.cityIds?.length)) return [];
+  if (!ok.length || (nightly && !p.cityIds?.length) || ANYWHERE.has(p.category)) return [];
   return used.filter((d) => {
     const at = (x: number) => days.find((y) => y.dayNo === x);
     const cs = [...citiesOfDay(at(d)), ...(nightly ? [] : citiesOfDay(at(d - 1)).slice(-1))];
     return cs.length > 0 && !cs.some((c) => ok.includes(c));
   });
 }
+
+/** Khoản không phụ thuộc nơi ở dù danh mục có ghi miền (nước, tips, eVisa…) */
+const ANYWHERE: ReadonlySet<ProductCategory> = new Set(["WATER", "TIPS", "INSURANCE", "EVISA", "SURCHARGE", "FLIGHT"]);
 
 /** Ngày đang tính từ 2 dịch vụ guide cả ngày trở lên (guide miền Bắc + guide miền Trung cùng gán mọi ngày) */
 export function doubleGuideDays(lines: Pick<GridLine, "category" | "name" | "productId" | "dayNo">[]): { days: number[]; names: string[] } | undefined {
