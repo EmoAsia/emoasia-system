@@ -206,7 +206,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
       "list_items",
       {
         title: "Danh sách id",
-        description: "id để điền tham số khi ghi: staff (người dùng), tours, cities, suppliers, resources (guide / tài xế), content_blocks, templates.",
+        description: "id để điền tham số khi ghi: staff (người dùng; nickname = tên gửi khách, null thì dùng name), tours, cities, suppliers, resources (guide / tài xế), content_blocks, templates.",
         inputSchema: { kind: z.enum(LIST_KINDS), query: z.string().max(200).optional() },
         annotations: READ,
       },
