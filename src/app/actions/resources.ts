@@ -15,6 +15,7 @@ import { impactText, tripDatesError, untold, type ImpactLine } from "@/lib/domai
 import { RESOURCE_KINDS, activeAssignments, conflictsFor } from "@/lib/domain/resources";
 import { canEditOps, canOperateBooking, canSeeBooking } from "@/lib/rbac";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
+import { keepNewer, pickOf } from "@/lib/form-merge";
 import { requireUser } from "@/lib/session";
 import { numField } from "@/lib/zod-num";
 import type { ChangePreview } from "./bookings";
@@ -38,10 +39,13 @@ export async function saveResource(id: string | undefined, _: ActionState, form:
   if (!canEditOps(user)) return { error: "Chỉ điều hành được sửa danh bạ guide / tài xế" };
   const p = ResourceSchema.safeParse(Object.fromEntries(form));
   if (!p.success) return errors(p.error);
+  const old = id ? (await db()).resources.find((r) => r.id === id) : undefined;
+  if (id && !old) return { error: "Không tìm thấy" };
+  const clash = old && keepNewer(form, ResourceSchema, p.data, pickOf(old, ["name", "phone", "region", "languages", "vehicle", "note", "dailyRate"]));
+  if (clash) return clash;
   const v = { ...p.data, active: p.data.active === "on" };
   const q = (await sql()).query;
   if (id) {
-    if (!(await db()).resources.some((r) => r.id === id)) return { error: "Không tìm thấy" };
     await updateRow(q, "resource", id, v);
   } else {
     await insertRow(q, "resource", v);

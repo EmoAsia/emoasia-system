@@ -31,7 +31,7 @@ import { conflictNotice } from "@/lib/data/customers";
 import { tripProfilePatch } from "@/lib/domain/customer";
 import { addDays, diffDays, todayISO } from "@/lib/domain/dates";
 import { BOOKING_CURRENCIES } from "@/lib/domain/types";
-import { canCompleteOps, opsCost } from "@/lib/domain/finance";
+import { canCompleteOps } from "@/lib/domain/finance";
 import {
   PAYMENT_KINDS, SERVICE_CATEGORIES, SERVICE_STATUSES, type Booking, type CloseSnapshot, type OpsService, type User, VAT_OPTIONS, VISA_STATUSES,
 } from "@/lib/domain/types";
@@ -45,6 +45,7 @@ import { allServicesBooked, describeGuestInfoChanges, hotelNights, hotelRooms, r
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import { samePerson } from "@/lib/domain/traveller-paste";
 import { citiesData } from "@/lib/data/cities";
+import { keepNewer, pickOf } from "@/lib/form-merge";
 import { requireUser } from "@/lib/session";
 
 export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; notice?: string; noticeHref?: string };
@@ -430,6 +431,11 @@ export async function saveService(bookingId: string, serviceId: string | null, _
   if (parsed.data.productId && !cat.products.some((x) => x.id === parsed.data.productId)) parsed.data.productId = null;
   // NCC (D22): chọn từ danh sách → tên lưu theo hồ sơ; cần NCC khi gửi yêu cầu / giữ chỗ / xác nhận
   const oldSv = serviceId ? cat.services.find((x) => x.id === serviceId) : undefined;
+  const clash = oldSv && keepNewer(form, ServiceSchema, parsed.data, {
+    ...pickOf(oldSv, ["description", "date", "checkOut", "startTime", "detail", "contactInfo", "driverInfo", "vat", "note", "depositDue"]),
+    unitPrice: Math.round(oldSv.unitPrice), ...(form.has("units") ? { units: hotelRooms(oldSv)?.rooms } : { quantity: oldSv.quantity }),
+  });
+  if (clash) return clash;
   const { units, ...rest } = parsed.data;
   // Trang mở từ sáng, NCC xác nhận sau đó: ô người dùng không sửa thì giữ giá trị mới trong DB, không ghi đè bằng bản cũ
   if (oldSv) {
@@ -838,6 +844,8 @@ export async function updateTraveller(bookingId: string, travellerId: string, _:
   if (!old) return { error: "Không tìm thấy khách" };
   const parsed = TravellerSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
+  const clash = keepNewer(form, TravellerSchema, parsed.data, pickOf(old, ["name", "sex", "dob", "passportNo", "nationality", "passportExpiry", "note", "visaStatus", ...(form.has("room") ? ["room" as const] : [])]));
+  if (clash) return clash;
   const v = { ...parsed.data, name: parsed.data.name.toUpperCase() };
   const keys = ["name", "sex", "dob", "passportNo", "nationality", "passportExpiry", "note", "visaStatus", ...(form.has("room") ? ["room"] : [])] as const;
   const patch = nullify(Object.fromEntries(keys.map((k) => [k, v[k as keyof typeof v]])), keys.filter((k) => k !== "name") as never);
@@ -871,6 +879,8 @@ export async function updateGuestInfo(bookingId: string, _: FormState, form: For
   if (!b || !canEditTravellers(user, b)) return { error: "Bạn không có quyền" };
   const parsed = GuestInfoSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
+  const clash = keepNewer(form, GuestInfoSchema, parsed.data, pickOf(b, ["flightsInfo", "visaInfo", "dietary", "otherNotes"]));
+  if (clash) return clash;
   const diff = describeGuestInfoChanges(b, parsed.data);
   if (diff.length === 0) return { ok: true };
   const query = await q();
@@ -894,6 +904,8 @@ export async function updateOpsInfo(bookingId: string, _: FormState, form: FormD
   if (!b || !canOperateBooking(user, b)) return { error: "Bạn không có quyền" };
   const parsed = OpsInfoSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
+  const clash = keepNewer(form, OpsInfoSchema, parsed.data, pickOf(b, ["bkkStatus", "cutOffDate", "vatNote"]));
+  if (clash) return clash;
   await updateRow(await q(), "booking", b.id, nullify(parsed.data, ["bkkStatus", "cutOffDate", "vatNote"]));
   await audit(user.id, "booking", b.id, "ops_info", parsed.data);
   touch(b.id);
@@ -943,8 +955,11 @@ export async function completeOps(bookingId: string, opts: { /** Đã xem các d
     const [row] = await t("SELECT * FROM app.booking WHERE id = $1 FOR UPDATE", [b.id]);
     const now = row && fromRow<Booking>(row);
     if (!now || now.status !== b.status || now.opsStatus !== b.opsStatus || EDIT_KEYS.some((k) => !sameVal(editOf(now)[k], editOf(b)[k]))) throw new PayError("Booking vừa thay đổi — tải lại trang");
-    const [cost] = await t<{ n: number }>("SELECT coalesce(sum(unit_price * quantity), 0) AS n FROM app.ops_service WHERE booking_id = $1 AND status <> 'CANCELLED'", [b.id]);
-    if (Math.abs(Number(cost.n) - opsCost(rowsOf(d.services, "bookingId", b.id))) >= 1) throw new PayError("Chi phí vừa được sửa — tải lại trang");
+    // Gồm chi khác gắn booking (Kế toán ghi ở Thu chi)
+    const [c] = await t<{ cost: number }>(
+      `SELECT (SELECT coalesce(sum(unit_price * quantity), 0) FROM app.ops_service WHERE booking_id = $1 AND status <> 'CANCELLED')
+            + (SELECT coalesce(sum(amount), 0) FROM app.fin_txn WHERE booking_id = $1 AND kind = 'EXPENSE' AND voided_at IS NULL AND NOT needs_confirm) AS cost`, [b.id]);
+    if (Math.abs(Number(c.cost) - v.finance.cost) > 0.5) throw new PayError("Chi phí vừa được sửa — tải lại trang");
     await updateRow(t, "booking", b.id, { opsStatus: "COMPLETED", opsCompletedAt: todayISO(), opsCompletedById: user.id, commissionSnapshot: snapshot, closeSnapshot: JSON.stringify(closeSnapshot) });
     await insertRow(t, "ops_log", { bookingId: b.id, date: todayISO(), content: `Hoàn tất tour (${user.name})`, byId: user.id });
     await notifySales(t, b, user, b.status === "CANCELLED" ? `${user.name} đã hoàn tất tour (booking huỷ) — huỷ xong với NCC` : `${user.name} đã hoàn tất tour — hoa hồng đã chốt`);

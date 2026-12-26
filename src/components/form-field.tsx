@@ -22,11 +22,8 @@ export function Field({
 }) {
   return (
     <div className={cn("space-y-1.5", className)} data-invalid={error ? "" : undefined}>
-      {info ? (
-        <div className="flex items-center"><Label htmlFor={htmlFor}>{label}</Label><InfoTip>{info}</InfoTip></div>
-      ) : (
-        <Label htmlFor={htmlFor}>{label}</Label>
-      )}
+      {/* Hàng nhãn cao bằng nhau dù có ⓘ hay không: các ô cạnh nhau thẳng hàng */}
+      <div className="flex min-h-5 items-center"><Label htmlFor={htmlFor}>{label}</Label>{info && <InfoTip>{info}</InfoTip>}</div>
       {children}
       {error ? <p className="text-xs text-destructive">{error}</p> : hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
     </div>

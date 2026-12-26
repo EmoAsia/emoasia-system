@@ -83,7 +83,7 @@ export async function PaymentsPanel({
           <StatCard {...m.refund} tone={finance.refundDue > 0 ? "bad" : "good"} />
         </> : <>
           <StatCard {...m.due} tone={finance.receivable > 0 || finance.overpaid > 0 ? "warn" : "good"} />
-          <StatCard label="Đợt sắp tới" value={nextDue ? fmtDate(nextDue.dueDate) : "—"} hint={nextDue && `${nextDue.label} · ${fmtInv(nextDue.currency, nextDue.owed)}`} tone={nextDue && nextDue.dueDate < today ? "warn" : undefined} />
+          <StatCard label={nextDue && nextDue.dueDate < today ? "Đợt quá hạn" : "Đợt sắp tới"} value={nextDue ? fmtDate(nextDue.dueDate) : "—"} hint={nextDue && `${nextDue.label} · ${fmtInv(nextDue.currency, nextDue.owed)}`} tone={nextDue && nextDue.dueDate < today ? "bad" : undefined} />
         </>}
       </div>
       <Card>

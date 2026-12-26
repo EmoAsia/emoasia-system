@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { useFocusError } from "@/components/use-focus-error";
 import { guard } from "@/components/use-run";
+import { OPENED } from "@/lib/form-merge";
 import { cn } from "@/lib/utils";
 
 export type ActionState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; /** Lưu được nhưng có điều cần biết → toast cảnh báo */ notice?: string; /** Nút Mở trong toast đó */ noticeHref?: string };
@@ -24,9 +25,10 @@ export function toastNotice(st: Pick<ActionState, "notice" | "noticeHref">) {
  * Gửi form qua onSubmit thay vì `action=`: React 19 tự xoá trắng form sau mỗi lần gửi kiểu `action=`,
  * nên khi server báo lỗi người dùng mất hết dữ liệu đã nhập. Lưu thành công thì form vẫn được làm mới (đóng dialog / đổi key).
  */
-export const keepValues = (formAction: (f: FormData) => void) => (e: React.FormEvent<HTMLFormElement>) => {
+export const keepValues = (formAction: (f: FormData) => void, prepare?: (f: FormData) => void) => (e: React.FormEvent<HTMLFormElement>) => {
   e.preventDefault();
   const data = new FormData(e.currentTarget);
+  prepare?.(data);
   startTransition(() => formAction(data));
 };
 
@@ -225,13 +227,16 @@ function InnerForm({
   const again = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   const draft = useDraft(formRef, draftKey, opId, setOpId);
+  // Giá trị lúc mở: server biết ô nào mình thật sự sửa, không đè ô người khác vừa đổi (`keepNewer`)
+  const opened = useRef("");
+  useEffect(() => { if (formRef.current) opened.current = JSON.stringify(Object.fromEntries([...new FormData(formRef.current)].filter(([, v]) => typeof v === "string"))); }, []);
   useFocusError(formRef, state.fieldErrors);
   useEffect(() => {
     if (state.ok) { draft.clear(); onDone(state, again.current); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
   return (
-    <form ref={formRef} onSubmit={keepValues(formAction)} onInput={draft.onInput} onChange={draft.onInput} className={cn("grid gap-4", className)}>
+    <form ref={formRef} onSubmit={keepValues(formAction, (f) => f.set(OPENED, opened.current))} onInput={draft.onInput} onChange={draft.onInput} className={cn("grid gap-4", className)}>
       {draft.saved && (
         <div role="status" className="col-span-full flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
           <span>Có bản nhập dở lúc {new Date(draft.saved.at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</span>

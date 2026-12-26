@@ -15,6 +15,7 @@ import {
 } from "@/lib/domain/suppliers";
 import { canChangeSupplierCode, canEditSuppliers, canManageSupplierBank, canManageSupplierStatus, canVerifySupplierBank } from "@/lib/rbac";
 import { notifyRoles } from "@/lib/data/trip-notify";
+import { keepNewer, pickOf } from "@/lib/form-merge";
 import { requireUser } from "@/lib/session";
 
 const opt = z.string().trim().max(2000).transform((v) => v || null);
@@ -54,6 +55,8 @@ export async function saveSupplier(id: string | undefined, _: ActionState, form:
   const old = id ? d.suppliers.find((s) => s.id === id) : undefined;
   if (id && !old) return { error: "Không tìm thấy" };
   const v = p.data;
+  const clash = old && keepNewer(form, SupplierSchema, v, pickOf(old, ["name", "legalName", "taxCode", "address", "website", "paymentTerms", "note", "cityId", "currency", "paymentMethod", "paymentDays", "depositPct", "rating", "star", "status"]));
+  if (clash) return clash;
   if (d.suppliers.some((s) => s.id !== id && supplierKey(s.name) === supplierKey(v.name))) return { fieldErrors: { name: "Đã có nhà cung cấp tên này" } };
 
   const cities = await citiesData();
@@ -145,12 +148,14 @@ export async function saveContact(supplierId: string, contactId: string | null, 
   if (!(await supplierOf(supplierId))) return { error: "Không tìm thấy NCC" };
   const p = ContactSchema.safeParse(Object.fromEntries(form));
   if (!p.success) return errors(p.error);
+  const old = contactId ? (await supplierExtras()).contacts.find((x) => x.id === contactId && x.supplierId === supplierId) : undefined;
+  if (contactId && !old) return { error: "Không tìm thấy" };
+  const clash = old && keepNewer(form, ContactSchema, p.data, pickOf(old, ["name", "role", "phone", "email", "whatsapp", "note"]));
+  if (clash) return clash;
   const q = (await sql()).query;
   const v = { ...p.data, isPrimary: p.data.isPrimary === "on" };
   if (v.isPrimary) await q("UPDATE app.supplier_contact SET is_primary = false WHERE supplier_id = $1", [supplierId]);
   if (contactId) {
-    const ok = await q("SELECT 1 FROM app.supplier_contact WHERE id = $1 AND supplier_id = $2", [contactId, supplierId]);
-    if (!ok.length) return { error: "Không tìm thấy" };
     await updateRow(q, "supplier_contact", contactId, v);
   } else {
     const n = await q<{ n: number }>("SELECT count(*)::int AS n FROM app.supplier_contact WHERE supplier_id = $1", [supplierId]);
@@ -187,9 +192,11 @@ export async function saveBank(supplierId: string, bankId: string | null, _: Act
   if (!s) return { error: "Không tìm thấy NCC" };
   const p = BankSchema.safeParse(Object.fromEntries(form));
   if (!p.success) return errors(p.error);
-  const v = { ...p.data, accountNo: p.data.accountNo.replace(/\s+/g, " "), isDefault: p.data.isDefault === "on" };
   const old = bankId ? (await supplierExtras()).banks.find((b) => b.id === bankId && b.supplierId === supplierId) : undefined;
   if (bankId && !old) return { error: "Không tìm thấy" };
+  const clash = old && keepNewer(form, BankSchema, p.data, pickOf(old, ["bankName", "accountNo", "accountName", "branch", "note", "currency"]));
+  if (clash) return clash;
+  const v = { ...p.data, accountNo: p.data.accountNo.replace(/\s+/g, " "), isDefault: p.data.isDefault === "on" };
   const changed = !old || old.accountNo !== v.accountNo || old.bankName !== v.bankName || (old.accountName ?? null) !== v.accountName;
   const fresh = { enteredById: user.id, verifiedById: null, verifiedAt: null };
   let nid = bankId;
@@ -255,15 +262,18 @@ export async function saveContract(supplierId: string, contractId: string | null
   if (!s) return { error: "Không tìm thấy NCC" };
   const p = ContractSchema.safeParse(Object.fromEntries(form));
   if (!p.success) return errors(p.error);
+  const all = (await supplierExtras()).contracts;
+  const old = contractId ? all.find((c) => c.id === contractId && c.supplierId === supplierId) : undefined;
+  if (contractId && !old) return { error: "Không tìm thấy" };
+  const clash = old && keepNewer(form, ContractSchema, p.data, pickOf(old, ["title", "fileUrl", "cancellationPolicy", "childPolicy", "note", "validFrom", "validTo", "currency", "active"]));
+  if (clash) return clash;
   if (p.data.validTo < p.data.validFrom) return { fieldErrors: { validTo: "Ngày kết thúc trước ngày bắt đầu" } };
   const code = p.data.code ?? `${s.code}-${p.data.validFrom.slice(0, 4)}`;
   if (!SUPPLIER_CODE_RE.test(code)) return { fieldErrors: { code: "Mã chỉ gồm chữ in hoa, số, - và _" } };
-  const all = (await supplierExtras()).contracts;
   if (all.some((c) => c.id !== contractId && c.code.toUpperCase() === code)) return { fieldErrors: { code: "Mã hợp đồng đã có" } };
-  const v = { ...p.data, code, active: contractId ? p.data.active === "on" : true };
+  const v = { ...p.data, code, active: contractId ? !!p.data.active : true };
   const q = (await sql()).query;
   if (contractId) {
-    if (!all.some((c) => c.id === contractId && c.supplierId === supplierId)) return { error: "Không tìm thấy" };
     await updateRow(q, "supplier_contract", contractId, v);
   } else {
     await insertRow(q, "supplier_contract", { supplierId, ...v });

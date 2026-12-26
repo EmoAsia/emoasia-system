@@ -19,6 +19,7 @@ import { confirmCustomerPayments } from "@/app/actions/payment-confirm";
 import * as PR from "@/app/actions/payment-requests";
 import * as RF from "@/app/actions/refunds";
 import { bookingMoney } from "@/lib/booking-money";
+import { refundForm } from "@/lib/data/customer-pay";
 import { ledgerView } from "@/lib/data/finance-ledger";
 import { prepaidFunds } from "@/lib/data/funds";
 import { allBookingViews, computeView, db } from "@/lib/data/repo";
@@ -31,7 +32,9 @@ import { opsCost } from "@/lib/domain/finance";
 import { guideAdvances, guideCover, guideSettle } from "@/lib/domain/finance/guide";
 import { inTourReport, monthlyReport, tourMonth, tourProfit } from "@/lib/domain/finance/reports";
 import { fundBalances, inAccountCurrency, isLive, TXN_SIGN } from "@/lib/domain/finance/txn";
+import { priceGap } from "@/lib/domain/invoice";
 import { monthFigures } from "@/lib/domain/overview";
+import { vndPerUnit } from "@/lib/domain/receivable";
 import { isOutstanding, supplierLines, supplierOverpaid } from "@/lib/domain/supplier-ledger";
 import type { User } from "@/lib/domain/types";
 import { bookingInvoiceCalcs, invoiceDocData } from "@/lib/invoice-view";
@@ -56,6 +59,10 @@ const customerPays = (b: string, amount: number, o: Record<string, unknown> = {}
 const usd = (fxRate: number) => ({ currency: "USD", fxRate, accountId: wise });
 const pay = (b: string, sv: string, amount: number, o = {}) => as(U.acc, () => BK.paySupplier(b, sv, {}, fd({ date: D, amount, confirmUnverified: "on", accountId: bank, ...o })));
 const cancel = (b: string, fee: number) => as(U.sales, () => cancelBooking(b, {}, fd({ reason: "PLAN", fee })));
+const edit = async (id: string, o: Record<string, unknown>) => {
+  const x = (await db()).bookings.find((y) => y.id === id)!;
+  return as(U.boss, () => BK.updateBooking(id, {}, fd({ code: x.code, customerName: x.customerName, closedAt: x.closedAt, adults: x.adults, children: x.children, landTourVN: x.landTourVN, landTourIntl: x.landTourIntl, airfare: x.airfare, currency: x.currency ?? "VND", fxRate: x.fxRate ?? 1, startDate: x.startDate, endDate: x.endDate, ...o })));
+};
 const lastTxn = async (b: string, kind: string) => (await db()).finTxns.filter((t) => t.bookingId === b && t.kind === kind && !t.voidedAt).sort((x, y) => (x.createdAt ?? "").localeCompare(y.createdAt ?? "")).at(-1)!;
 const lastReq = async (b: string) => (await q<{ id: string; kind: string; status: string; amount: number }>("SELECT p.id, p.kind, p.status, p.amount FROM app.payment_request p JOIN app.payment_request_line l ON l.request_id = p.id WHERE l.booking_id = $1 ORDER BY p.requested_at DESC LIMIT 1", [b]))[0];
 const near = (a: number, b: number, what: string, tol = 1) => expect(Math.abs(a - b), `${what}: ${a} ≠ ${b}`).toBeLessThanOrEqual(tol);
@@ -74,7 +81,7 @@ async function screens(id: string) {
   // Khách còn nợ: Dashboard sales · Dashboard kế toán · Tài chính, Công nợ · Tổng quan booking / Thu
   const ar = receivables(f.dues, D);
   near(ar.reduce((t, x) => t + x.amount, 0), f.receivable, "Công nợ khách ↔ booking");
-  near(salesFigures([v], [], D.slice(0, 7)).receivable, f.receivable, "Dashboard ↔ booking");
+  near(salesFigures([v], [], D.slice(0, 7), D).receivable, f.receivable, "Dashboard ↔ booking");
   near(overdueDues([v]).amount, ar.filter((x) => x.daysOverdue > 0).reduce((t, x) => t + x.amount, 0), "Quá hạn Dashboard ↔ Công nợ");
   // Đã thu = tiền khách trong sổ thu chi = theo tỷ giá hợp đồng + chênh tỷ giá
   near(f.paid, sum(["CUSTOMER_IN"]) - sum(["CUSTOMER_REFUND"]), "Đã thu ↔ Sổ thu chi");
@@ -99,18 +106,18 @@ async function screens(id: string) {
     near(ov.profitEnding, tour.profit, "Tổng quan ↔ Lãi tour: lãi");
   }
   near(tour.profit, f.profit, "Lãi tour ↔ booking");
-  if (b.status !== "CANCELLED") near(v.commission.profit, f.profit, "Hoa hồng ↔ booking");
+  if (b.status !== "CANCELLED") near(v.commission.profit, v.commission.noCost ? 0 : f.profit, "Hoa hồng ↔ booking");
 
   // Tiền thật ra / vào quỹ = lãi + chênh tỷ giá + các khoản còn treo
   const held = guideAdvances(txns).reduce((t, g) => t + g.outstanding, 0);
-  const cash = txns.reduce((t, x) => t + (x.accountId ? TXN_SIGN[x.kind] * x.amount : 0), 0);
+  const cash = txns.reduce((t, x) => t + (x.kind === "CUSTOMER_IN" && x.resourceId ? 0 : TXN_SIGN[x.kind] * x.amount), 0); // guide thu hộ: tiền ở guide, chưa vào quỹ
   const services = d.services.filter((s) => s.bookingId === id);
   const hang = f.credited - (f.revenue - (f.extraIncome ?? 0)) + (opsCost(services) - f.supplierPaid);
   near(cash, f.profit + f.fxDiff + hang - held, "Tiền trong quỹ ↔ lãi + khoản còn treo", 2);
 
   // Khách mở link invoice
   const invoices = bookingInvoiceCalcs(b, d.customerInvoices, d.payments, D).filter((x) => x.inv.status !== "VOID").map((x) => invoiceDocData(x, b, D, undefined, f.dues));
-  if (invoices.length === 1 && b.status !== "CANCELLED") {
+  if (invoices.length === 1 && b.status !== "CANCELLED" && !priceGap(invoices[0].calc.total * vndPerUnit(b, d.customerInvoices.find((x) => x.invoiceNo === invoices[0].invoiceNo)!), f.price)) {
     const c = invoices[0].calc;
     expect(c.paidInFull, "Link khách báo đủ ↔ booking hết nợ").toBe(f.receivable === 0);
   }
@@ -138,6 +145,12 @@ beforeAll(async () => {
   wise = await insert("fin_account", { name: "MF Wise", kind: "GATEWAY", currency: "USD", active: true });
   guide = await insert("resource", { kind: "GUIDE", name: "MF Guide" });
 }, 120_000);
+
+describe("dữ liệu mẫu", () => {
+  it("booking mẫu ở mọi chặng: các màn khớp nhau", async () => {
+    for (const b of (await db()).bookings.filter((x) => !x.code.startsWith("MF-"))) await screens(b.id).catch((e) => { throw new Error(`${b.bookingNo} ${b.customerName}: ${e.message}`); });
+  });
+});
 
 describe("tiền khách", () => {
   it("(1) booking USD thu đủ USD ở hai tỷ giá, ngân hàng trừ phí", async () => {
@@ -200,8 +213,12 @@ describe("tiền khách", () => {
     expect([s.f.revenue, s.f.refundDue, s.f.receivable, s.f.fxDiff]).toEqual([400 * 26_000, 600 * 26_000, 0, -1000 * 1000]);
     expect(await as(U.ops, () => OP.resolveCancel(b, sv, 3 * M))).toEqual({ refund: 0 });
     expect(await as(U.sales, () => RF.refundCustomer(b, {}, fd({ currency: "USD", originalAmount: 600, fxRate: 25_500, note: "Hoàn huỷ tour", payeeInfo: "Wise" })))).toEqual(ok);
-    expect((await screens(b)).f.refundDue).toBe(600 * 26_000); // mới đề nghị, tiền chưa đi
+    s = await screens(b);
+    expect(s.f.refundDue).toBe(600 * 26_000); // mới đề nghị, tiền chưa đi
     const req = await lastReq(b);
+    // Đã đề nghị đủ 600 USD (tỷ giá hoàn khác tỷ giá booking): nút Hoàn tiền không mời hoàn thêm phần lệch tỷ giá
+    const form = async (open: { amount: number; currency: "VND" | "USD"; originalAmount?: number }[]) => refundForm(await db(), U.acc, s.b, s.f, D, open).amount;
+    expect([await form([]), await form([{ amount: 600 * 25_500, currency: "USD", originalAmount: 600 }])]).toEqual([600, undefined]);
     expect(await as(U.acc, () => PR.markPaid([req.id], { date: D, accountId: wise }))).toEqual({ count: 1 });
     s = await screens(b);
     expect([s.f.refundDue, s.f.revenue, s.f.profit, s.f.supplierDue]).toEqual([0, 400 * 26_000, 400 * 26_000 - 3 * M, 3 * M]);
@@ -287,8 +304,7 @@ describe("tiền NCC", () => {
     await as(U.acc, () => customerPays(b, 12 * M));
     await pay(b, x, 4 * M);
     const before = await screens(b);
-    const form = { code: before.b.code, customerName: before.b.customerName, closedAt: before.b.closedAt, adults: 2, children: 0, landTourVN: 40 * M, landTourIntl: 0, airfare: 0, currency: "VND", fxRate: 1, startDate: addDays(D, 50), endDate: addDays(D, 54), shiftServices: "on" };
-    expect(await as(U.boss, () => BK.updateBooking(b, {}, fd(form)))).toMatchObject(ok);
+    expect(await edit(b, { startDate: addDays(D, 50), endDate: addDays(D, 54) })).toMatchObject(ok);
     const s = await screens(b);
     expect([s.f.receivable, s.f.supplierDue, s.f.supplierPaid, s.f.profit]).toEqual([before.f.receivable, 6 * M, 4 * M, before.f.profit]);
     expect(s.services.map((z) => z.date)).toEqual([addDays(D, 50)]);
@@ -319,6 +335,19 @@ describe("tiền guide", () => {
     expect(await as(U.acc, async () => PR.markPaid([(await lastReq(b)).id], { date: D, accountId: bank }))).toEqual({ count: 1 });
     s = await screens(b);
     expect([s.held, s.f.supplierDue, s.cash, Math.round(s.f.profit)]).toEqual([0, 0, 32_800_000, 32_800_000]);
+  });
+
+  it("(6a) thu hộ sales báo, Kế toán chưa xác nhận: tiền đã ở tay guide nên không chi bù / trả thẳng thêm phần đó", async () => {
+    const b = await booking(), cong = await guideLine(b, 5 * M, "GUIDE"), an = await guideLine(b, M, "MEAL");
+    await as(U.sales, () => customerPays(b, 4 * M, { accountId: `guide:${guide}` }));
+    expect((await pay(b, cong, 3 * M)).fieldErrors?.amount).toContain("thu hộ chờ xác nhận");
+    const settle = (amount: number) => as(U.ops, () => GS.settleGuide(b, guide, { date: D, held: 0, items: [{ serviceId: cong, due: 5 * M, actual: 5 * M }, { serviceId: an, due: M, actual: M }], extras: [], topUp: { amount, payeeInfo: "Tiền mặt" } }));
+    expect((await settle(6 * M)).error).toContain("2.000.000đ");
+    expect(await settle(2 * M)).toEqual(ok);
+    await as(U.acc, async () => PR.markPaid([(await lastReq(b)).id], { date: D, accountId: bank }));
+    await as(U.acc, async () => confirmCustomerPayments([{ id: (await lastTxn(b, "CUSTOMER_IN")).id }]));
+    const s = await screens(b);
+    expect([s.held, s.f.supplierDue, s.f.paid, s.cash]).toEqual([0, 0, 4 * M, -2 * M]);
   });
 
   it("(6b) quyết toán dư: hoàn ứng về quỹ, tiền ra đúng bằng thực chi", async () => {
@@ -436,4 +465,88 @@ describe("huỷ giao dịch", () => {
       expect(await figures(b), `${name}: huỷ xong`).toEqual(before);
     }
   });
+});
+
+describe("bấm ngẫu nhiên", () => {
+  /** Chuỗi thao tác cố định theo số seed; dò sâu hơn: `FUZZ_SEED=1000 FUZZ_RUNS=300 npx vitest run tests/money-flow-db.test.ts -t ngẫu` */
+  it("sau mỗi thao tác tiền mọi màn vẫn khớp; huỷ hết giao dịch thì mọi số về 0", async () => {
+    const env = (k: string, v: number) => Number(process.env[k] ?? v);
+    for (let run = env("FUZZ_SEED", 1), end = run + env("FUZZ_RUNS", 4); run < end; run++) {
+      let r = run * 7919 + 13;
+      const rnd = () => (r = (r * 1103515245 + 12345) % 2147483648) / 2147483648;
+      const pick = <T,>(xs: T[]): T => xs[Math.floor(rnd() * xs.length)];
+      const inUsd = rnd() < 0.5, over = rnd() < 0.4, ncc = await insert("supplier", { name: `MF NCC ${++n}`, code: `MFR${n}` });
+      const b = await booking({ ...(inUsd ? { currency: "USD", fxRate: 25_000 + Math.floor(rnd() * 20) * 100, landTourVN: 1000 + Math.floor(rnd() * 3000) } : { landTourVN: (20 + Math.floor(rnd() * 60)) * M + Math.floor(rnd() * 1000) }), adults: 1 + Math.floor(rnd() * 5), ...(over ? { startDate: addDays(D, -5), endDate: addDays(D, -1) } : {}) });
+      for (let i = 0; i < 3; i++) await service(b, (1 + Math.floor(rnd() * 12)) * M, { supplierId: pick([ncc, sup2]) });
+      await guideLine(b, 2 * M, "TICKET");
+      await guideLine(b, 4 * M, "GUIDE");
+      const now = async () => { const d = await db(); return { d, b: d.bookings.find((x) => x.id === b)!, sv: d.services.filter((x) => x.bookingId === b), tx: d.finTxns.filter((t) => t.bookingId === b && !t.voidedAt) }; };
+      const asked = async (...st: string[]) => (await q<{ id: string }>("SELECT DISTINCT p.id FROM app.payment_request p JOIN app.payment_request_line l ON l.request_id = p.id WHERE l.booking_id = $1 AND p.status = ANY($2::text[])", [b, st]))[0]?.id;
+      const vnd = () => (1 + Math.floor(rnd() * 15)) * M, dollars = () => 50 + Math.floor(rnd() * 900), some = async () => pick((await now()).sv);
+      const other = async (kind: "EXPENSE" | "INCOME") => { const { d, b: x } = await now(); return FI.saveTxn({}, fd({ kind, date: D, amount: M, bookingCode: x.bookingNo, accountId: bank, categoryId: d.finCategories.find((c) => c.active && c.direction === (kind === "EXPENSE" ? "OUT" : "IN"))!.id })); };
+      const voidOf = (t: { id: string; kind: string; batchId?: string }) => as(U.boss, () => FI.voidTxn(t.batchId ? (t.kind === "SUPPLIER_PAY" ? { batchId: t.batchId } : { id: t.batchId }) : { id: t.id }, "nhầm"));
+      const acts: Record<string, () => Promise<unknown>> = {
+        "khách trả VND": () => as(U.acc, () => customerPays(b, vnd())),
+        "khách trả USD": () => as(U.acc, () => customerPays(b, dollars(), usd(24_500 + Math.floor(rnd() * 15) * 100))),
+        "sales báo": () => as(U.sales, () => (rnd() < 0.5 ? customerPays(b, vnd()) : customerPays(b, dollars(), usd(25_000)))),
+        "guide thu hộ": () => as(pick([U.acc, U.sales]), () => customerPays(b, vnd(), { accountId: `guide:${guide}` })),
+        "xác nhận": async () => {
+          const t = (await now()).tx.find((x) => x.needsConfirm);
+          const said = t && (t.currency === "USD" ? t.originalAmount! : t.amount);
+          return t && as(U.acc, () => confirmCustomerPayments([{ id: t.id, accountId: t.currency === "USD" ? wise : bank, received: rnd() < 0.5 ? Math.round(said! * 0.98) : said, ...(t.currency === "USD" ? { fxRate: 24_900 } : {}), short: pick(["FEE", "UNDERPAID"] as const) }]));
+        },
+        "hoàn khách": () => as(U.acc, () => RF.refundCustomer(b, {}, fd({ note: "hoàn", confirm: "on", ...(rnd() < 0.5 ? { currency: "VND", originalAmount: vnd(), accountId: bank } : { currency: "USD", originalAmount: dollars(), fxRate: 25_600, accountId: wise }) }))),
+        "đề nghị hoàn": () => as(U.sales, () => RF.refundCustomer(b, {}, fd({ currency: "VND", originalAmount: vnd(), note: "hoàn", payeeInfo: "x" }))),
+        "lập lệnh": async () => { const id = await asked("PENDING"); return id && as(U.acc, () => PR.markOrdered([id], { confirmUnverified: true })); },
+        "đã chi": async () => { const id = await asked("PENDING", "ORDERED"); return id && as(U.acc, () => PR.markPaid([id], { date: D, accountId: bank, confirmUnverified: true }, rnd() < 0.3)); },
+        "từ chối": async () => { const id = await asked("PENDING", "ORDERED"); return id && as(U.acc, () => PR.rejectRequests([id], "x")); },
+        "trả NCC": async () => { const x = await some(); return pay(b, x.id, Math.max(1, Math.round(x.unitPrice * x.quantity * pick([0.3, 0.5, 1])))); },
+        "trả bằng trả trước": async () => { const p = prepaidFunds((await now()).d).get(ncc), x = (await now()).sv.find((y) => y.supplierId === ncc); return p && x && pay(b, x.id, M, { accountId: p.id }); },
+        "đề nghị NCC": async () => { const x = await some(); return as(U.ops, () => PR.createPaymentRequest({ kind: "DEPOSIT", items: [{ serviceId: x.id, amount: Math.max(1, Math.round(x.unitPrice * x.quantity * pick([0.3, 1]))) }] })); },
+        "huỷ dịch vụ": async () => { const x = await some(); return as(U.ops, () => BK.patchServices(b, [x.id], { status: "CANCELLED", cancelFee: pick([0, 0.5, 2]) * M })); },
+        "sửa giá": async () => { const x = await some(); return as(U.ops, () => BK.patchServices(b, [x.id], { unitPrice: Math.round(x.unitPrice * pick([0.5, 1.2])) })); },
+        "NCC hoàn": async () => { const { d, sv } = await now(), x = sv.find((y) => y.supplierId && d.supplierPayments.some((p) => p.opsServiceId === y.id)); return x && as(pick([U.acc, U.ops]), () => RF.saveSupplierRefund(x.id, {}, fd({ amount: pick([0.3, 1, 2]) * M, date: D, accountId: pick([bank, "prepaid"]) }))); },
+        "tạm ứng": () => as(pick([U.acc, U.ops]), () => GS.advanceGuide(b, {}, fd({ resourceId: guide, amount: pick([1, 3]) * M, date: D, accountId: bank }))),
+        "quyết toán": async () => {
+          const { d, tx } = await now(), held = guideAdvances(tx).find((g) => g.resourceId === guide)?.outstanding ?? 0;
+          const items = guideSettle(guide, b, d).mine.filter(() => rnd() < 0.7).map((l) => ({ serviceId: l.service.id, due: l.left, actual: Math.round(l.left * pick([1, 1, 1.1])) }));
+          const left = Math.round(held - items.reduce((t, x) => t + x.actual, 0));
+          return as(U.acc, () => GS.settleGuide(b, guide, { date: D, held, items, extras: [], ...(left > 0 ? { giveBack: { amount: left, accountId: bank } } : left < 0 ? { topUp: { amount: -left, accountId: bank } } : {}) }));
+        },
+        "chi khác": () => as(U.acc, () => other("EXPENSE")),
+        "thu khác": () => as(U.acc, () => other("INCOME")),
+        "đổi giá bán": async () => edit(b, { landTourVN: Math.round((await now()).b.landTourVN * pick([0.8, 1.1])), ...(inUsd && rnd() < 0.3 ? { fxRate: 25_800 } : {}) }),
+        "dời ngày": async () => { const x = (await now()).b, by = pick([-2, 3]); return edit(b, { startDate: addDays(x.startDate, by), endDate: addDays(x.endDate, by) }); },
+        "huỷ booking": () => cancel(b, Math.floor(rnd() * 5) * (inUsd ? 50 : M)),
+        "khôi phục": () => as(U.sales, () => restoreBooking(b)),
+        "xong với NCC": async () => { const x = (await now()).sv.find((y) => y.pendingAction === "CANCEL"); return x && as(U.ops, () => OP.resolveCancel(b, x.id, pick([0, 1]) * M)); },
+        "hoàn tất": () => as(U.ops, () => BK.completeOps(b, { zeroOk: true })),
+        "mở lại": () => as(U.ops, () => BK.reopenOps(b, {}, fd({ reason: "x" }))),
+        "tạo invoice": () => as(U.sales, () => IV.createInvoice(b, pick(["USD", "VND"] as const))),
+        "huỷ invoice": async () => { const x = (await now()).d.customerInvoices.find((i) => i.bookingId === b && i.status !== "VOID"); return x && as(U.sales, () => IV.voidInvoice(x.id, true)); },
+        "huỷ khoản": async () => { const { tx } = await now(); return tx.length ? voidOf(pick(tx)) : undefined; },
+      };
+      const log = [`seed ${run} ${inUsd ? "USD" : "VND"}`];
+      try {
+        for (let i = 0; i < 25; i++) {
+          const name = pick(Object.keys(acts));
+          log.push(name);
+          await acts[name](); // bị từ chối cũng được, miễn số không lệch
+          await screens(b);
+        }
+        if ((await now()).b.opsStatus === "COMPLETED") await acts["mở lại"]();
+        // Khoản đã hoàn / đã dùng thì bị chặn tới khi khoản sau nó được huỷ
+        for (let left = (await now()).tx; left.length; left = (await now()).tx) {
+          const why: string[] = [];
+          for (const t of left) { const v = await voidOf(t); if (v.ok) break; why.push(`${t.kind}: ${v.error}`); }
+          expect(why.length, `không huỷ được: ${why.join(" | ")}`).toBeLessThan(left.length);
+          await screens(b);
+        }
+        const s = await screens(b);
+        expect([s.f.paid, s.f.supplierPaid, s.f.supplierOver, s.held, s.cash]).toEqual([0, 0, 0, 0, 0]);
+      } catch (e) {
+        throw new Error(`${log.join(" → ")}\n${(e as Error).message}`, { cause: e });
+      }
+    }
+  }, 600_000);
 });
