@@ -121,10 +121,10 @@ export async function listChatLeads(f: { status?: ChatLeadStatus | "ALL" | "DONE
   if (rows.length === 0) return [];
   const [staff, ads, tagMap] = await Promise.all([pancakeStaffMap(), adInfoMap(rows.map((r) => str(r.ad_id))), pancakeTagMap()]);
   const msgs = await s.query(
-    `SELECT conversation_id, from_customer, sender_name, body, (attachments IS NOT NULL AND attachments <> '[]'::jsonb) AS has_att, ${ts("sent_at")} AS sent_at
-       FROM (SELECT m.*, row_number() OVER (PARTITION BY m.conversation_id ORDER BY m.sent_at DESC) AS rn
+    `SELECT conversation_id, from_customer, sender_name, body, (attachments IS NOT NULL AND attachments <> '[]'::jsonb) AS has_att, ${ts("x.sent_at")} AS sent_at
+       FROM (SELECT m.*, row_number() OVER (PARTITION BY m.conversation_id ORDER BY m.sent_at DESC, m.id DESC) AS rn
                FROM app.chat_message m WHERE m.conversation_id = ANY($1::uuid[])) x
-      WHERE rn <= 8 ORDER BY sent_at`,
+      WHERE rn <= 8 ORDER BY x.sent_at, x.id`,
     [rows.map((r) => r.id)],
   );
   const msgsOf = new Map<unknown, typeof msgs>();

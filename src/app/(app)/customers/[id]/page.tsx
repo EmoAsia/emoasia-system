@@ -15,9 +15,9 @@ import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
 import { money } from "@/lib/format";
 import { hasChatChannels } from "@/lib/integrations/leads";
-import { can, canEditCustomer, canMergeCustomers, canSeeBooking, canSeeRequest, canSeeTrip, canViewCustomers, chatLeadScope, isSalesTeam } from "@/lib/rbac";
+import { can, canEditCustomer, canMergeCustomers, canSeeBooking, canSeeTrip, canViewCustomers, chatLeadScope, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
-import { bookingUrl, leadUrl } from "@/lib/trip-nav";
+import { tripUrl } from "@/lib/trip-nav";
 import { NewBookingDialog } from "../../bookings/new-booking-dialog";
 import { NewRequestDialog } from "../../requests/new-request-dialog";
 import { DeleteCustomerButton, EditCustomerDialog, MergeCustomerDialog } from "./customer-actions";
@@ -126,7 +126,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                   <TableBody>
                     {rows.map(({ r, b, stage, price }) => (
                       <TableRow key={r.id}>
-                        <TableCell className="px-4"><Link href={b && canSeeBooking(user, b) ? bookingUrl(b) : canSeeRequest(user, r) ? leadUrl(r) : "#"} className="font-mono text-[13px] hover:underline">{b?.code ?? r.code ?? "—"}</Link></TableCell>
+                        <TableCell className="px-4"><Link href={tripUrl(r, b, !!b && canSeeBooking(user, b))} className="font-mono text-[13px] hover:underline">{b?.code ?? r.code ?? "—"}</Link></TableCell>
                         <TableCell>{fmtDate(r.receivedAt)}</TableCell>
                         <TableCell>{b ? fmtDate(b.startDate) : r.travelStart ? fmtDate(r.travelStart) : r.travelDateText ?? "—"}</TableCell>
                         <TableCell>{users.get(b?.salesId ?? r.salesId ?? "")?.name ?? "—"}</TableCell>
