@@ -7,6 +7,7 @@ import { Meter, Pill, Section } from "@/components/lean";
 import { Button } from "@/components/ui/button";
 import { otherTripsOf } from "@/lib/data/customers";
 import { computeView, db } from "@/lib/data/repo";
+import { visibleCommission } from "@/lib/domain/commission";
 import { headCount, partyText } from "@/lib/domain/guests";
 import { returningLabel } from "@/lib/domain/customer";
 import { paymentForm } from "@/lib/data/customer-pay";
@@ -22,7 +23,7 @@ import { quotesEnabled } from "@/lib/features";
 import type { BookingFinance } from "@/lib/domain/finance";
 import { CANCEL_REASON_LABEL } from "@/lib/domain/booking-state";
 import { money, pct } from "@/lib/format";
-import { canEditBookingSales, canRecordPayment, canSeeProfit, canViewBookingQuotes, canViewCustomers } from "@/lib/rbac";
+import { can, canEditBookingSales, canRecordPayment, canSeeProfit, canViewBookingQuotes, canViewCustomers } from "@/lib/rbac";
 import { bookingQuoteUrl, bookingUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
 import { TripOverviewDays, TripParts } from "./trip-parts";
@@ -47,6 +48,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
   const r = b.requestId ? d.requests.find((x) => x.id === b.requestId) : undefined;
   const { finance: f, commission: c } = computeView(d, b, today);
   const showProfit = canSeeProfit(user, b);
+  const share = visibleCommission(c, user.id, can(user, "commission.view_all"));
   const payOk = canRecordPayment(user, b);
   const editBk = canEditBookingSales(user, b);
   const customer = r?.customerId ? d.customers.find((x) => x.id === r.customerId) : undefined;
@@ -94,14 +96,14 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
               <Num {...m.price} />
               <Num {...m.paid} cls={f.paid > 0 ? "text-emerald-700" : undefined} />
               <Num {...m.due} cls={f.overdue > 0 ? "text-rose-700" : f.receivable > 0 || f.overpaid > 0 ? "text-amber-700" : "text-emerald-700"} />
-              {showProfit && f.cost <= 0 && b.opsStatus !== "COMPLETED" ? (
+              {showProfit && c.noCost ? (
                 <Num label="Lợi nhuận tạm tính" value={<span className="text-base font-normal text-muted-foreground">Chưa có chi phí</span>} />
               ) : showProfit ? (
                 <Num
                   label={b.opsStatus === "COMPLETED" ? "Lợi nhuận" : "Lợi nhuận tạm tính"}
                   value={<>{money(f.profit)} <span className="text-sm font-normal text-muted-foreground">{pct(f.marginPct)}</span></>}
                   cls={f.marginFlag === "LOW" ? "text-rose-700" : undefined}
-                  hint={c.state === "NONE" ? undefined : `HH T${fmtMonth(c.month)}: ${money(c.main.amount + (c.support?.amount ?? 0))} · ${c.state === "FINAL" ? "đã chốt" : "tạm tính"}`}
+                  hint={share && `HH T${fmtMonth(c.month)}: ${money(share.total)} · ${c.state === "FINAL" ? "đã chốt" : "tạm tính"}`}
                 />
               ) : (
                 <Num label="Chi phí" value={money(f.cost)} />

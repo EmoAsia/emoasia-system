@@ -69,6 +69,22 @@ describe("cùng lúc", () => {
     }
   });
 
+  it("hoàn tất tour đúng lúc người khác sửa giá / thêm chi: số chụp luôn bằng chi phí trên phiếu", async () => {
+    const cat = (await db()).finCategories.find((c) => c.direction === "OUT" && c.active)!.id;
+    for (let i = 0; i < 6; i++) {
+      const b = await booking({ startDate: "2026-12-01", endDate: "2026-12-05" }), s = await service(b);
+      const no = (await q<{ no: string }>("SELECT booking_no AS no FROM app.booking WHERE id = $1", [b]))[0].no;
+      await actAs(U.admin.id, () => Promise.all([
+        run(BK.patchServices(b, [s], { unitPrice: 1_500_000 })), run(BK.completeOps(b)), run(BK.patchServices(b, [s], { note: "x" })),
+        run(FI.saveTxn({}, fd({ kind: "EXPENSE", date: "2026-12-20", amount: 200_000, bookingCode: no, categoryId: cat, accountId: fund }))),
+      ]));
+      const [r] = await q<{ snap: { cost: number } | null; cost: number }>(
+        `SELECT close_snapshot AS snap, (SELECT sum(unit_price * quantity) FROM app.ops_service WHERE booking_id = b.id AND status <> 'CANCELLED')
+           + coalesce((SELECT sum(amount) FROM app.fin_txn WHERE booking_id = b.id AND kind = 'EXPENSE' AND voided_at IS NULL), 0) AS cost FROM app.booking b WHERE id = $1`, [b]);
+      if (r.snap) expect(r.snap.cost).toBe(Number(r.cost));
+    }
+  });
+
   it("nhiều người huỷ dòng Guide cùng lúc: không cạn kết nối (pool 5)", async () => {
     const xs = await Promise.all(Array.from({ length: 12 }, async () => { const b = await booking(); return [b, await service(b, { category: "GUIDE", supplierId: null, resourceId: guide, pendingAction: "CANCEL" })] as const; }));
     const rs = await actAs(U.admin.id, () => Promise.all(xs.map(([b, s]) => run(OP.resolveCancel(b, s, 0)))));

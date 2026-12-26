@@ -17,7 +17,7 @@ import { guideCover } from "@/lib/domain/finance/guide";
 import { isOutstanding, supplierLines } from "@/lib/domain/supplier-ledger";
 import { cashflowWeeks, receivables, type Receivable } from "@/lib/domain/cashflow";
 import { diffDays, fmtDate } from "@/lib/domain/dates";
-import { balancesByHolder, fundBalances, isPrepaid } from "@/lib/domain/finance/txn";
+import { cashOnHand } from "@/lib/domain/finance/txn";
 import { moneyShort } from "@/lib/format";
 import { showNum } from "@/lib/num-text";
 import { cn } from "@/lib/utils";
@@ -50,10 +50,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
 
   // Dòng tiền
   // Tiền đang có: chỉ người xem được sổ / báo cáo tháng (có số dư quỹ)
-  const funds = tabs.includes("txns") || tabs.includes("monthly") ? d.finAccounts.filter((a) => a.active && !isPrepaid(a)) : [];
-  const cash = balancesByHolder(fundBalances(funds, d.finTxns, d.settings.usdRate), d.settings.usdRate).total;
-  const inCur = (c: "VND" | "USD") => Object.entries(cash.cells).filter(([k]) => k.endsWith(c)).reduce((t, [, n]) => t + n, 0);
-  const weeks = cashflowWeeks(ar, ap, today, 8, cash.totalVnd);
+  const cash = cashOnHand(tabs.includes("txns") || tabs.includes("monthly") ? d.finAccounts : [], d.finTxns, d.settings.usdRate);
+  const weeks = cashflowWeeks(ar, ap, today, 8, cash.total);
   const maxFlow = Math.max(1, ...weeks.map((w) => Math.max(w.inflow, w.outflow)));
   const in30 = ar.filter((x) => diffDays(today, x.dueDate) <= 30).reduce((t, x) => t + x.amount, 0);
   const out30 = ap.filter((x) => diffDays(today, x.dueDate) <= 30).reduce((t, x) => t + x.amount, 0);
@@ -71,8 +69,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       />
       <PageBody>
         <FinanceNav tabs={tabs} active="overview" />
-        <div className={cn("grid gap-4 sm:grid-cols-2", funds.length ? "xl:grid-cols-5" : "xl:grid-cols-4")}>
-          {funds.length > 0 && <StatCard label="Tiền đang có" value={moneyShort(cash.totalVnd)} tone={cash.totalVnd < 0 ? "bad" : undefined} hint={inCur("USD") ? <>{moneyShort(inCur("VND"))} VND + {showNum(inCur("USD"), "USD")} USD</> : `${funds.length} quỹ`} info="Tổng số dư các quỹ, USD quy theo tỷ giá Thông số; không gồm tiền trả trước ở NCC và khoản chưa ghi quỹ." />}
+        <div className={cn("grid gap-4 sm:grid-cols-2", cash.funds ? "xl:grid-cols-5" : "xl:grid-cols-4")}>
+          {cash.funds > 0 && <StatCard label="Tiền đang có" value={moneyShort(cash.total)} tone={cash.total < 0 ? "bad" : undefined} hint={cash.usd ? <>{moneyShort(cash.vnd)} VND + {showNum(cash.usd, "USD")} USD</> : `${cash.funds} quỹ`} info="Tổng số dư các quỹ, USD quy theo tỷ giá Thông số; không gồm tiền trả trước ở NCC và khoản chưa ghi quỹ." />}
           <StatCard label="Khách còn phải trả" value={moneyShort(arTotal)} hint={`${arRows.length} booking`} />
           <StatCard label="Quá hạn thu" value={moneyShort(arTotal - byBucket.get("CURRENT")!)} tone={arTotal - byBucket.get("CURRENT")! > 0 ? "bad" : "good"} hint={`${arRows.filter((r) => r.worst > 0).length} booking quá hạn`} />
           <StatCard label="Còn phải trả NCC" value={moneyShort(apTotal)} hint={<>Quá hạn {moneyShort(apOverdue)}</>} tone={apOverdue > 0 ? "warn" : undefined} />
@@ -93,7 +91,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           <TabsContent value="cash">
             <Card>
               <CardHeader>
-                <CardTitle>Dòng tiền dự kiến<InfoTip>Thu = các đợt khách còn phải trả theo hạn · Chi = phải trả NCC theo ngày dịch vụ. Khoản quá hạn tính vào tuần này. {funds.length ? "Số dư dự kiến = tiền đang có + thu − chi luỹ kế." : "Luỹ kế tính từ hôm nay, chưa gồm số dư tài khoản."}</InfoTip></CardTitle>
+                <CardTitle>Dòng tiền dự kiến<InfoTip>Thu = các đợt khách còn phải trả theo hạn · Chi = phải trả NCC theo ngày dịch vụ. Khoản quá hạn tính vào tuần này. {cash.funds ? "Số dư dự kiến = tiền đang có + thu − chi luỹ kế." : "Luỹ kế tính từ hôm nay, chưa gồm số dư tài khoản."}</InfoTip></CardTitle>
               </CardHeader>
               <CardContent className="px-0">
                 <Table>
@@ -104,7 +102,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                       <TableHead className="text-right">Thu</TableHead>
                       <TableHead className="text-right">Chi</TableHead>
                       <TableHead className="text-right">Chênh lệch</TableHead>
-                      <TableHead className="pr-6 text-right">{funds.length ? "Số dư dự kiến" : "Luỹ kế"}</TableHead>
+                      <TableHead className="pr-6 text-right">{cash.funds ? "Số dư dự kiến" : "Luỹ kế"}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>

@@ -26,6 +26,7 @@ import { Contact } from "@/components/contact";
 import { otherTripsOf } from "@/lib/data/customers";
 import { computeView, db, withQuotes } from "@/lib/data/repo";
 import { CANCEL_REASON_LABEL, holdLate, holdText, isHolding, isReleased } from "@/lib/domain/booking-state";
+import { visibleCommission } from "@/lib/domain/commission";
 import { addDays, diffDays, fmtDate, fmtMonth, todayISO, vnDay } from "@/lib/domain/dates";
 import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
 import { priceHint } from "@/lib/domain/finance";
@@ -147,6 +148,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
   const qUrl = (rv: number) => (b ? bookingQuoteUrl(b, rv) : leadQuoteUrl(r, rv));
   const editBk = b ? canEditBookingSales(user, b) : false;
   const showProfit = b ? canSeeProfit(user, b) : false;
+  const share = view && visibleCommission(view.commission, user.id, can(user, "commission.view_all"));
   const payOk = b ? canRecordPayment(user, b) : false;
   const programDoc = b ? programDocOf(b, docs, quotes) : undefined;
   const bkFlights = b ? d.flights.filter((x) => x.bookingId === b.id) : [];
@@ -259,13 +261,13 @@ export async function TripView({ id, section, scope, content, quoteId }: {
                     value={<span className={cn(overdue ? "text-rose-700" : view.finance.receivable > 0 && "text-amber-700")}>{money(view.finance.receivable)}</span>}
                     hint={overdue ? <span className="text-rose-700">Quá hạn {diffDays(overdue.dueDate, today)} ngày</span> : nextDue && view.finance.receivable > 0 ? <>Đợt tới {fmtDate(nextDue.dueDate)}</> : undefined}
                   />
-                  {showProfit && view.finance.cost <= 0 && b?.opsStatus !== "COMPLETED" ? (
+                  {showProfit && view.commission.noCost ? (
                     <Stat label="Lợi nhuận" value={<span className="text-base font-normal text-muted-foreground">Chưa có chi phí</span>} />
                   ) : showProfit ? (
                     <Stat
                       label="Lợi nhuận"
                       value={<>{money(view.finance.profit)} <span className="text-xs font-normal text-muted-foreground">{pct(view.finance.marginPct)}</span></>}
-                      hint={<>HH T{fmtMonth(view.commission.month)}: {money(view.commission.main.amount + (view.commission.support?.amount ?? 0))} · {view.commission.state === "FINAL" ? "đã chốt" : "tạm tính"}</>}
+                      hint={share && <>HH T{fmtMonth(view.commission.month)}: {money(share.total)} · {view.commission.state === "FINAL" ? "đã chốt" : "tạm tính"}</>}
                     />
                   ) : (
                     <Stat label="Chi phí" value={money(view.finance.cost)} hint="Phiếu điều tour" />
@@ -352,7 +354,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
                   <span className="flex flex-wrap items-center gap-2">
                     Lịch sử follow-up
                     {r.quoteSentAt && <ToneBadge t="blue">Gửi báo giá {fmtDate(r.quoteSentAt)}</ToneBadge>}
-                    {closedLead && (bk ? <ToneBadge t="green">Đã chốt booking</ToneBadge> : <ToneBadge t="gray">Không chốt</ToneBadge>)}
+                    {closedLead && (r.status === "LOST" ? <ToneBadge t="gray">Không chốt</ToneBadge> : <ToneBadge t="green">Đã chốt booking</ToneBadge>)}
                   </span>
                 }
                 count={fus.length || undefined}
@@ -412,7 +414,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
                   info={b ? (
                     <>Chương trình của booking: bản chép từ báo giá đã chốt hoặc soạn ngay trong booking. Revision chính là lịch trình điều hành làm theo; giá bán, dịch vụ, invoice của booking sửa riêng. Lịch sử chào giá xem ở <Link href={leadUrl(r, "quotes")} className="underline">request gốc</Link>.</>
                   ) : bk ? (
-                    <>Lịch sử chào giá. Đã chốt — chương trình sửa ở <Link href={bookingUrl(bk, "quotes")} className="underline">booking {bk.bookingNo}</Link>.</>
+                    <>Lịch sử chào giá. Đã có booking — chương trình sửa ở <Link href={bookingUrl(bk, "quotes")} className="underline">booking {bk.bookingNo}</Link>.</>
                   ) : (
                     "Mỗi lần sửa sau khi đã gửi khách là một bản RV mới; bản đã gửi được khoá để giữ đúng giá đã báo."
                   )}

@@ -53,7 +53,7 @@ const bk = async (id: string) => (await getBooking(id))!;
 const pay = (who: User, b: string, date = T) => actAs(who.id, () => B.addPayment(b, {}, fd({ date, currency: "VND", originalAmount: "15000000", kind: "DEPOSIT", accountId: fund, confirm: "on" })));
 const figures = async () => {
   const d = await db(), views = await allBookingViews(T);
-  return { ...mySalesFigures(views, d.requests, U.sales.id, M), kpi: kpiRevenue(d.bookings, U.sales.id, M), bonus: kpiBonuses(d.bookings, d.kpiTiers).get(`${U.sales.id}|${M}`) ?? 0, month: monthFigures(views, M, T), funnel: requestFunnel(d.requests, M) };
+  return { ...mySalesFigures(views, d.requests, U.sales.id, M, T), kpi: kpiRevenue(d.bookings, U.sales.id, M), bonus: kpiBonuses(d.bookings, d.kpiTiers).get(`${U.sales.id}|${M}`) ?? 0, month: monthFigures(views, M, T), funnel: requestFunnel(d.requests, M) };
 };
 
 beforeAll(async () => {

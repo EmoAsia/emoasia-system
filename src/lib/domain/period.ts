@@ -60,3 +60,19 @@ export function shiftMonth(month: string, n: number): string {
 export function monthPeriodKey(month: string): PeriodKey {
   return `custom:${month}-01:${monthEnd(`${month}-01`)}`;
 }
+
+/** Tháng trên địa chỉ (?m=YYYY-MM); gõ sai dạng hoặc tháng 13 thì lấy `fallback` */
+export const parseMonth = (m: unknown, fallback: string): string => (typeof m === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(m) ? m : fallback);
+
+/**
+ * Kỳ trước để so số của một tháng: tháng đang chạy chỉ so tới cùng ngày của tháng trước (không thì đầu tháng nào cũng −90%),
+ * tháng đã qua so trọn tháng, tháng tương lai không so (null).
+ */
+export function prevPeriod(month: string, today: string): { range: [string, string]; label: string } | null {
+  const current = today.slice(0, 7);
+  if (month > current) return null;
+  const from = monthStart(`${month}-01`, -1), last = monthEnd(`${month}-01`, -1);
+  const sameDay = `${from.slice(0, 8)}${today.slice(8, 10)}`;
+  const to = month === current && sameDay < last ? sameDay : last;
+  return { range: [from, to], label: to === last ? `T${Number(from.slice(5, 7))}` : `1–${Number(to.slice(8))}/${Number(to.slice(5, 7))}` };
+}

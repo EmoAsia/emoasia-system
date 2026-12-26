@@ -274,7 +274,8 @@ export const defaultOption = (g: ProductGroup, pax: number, rules?: VehicleRule[
 /**
  * Đổi số khách: dòng xe đang dùng đúng loại xe gợi ý cũ → chuyển sang loại xe gợi ý mới (cùng dịch vụ).
  * `price` trả giá vốn của xe mới cho dòng đó (theo ngày + số khách mới); xe mới chưa có giá → 0 để màn báo thiếu giá,
- * không giữ giá xe nhỏ. Trả về chính mảng cũ nếu không đổi.
+ * không giữ giá xe nhỏ. `base` = giá danh mục của xe đang dùng: dòng sales đã cộng / bớt (dịp lễ, mặc cả) giữ tỉ lệ đó ở xe mới.
+ * Trả về chính mảng cũ nếu không đổi.
  */
 export function swapVehicles<L extends Pick<QuoteLine, "productId" | "category" | "name" | "unitCost" | "costManual">>(
   lines: L[],
@@ -283,6 +284,7 @@ export function swapVehicles<L extends Pick<QuoteLine, "productId" | "category" 
   paxAfter: number,
   price: (l: L, p: Product) => number | undefined,
   rules?: VehicleRule[],
+  base?: (l: L) => number | undefined,
 ): L[] {
   if (vehicleFor(paxBefore, rules).seats === vehicleFor(paxAfter, rules).seats) return lines;
   let changed = false;
@@ -301,7 +303,9 @@ export function swapVehicles<L extends Pick<QuoteLine, "productId" | "category" 
     const old = seatsInName(l.name);
     const auto = q === vehicleCount(paxBefore, old, rules) || q === vehicleCount(paxAfter, old, rules);
     const quantity = auto ? vehicleCount(paxAfter, seatsInName(name), rules) : q;
-    return { ...l, productId: next.product.id, name, unitCost: price(l, next.product) ?? 0, costManual: undefined, ...(q === undefined ? {} : { quantity }) };
+    const cost = price(l, next.product) ?? 0, before = l.costManual ? base?.(l) : undefined;
+    const unitCost = before ? Math.round((cost * l.unitCost) / before) : cost;
+    return { ...l, productId: next.product.id, name, unitCost, costManual: unitCost !== cost || undefined, ...(q === undefined ? {} : { quantity }) };
   });
   return changed ? out : lines;
 }

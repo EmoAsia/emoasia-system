@@ -176,6 +176,9 @@ export function canRecordPayment(user: User, b: Booking): boolean {
   return can(user, "booking.edit_any") || can(user, "finance.manage") || (user.role === "SALES" && b.salesId === user.id);
 }
 
+/** Trang Tổng quan (số tháng cả công ty / đội sales, request theo nguồn). Sales, điều hành xem số của mình ở Dashboard */
+export const canViewOverview = (user: User): boolean => can(user, "dashboard.company") || can(user, "dashboard.sales_team") || (user.active && user.role === "MARKETING");
+
 /** Quản lý tài chính (Kế toán / Quản lý / Quản trị): ghi thu chi, thấy và ghi mọi quỹ (quyết định 8.1) */
 export function canManageFinance(user: User): boolean {
   return can(user, "finance.manage");

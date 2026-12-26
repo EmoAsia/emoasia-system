@@ -37,7 +37,7 @@ Số tiền sau huỷ (`cancelMoney`, `bookingFinance`): doanh thu = phí huỷ 
 
 Bấm lại ⋯ › *Lý do & phí huỷ* để sửa. Import không huỷ / khôi phục booking có sẵn.
 
-**Khôi phục**: dòng còn Cần huỷ và dòng huỷ luôn trở lại như trước; dòng đã huỷ xong với NCC về Chưa đặt. Code đã cấp cho booking khác thì phải đổi code trước.
+**Khôi phục**: dòng còn Cần huỷ và dòng huỷ luôn trở lại như trước; dòng đã huỷ xong với NCC về Chưa đặt. Code đã cấp cho booking khác thì phải đổi code trước. Đề nghị hoàn tiền huỷ còn chờ lập lệnh tự rút, đã lập lệnh thì báo Kế toán dừng.
 
 **Hoàn tất** booking huỷ: cho phép khi không còn dòng Cần huỷ và không còn tiền khách chờ xác nhận (không cần có dịch vụ nào).
 

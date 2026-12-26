@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { unpackRows, type PackedRows } from "@/lib/pack-rows";
 import { ChevronDown } from "lucide-react";
 import { toast } from "sonner";
-import type { ColumnDef } from "@tanstack/react-table";
+import type { ColumnDef, FilterFn } from "@tanstack/react-table";
 import { BulkAssign } from "@/components/bulk-assign";
 import { assignRequestSales } from "@/app/actions/requests";
 import { DataTable, type QuickFilter, type RowGroup, type TodoItem } from "@/components/data-table";
@@ -28,7 +28,7 @@ import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { LOST_CODES, LOST_LABEL, lostText, type LostCode } from "@/lib/domain/lost";
 import { paxText } from "@/lib/domain/pax-range";
 import { QUOTE_STATE_LABEL, type QuoteState } from "@/lib/domain/quote";
-import { DUE_GROUP_LABEL, DUE_GROUPS, dueGroup, dueOrder, isOpenRequest as OPEN, isQuoted, nextAction } from "@/lib/domain/request-list";
+import { DUE_GROUP_LABEL, DUE_GROUPS, dueGroup, dueOrder, isOpenRequest as OPEN, isQuoted, isWon, nextAction } from "@/lib/domain/request-list";
 import { leadUrl } from "@/lib/trip-nav";
 import { REQUEST_STATUSES, type RequestStatus } from "@/lib/domain/types";
 
@@ -110,6 +110,9 @@ const TAB_TEST: Record<TabKey, (r: RequestRow) => boolean> = {
 
 const inTab = (r: RequestRow, t: TabKey) => TAB_TEST[t](r);
 
+/** Lọc theo cột có thể trống: "none" = dòng chưa có giá trị */
+const orNone = (of: (r: RequestRow) => string): FilterFn<RequestRow> => (row, _id, v) => !v || v === "__all" || (of(row.original) || "none") === v;
+
 type GroupKey = "due" | "sales" | "none";
 const GROUP_KEYS: GroupKey[] = ["due", "sales", "none"];
 
@@ -124,6 +127,8 @@ function quickFilters(today: string): QuickFilter<RequestRow>[] {
     { key: "fu_due", label: "Follow-up đến hạn", test: (r) => followUpDue(r, today) },
     { key: "quote_wait", label: "Báo giá chờ khách", test: (r) => OPEN(r) && (r.quoteState === "SENT" || r.quoteState === "VIEWED") },
     { key: "hold", label: HOLD_REQUEST_LABEL, test: (r) => !!r.holdUntil },
+    // Link từ phễu ở Tổng quan: chốt mà booking không huỷ
+    { key: "won", label: "Chốt, không tính booking huỷ", test: isWon },
     { key: "past", label: "Đã qua ngày đến", test: (r) => OPEN(r) && r.travelIsDate && r.travel < today },
     { key: "cold", label: `Nguội trên ${COLD_DAYS} ngày`, test: (r) => OPEN(r) && isCold(r, today) },
   ];
@@ -376,7 +381,7 @@ export function RequestsTable({
         );
       },
     },
-    { accessorKey: "salesId", header: "Sales", meta: { label: "Sales" }, sortingFn: (a, b) => a.original.salesName.localeCompare(b.original.salesName, "vi"), cell: ({ row }) => <SalesCell r={row.original} options={salesOptions} /> },
+    { accessorKey: "salesId", header: "Sales", meta: { label: "Sales" }, filterFn: orNone((r) => r.salesId), sortingFn: (a, b) => a.original.salesName.localeCompare(b.original.salesName, "vi"), cell: ({ row }) => <SalesCell r={row.original} options={salesOptions} /> },
     {
       accessorKey: "travel",
       header: "Ngày đến",
@@ -443,6 +448,7 @@ export function RequestsTable({
       accessorKey: "source",
       header: "Nguồn",
       meta: { label: "Nguồn" },
+      filterFn: orNone((r) => r.source),
       cell: ({ getValue }) => (getValue() ? <span className="rounded bg-muted px-1.5 text-[11px] leading-[18px] whitespace-nowrap text-muted-foreground">{getValue() as string}</span> : null),
     },
     {
@@ -530,9 +536,9 @@ export function RequestsTable({
         initialSorting={[{ id: "receivedAt", desc: true }]}
         initialHidden={{ salesId: showSales, adId: showAds }}
         facets={[
-          ...(showSales ? [{ columnId: "salesId", label: "Sales", options: mineFirst }] : []),
+          ...(showSales ? [{ columnId: "salesId", label: "Sales", options: [...mineFirst, { value: "none", label: "Chưa chia sales" }] }] : []),
           ...(tab === "lost" ? [{ columnId: "lostCode", label: "Lý do", options: LOST_CODES.map((c) => ({ value: c, label: LOST_LABEL[c] })) }] : []),
-          { columnId: "source", label: "Nguồn", options: sources.map((s) => ({ value: s, label: s })) },
+          { columnId: "source", label: "Nguồn", options: [...sources.map((s) => ({ value: s, label: s })), { value: "none", label: "Không rõ" }] },
           ...(tab === "won" || tab === "lost" ? [] : [{ columnId: "status", label: "Trạng thái", options: REQUEST_STATUSES.filter((s) => tab === "all" || OPEN({ status: s })).map((s) => ({ value: s, label: REQUEST_STATUS_LABEL[s] })) }]),
           ...(showQuotes ? [{ columnId: "quoteState", label: "Báo giá", options: (Object.keys(QUOTE_STATE_LABEL) as QuoteState[]).map((s) => ({ value: s, label: QUOTE_STATE_LABEL[s] })) }] : []),
           ...(has("nextFollowUpAt") ? [{ columnId: "nextFollowUpAt", label: "Follow-up", options: Object.entries(FOLLOW_UP_STATE_LABEL).map(([value, label]) => ({ value, label })) }] : []),
