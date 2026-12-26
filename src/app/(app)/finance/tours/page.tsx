@@ -1,19 +1,19 @@
 import Link from "next/link";
+import { Download } from "lucide-react";
 import { FinanceNav } from "../_lib/finance-nav";
 import { financePage } from "../_lib/context";
+import { tourRows } from "../_lib/tour-rows";
 import { InfoTip } from "@/components/info-tip";
 import { chipCls } from "@/components/lean";
 import { MonthPicker } from "@/components/month-picker";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { ToneBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { computeView } from "@/lib/data/repo";
 import { fmtDate } from "@/lib/domain/dates";
-import { inTourReport, tourMonth, tourProfit } from "@/lib/domain/finance/reports";
 import { money, moneyShort } from "@/lib/format";
-import { canSeeBooking } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Lãi tour · Tài chính" };
@@ -22,21 +22,12 @@ export const dynamic = "force-dynamic";
 export default async function ToursProfitPage({ searchParams }: { searchParams: Promise<{ m?: string; st?: string }> }) {
   const { user, d, tabs, today } = await financePage("tours");
   const sp = await searchParams;
-  const thisMonth = today.slice(0, 7);
-  const month = sp.m && /^\d{4}-\d{2}$/.test(sp.m) ? sp.m : thisMonth;
-  const st = sp.st === "closed" || sp.st === "open" ? sp.st : "";
+  const thisMonth = today.slice(0, 7), { month, st, rows } = tourRows(d, user, today, sp);
   const users = new Map(d.users.map((u) => [u.id, u.name]));
-  const rows = d.bookings
-    .filter((b) => canSeeBooking(user, b) && tourMonth(b) === month)
-    .map((b) => ({ b, f: computeView(d, b, today).finance }))
-    .filter(({ b, f }) => inTourReport(b, f, today))
-    .map(({ b, f }) => tourProfit(b, f))
-    .filter((p) => (st === "closed" ? p.closed : st === "open" ? !p.closed : true))
-    .sort((a, b) => a.booking.endDate.localeCompare(b.booking.endDate));
   const sum = rows.reduce((t, r) => ({ revenue: t.revenue + r.revenue, cost: t.cost + r.cost, profit: t.profit + r.profit, paidSup: t.paidSup + r.supplierPaid }), { revenue: 0, cost: 0, profit: 0, paidSup: 0 });
   return (
     <>
-      <PageHeader title="Tài chính" info="Theo tháng kết thúc tour. Booking đã huỷ tính vào tháng huỷ: doanh thu là phí huỷ giữ lại, chi phí là phí huỷ NCC." actions={<MonthPicker value={month} current={thisMonth} />} />
+      <PageHeader title="Tài chính" info="Theo tháng kết thúc tour. Booking đã huỷ tính vào tháng huỷ: doanh thu là phí huỷ giữ lại, chi phí là phí huỷ NCC." actions={<><MonthPicker value={month} current={thisMonth} /><Button asChild variant="outline" size="sm"><a href={`/api/finance/report?t=tours&m=${month}&st=${st}`}><Download /> Excel</a></Button></>} />
       <PageBody>
         <FinanceNav tabs={tabs} active="tours" />
         <nav aria-label="Trạng thái" className="flex gap-1.5">
