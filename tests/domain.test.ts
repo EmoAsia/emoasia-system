@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildTourCode, checkTourCode, nameToken, salesTag } from "@/lib/domain/code";
-import { bookingCommission, visibleCommission, DEFAULT_KPI_TIERS, kpiRevenue, kpiTier } from "@/lib/domain/commission";
+import { bookingCommission, changeRates, visibleCommission, DEFAULT_KPI_TIERS, kpiRevenue, kpiTier } from "@/lib/domain/commission";
 import { bookingFinance, canCompleteOps, minMarginFor } from "@/lib/domain/finance";
 import type { Booking, OpsService, Settings, User } from "@/lib/domain/types";
 
@@ -68,6 +68,22 @@ describe("tài chính & hoa hồng — đối chiếu số liệu sheet Manage B
     expect(c.main.amount).toBeCloseTo(10_170, 2);
     expect(c.state).toBe("FINAL");
     expect(c.month).toBe("2025-12");
+  });
+
+  it("đổi tỷ lệ: booking chốt trước giữ tỷ lệ cũ, chốt sau theo tỷ lệ mới; chọn lùi ngày = sửa lại", () => {
+    const u = users.get("s5")!; // 8 / 5 / 3
+    const raised: User = { ...u, rateSolo: 0.1, rateHistory: changeRates(u, { solo: 0.1, main: 0.05, support: 0.03 }, "2026-07-01") };
+    const amount = (x: User, closedAt: string) => {
+      const b = booking({ salesId: "s5", landTourVN: 20_000_000, closedAt, endDate: "2026-12-15" });
+      return Math.round(bookingCommission(b, bookingFinance(b, [svc(10_000_000)], [], [], settings, "2026-11-30"), new Map([[x.id, x]])).main.amount);
+    };
+    expect([amount(raised, "2026-06-30"), amount(raised, "2026-07-01")]).toEqual([800_000, 1_000_000]);
+    const again: User = { ...raised, rateSolo: 0.12, rateHistory: changeRates(raised, { solo: 0.12, main: 0.05, support: 0.03 }, "2026-09-01") };
+    expect(["2026-06-30", "2026-08-31", "2026-09-01"].map((d) => amount(again, d))).toEqual([800_000, 1_000_000, 1_200_000]);
+    // nhập nhầm 12, sửa thành 11 cùng ngày áp dụng: không thêm mốc thừa
+    expect(changeRates(again, { solo: 0.11, main: 0.05, support: 0.03 }, "2026-09-01")).toEqual(again.rateHistory);
+    // trả về tỷ lệ gốc từ mốc đầu: hết lịch sử
+    expect(changeRates(again, { solo: 0.08, main: 0.05, support: 0.03 }, "2026-07-01")).toEqual([]);
   });
 
   it("Booking mẫu 2 (cặp đôi s2 + s5): 593.399 và 356.039,64", () => {

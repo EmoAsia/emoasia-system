@@ -9,7 +9,8 @@ import { OpsStatusBadge, ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { fmtDate, fmtMonth } from "@/lib/domain/dates";
+import { ratesAt } from "@/lib/domain/commission";
+import { fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { money, moneyShort, pct } from "@/lib/format";
 import { monthHref } from "@/lib/list-view";
 import { canManageBusinessSettings } from "@/lib/rbac";
@@ -69,7 +70,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
               <TableBody>
                 {sales.map(({ s, revenue, tier, main, support, pending, paid, bonus, noEmployee, check }) => (
                   <TableRow key={s.id}>
-                    <TableCell className="px-6 font-medium">{s.name}<div className="text-xs font-normal text-muted-foreground">{s.salesCode} · solo {pct(s.rateSolo * 100)}</div></TableCell>
+                    <TableCell className="px-6 font-medium">{s.name}<div className="text-xs font-normal text-muted-foreground">{s.salesCode} · solo {pct(ratesAt(s, todayISO()).solo * 100)}</div></TableCell>
                     <TableCell className="text-right tabular-nums">{money(revenue)}</TableCell>
                     <TableCell>{tier ? <ToneBadge t="green">{tier.name}</ToneBadge> : <ToneBadge t="gray">Chưa đạt</ToneBadge>}</TableCell>
                     <TableCell className="text-right tabular-nums">

@@ -60,7 +60,7 @@ export async function handOverEmail(userId: string, _: FormState, form: FormData
     // Mật khẩu, WhatsApp, kết nối AI là của người cũ → không chép
     const newId = await insertRow(q, "app_user", {
       name: v.newName, email: old.email, role: old.role, teams: old.teams ?? [], salesCode: old.salesCode, codeTag: old.codeTag, whatsapp: v.whatsapp,
-      rateSolo: old.rateSolo, ratePairMain: old.ratePairMain, ratePairSub: old.ratePairSub, kpiTarget: old.kpiTarget, loginMethods: old.loginMethods, active: true,
+      rateSolo: old.rateSolo, ratePairMain: old.ratePairMain, ratePairSub: old.ratePairSub, rateHistory: JSON.stringify(old.rateHistory ?? []), kpiTarget: old.kpiTarget, loginMethods: old.loginMethods, active: true,
     });
     const staff = v.moveStaff ? await q<{ id: string }>("UPDATE app.pancake_staff SET user_id = $2, updated_at = now() WHERE user_id = $1 RETURNING id", [old.id, newId]) : [];
     const target = v.requestsTo === "new" ? newId : to?.id;
