@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { singleGuestsOf, type Quote, type QuoteLine } from "@/lib/domain/quote";
 import { opsServicesFromQuote } from "@/lib/domain/quote-ops";
 import type { City } from "@/lib/domain/city";
+import type { Booking } from "@/lib/domain/types";
 import type { DB } from "./repo";
 import { insertMany, insertRow } from "./rows";
 import type { Query } from "./sql";
@@ -58,4 +59,11 @@ export function opsServicesForQuote(
     dayCities,
     { pax: Math.max(1, quote.adults + quote.children), rooms: quote.rooms, singles: singleGuestsOf(quote) },
   );
+}
+
+/** Dịch vụ của bản chính theo dòng báo giá: dòng mới trên phiếu điều tour lấy sẵn NCC + giá NCC như lúc chốt (`sendFormVersion`) */
+export function mainQuoteServices(d: DB, b: Pick<Booking, "acceptedQuoteId" | "startDate" | "adults" | "children">, cities: City[]) {
+  const q = d.quotes.find((x) => x.id === b.acceptedQuoteId);
+  const services = !q || q.pricingMode === "MANUAL" ? [] : opsServicesForQuote(d, q, d.quoteLines.filter((x) => x.quoteId === q.id), b.startDate, b.adults + b.children, cities);
+  return new Map(services.map((s) => [s.quoteLineId!, s]));
 }

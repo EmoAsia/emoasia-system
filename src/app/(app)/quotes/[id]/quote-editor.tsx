@@ -868,6 +868,7 @@ export function QuoteEditor({
     if (r.error) { toast.error(r.error); return; }
     setPushOpen(false);
     toast.success(`Đã gửi điều hành Booking form v${r.version}${price ? " · đã cập nhật giá bán" : ""}`);
+    if (r.notice) toast.warning(r.notice);
     setTickFull(false); setStudioFull(false); router.refresh();
   });
   // Booking · Chương trình: so với bản khách đã xác nhận / đã gửi

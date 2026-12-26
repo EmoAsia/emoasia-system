@@ -111,7 +111,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await insertMany(q, "product_price", seed.productPrices.map(remap));
     await insertMany(q, "supplier_product", seed.supplierProducts.map(remap));
     await insertMany(q, "request", seed.requests.map((r) => ({ ...remap(r), priority: !!r.priority, bookingId: undefined })));
-    await insertMany(q, "booking", seed.bookings.map((b) => ({ ...remap(b), currency: b.currency ?? "VND", fxRate: b.fxRate ?? 1, acceptedQuoteId: undefined, closeSnapshot: b.closeSnapshot ? JSON.stringify(b.closeSnapshot) : undefined })));
+    await insertMany(q, "booking", seed.bookings.map((b) => ({ ...remap(b), currency: b.currency ?? "VND", fxRate: b.fxRate ?? 1, acceptedQuoteId: undefined, closeSnapshot: b.closeSnapshot ? JSON.stringify(b.closeSnapshot) : undefined, cancelUndo: b.cancelUndo ? JSON.stringify(b.cancelUndo) : undefined })));
     await insertMany(q, "supplier_request", seed.supplierRequests.map(remap));
     for (const r of seed.requests.filter((x) => x.bookingId)) {
       await q("UPDATE app.request SET booking_id = $1 WHERE id = $2", [uuid(r.bookingId), uuid(r.id)]);

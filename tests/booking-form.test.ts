@@ -92,6 +92,17 @@ describe("Booking form — đổi revision chính", () => {
     expect(p.remove).toEqual(["b"]);
   });
 
+  it("thêm 1 ngày giữa tour: các dòng phía sau đổi ngày, không bỏ hết rồi thêm lại", () => {
+    const row = (d: string, name = "KS A") => ({ category: "HOTEL" as const, description: name, quantity: 1, date: d, checkOut: undefined });
+    const cur = [item("a", { ...row("2027-03-01"), quoteLineId: "q1" }), item("b", { ...row("2027-03-03", "KS B"), quoteLineId: "q2" }), item("c", { ...row("2027-03-05"), quoteLineId: "q3" })];
+    const p = planFormFromQuote(cur, [row("2027-03-01"), row("2027-03-02", "KS mới"), row("2027-03-04", "KS B"), row("2027-03-06")].map((x, i) => ({ ...x, quoteLineId: `n${i}` })));
+    expect(p.update).toEqual([
+      { id: "a", patch: { quoteLineId: "n0" } }, { id: "b", patch: { date: "2027-03-04", quoteLineId: "n2" } }, { id: "c", patch: { date: "2027-03-06", quoteLineId: "n3" } },
+    ]);
+    expect(p.add.map((x) => x.description)).toEqual(["KS mới"]);
+    expect(p.remove).toEqual([]);
+  });
+
   it("dòng từ phiếu → dòng Booking form không có ghi chú giá", () => {
     expect(formItemFromService({ ...svc("s", "a"), note: "Giá NCC 1,200 USD" }, 3)).toMatchObject({ note: undefined, sort: 3 });
   });

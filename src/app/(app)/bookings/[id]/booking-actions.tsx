@@ -8,6 +8,7 @@ import { BookingDatesFields } from "@/components/travel-dates-fields";
 import { TourCodeField, useTourCode, type CodeSales } from "@/components/tour-code-field";
 import { saleLock } from "@/lib/domain/booking-state";
 import { diffDays } from "@/lib/domain/dates";
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Pencil, Send, Trash2 } from "lucide-react";
@@ -26,11 +27,14 @@ import { BookingCurrencyFields } from "@/components/booking-currency-fields";
 import type { CheckItem } from "@/lib/domain/ops";
 import { money } from "@/lib/format";
 
-export function EditBookingDialog({ b, sales, codeLocked, priceLocked: noPrice, usdRate, canReassign }: { /** Được chuyển sales chính */ canReassign?: boolean; b: Booking; sales: ({ id: string; name: string } & CodeSales)[]; codeLocked: boolean; priceLocked?: boolean; usdRate: number }) {
+export function EditBookingDialog({ b, sales, codeLocked, priceLocked: noPrice, usdRate, canReassign, quotesHref }: { /** Được chuyển sales chính */ canReassign?: boolean; /** Mục Itinerary & Pricing: sales đổi giá sau khi gửi điều hành bằng RV mới */ quotesHref?: string; b: Booking; sales: ({ id: string; name: string } & CodeSales)[]; codeLocked: boolean; priceLocked?: boolean; usdRate: number }) {
   // Tour đã hoàn tất / booking đã huỷ: khoá ngày, số khách, giá với mọi vai trò; còn lại chỉ khoá giá sau khi gửi điều hành
   const lock = saleLock(b);
   const priceLocked = noPrice || !!lock;
   const lockHint = lock ?? (noPrice ? "Đã khoá sau khi gửi điều hành — nhờ Quản lý sửa" : undefined);
+  const priceHint = !lock && noPrice && quotesHref
+    ? <>Đã khoá sau khi gửi điều hành. Đổi giá: tạo RV mới ở <Link href={quotesHref} className="font-medium text-primary hover:underline">Itinerary &amp; Pricing</Link></>
+    : lockHint;
   const [currency, setCurrency] = useState<BookingCurrency>(b.currency ?? "VND");
   const [fx, setFx] = useState(String(b.currency === "USD" ? b.fxRate ?? usdRate : usdRate));
   // Giá trị lúc mở form: server chỉ ghi ô vừa đổi, không đè phần người khác sửa trong lúc form đang mở
@@ -55,7 +59,7 @@ export function EditBookingDialog({ b, sales, codeLocked, priceLocked: noPrice, 
           <BookingCurrencyFields currency={currency} onCurrency={setCurrency} fxRate={fx} onFxRate={setFx} errors={e} readOnly={priceLocked}
             companyRate={usdRate}
             hint={currency !== (b.currency ?? "VND") ? "Đổi tiền tệ không tự đổi số tiền bên dưới — nhập lại giá theo tiền tệ mới" : undefined} />
-          <Field label={`Land tour VN (${currency})`} htmlFor="landTourVN" error={e.landTourVN} hint={lockHint}><MoneyInput id="landTourVN" name="landTourVN" defaultValue={b.landTourVN} readOnly={priceLocked} /></Field>
+          <Field label={`Land tour VN (${currency})`} htmlFor="landTourVN" error={e.landTourVN} hint={priceHint}><MoneyInput id="landTourVN" name="landTourVN" defaultValue={b.landTourVN} readOnly={priceLocked} /></Field>
           <Field label={`Land tour nước ngoài (${currency})`} htmlFor="landTourIntl" error={e.landTourIntl}><MoneyInput id="landTourIntl" name="landTourIntl" defaultValue={b.landTourIntl} readOnly={priceLocked} /></Field>
           <Field label={`Vé máy bay — giá bán (${currency})`} htmlFor="airfare" error={e.airfare}><MoneyInput id="airfare" name="airfare" defaultValue={b.airfare} readOnly={priceLocked} /></Field>
           {canReassign && (

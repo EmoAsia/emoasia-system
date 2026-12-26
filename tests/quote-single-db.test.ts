@@ -68,8 +68,7 @@ describe("khách ở phòng đơn", () => {
     const rv2 = (await db()).quotes.find((x) => x.bookingId === b.id && x.revision === 2)!;
     expect(rv2.singleGuests).toBe(1);
     expect(await actAs(admin, () => setMainQuote(rv2.id, { services: true }))).toMatchObject({ ok: true });
-    const d3 = await db();
-    await (await sql()).tx((tx) => sendFormVersion(tx, d3.bookings.find((x) => x.id === b.id)!, admin, { services: d3.services, supplierPayments: d3.supplierPayments, quoteLines: d3.quoteLines }));
+    await (await sql()).tx((tx) => sendFormVersion(tx, b.id, admin));
     const d4 = await db();
     const rv2Lines = new Set(d4.quoteLines.filter((l) => l.quoteId === rv2.id).map((l) => l.id));
     const mine = d4.services.filter((s) => s.bookingId === b.id);
