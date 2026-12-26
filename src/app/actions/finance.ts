@@ -11,7 +11,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { editTxns, fundFixed, recordTxn, sentBefore, voidTxns, type TxnPatch } from "@/lib/data/fin-txn";
 import { ensurePrepaidFund, fundError } from "@/lib/data/funds";
-import { assertPayable, assertRefundable, assertSupplierRefund, guideHeld, lockBookings, PayError, txOrError } from "@/lib/data/pay-guard";
+import { assertPayable, assertRefundable, assertSupplierRefund, assertTourOpen, guideHeld, lockBookings, PayError, txOrError } from "@/lib/data/pay-guard";
 import { claimForOnlyInvoice } from "@/lib/data/customer-pay";
 import { rowsOf } from "@/lib/data/core-cache";
 import { audit, computeView, db } from "@/lib/data/repo";
@@ -159,6 +159,7 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
   if (odd && !confirmed(v.confirm, odd)) return { fieldErrors: { confirm: odd } };
   const s = await sql();
   const res = await txOrError(s, async (q) => {
+    if (bookingId && (v.kind === "EXPENSE" || v.kind === "INCOME")) await assertTourOpen(q, bookingId);
     if (sv && (v.kind === "SUPPLIER_PAY" || v.kind === "GUIDE_SPEND")) await assertPayable(q, [{ serviceId: sv.id, amount }], { byGuide: v.kind === "GUIDE_SPEND", withRequested: true });
     if (sv && v.kind === "SUPPLIER_REFUND") await assertSupplierRefund(q, sv.id, amount);
     if (v.kind === "CUSTOMER_REFUND") await assertRefundable(q, bookingId!, { amount, currency: v.currency, originalAmount: v.currency === "USD" ? v.amount : undefined });
@@ -310,6 +311,7 @@ export async function voidTxn(target: { id?: string; batchId?: string }, reason:
   const bookings = new Map(d.bookings.map((b) => [b.id, b]));
   const s = await sql();
   const res = await txOrError(s, async (q) => {
+    for (const id of new Set(ts.filter((t) => t.kind === "EXPENSE" || t.kind === "INCOME").map((t) => t.bookingId))) if (id) await assertTourOpen(q, id);
     const count = await voidTxns(q, ts.map((t) => t.id), user.id, why);
     if (!count) throw new PayError("Giao dịch vừa được người khác huỷ — tải lại trang");
     for (const bookingId of new Set(ts.map((t) => t.bookingId).filter((x): x is string => !!x))) {

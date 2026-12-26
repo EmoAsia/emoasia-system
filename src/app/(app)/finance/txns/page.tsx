@@ -67,7 +67,7 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
       tick: <LedgerTick ids={tickable(r)} label={`Chọn ${label}`} />,
       bookings: (
         <>
-          {r.bookings.slice(0, 3).map((b) => <div key={b.id}><Link href={`/bookings/${b.id}/${r.kind === "INCOME" || r.kind.startsWith("CUSTOMER") ? "payments" : "costs"}`} className="font-mono hover:underline" title={b.code}>{b.no}</Link> <span className="text-muted-foreground">{b.customer}</span></div>)}
+          {r.bookings.slice(0, 3).map((b) => <div key={b.id}><Link href={`/bookings/${b.id}/${r.kind.startsWith("CUSTOMER") ? "payments" : "costs"}`} className="font-mono hover:underline" title={b.code}>{b.no}</Link> <span className="text-muted-foreground">{b.customer}</span></div>)}
           {r.bookings.length > 3 && <div className="text-muted-foreground">+{r.bookings.length - 3} booking</div>}
         </>
       ),

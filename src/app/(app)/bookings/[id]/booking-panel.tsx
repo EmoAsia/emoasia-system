@@ -15,22 +15,22 @@ import { FinalConfirmationToggle, OpsOwnerSelect } from "./ops/ops-workflow";
 import { OpsTodo } from "./ops/service-cells";
 
 /** Phần của panel phải có ở mọi mục trong booking: Việc cần làm (từ lúc gửi điều hành) · Internal notes · Khách & lưu ý */
-export async function bookingPanel({ user, b, r, paid, noteCount, today }: { user: User; b: Booking; r?: Lead; paid: number; noteCount: number; today: string }): Promise<PanelSection[]> {
+export async function bookingPanel({ user, b, r, paid, awaiting, noteCount, today }: { user: User; b: Booking; r?: Lead; paid: number; awaiting: number; noteCount: number; today: string }): Promise<PanelSection[]> {
   const sent = b.opsStatus !== "NOT_SENT" && b.status !== "CANCELLED";
-  const open = sent && b.opsStatus !== "COMPLETED" ? (await checklistOf(b, paid, today)).filter((c) => !c.ok).length : 0;
+  const open = sent && b.opsStatus !== "COMPLETED" ? (await checklistOf(b, paid, awaiting, today)).filter((c) => !c.ok).length : 0;
   return [
-    ...(sent ? [{ id: "todo", icon: "todo", label: "Việc cần làm", count: open, tone: "warn", node: <DeparturePanel user={user} b={b} paid={paid} today={today} /> } satisfies PanelSection] : []),
+    ...(sent ? [{ id: "todo", icon: "todo", label: "Việc cần làm", count: open, tone: "warn", node: <DeparturePanel user={user} b={b} paid={paid} awaiting={awaiting} today={today} /> } satisfies PanelSection] : []),
     { id: "activity", icon: "activity", label: "Internal notes", count: noteCount, tone: "info", node: <TripActivity user={user} r={r} b={b} place="panel" /> },
     { id: "people", icon: "people", label: "Khách & lưu ý", notOnOverview: true, node: <GuestPanel user={user} b={b} r={r} /> },
   ];
 }
 
-async function checklistOf(b: Booking, paid: number, today: string) {
+async function checklistOf(b: Booking, paid: number, awaiting: number, today: string) {
   const d = await db();
   const supplierPaid = new Map<string, number>();
   for (const p of d.supplierPayments) supplierPaid.set(p.opsServiceId, (supplierPaid.get(p.opsServiceId) ?? 0) + p.amount);
   return departureChecklist({
-    booking: b, paid, supplierPaid, today,
+    booking: b, paid, awaiting, supplierPaid, today,
     travellers: d.travellers.filter((t) => t.bookingId === b.id),
     flights: d.flights.filter((x) => x.bookingId === b.id),
     services: d.services.filter((s) => s.bookingId === b.id),
@@ -38,10 +38,10 @@ async function checklistOf(b: Booking, paid: number, today: string) {
 }
 
 /** Việc còn lại (chữ tự do) + checklist trước khởi hành, việc chưa xong lên trước */
-export async function DeparturePanel({ user, b, paid, today }: { user: User; b: Booking; paid: number; today: string }) {
+export async function DeparturePanel({ user, b, paid, awaiting, today }: { user: User; b: Booking; paid: number; awaiting: number; today: string }) {
   const d = await db();
   const ops = canOperateBooking(user, b);
-  const list = [...(await checklistOf(b, paid, today))].sort((x, y) => Number(x.ok) - Number(y.ok));
+  const list = [...(await checklistOf(b, paid, awaiting, today))].sort((x, y) => Number(x.ok) - Number(y.ok));
   const left = diffDays(today, b.startDate);
   // Người đang phụ trách đã khoá / rời team vẫn hiện tên (không thì ô chọn hiện "Chưa phân công")
   const operators = d.users.filter((u) => isOpsTeam(u) || u.id === b.opsOwnerId).map((u) => ({ id: u.id, name: isOpsTeam(u) ? u.name : `${u.name} (không còn trong team Ops)` }));

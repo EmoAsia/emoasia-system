@@ -133,8 +133,8 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
                     <TableCell className="whitespace-nowrap">{names.get(b.salesId)}{b.supportSalesId && <div className="text-xs text-muted-foreground">+ {names.get(b.supportSalesId)}</div>}</TableCell>
                     <TableCell className="text-right tabular-nums">{money(f.price)}</TableCell>
                     <TableCell className="text-right tabular-nums">{money(f.cost)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{money(c.profit)}</TableCell>
-                    <TableCell className={cn("text-right tabular-nums", f.marginFlag === "HIGH" && "text-amber-700", f.marginFlag === "LOW" && "text-rose-700")}>{pct(f.marginPct)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{c.noCost ? <span className="text-muted-foreground">Chưa có chi phí</span> : money(c.profit)}</TableCell>
+                    <TableCell className={cn("text-right tabular-nums", f.marginFlag === "HIGH" && "text-amber-700", f.marginFlag === "LOW" && "text-rose-700")}>{c.noCost ? "—" : pct(f.marginPct)}</TableCell>
                     <TableCell className="text-right tabular-nums">{own(seen.main)}</TableCell>
                     <TableCell className="text-right tabular-nums">{own(seen.support)}</TableCell>
                     <TableCell><OpsStatusBadge s={b.opsStatus} /></TableCell>

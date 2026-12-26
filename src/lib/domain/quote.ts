@@ -299,6 +299,10 @@ export function linesWithSingles<L extends QuoteLine>(q: Pick<Quote, "adults" | 
   });
 }
 
+/** Đoàn lẻ tính nửa phòng: vốn thêm khi đặt đủ phòng (như phiếu điều tour) mà không ai trả phụ thu phòng đơn; 0 = đang tính đủ phòng */
+export const halfRoomCost = (lines: Pick<QuoteLine, "category" | "unit" | "unitCost" | "quantity" | "times">[]): number =>
+  lines.reduce((t, l) => (l.unit === "ROOM_NIGHT" && (l.category === "HOTEL" || l.category === "CRUISE") ? t + (Math.ceil(l.quantity || 0) - (l.quantity || 0)) * (l.unitCost || 0) * (l.times || 0) : t), 0);
+
 /** Phần của báo giá quyết định giá bán */
 export type PricedQuote = Pick<Quote, "adults" | "children" | "foc" | "childPct" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "currency" | "singleSupplement" | "singleGuests">;
 

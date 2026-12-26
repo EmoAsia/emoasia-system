@@ -69,7 +69,7 @@ export interface BookingRow {
   receivable: number;
   /** Sales báo khách đã trả, chờ Kế toán xác nhận */
   awaiting: number;
-  /** Booking huỷ: còn phải hoàn khách */
+  /** Phải trả lại khách: booking huỷ còn giữ quá phí huỷ, hoặc khách trả thừa */
   refundDue: number;
   /** Tiền của các đợt thanh toán đã quá hạn mà chưa thu */
   overdue: number;
@@ -85,7 +85,7 @@ export interface BookingRow {
   /** Hạn đợt cọc theo invoice ("" nếu chưa có invoice) */
   depositDue: string;
   balance: PayPart;
-  /** Phần hoa hồng người xem được thấy (`seenCommission`); null = không có */
+  /** Hoa hồng người đang xem được thấy (sales: phần của mình); null nếu không được xem / chưa có chi phí */
   commission: number | null;
 }
 
@@ -248,7 +248,7 @@ function BalanceCell({ r, today }: { r: BookingRow; today: string }) {
   const p = r.balance;
   return (
     <div className="w-36 min-[90rem]:w-40" title={`Đã thu ${money(r.paid)} / ${money(r.price)}`}>
-      {r.receivable > 0 ? <b className={cn("font-semibold tabular-nums", late && "text-rose-700")}>còn {money(r.receivable)}</b> : <span className="text-muted-foreground">đã thu đủ</span>}
+      {r.receivable > 0 ? <b className={cn("font-semibold tabular-nums", late && "text-rose-700")}>còn {money(r.receivable)}</b> : r.refundDue > 0 ? <span className="text-amber-700">trả thừa {money(r.refundDue)}</span> : <span className="text-muted-foreground">đã thu đủ</span>}
       {r.price > 0 && <Meter parts={[{ value: r.paid, className: "bg-emerald-600" }, { value: r.overdue, className: "bg-rose-500" }, { value: Math.max(0, r.receivable - r.overdue), className: "bg-transparent" }]} />}
       <div className="mt-0.5 text-xs whitespace-nowrap text-muted-foreground">
         {p.amount ? <>đã thu {moneyShort(p.amount)}{payWhen(p) && ` · ${payWhen(p)}`}</> : <>đã thu {r.price ? pct((r.paid / r.price) * 100) : moneyShort(r.paid)}</>}
@@ -278,7 +278,7 @@ function BookingCard({ r, today, showFinance }: { r: BookingRow; today: string; 
         {r.status !== "CANCELLED" && until > 0 && <span className="shrink-0 text-muted-foreground">còn {until} ngày</span>}
       </div>
       {!showFinance && <div className="text-muted-foreground tabular-nums">Giá bán {money(r.price)}</div>}
-      {r.refundDue > 0 && <div className="font-medium text-rose-700 tabular-nums">Phải hoàn khách {money(r.refundDue)}</div>}
+      {r.refundDue > 0 && <div className="font-medium text-rose-700 tabular-nums">{r.status === "CANCELLED" ? "Phải hoàn khách" : "Khách trả thừa"} {money(r.refundDue)}</div>}
       {r.awaiting > 0 && r.status !== "CANCELLED" && <div className="text-amber-700 tabular-nums">Chờ xác nhận {money(r.awaiting)}</div>}
       {showFinance && r.status !== "CANCELLED" && (
         <div className="flex justify-between gap-3 tabular-nums">

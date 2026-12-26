@@ -189,7 +189,7 @@ function MonthsCard({ rows, current, month, link }: { rows: MonthRow[]; current:
           <InfoTip>Booking đang hoạt động theo tháng khách về, booking huỷ tính phí giữ lại vào tháng huỷ. Lãi là của tour đã gửi điều hành, đúng số ở Lãi tour; booking chưa gửi chưa có chi phí nên chưa tính lãi.</InfoTip>
         </CardTitle>
       </CardHeader>
-      <CardContent className="overflow-x-auto px-0">
+      <CardContent className="relative overflow-x-auto px-0">
         <Table>
           <TableHeader>
             <TableRow>

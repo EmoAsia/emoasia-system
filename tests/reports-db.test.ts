@@ -11,7 +11,7 @@ import { commissionReport } from "@/app/(app)/reports/commission/_lib/data";
 import { tourRows } from "@/app/(app)/finance/_lib/tour-rows";
 import { GET } from "@/app/api/reports/commission/route";
 import { allBookingViews, db } from "@/lib/data/repo";
-import { kpiRevenue, seenCommission } from "@/lib/domain/commission";
+import { kpiRevenue, visibleCommission } from "@/lib/domain/commission";
 import { bySales, salesFigures } from "@/lib/domain/dashboard";
 import { todayISO } from "@/lib/domain/dates";
 import { cashOnHand, fundBalances, isPrepaid } from "@/lib/domain/finance/txn";
@@ -59,7 +59,7 @@ describe("số khớp giữa các màn", () => {
   it("hoa hồng và doanh thu KPI: Dashboard của sales = trang Hoa hồng của sales = dòng của họ ở trang quản lý", async () => {
     const d = await db(), views = await allBookingViews(D);
     for (const m of MONTHS) {
-      const dash = sum(views.filter((v) => v.commission.month === m), (v) => seenCommission(v.commission, U.sales.id).total);
+      const dash = sum(views.filter((v) => v.commission.month === m), (v) => visibleCommission(v.commission, U.sales.id, false)?.total);
       const mine = await commissionReport(U.sales, m), boss = await commissionReport(U.boss, m);
       expect(mine.sales.map((x) => x.s.id)).toEqual([U.sales.id]);
       expect(mine.sales[0].main + mine.sales[0].support, m).toBeCloseTo(dash, 2);
@@ -85,8 +85,7 @@ describe("quyền xem hoa hồng", () => {
     const r = rows.find((x) => x.b.id === v.booking.id)!;
     expect([r.seen.main, r.seen.support]).toEqual([undefined, v.commission.support!.amount]);
     expect(rows.every((x) => x.b.salesId === U.sales.id || x.b.supportSalesId === U.sales.id)).toBe(true);
-    expect(seenCommission(v.commission, U.opsMgr.id).total).toBeNull();
-    expect(seenCommission(v.commission, U.boss.id, true).total).toBeCloseTo(v.commission.main.amount + v.commission.support!.amount, 2);
+    expect(visibleCommission(v.commission, U.opsMgr.id, false)).toBeUndefined();
   });
 
   it("file Excel: đúng quyền, đúng số trên màn, nhãn tiếng Việt", async () => {

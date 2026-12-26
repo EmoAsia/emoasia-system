@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultInvoiceLines, invoiceTotals } from "@/lib/domain/invoice";
-import { bookingPricesFromQuote, lineAmount, linesWithSingles, quoteTotals, toUsd, type QuoteLine } from "@/lib/domain/quote";
+import { bookingPricesFromQuote, halfRoomCost, lineAmount, linesWithSingles, quoteTotals, toUsd, type QuoteLine } from "@/lib/domain/quote";
 import { autoCtx, autoQty, costRooms } from "@/lib/domain/quote-auto";
 import { opsServicesFromQuote } from "@/lib/domain/quote-ops";
 import { bookingPricesFromManual, manualTotals, programPriceRows, type ManualPriceLine } from "@/lib/domain/quote-price";
@@ -16,6 +16,11 @@ describe("khách ở phòng đơn", () => {
     const t = quoteTotals(q, lines);
     expect(t).toMatchObject({ totalPrice: 25_000_000, totalCost: 20_000_000, singlePrice: 0, singleCost: 0, pricePerPaxUsd: 200, totalUsd: 1000 });
     expect(programPriceRows(q, lines)).toHaveLength(1);
+    // Không ai trả phụ thu mà phiếu điều tour đặt đủ 3 phòng → vốn thêm đúng nửa phòng × 4 đêm, màn soạn báo trước lãi còn lại
+    const booked = opsServicesFromQuote(lines, "2027-03-01", new Map(), new Map()).reduce((x, l) => x + l.unitPrice * l.quantity, 0);
+    expect(halfRoomCost(lines)).toBe(2_000_000);
+    expect(booked - t.totalCost).toBe(2_000_000);
+    expect(halfRoomCost([{ ...hotel, quantity: 3 }, bus])).toBe(0);
   });
   it("1 khách: cộng vào tổng, vốn, giá booking; giá / khách ghép đôi giữ nguyên", () => {
     const s = { ...q, singleGuests: 1 };

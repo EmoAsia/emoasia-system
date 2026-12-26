@@ -8,7 +8,7 @@ import { can, canSeeBooking, canSeeProfit, isOpsTeam, isSalesTeam } from "@/lib/
 import { requireUser } from "@/lib/session";
 import { BOOKING_COLUMNS, bookingColumn, payPart } from "@/lib/domain/booking-list";
 import { depositState } from "@/lib/domain/booking-state";
-import { seenCommission } from "@/lib/domain/commission";
+import { visibleCommission } from "@/lib/domain/commission";
 import { bookingToVnd, sellingPriceRaw } from "@/lib/domain/finance";
 import { BookingsTable, type BookingRow } from "./bookings-table";
 import { NewBookingDialog } from "./new-booking-dialog";
@@ -36,7 +36,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
   for (const sv of d0.services) if (sv.status !== "CANCELLED") svcTotal.set(sv.bookingId, (svcTotal.get(sv.bookingId) ?? 0) + 1);
   const paysBy = new Map<string, typeof d0.payments>();
   for (const x of d0.payments) paysBy.set(x.bookingId, [...(paysBy.get(x.bookingId) ?? []), x]);
-  const seeAllCommission = can(user, "commission.view_all");
+  const allCommission = can(user, "commission.view_all");
   const rows: BookingRow[] = (await allBookingViews(today))
     .filter((v) => canSeeBooking(user, v.booking))
     .map(({ booking: b, finance: f, commission: c }) => {
@@ -62,7 +62,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         status: b.status,
         depositState: depositState(f),
         awaiting: money(f.awaiting, 0),
-        refundDue: money(f.refundDue, 0),
+        refundDue: money(f.refundDue + f.overpaid, 0),
         opsStatus: b.opsStatus,
         price: f.price,
         // Các cột tiền quy VND (cộng tổng được); tiền tệ gốc + tỷ giá ở cột riêng
@@ -78,8 +78,8 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         otherNotes: b.otherNotes ?? "",
         opsOwnerName: b.opsOwnerId ? users.get(b.opsOwnerId)?.name ?? "" : "",
         cost: f.cost,
-        profit: showProfit ? f.profit : null,
-        // Chưa có chi phí → chưa tính được margin (tránh hiện 100%)
+        // Chưa có chi phí → chưa tính được lãi, margin, hoa hồng (tránh hiện cả giá bán là lãi)
+        profit: showProfit && !c.noCost ? f.profit : null,
         margin: showProfit && f.cost > 0 ? f.marginPct : null,
         marginFlag: showProfit ? f.marginFlag : null,
         paid: money(f.paid, 0),
@@ -92,7 +92,8 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         servicesPending: f.pendingServices,
         deposit: payPart(showProfit ? paysBy.get(b.id) ?? [] : [], "DEPOSIT"),
         balance: payPart(showProfit ? paysBy.get(b.id) ?? [] : [], "BALANCE"),
-        commission: seenCommission(c, user.id, seeAllCommission).total,
+        // Hoa hồng: người xem được tất cả thấy cả sales chính + hỗ trợ, sales chỉ thấy phần của mình
+        commission: showProfit && c.state !== "NONE" && !c.noCost ? visibleCommission(c, user.id, allCommission)?.total ?? null : null,
         commissionMonth: c.month,
         commissionState: c.state,
       };
@@ -153,7 +154,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
           today={today}
           showSales={showSales}
           showFinance={showFinance}
-          showCommission={seeAllCommission || user.role === "SALES"}
+          showCommission={allCommission || user.role === "SALES"}
           assignOps={can(user, "ops.edit_all") ? (await db()).users.filter((u) => u.active && isOpsTeam(u)).map((u) => ({ value: u.id, label: u.name })) : undefined}
         />}
       </PageBody>

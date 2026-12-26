@@ -12,7 +12,7 @@ import { supplierDeadlines } from "@/lib/domain/ops";
 import { OPS_TASK_LABEL, opsTasks, type OpsTask } from "@/lib/domain/ops-tasks";
 import { requestedByService, serviceRequestState } from "@/lib/domain/payment-request";
 import { marginToCheck, opsGroup } from "@/lib/domain/booking-list";
-import { kpiGoal, kpiRevenue, kpiTier, seenCommission } from "@/lib/domain/commission";
+import { kpiGoal, kpiRevenue, kpiTier, visibleCommission } from "@/lib/domain/commission";
 import { bySales, mySalesFigures, opsFigures, overdueDues, salesFigures, type SalesFigures, type SalesRow } from "@/lib/domain/dashboard";
 import { cashOnHand, isAwaitingConfirm } from "@/lib/domain/finance/txn";
 import { guideAdvances, guideCover, isUnsettled } from "@/lib/domain/finance/guide";
@@ -69,7 +69,7 @@ export default async function HomePage() {
         for (const q of quotes) if (q.requestId) qBy.set(q.requestId, [...(qBy.get(q.requestId) ?? []), q]);
         const scope = chatLeadScope(user);
         const kpi = kpiRevenue(d.bookings, user.id, month);
-        const comm = views.filter((v) => v.commission.month === month).map((v) => ({ n: seenCommission(v.commission, user.id).total ?? 0, final: v.commission.state === "FINAL" }));
+        const comm = views.filter((v) => v.commission.month === month).map((v) => ({ n: visibleCommission(v.commission, user.id, false)?.total ?? 0, final: v.commission.state === "FINAL" }));
         return {
           f: mySalesFigures(views, requests, user.id, month, today),
           kpi: { revenue: kpi, tier: kpiTier(kpi, d.kpiTiers).tier, goal: kpiGoal(kpi, d.kpiTiers, user.kpiTarget) },

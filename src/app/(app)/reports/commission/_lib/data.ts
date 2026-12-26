@@ -1,7 +1,7 @@
 import "server-only";
 import { allBookingViews, db } from "@/lib/data/repo";
 import { depositState } from "@/lib/domain/booking-state";
-import { kpiRevenue, kpiTier, seenCommission } from "@/lib/domain/commission";
+import { kpiRevenue, kpiTier, visibleCommission } from "@/lib/domain/commission";
 import { todayISO } from "@/lib/domain/dates";
 import { salesRowUsers } from "@/lib/domain/overview";
 import { parseMonth } from "@/lib/domain/period";
@@ -20,21 +20,19 @@ export async function commissionReport(user: User, m?: string) {
   const paidOf = new Map(paidRows.map((p) => [`${p.bookingId}|${p.userId}`, p]));
   const names = new Map(d.users.map((u) => [u.id, u.name]));
 
-  const rows = allViews
-    .filter((v) => v.commission.month === month)
-    .map((v) => {
-      const { booking: b, finance, commission: c } = v, seen = seenCommission(c, user.id, all);
-      // Phần đã vào lương + lệch so với số hiện tại (kỳ sau bù trừ), chỉ của phần người xem thấy
-      const paid = [c.main, c.support].flatMap((x) => { const p = x && (all || x.userId === user.id) ? paidOf.get(`${b.id}|${x.userId}`) : undefined; return x && p ? [{ month: p.month, diff: Math.round(x.amount) - p.amount }] : []; });
-      return { b, finance, c, seen, paidMonth: paid.map((x) => x.month).sort().at(-1), paidDiff: c.state === "FINAL" ? paid.reduce((t, x) => t + x.diff, 0) : 0 };
-    })
-    .filter((r) => r.seen.total !== null);
+  const rows = allViews.flatMap(({ booking: b, finance, commission: c }) => {
+    const seen = c.month === month && c.state !== "NONE" ? visibleCommission(c, user.id, all) : undefined;
+    if (!seen) return [];
+    // Phần đã vào lương + lệch so với số hiện tại (kỳ sau bù trừ), chỉ của phần người xem thấy
+    const paid = [c.main, c.support].flatMap((x) => { const p = x && (all || x.userId === user.id) ? paidOf.get(`${b.id}|${x.userId}`) : undefined; return x && p ? [{ month: p.month, diff: Math.round(x.amount) - p.amount }] : []; });
+    return [{ b, finance, c, seen, paidMonth: paid.map((x) => x.month).sort().at(-1), paidDiff: c.state === "FINAL" ? paid.reduce((t, x) => t + x.diff, 0) : 0 }];
+  });
 
   const closed = allViews.filter((v) => v.booking.status !== "CANCELLED" && v.booking.closedAt.startsWith(month));
   const people = all ? salesRowUsers(d.users, [...rows.map((r) => r.b), ...closed.map((v) => v.booking)]) : d.users.filter((u) => u.id === user.id);
   const sales = people
     .map((s) => {
-      const own = rows.map((r) => ({ ...seenCommission(r.c, s.id), r })).filter((x) => x.total !== null);
+      const own = rows.flatMap((r) => { const x = visibleCommission(r.c, s.id, false); return x ? [{ ...x, r }] : []; });
       const revenue = kpiRevenue(d.bookings, s.id, month), k = kpiTier(revenue, d.kpiTiers);
       const e = employees.find((x) => x.userId === s.id);
       // Điều kiện thưởng (DESIGN 5.4) người lập lương cần để ý: booking chốt tháng này chưa cọc / lãi âm
