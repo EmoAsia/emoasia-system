@@ -1,16 +1,17 @@
 "use server";
 
 import { db, getBooking } from "@/lib/data/repo";
+import { sql } from "@/lib/data/sql";
 import { driveFolderId, tourRefs } from "@/lib/domain/passport";
 import { passportScanEnabled } from "@/lib/features";
-import { DriveError, findTourFolders, linkedFolder, passportFiles } from "@/lib/google/drive";
+import { DriveError, fileKey, findTourFolders, linkedFolder, passportFiles } from "@/lib/google/drive";
 import { hasServiceAccount } from "@/lib/google/service-account";
 import { canEditTravellers, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
-export interface PassportFolder { id: string; name: string; noCode?: boolean; files: { id: string; name: string; folder?: string; pick: boolean }[] }
+export interface PassportFolder { id: string; name: string; noCode?: boolean; files: { id: string; name: string; folder?: string; pick: boolean; key: string; saved: boolean }[] }
 
-/** Ảnh / PDF trên Drive của tour: tự tìm thư mục theo code tour, hoặc theo link dán vào. `off` = app chưa nối Drive */
+/** Ảnh / PDF trên Drive của tour: tự tìm thư mục theo code tour, hoặc theo link dán vào. File đã lưu vào danh sách đoàn (`saved`) không chọn sẵn để khỏi trả tiền đọc lại. `off` = app chưa nối Drive */
 export async function loadPassportFolder(bookingId: string, link?: string): Promise<{ error?: string; off?: boolean; folders?: PassportFolder[] }> {
   const user = await requireUser();
   const [b, d] = await Promise.all([getBooking(bookingId), db()]);
@@ -22,8 +23,13 @@ export async function loadPassportFolder(bookingId: string, link?: string): Prom
     const id = link ? driveFolderId(link) : undefined;
     if (link && !id) return { error: "Link thư mục Drive không đúng" };
     const found = id ? [await linkedFolder(id, tour)] : (await findTourFolders(tour.refs)).slice(0, 5).map((f) => ({ ...f, noCode: false }));
+    const done = await (await sql()).query<{ files: string[] }>("SELECT detail->'files' AS files FROM app.audit_log WHERE entity = 'traveller' AND entity_id = $1 AND action = 'passport_saved'", [b.id]);
+    const had = new Set(done.flatMap((x) => x.files ?? []));
     const folders = await Promise.all(found.map(async (f) => ({
-      id: f.id, name: f.name, noCode: f.noCode, files: (await passportFiles(f.id, tour.isOther)).map(({ id, name, folder, pick }) => ({ id, name, folder, pick })),
+      id: f.id, name: f.name, noCode: f.noCode, files: (await passportFiles(f.id, tour.isOther)).map((x) => {
+        const key = fileKey(x), saved = had.has(key);
+        return { id: x.id, name: x.name, folder: x.folder, pick: x.pick && !saved, key, saved };
+      }),
     })));
     // Thư mục con cũng mang code thì file hiện ở cả hai: giữ lần đầu
     const seen = new Set<string>();

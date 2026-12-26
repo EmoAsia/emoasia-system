@@ -11,6 +11,8 @@ Booking › Danh sách khách › **Đọc hộ chiếu**: lấy ảnh / PDF h�
    - Tên không có chữ số kiểm tra: so tên in với tên trong MRZ, khác thì tô vàng.
 4. Xem lại cạnh ảnh, sửa, chọn *Khách mới* hoặc *Cập nhật: <khách>* (tự ghép theo số hộ chiếu / tên), bấm **Lưu** → `savePassports`: ô trống không xoá số cũ, trùng số hộ chiếu trong đoàn thì bỏ qua, điều hành được báo.
 
+**Không đọc lại thứ đã đọc** (mỗi lần đọc là một lần trả tiền): đóng hộp thoại khi chưa Lưu thì kết quả còn tới khi rời trang; file Drive đã lưu ghi *Đã lưu* và không chọn sẵn. App chỉ nhớ khoá file (`id:md5`, `audit_log` action `passport_saved`), không nhớ kết quả đọc; ảnh thay mới thì khoá đổi, tính là file mới. Ảnh tải từ máy lên không được nhớ.
+
 Quyền: người sửa được danh sách khách (`canEditTravellers`). Mỗi lần đọc ghi `audit_log` (`passport_scan`: số hộ chiếu tìm thấy, model, token — không có dữ liệu hộ chiếu).
 
 ## Cài đặt

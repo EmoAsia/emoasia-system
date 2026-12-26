@@ -52,7 +52,7 @@ describe("savePassports", () => {
 
 describe("Drive", () => {
   const F = "application/vnd.google-apps.folder";
-  const files: Record<string, { id: string; name: string; mimeType: string; parents?: string[] }> = Object.fromEntries([
+  const files: Record<string, { id: string; name: string; mimeType: string; parents?: string[]; md5Checksum?: string }> = Object.fromEntries([
     { id: "root", name: "Tours", mimeType: F },
     { id: "tourfolder0001", name: `${CODE} Erika`, mimeType: F, parents: ["root"] },
     { id: "sub", name: "Passport", mimeType: F, parents: ["tourfolder0001"] },
@@ -84,7 +84,21 @@ describe("Drive", () => {
     connect();
     const r = await actAs(sales.id, () => loadPassportFolder(bk));
     expect(r.folders?.map((f) => f.name)).toEqual([`${CODE} Erika`]);
-    expect(r.folders![0].files.map((f) => [f.id, f.pick])).toEqual([["inv", false], ["pp1", true]]);
+    expect(r.folders![0].files.map((f) => [f.id, f.pick, f.saved])).toEqual([["inv", false, false], ["pp1", true, false]]);
+  });
+  it("file đã lưu: không chọn sẵn; thay ảnh khác thì tính là file mới; khách vừa bị xoá thì không ghi đã lưu", async () => {
+    connect();
+    const pp1 = async () => (await actAs(sales.id, () => loadPassportFolder(bk))).folders![0].files.find((f) => f.id === "pp1")!;
+    const key = (await pp1()).key;
+    const row = { name: "NGUYEN TEST", passportNo: "T7654321", file: key };
+    await actAs(sales.id, () => savePassports(bk, [{ ...row, travellerId: "00000000-0000-4000-8000-000000000000" }], [key]));
+    expect((await pp1()).saved).toBe(false);
+    expect(await actAs(sales.id, () => savePassports(bk, [row], [key]))).toMatchObject({ added: 1 });
+    expect(await pp1()).toMatchObject({ pick: false, saved: true });
+    const log = await q<{ detail: unknown }>("SELECT detail FROM app.audit_log WHERE entity_id = $1 AND action = 'passport_saved'", [bk]);
+    expect(log.map((x) => x.detail)).toEqual([{ files: [key] }]);
+    files.pp1.md5Checksum = "moi";
+    expect(await pp1()).toMatchObject({ pick: true, saved: false });
   });
   it("dán link thư mục không có code: mở được, có nhắc; file ngoài thư mục đó thì không", async () => {
     connect();

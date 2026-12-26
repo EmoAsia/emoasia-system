@@ -12,7 +12,7 @@ export const MAX_DRIVE_BYTES = 20 * 1024 * 1024;
 /** Lỗi nói thẳng cho người dùng */
 export class DriveError extends Error {}
 
-export interface DriveFile { id: string; name: string; mimeType: string; size?: string; parents?: string[]; thumbnailLink?: string }
+export interface DriveFile { id: string; name: string; mimeType: string; size?: string; parents?: string[]; thumbnailLink?: string; md5Checksum?: string; modifiedTime?: string }
 
 async function get(url: string): Promise<Response> {
   const res = await fetch(url, { headers: { Authorization: `Bearer ${await googleToken(SCOPE)}` }, cache: "no-store", signal: AbortSignal.timeout(20_000) });
@@ -26,7 +26,7 @@ async function list(q: string, corpora?: string): Promise<DriveFile[]> {
   const out: DriveFile[] = [];
   let pageToken: string | undefined;
   do {
-    const p = new URLSearchParams({ ...ALL, q, pageSize: "200", orderBy: "name", fields: "nextPageToken,files(id,name,mimeType,size,parents)", ...(corpora ? { corpora } : {}), ...(pageToken ? { pageToken } : {}) });
+    const p = new URLSearchParams({ ...ALL, q, pageSize: "200", orderBy: "name", fields: "nextPageToken,files(id,name,mimeType,size,parents,md5Checksum,modifiedTime)", ...(corpora ? { corpora } : {}), ...(pageToken ? { pageToken } : {}) });
     const j = (await (await get(`${API}?${p}`)).json()) as { files?: DriveFile[]; nextPageToken?: string };
     out.push(...(j.files ?? []));
     pageToken = j.nextPageToken;
@@ -36,6 +36,9 @@ async function list(q: string, corpora?: string): Promise<DriveFile[]> {
 
 const info = async (id: string) =>
   (await (await get(`${API}/${encodeURIComponent(id)}?${new URLSearchParams({ supportsAllDrives: "true", fields: "id,name,mimeType,size,parents,thumbnailLink" })}`)).json()) as DriveFile;
+
+/** Nhận ra đúng file đó với đúng nội dung đó: thay ảnh khác vào cùng file thì khoá đổi */
+export const fileKey = (f: DriveFile) => `${f.id}:${f.md5Checksum ?? f.modifiedTime ?? ""}`;
 
 /** Tour đang mở: `refs` = code tour của nó; `isOther` = tên thư mục mang code của booking khác */
 export interface TourRef { refs: string[]; isOther: (folderName: string) => boolean }
