@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { moveGuideAssignment, type GuideRow } from "@/lib/data/guide-assign";
 import { dropFromRequests } from "@/lib/data/payment-requests";
 import { audit, db, getBooking } from "@/lib/data/repo";
 import { fromRow, insertRow, updateRow } from "@/lib/data/rows";
@@ -35,23 +36,25 @@ async function stillPending(q: Query, serviceId: string, action: "CHANGE" | "CAN
 }
 const DONE_ALREADY = "Dòng này vừa được người khác xử lý — tải lại trang";
 
-export async function resolveChange(bookingId: string, serviceId: string): Promise<{ error?: string }> {
+export async function resolveChange(bookingId: string, serviceId: string): Promise<{ error?: string; notice?: string }> {
   const r = await load(bookingId, serviceId);
   if ("error" in r) return { error: r.error };
   const { user, b, s } = r;
   if (s.pendingAction !== "CHANGE") return { error: "Dòng này không cần đổi" };
   const detail = (s.pendingDetail ?? {}) as PendingDetail;
   const patch = Object.fromEntries(FORM_FIELDS.filter((k) => k in detail).map((k) => [k, detail[k] ?? null]));
+  let notice: string | undefined;
   const ok = await (await sql()).tx(async (q) => {
     if (!(await stillPending(q, s.id, "CHANGE", s.pendingDetail ?? null))) return false;
     await updateRow(q, "ops_service", s.id, { ...patch, pendingAction: null, pendingDetail: null });
+    notice = await moveGuideAssignment(q, { bookingId: b.id, userId: user.id }, s.id, s, { ...s, ...(patch as Partial<GuideRow>) });
     await notifySales(q, b, user, `${user.name} đã đổi với NCC: ${s.description}`);
     return true;
   });
   if (!ok) return { error: DONE_ALREADY };
   await audit(user.id, "ops_service", b.id, "pending_changed", { serviceId: s.id, ...patch });
   revalidatePath("/", "layout");
-  return {};
+  return { notice };
 }
 
 /** Huỷ booking: NCC đồng ý huỷ hết, không mất phí → bấm một lần thay vì từng dòng */

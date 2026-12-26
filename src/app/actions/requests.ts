@@ -25,7 +25,7 @@ import {
   canSeeCustomer, conflictNotice, customerChoice, customerOption, duplicateCustomerError, matchCustomer, openTripSales, resolveCustomer, visibleCustomerIds,
   type CustomerMatch, type CustomerOption,
 } from "@/lib/data/customers";
-import { ChatTaken, attachChat, attachSamePerson } from "@/lib/data/chat-writes";
+import { ChatTaken, attachChat, attachSamePerson, lockPersonChats } from "@/lib/data/chat-writes";
 import { insertDefaultInvoice, invoiceDefaults } from "@/lib/invoice-create";
 import { todayISO } from "@/lib/domain/dates";
 import { LOST_CODES, lostError } from "@/lib/domain/lost";
@@ -117,7 +117,7 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
   const made = await s.tx(async (q) => {
     const { salesId: _s, code: _c, nationality, ...input } = v;
     // Khoá hội thoại trước rồi mới tới khoá tạo khách — cùng thứ tự với Pancake Leads, không thì hai bên chờ nhau
-    if (chatId) await q("SELECT 1 FROM app.chat_conversation WHERE id = $1::uuid FOR UPDATE", [chatId]);
+    if (chatId) await lockPersonChats(q, chatId);
     const cus = await resolveCustomer(q, d.customers, { name: v.customerName, phone: v.phone, email: v.email, nationality }, choice);
     match = cus.matched;
     const id = await writeNewRequest(q, input, { customerId: cus.id, salesId: sales?.id, code, today: todayISO() });

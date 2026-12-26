@@ -156,8 +156,7 @@ describe("không mất giao dịch tiền", () => {
     const sv = await service(b, M, { status: "PENDING", form_item_id: item });
     await request(sv, M);
     await q("DELETE FROM app.booking_form_item WHERE id=$1", [item]);
-    const d = await db();
-    await (await sql()).tx((t) => sendFormVersion(t, d.bookings.find((x) => x.id === b)!, U.sales.id, { services: d.services, supplierPayments: d.supplierPayments, quoteLines: d.quoteLines }));
+    await (await sql()).tx((t) => sendFormVersion(t, b, U.sales.id));
     expect((await q("SELECT status FROM app.ops_service WHERE id=$1", [sv]))[0]?.status).toBe("CANCELLED");
   });
 

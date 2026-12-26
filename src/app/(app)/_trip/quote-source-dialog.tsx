@@ -204,9 +204,8 @@ function Preview({ kind, sameCustomer, p, askedDays, pax, hasStart, keepTrip, on
   const warns = [
     askedDays && p.days.length !== askedDays ? `Khác số ngày: bản ${p.days.length} ngày, chuyến ${askedDays} ngày` : "",
     p.services === 0 ? "Chưa có dịch vụ, chỉ lấy được chương trình" : "",
-    kind !== "rev" && !hasStart && p.services > 0 ? "Chuyến chưa có ngày đến nên chưa lấy được giá theo ngày" : "",
-    // Chưa có ngày đến thì mọi dòng đều giữ giá cũ — đã báo ở dòng trên
-    hasStart && kept.length ? `Giữ giá cũ, cần kiểm lại: ${kept.slice(0, 4).join(", ")}${kept.length > 4 ? ` và ${kept.length - 4} dịch vụ khác` : ""}` : "",
+    kind !== "rev" && !hasStart && p.services > 0 ? "Chuyến chưa có ngày đến: giá tạm theo hôm nay" : "",
+    kept.length ? `Giữ giá cũ, cần kiểm lại: ${kept.slice(0, 4).join(", ")}${kept.length > 4 ? ` và ${kept.length - 4} dịch vụ khác` : ""}` : "",
     p.nameDays.length ? `Nội dung ngày ${p.nameDays.join(", ")} còn nhắc tên khách cũ` : "",
   ].filter(Boolean);
   return (

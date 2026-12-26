@@ -164,6 +164,14 @@ describe("chờ trả lời + báo sales", () => {
     expect((await listChatLeads({ waiting: true, assignedTo: sales.id })).some((x) => x.id === c)).toBe(false);
   });
 
+  it("khách nhắn và trang trả lời trong cùng một giây → đúng thứ tự", async () => {
+    const at = (ms: number) => `${ago(5).slice(0, 19)}.${ms}Z`, late = at(900), early = at(100);
+    const c = await say("samesec", "auto hello", { at: late, from: staff });
+    await say("samesec", "Price?", { at: early });
+    const [l] = await listChatLeads({ id: c, status: "ALL" });
+    expect([l.messages.map((m) => m.body), l.awaiting]).toEqual([["Price?", "auto hello"], false]);
+  });
+
   it("đánh dấu đã trả lời ngoài Pancake; chỉ người được trả lời khách", async () => {
     const c = await say("wait2", "ok thanks", { at: ago(6) });
     S.user = sales2;
@@ -253,6 +261,22 @@ describe("hồ sơ khách", () => {
     expect((await q("SELECT customer_name, phone, email FROM app.request WHERE id = $1", [r]))[0]).toEqual({ customer_name: "John B", phone: "+44 7000 111222", email: "john.b@example.com" });
     expect((await q("SELECT phone FROM app.customer WHERE id = $1", [b]))[0].phone).toBe("+44 7000 111222");
     expect(await q("SELECT 1 FROM app.customer WHERE id = $1", [a])).toEqual([]);
+  });
+
+  it("booking đã bàn giao cho sales khác: sales cũ không đổi được khách, link mở về hồ sơ request; điều hành được báo khi đổi khách", async () => {
+    const x = await customer("Hand Over", { phone: "+61 400 700 001", phoneKey: "0700001" }), y = await customer("Other Person", { email: "other.person@x.com" });
+    const mine = await request({ customerId: x, customerName: "Hand Over" });
+    await request({ customerId: y }); // sales cũ thấy cả hai khách
+    const b = await booking(mine, { salesId: sales2.id, customerName: "Hand Over", phone: "+61 400 700 001", opsStatus: "IN_PROGRESS", opsOwnerId: manager.id });
+    S.user = sales;
+    expect((await changeRequestCustomer(mine, {}, fd({ customerId: y }))).error).toBeTruthy();
+    expect((await lookupCustomer("+61 400 700 001", ""))!.trips[0].href).toBe(`/requests/${mine}`);
+    S.user = admin;
+    expect(await changeRequestCustomer(mine, {}, fd({ customerId: y }))).toEqual({ ok: true, notice: undefined, noticeHref: undefined });
+    expect((await q("SELECT customer_name, phone, email FROM app.booking WHERE id = $1", [b]))[0]).toEqual({ customer_name: "Other Person", phone: "+61 400 700 001", email: "other.person@x.com" });
+    // SĐT vẫn là của hồ sơ Hand Over, không chép sang hồ sơ kia
+    expect((await q("SELECT phone FROM app.customer WHERE id = $1", [y]))[0].phone).toBeNull();
+    expect((await q("SELECT 1 FROM app.notification WHERE booking_id = $1 AND user_id = $2 AND text LIKE '%Hand Over → Other Person'", [b, manager.id])).length).toBe(1);
   });
 
   it("sửa hồ sơ: SĐT của khách khác thì không lưu; chuyến ghi đúng số cũ đổi theo; sales không sửa khách của người khác", async () => {

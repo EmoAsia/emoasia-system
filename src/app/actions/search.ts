@@ -1,7 +1,7 @@
 "use server";
 
 import { db } from "@/lib/data/repo";
-import { bookingUrl, leadUrl } from "@/lib/trip-nav";
+import { bookingUrl, tripUrl } from "@/lib/trip-nav";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
 import { customerOption, visibleCustomerIds } from "@/lib/data/customers";
@@ -32,7 +32,7 @@ export async function searchIndex(): Promise<{ trips: SearchItem[]; customers: S
     trips.push({
       id: r.id,
       // Thấy request chưa đủ để mở booking (Marketing, sales của request nhưng không ở booking) → về hồ sơ request
-      href: b && canSeeBooking(user, b) ? bookingUrl(b) : leadUrl(r),
+      href: tripUrl(r, b, !!b && canSeeBooking(user, b)),
       title: b?.customerName ?? r.customerName,
       sub: [b?.bookingNo, b?.code ?? r.code, TRIP_STAGE_LABEL[tripStage(r, b, today)], start && fmtDate(start)].filter(Boolean).join(" · "),
       hay: [r.customerName, r.code, b?.bookingNo, b?.code, r.phone, r.email, b?.phone, b?.email].filter(Boolean).join(" "),
