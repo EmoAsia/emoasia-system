@@ -6,14 +6,16 @@ import { z } from "zod";
 import { db } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql, type Query } from "@/lib/data/sql";
+import { lockRequest, saveState, type LockedRequest } from "@/lib/data/request-state";
+import { stateAfter } from "@/lib/domain/request-list";
 import { todayISO } from "@/lib/domain/dates";
-import { canAskChange, programStatus, type ProgramState } from "@/lib/domain/program-state";
+import { canAskChange, canConfirmProgram, programStatus, type ProgramState } from "@/lib/domain/program-state";
 import type { Booking, Lead } from "@/lib/domain/types";
 import { notifyOps } from "@/lib/data/trip-notify";
 
 // Khách đọc các câu lỗi ở file này → tiếng Anh
 const LINK_GONE = "This link is no longer available. Please contact your travel consultant.";
-const CLOSED: Record<Exclude<ProgramState, "OPEN" | "CONFIRMED" | "BOOKED">, string> = {
+const CLOSED: Record<Exclude<ProgramState, "OPEN" | "RECONFIRM" | "CONFIRMED" | "BOOKED">, string> = {
   CANCELLED: "This trip has been cancelled. Please contact your travel consultant.",
   REPLACED: "A newer version of this itinerary is available. Please open the latest version.",
   EXPIRED: "This quotation has expired. Please ask your travel consultant to re-confirm prices.",
@@ -42,6 +44,13 @@ async function customerNote(tx: Query, t: { r?: Lead; b?: Booking }, body: strin
   return insertRow(tx, "internal_note", t.b ? { bookingId: t.b.id, body } : { requestId: t.r!.id, body });
 }
 
+/** Khách vừa trả lời → sales liên hệ ngay hôm nay; request đã Không chốt thì mở lại */
+async function contactToday(tx: Query, id: string, { state }: LockedRequest) {
+  const today = todayISO(), lost = state.status === "LOST";
+  if (state.status === "WON" || (!lost && state.nextFollowUpAt && state.nextFollowUpAt <= today)) return;
+  await saveState(tx, id, state, stateAfter(state, lost ? "FOLLOW_UP" : state.status, { nextFollowUpAt: today }, today), lost ? "status" : "reschedule", {}, { auto: true });
+}
+
 /**
  * Khách bấm "Confirm this trip" trên link chương trình (không cần đăng nhập, dùng mã link).
  * Chỉ ghi nhận ý định của khách + báo cho sales; booking vẫn do sales chốt (nhận cọc).
@@ -53,9 +62,11 @@ export async function confirmProgram(input: { token: string; name: string; note?
   if (!x) return { error: LINK_GONE };
   const { q, r, b, state } = x;
   if (state === "CONFIRMED" || state === "BOOKED") return { ok: true };
-  if (state !== "OPEN") return { error: CLOSED[state] };
+  if (!canConfirmProgram(state)) return { error: CLOSED[state as keyof typeof CLOSED] };
   await (await sql()).tx(async (tx) => {
     // Bấm 2 lần / mở 2 tab: chỉ lần đầu được ghi và báo sales
+    // Khoá request trước báo giá — cùng thứ tự với Tạo booking, không thì hai bên chờ nhau
+    const cur = r && !r.bookingId ? await lockRequest(tx, r.id) : undefined;
     const won = await tx(
       "UPDATE app.quote SET customer_confirmed_at = now(), customer_confirm_name = $2, customer_confirm_note = $3 WHERE id = $1 AND customer_confirmed_at IS NULL RETURNING id",
       [q.id, p.data.name, p.data.note || null],
@@ -70,9 +81,10 @@ export async function confirmProgram(input: { token: string; name: string; note?
       return;
     }
     // Request chưa có booking: khách xác nhận = RV đã chốt (bản chốt cũ về "Đã gửi khách")
-    if (r && !r.bookingId) {
+    if (r && cur && !cur.bookingId) {
       await tx("UPDATE app.quote SET status = 'SENT' WHERE request_id = $1 AND booking_id IS NULL AND id <> $2 AND status = 'ACCEPTED'", [r.id, q.id]);
       await updateRow(tx, "quote", q.id, { status: "ACCEPTED" });
+      await contactToday(tx, r.id, cur);
     }
     await insertRow(tx, "audit_log", { entity: "request", entityId: q.requestId, action: "quote.confirmed", detail: { revision: q.revision, name: p.data.name, note: p.data.note } });
     if (r?.salesId) await insertRow(tx, "notification", { userId: r.salesId, kind: "QUOTE_CONFIRMED", requestId: q.requestId, quoteId: q.id });
@@ -83,7 +95,7 @@ export async function confirmProgram(input: { token: string; name: string; note?
 
 /**
  * Khách bấm "Request changes" / "Ask to re-confirm the price" trên link chương trình: ghi vào Internal notes, báo sales phụ trách,
- * request đang mở thì kéo lịch follow-up về hôm nay.
+ * lịch follow-up của request kéo về hôm nay.
  */
 export async function askProgramChange(input: { token: string; message: string }): Promise<{ ok?: boolean; error?: string }> {
   const p = Ask.safeParse(input);
@@ -94,13 +106,15 @@ export async function askProgramChange(input: { token: string; message: string }
   if (!canAskChange(state)) return { error: CLOSED[state as keyof typeof CLOSED] };
   const expired = state === "EXPIRED";
   const sent = await (await sql()).tx(async (tx) => {
+    // Khoá theo cùng thứ tự với confirmProgram; khoá cũng để đếm số tin không bị lọt khi bấm liền tay
+    const cur = r && !b ? await lockRequest(tx, r.id) : undefined;
     await tx("SELECT 1 FROM app.quote WHERE id = $1 FOR UPDATE", [q.id]);
     const [{ n }] = await tx<{ n: number }>("SELECT count(*)::int AS n FROM app.internal_note WHERE author_id IS NULL AND (request_id = $1 OR booking_id = $2) AND created_at > now() - interval '1 day'", [r?.id ?? null, b?.id ?? null]);
     if (Number(n) >= DAILY_MESSAGES) return false;
     const noteId = await customerNote(tx, { r, b }, `${expired ? `Khách xin báo lại giá RV${q.revision}` : `Khách xin sửa RV${q.revision}`}: ${p.data.message}`);
     const salesId = b?.salesId ?? r?.salesId;
     if (salesId) await insertRow(tx, "notification", { userId: salesId, kind: "QUOTE_MESSAGE", noteId, quoteId: q.id, text: expired ? `Khách xin báo lại giá RV${q.revision}` : `Khách xin sửa chương trình RV${q.revision}`, ...(b ? { bookingId: b.id } : { requestId: r!.id }) });
-    if (!b && r) await tx("UPDATE app.request SET next_follow_up_at = $2 WHERE id = $1 AND status NOT IN ('WON', 'LOST') AND (next_follow_up_at IS NULL OR next_follow_up_at > $2)", [r.id, todayISO()]);
+    if (r && cur) await contactToday(tx, r.id, cur);
     return true;
   });
   if (!sent) return { error: "You have sent several messages today. Please contact your travel consultant directly." };

@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Download } from "lucide-react";
 import { FinanceNav } from "../_lib/finance-nav";
 import { financePage } from "../_lib/context";
-import { TxnDialog, VoidTxnButton, type TxnFormData } from "../_lib/finance-client";
+import { SetFundSelect, TxnDialog, VoidTxnButton, type TxnFormData } from "../_lib/finance-client";
+import { suggestFund } from "@/components/fund-select";
 import { InfoTip } from "@/components/info-tip";
 import { NativeSelect } from "@/components/form-field";
 import { PageBody, PageHeader } from "@/components/page-header";
@@ -10,7 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ledgerView, parseLedgerFilter } from "@/lib/data/finance-ledger";
+import { ledgerView, noFund, parseLedgerFilter } from "@/lib/data/finance-ledger";
+import { fundOptionsOf } from "@/lib/data/funds";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { fmtDate, fmtMonth } from "@/lib/domain/dates";
 import { fundBalances } from "@/lib/domain/finance/txn";
@@ -34,14 +36,14 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
   const usdTotal = balances.filter((b) => b.account.currency === "USD").reduce((t, b) => t + b.balance, 0);
   const inSum = rows.filter((r) => !r.voided && !r.awaiting && r.signed > 0).reduce((t, r) => t + r.amount, 0);
   const outSum = rows.filter((r) => !r.voided && !r.awaiting && r.signed < 0).reduce((t, r) => t + r.amount, 0);
-  const noFund = d.finTxns.filter((t) => !t.voidedAt && !t.accountId && t.kind !== "GUIDE_SPEND" && (f.month === "all" || t.date.startsWith(f.month))).length;
+  const missing = d.finTxns.filter((t) => noFund(t) && (f.month === "all" || t.date.startsWith(f.month))).length;
 
   const holders = [...new Set([...(d.settings.fundHolders ?? []), ...d.finAccounts.map((a) => a.holder).filter((h): h is string => !!h)])];
   const ex = await supplierExtras();
   const bk = new Map(d.bookings.map((b) => [b.id, b]));
   const supById = new Map(d.suppliers.map((x) => [x.id, x]));
   const form: TxnFormData = {
-    funds: d.finAccounts.filter((a) => a.active).map((a) => ({ id: a.id, name: a.name, currency: a.currency, holder: a.holder })),
+    funds: fundOptionsOf(d) ?? [],
     categories: d.finCategories.filter((c) => c.active).map((c) => ({ id: c.id, name: c.name, direction: c.direction })),
     guides: d.resources.filter((r) => r.kind === "GUIDE" && r.active).map((r) => ({ id: r.id, name: r.name })),
     bookings: d.bookings.filter((b) => b.status !== "CANCELLED" || b.opsStatus !== "NOT_SENT").map((b) => ({ bookingNo: b.bookingNo, code: b.code, customer: b.customerName })),
@@ -107,6 +109,7 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
           <label className="grid gap-1 text-xs text-muted-foreground">Quỹ
             <NativeSelect name="acc" defaultValue={f.accountId ?? ""} className="h-8 w-44">
               <option value="">Mọi quỹ</option>
+              <option value="none">Chưa ghi quỹ</option>
               {d.finAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </NativeSelect>
           </label>
@@ -132,7 +135,7 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
           <Button size="sm" variant="secondary" type="submit">Lọc</Button>
         </form>
 
-        {noFund > 0 && <p className="text-sm text-amber-700">{noFund} giao dịch chưa ghi quỹ — không tính vào số dư quỹ nào.</p>}
+        {missing > 0 && f.accountId !== "none" && <p className="text-sm text-amber-700">{missing} giao dịch chưa ghi quỹ, không tính vào số dư quỹ nào. <Link href={`/finance/txns?m=${f.month}&acc=none`} className="font-medium underline">Xem và ghi quỹ</Link></p>}
 
         <Card className="py-0">
           <CardContent className="overflow-x-auto px-0">
@@ -169,7 +172,7 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
                       ) : r.content}
                       {r.by && <span className="text-xs text-muted-foreground"> · {r.by}</span>}
                     </TableCell>
-                    <TableCell className="text-xs">{r.fund || <span className="text-amber-700">chưa ghi quỹ</span>}</TableCell>
+                    <TableCell className="text-xs">{r.fund || (r.txns.some(noFund) ? <SetFundSelect ids={r.txns.map((t) => t.id)} funds={form.funds} currency={r.txns[0].currency} suggested={suggestFund(form.funds, r.txns[0].method, r.txns[0].currency)?.id} label={`${r.kindLabel} ${money(r.amount)}`} /> : <span className="text-muted-foreground">—</span>)}</TableCell>
                     <TableCell className="text-right tabular-nums text-emerald-700 dark:text-emerald-400">{r.signed > 0 ? money(r.amount) : ""}</TableCell>
                     <TableCell className="text-right tabular-nums text-rose-700 dark:text-rose-400">{r.signed < 0 ? money(r.amount) : r.signed === 0 ? <span className="text-muted-foreground">{money(r.amount)}</span> : ""}</TableCell>
                     <TableCell className="pr-4 text-right">

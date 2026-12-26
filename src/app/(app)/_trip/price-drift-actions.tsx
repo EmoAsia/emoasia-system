@@ -12,7 +12,7 @@ export function PriceDriftActions({ bookingId }: { bookingId: string }) {
   const run = (price: boolean) => start(async () => {
     const r = await resolvePriceDrift(bookingId, price);
     if (r.error) toast.error(r.error);
-    else { toast.success(price ? "Đã cập nhật giá bán theo RV chính" : "Đã giữ giá bán"); router.refresh(); }
+    else { toast.success(price ? "Đã cập nhật giá bán theo RV chính" : "Đã giữ giá bán"); if (r.notice) toast.warning(r.notice); router.refresh(); }
   });
   return (
     <span className="flex shrink-0 gap-2">

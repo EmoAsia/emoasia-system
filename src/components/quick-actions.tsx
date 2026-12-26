@@ -6,10 +6,11 @@ import { createContext, useActionState, useContext, useEffect, useMemo, useState
 import { Banknote, CalendarOff, FilePlus2, ListChecks, MessageSquarePlus, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { followUpQueue, quickPayContext, quickRequestContext, type FollowUpQueueItem } from "@/app/actions/quick";
+import { keepValues } from "@/components/action-dialog";
 import { FollowUpForm } from "@/components/follow-up-form";
 import { searchIndex, type SearchItem } from "@/app/actions/search";
 import { addInternalNote } from "@/app/actions/notes";
-import { RecordIncomeButton } from "@/app/(app)/cash/cash-client";
+import { RecordIncomeButton } from "@/app/(app)/cash/income-client";
 import { NewRequestDialog } from "@/app/(app)/requests/new-request-dialog";
 import type { PaletteAction } from "@/components/command-palette";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { textMatcher } from "@/lib/search-text";
 import { cn } from "@/lib/utils";
 
 export interface QuickPerms {
@@ -126,8 +128,8 @@ function QuickNote({ open, onOpenChange }: { open: boolean; onOpenChange: (o: bo
   const [pick, setPick] = useState<SearchItem | null>(null);
   useEffect(() => { if (open) searchIndex().then((x) => setTrips(x.trips)); }, [open]);
   useEffect(() => { if (!open) { setPick(null); setQ(""); } }, [open]);
-  const norm = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").toLowerCase();
-  const list = (trips ?? []).filter((t) => !q || norm(`${t.title} ${t.hay}`).includes(norm(q))).slice(0, 20);
+  const hit = textMatcher(q);
+  const list = (trips ?? []).filter((t) => hit(`${t.title} ${t.hay}`)).slice(0, 20);
   const target = pick ? (pick.href.startsWith("/bookings/") ? { bookingId: pick.href.split("/")[2] } : { requestId: pick.href.split("/")[2] }) : null;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -162,7 +164,7 @@ function NoteForm({ target, label, href, onChange, onDone }: { target: { request
     }
   }, [state, onDone, href, router]);
   return (
-    <form action={action} className="space-y-3">
+    <form onSubmit={keepValues(action)} className="space-y-3">
       <div className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm">
         <span className="min-w-0 flex-1 truncate">{label}</span>
         <button type="button" onClick={onChange} className="text-xs text-primary hover:underline">Đổi</button>
@@ -202,13 +204,13 @@ function FollowUpRunner({ onClose }: { onClose: () => void }) {
           <div className="space-y-3">
             <div className="flex items-start gap-3 rounded-lg bg-muted px-3 py-2 text-sm">
               <div className="min-w-0 flex-1">
-                <b className="text-base">{it.customer}</b> <span className={cn("ml-1 text-xs", it.overdue ? "text-rose-700" : "text-amber-700")}>{it.overdue ? "quá hạn" : "hôm nay"}</span>
+                <b className="text-base">{it.customer}</b> <span className={cn("ml-1 text-xs", it.overdue ? "text-rose-700" : "text-amber-700")}>{it.due}</span>
                 <div className="text-xs text-muted-foreground">{it.sub}</div>
-                {it.lastFeedback && <div className="mt-1 text-xs">Lần trước: {it.lastFeedback}</div>}
+                {it.lastFeedback && <div className="mt-1 text-xs">Phản hồi gần nhất: {it.lastFeedback}</div>}
               </div>
               <Link href={it.leadHref} onClick={close} className="shrink-0 text-xs text-primary hover:underline">Mở hồ sơ</Link>
             </div>
-            <FollowUpForm key={it.id} requestId={it.id} today={q!.today} streak={it.streak} leadHref={it.leadHref} onDone={() => { setDone((x) => x + 1); setI((x) => x + 1); }} />
+            <FollowUpForm key={it.id} requestId={it.id} today={q!.today} quoted={it.quoted} streak={it.streak} travelStart={it.travelStart} travelDateText={it.travelDateText} contact={it.contact} leadHref={it.leadHref} onDone={() => { setDone((x) => x + 1); setI((x) => x + 1); }} />
             <div className="flex justify-end"><Button variant="ghost" size="sm" onClick={() => setI((x) => x + 1)}>Bỏ qua →</Button></div>
           </div>
         )}

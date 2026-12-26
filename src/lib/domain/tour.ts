@@ -1,7 +1,7 @@
 import { REGIONS, REGION_LABEL, type ProductCategory, type Region, type Unit } from "./catalog";
 import { blockRow, type QuoteBlock } from "./program";
-import { quoteTotals, singleSupplementCost, singleSupplementSell, type QuoteDay, type QuoteLine, type QuoteRounding } from "./quote";
-import { autoQty, guideDays, kmCost, suggestedOption, type AutoCtx, type ProductGroup, type VehicleRule } from "./quote-auto";
+import { quoteTotals, singleSupplementCost, singleSupplementSell, type QuoteDay, type QuoteLine } from "./quote";
+import { autoQty, guideDays, suggestedOption, type AutoCtx, type ProductGroup, type VehicleRule } from "./quote-auto";
 
 /**
  * Tour / chương trình mẫu (tour product) — entity độc lập.
@@ -98,8 +98,10 @@ export interface QuoteDraft {
 interface BuildOpts {
   pax: number;
   rooms: number;
-  /** Giá vốn danh mục (VND) của sản phẩm cho dòng (theo ngày + số khách + số đêm — `catalogCost`); undefined = không có giá */
-  priceOf?: (productId: string, unit: Unit, dayNo: number | null, nights: number) => number | undefined;
+  /** Số khách ở phòng đơn */
+  singles?: number;
+  /** Giá vốn danh mục (VND) của dòng cho `pax` khách (`lineCoster`); undefined = không có giá */
+  costOf?: (l: Pick<QuoteLine, "productId" | "dayNo" | "times" | "km">, pax: number) => number | undefined;
   /** Dịch vụ (gộp lựa chọn) của sản phẩm — để đổi loại xe theo số khách */
   groupOf?: (productId: string) => ProductGroup | undefined;
   /** Đặt dòng vào ngày này (chèn tour ngày); không có = giữ ngày của tour */
@@ -117,6 +119,7 @@ export function linesFromTour(tourLines: TourLine[], days: number, o: BuildOpts)
   const ctx: AutoCtx = {
     pax: Math.max(1, o.pax),
     rooms: Math.max(1, o.rooms),
+    singles: o.singles,
     // Dòng đặt vào 1 ngày cụ thể: nước / tips… tính cho ngày đó, không phải cả hành trình
     days: o.atDay ? 1 : Math.max(1, days),
     guideDays: guideDays(tourLines.map((l) => ({ ...l, times: timesOf(l) }))),
@@ -138,14 +141,14 @@ export function linesFromTour(tourLines: TourLine[], days: number, o: BuildOpts)
       }
       const dayNo = o.atDay ?? l.dayNo ?? null;
       const a = autoQty({ ...l, name }, ctx);
-      // Xe theo km: giá danh mục là cho km định mức của sản phẩm → theo km của dòng
-      const productKm = productId ? o.groupOf?.(productId)?.options.find((x) => x.product.id === productId)?.product.km : undefined;
-      const cost = kmCost(productId ? o.priceOf?.(productId, l.unit, dayNo, l.times ?? a.times ?? 1) : undefined, productKm, l.km);
+      const times = l.times ?? (l.dayNo && !o.atDay ? 1 : a.times) ?? 1;
+      const cost = o.costOf?.({ productId, dayNo, times, km: l.km }, ctx.pax);
       return {
         dayNo, sort: i, productId, category: l.category, name, unit: l.unit,
-        unitCost: cost ?? l.unitCost ?? 0,
+        // Đổi sang loại xe chưa có giá: để 0 cho màn báo thiếu, không lấy giá dự phòng của xe cũ
+        unitCost: cost ?? (productId === (l.productId ?? null) ? l.unitCost ?? 0 : 0),
         quantity: l.perPax ? a.quantity : l.quantity ?? a.quantity,
-        times: l.times ?? a.times ?? 1,
+        times,
         perPax: l.perPax ?? null,
         km: l.km ?? null,
         note: l.note,
@@ -291,7 +294,7 @@ export function tourPriceGrid(
   days: number,
   o: {
     paxList?: readonly number[];
-    priceOf?: (productId: string, unit: Unit, dayNo: number | null, pax: number, nights: number) => number | undefined;
+    costOf?: BuildOpts["costOf"];
     groupOf?: (productId: string) => ProductGroup | undefined;
     margins: (pax: number) => { marginLand: number; marginFlight: number; marginOverseas: number };
     usdRate: number;
@@ -300,8 +303,7 @@ export function tourPriceGrid(
 ): PriceGridRow[] {
   return (o.paxList ?? PRICE_GRID_PAX).map((n) => {
     const lines = linesFromTour(tourLines, days, {
-      pax: n, rooms: Math.ceil(n / 2), groupOf: o.groupOf, vehicleRules: o.vehicleRules,
-      priceOf: o.priceOf ? (pid, unit, dayNo, nights) => o.priceOf!(pid, unit, dayNo, n, nights) : undefined,
+      pax: n, rooms: Math.ceil(n / 2), groupOf: o.groupOf, vehicleRules: o.vehicleRules, costOf: o.costOf,
     });
     const m = o.margins(n);
     const t = quoteTotals({ adults: n, children: 0, ...m, usdRate: o.usdRate }, lines);

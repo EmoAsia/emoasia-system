@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Search } from "lucide-react";
-import { fold } from "@/components/command-palette";
+import { fold } from "@/lib/search-text";
 import { InfoTip } from "@/components/info-tip";
 import { ListBox, Pill, Seg } from "@/components/lean";
 import { Input } from "@/components/ui/input";

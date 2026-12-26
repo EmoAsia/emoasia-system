@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import type { MessageTemplate } from "@/lib/domain/message";
-import type { SendNote } from "@/lib/domain/quote-check";
+import { WarnBody, warnText, type QuoteWarn } from "./quote-warn";
 
 /** Dữ liệu soạn tin gửi khách (server dựng sẵn ở trang báo giá) */
 export interface QuoteMessaging {
@@ -25,15 +25,13 @@ export interface QuoteMessaging {
  * Xong thì trang tải lại ở trạng thái Đã gửi và tự mở bước 2 (soạn tin có link) — xem QuoteMessageDialog.
  */
 export function SendQuoteDialog({
-  open, onOpenChange, revision, errors, warnings, onGo, onConfirm,
+  open, onOpenChange, revision, errors, warnings, onConfirm,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   revision: number;
   errors: string[];
-  warnings: SendNote[];
-  /** Mở ngày / phần cần sửa của 1 lưu ý */
-  onGo: (to: NonNullable<SendNote["go"]>) => void;
+  warnings: QuoteWarn[];
   onConfirm: () => Promise<boolean>;
 }) {
   const [pending, start] = useTransition();
@@ -48,12 +46,7 @@ export function SendQuoteDialog({
             <li key={e} className="flex gap-2 text-destructive"><CircleX className="mt-0.5 size-4 shrink-0" />{e}</li>
           ))}
           {warnings.map((w) => (
-            <li key={w.text} className="flex gap-2 text-amber-800 dark:text-amber-200">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-              <span className="min-w-0">{w.text}{(w.go || w.href) && <> · {w.href
-                ? <a href={w.href} target="_blank" rel="noreferrer" className="font-medium text-primary underline underline-offset-2">Mở dịch vụ</a>
-                : <button type="button" className="font-medium text-primary underline underline-offset-2" onClick={() => { onOpenChange(false); onGo(w.go!); }}>Mở</button>}</>}</span>
-            </li>
+            <li key={warnText(w)} className="flex gap-2 text-amber-800 dark:text-amber-200"><AlertTriangle className="mt-0.5 size-4 shrink-0" /><WarnBody w={w} /></li>
           ))}
           {errors.length === 0 && warnings.length === 0 && (
             <li className="flex gap-2 text-emerald-700 dark:text-emerald-300"><Check className="mt-0.5 size-4 shrink-0" />Đủ thông tin để gửi</li>

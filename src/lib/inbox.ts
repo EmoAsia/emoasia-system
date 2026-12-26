@@ -50,3 +50,45 @@ export function neighbors(ids: string[], current?: string): { prev?: string; nex
   if (i < 0) return { next: ids[0], after: ids[0] };
   return { prev: ids[i - 1], next: ids[i + 1], after: ids[i + 1] ?? ids[i - 1] };
 }
+
+const QUIET_DAYS = 30;
+/**
+ * Đợt trao đổi hiện tại (tin xếp cũ → mới), bắt đầu từ tin của khách. Mỗi khách chỉ có 1 hội thoại với 1 trang, dùng mãi:
+ * khách hỏi lại sau khoảng lặng trên 30 ngày, hoặc sau lần xử lý trước, là chuyến khác — ngày nhận và nhu cầu không lấy từ tin năm ngoái.
+ */
+export function currentThread<T extends { fromCustomer: boolean; sentAt: string }>(messages: T[], handledAt?: string): T[] {
+  const t = (m: T) => Date.parse(m.sentAt), handled = handledAt ? Date.parse(handledAt) : NaN;
+  const cuts = [0];
+  for (let i = 1; i < messages.length; i++) {
+    const a = t(messages[i - 1]), b = t(messages[i]);
+    if (b - a > QUIET_DAYS * 86_400_000 || (a <= handled && b > handled)) cuts.push(i);
+  }
+  for (const [k, from] of [...cuts.entries()].reverse()) {
+    const part = messages.slice(from, cuts[k + 1]);
+    const first = part.findIndex((m) => m.fromCustomer);
+    if (first >= 0) return messages.slice(from + first);
+  }
+  return [];
+}
+
+/** Ngày (giờ VN) của 1 thời điểm ISO */
+export const vnDay = (iso: string): string => dayKey(Date.parse(iso));
+
+/** Lý do bỏ qua hội thoại (chat_conversation.ignored_reason). Rác thì khách nhắn thêm cũng không hiện lại ở Mới */
+export const IGNORE_REASON_LABEL = { SPAM: "Rác", IDLE: "Hỏi vu vơ", NO_SERVICE: "Ngoài dịch vụ", DUPLICATE: "Trùng", JOB: "Tuyển dụng" } as const;
+export type IgnoreReason = keyof typeof IGNORE_REASON_LABEL;
+export const isIgnoreReason = (v: unknown): v is IgnoreReason => typeof v === "string" && v in IGNORE_REASON_LABEL;
+
+/** Trang Pancake không gửi tin nào quá chừng này giờ ban ngày thì báo webhook im lặng */
+export const SILENT_HOURS = 6;
+const OPEN_HOUR = 8, CLOSE_HOUR = 22;
+/** Số giờ ban ngày (8–22h, giờ VN) đã trôi qua từ `iso` — để biết webhook im lặng có bất thường không, bỏ qua ban đêm */
+export function dayHoursSince(iso: string, now = Date.now()): number {
+  const H = 3_600_000, DAY = 24 * H, off = 7 * H;
+  let sum = 0;
+  const from = Date.parse(iso);
+  if (!(from < now)) return 0;
+  if (now - from > 30 * DAY) return 30 * (CLOSE_HOUR - OPEN_HOUR);
+  for (let d = Math.floor((from + off) / DAY) * DAY - off; d < now; d += DAY) sum += Math.max(0, Math.min(now, d + CLOSE_HOUR * H) - Math.max(from, d + OPEN_HOUR * H));
+  return sum / H;
+}

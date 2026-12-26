@@ -15,6 +15,7 @@ import { sql } from "@/lib/data/sql";
 import { tourDetail, toursData } from "@/lib/data/tours";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import { programStatus } from "@/lib/domain/program-state";
+import { quoteTrip } from "@/lib/domain/quote-owner";
 import { quoteForEdit, tourForEdit } from "@/lib/mcp/edit-data";
 import { actAs } from "@/lib/session";
 
@@ -66,14 +67,10 @@ describe("lưu và gửi", () => {
   it("người khác vừa lưu: trả về stale để màn soạn dừng tự lưu", async () => {
     expect(await as(async () => saveQuote(quote, { ...(await editInput(quote)), updatedAt: "2020-01-01T00:00:00.000Z" } as never))).toMatchObject({ stale: true });
   });
-  it("hạn hiệu lực đã qua hoặc mọi ngày đều trống thì không gửi được", async () => {
+  it("hạn hiệu lực đã qua thì không gửi được", async () => {
     await q("UPDATE app.quote SET valid_until = $2 WHERE id = $1", [quote, addDays(todayISO(), -1)]);
     expect((await as(() => sendQuote(quote))).error).toMatch(/Hiệu lực đến .* đã qua/);
     await q("UPDATE app.quote SET valid_until = NULL WHERE id = $1", [quote]);
-    const days = await q("SELECT day_no, title, description_en FROM app.quote_day WHERE quote_id = $1", [quote]);
-    await q("UPDATE app.quote_day SET title = NULL, description_en = NULL WHERE quote_id = $1", [quote]);
-    expect((await as(() => sendQuote(quote))).error).toMatch(/chưa có nội dung/);
-    for (const d of days) await q("UPDATE app.quote_day SET title = $3, description_en = $4 WHERE quote_id = $1 AND day_no = $2", [quote, d.day_no, d.title, d.description_en]);
     expect(await as(() => sendQuote(quote))).toEqual({ ok: true });
     token = ((await as(() => shareQuote(quote))) as { token: string }).token;
   });
@@ -110,14 +107,20 @@ describe("khách nhắn từ link chương trình", () => {
     expect(rs.filter((x) => x.ok)).toHaveLength(7); // 3 tin ở các ca trên
     expect(rs.at(-1)!.error).toMatch(/several messages/);
   });
-  it("có booking: chưa thu tiền = CONFIRMED, đã nhận cọc = BOOKED", async () => {
-    const d = await db();
+  it("có booking: cọc sales báo chưa xác nhận = CONFIRMED, tiền đã về = BOOKED; dời ngày thì hỏi xác nhận lại", async () => {
+    let d = await db();
     const y = d.quotes.find((x) => x.shareToken === DEMO_TOKENS.confirmedTrip)!;
-    const b = d.bookings.find((x) => x.requestId === y.requestId)!;
-    console.log("DBG", y.requestId, b.id, d.requests.find((x) => x.id === y.requestId)?.bookingId, d.payments.length, d.payments.filter((p) => p.bookingId === b.id), b.status);
-    expect(programStatus(d, y, todayISO()).state).toBe("BOOKED");
-    expect(programStatus({ ...d, payments: [] }, y, todayISO()).state).toBe("CONFIRMED");
-    expect(programStatus({ ...d, bookings: d.bookings.map((x) => (x.id === b.id ? { ...x, status: "CANCELLED" as const } : x)) }, y, todayISO()).state).toBe("CANCELLED");
+    const b = quoteTrip(d, y).b!;
+    const st = (x = d, rv = y) => programStatus(x, rv, todayISO()).state;
+    await q("UPDATE app.fin_txn SET needs_confirm = true WHERE kind = 'CUSTOMER_IN' AND booking_id = $1", [b.id]);
+    d = await db();
+    expect(st()).toBe("CONFIRMED");
+    await q("UPDATE app.fin_txn SET needs_confirm = false WHERE kind = 'CUSTOMER_IN' AND booking_id = $1", [b.id]);
+    d = await db();
+    expect(st()).toBe("BOOKED");
+    expect(st({ ...d, bookings: d.bookings.map((x) => (x.id === b.id ? { ...x, status: "CANCELLED" as const } : x)) })).toBe("CANCELLED");
+    expect(st(d, { ...y, customerConfirmedAt: undefined, datesChangedAt: "2026-12-01T00:00:00.000Z", validUntil: "2020-01-01" })).toBe("RECONFIRM");
+    expect(st({ ...d, quotes: [...d.quotes, { ...y, id: "newer", revision: y.revision + 1, status: "SENT" as const }] })).toBe("REPLACED");
   });
 });
 

@@ -6,7 +6,7 @@ import { KeyRound, LogIn, Pencil, Plus } from "lucide-react";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
-import { saveUser, setTempPassword } from "@/app/actions/settings";
+import { saveUser, setTempPassword, signOutEverywhere } from "@/app/actions/settings";
 import { startImpersonation } from "@/app/actions/impersonate";
 import { ActionDialog } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
@@ -71,7 +71,8 @@ export function UserDialog({ u }: { u?: User }) {
   );
 }
 
-export function TempPasswordButton({ userId, name }: { userId: string; name: string }) {
+/** Mất máy / quên mật khẩu / nghi lộ tài khoản: đặt mật khẩu tạm, hoặc chỉ đăng xuất mọi thiết bị */
+export function SignInDialog({ userId, name }: { userId: string; name: string }) {
   const [open, setOpen] = useState(false);
   const [temp, setTemp] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -88,15 +89,15 @@ export function TempPasswordButton({ userId, name }: { userId: string; name: str
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="ghost" size="icon" className="size-8" aria-label="Đặt mật khẩu tạm" title="Đặt mật khẩu tạm">
+        <Button variant="ghost" size="icon" className="size-8" aria-label={`Mật khẩu & thiết bị của ${name}`} title="Mật khẩu & thiết bị">
           <KeyRound className="size-4" />
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Đặt mật khẩu tạm cho {name}</DialogTitle>
+          <DialogTitle>Mật khẩu & thiết bị · {name}</DialogTitle>
           <DialogDescription>
-            Mật khẩu cũ và mọi phiên đăng nhập của người này sẽ bị huỷ. Họ phải đổi mật khẩu ở lần đăng nhập đầu.
+            Cả hai cách đều đăng xuất người này khỏi mọi thiết bị và ngắt kết nối AI. Mật khẩu tạm: mật khẩu cũ hết dùng, phải đổi ở lần đăng nhập đầu.
           </DialogDescription>
         </DialogHeader>
         {temp ? (
@@ -120,6 +121,22 @@ export function TempPasswordButton({ userId, name }: { userId: string; name: str
           error && <p className="text-sm text-destructive">{error}</p>
         )}
         <DialogFooter>
+          {!temp && (
+            <Button
+              variant="outline"
+              disabled={pending}
+              onClick={() =>
+                start(async () => {
+                  const r = await signOutEverywhere(userId);
+                  if (r.error) return setError(r.error);
+                  toast.success(`Đã đăng xuất ${name} khỏi mọi thiết bị`);
+                  setOpen(false);
+                })
+              }
+            >
+              Đăng xuất mọi thiết bị
+            </Button>
+          )}
           {!temp && (
             <Button
               disabled={pending}

@@ -49,24 +49,14 @@ export interface SendCheckInput {
   pricePerPax: number;
   /** Itinerary là link ngoài nhưng chưa nhập link */
   missingItineraryLink?: boolean;
-  program?: ProgramCheckInput;
-}
-
-export interface ProgramCheckInput {
-  /** Chương trình soạn trong app (không phải link ngoài) */
-  builder: boolean;
-  days: Pick<QuoteDay, "dayNo" | "title" | "descriptionEn">[];
+  /** Hạn giá đặt tay + ngày hôm nay */
   validUntil?: ISODate;
-  today: ISODate;
+  today?: ISODate;
 }
 
-/** Lỗi chặn của phần chương trình — server kiểm lại lúc gửi */
-export function programErrors(p: ProgramCheckInput): string[] {
-  const e: string[] = [];
-  if (p.validUntil && diffDays(p.validUntil, p.today) > 0) e.push(`Hiệu lực đến ${fmtDate(p.validUntil)} đã qua — khách mở ra sẽ thấy hết hạn`);
-  if (p.builder && p.days.every((d) => !d.title?.trim() && !d.descriptionEn?.trim())) e.push("Chương trình chưa có nội dung ngày nào");
-  return e;
-}
+/** Lỗi chặn: hạn giá đặt tay đã qua — khách mở ra thấy hết hạn, không xác nhận được. Server kiểm lại lúc gửi */
+export const validUntilError = (validUntil: ISODate | undefined, today: ISODate): string | undefined =>
+  validUntil && diffDays(validUntil, today) > 0 ? `Hiệu lực đến ${fmtDate(validUntil)} đã qua — khách mở ra sẽ thấy hết hạn` : undefined;
 
 /** Lưu ý trước khi gửi; `go`: ngày / phần cần mở để sửa */
 export interface SendNote {
@@ -77,7 +67,8 @@ export interface SendNote {
 
 /** Lưu ý của phần chương trình khách đọc (không chặn gửi) */
 export function programNotes(p: {
-  days: ProgramCheckInput["days"];
+  days: Pick<QuoteDay, "dayNo" | "descriptionEn">[];
+  /** Chương trình soạn trong app (không phải link ngoài) */
   builder: boolean;
   title?: string;
   blocks: Pick<QuoteBlock, "kind" | "title" | "bodyEn">[];
@@ -86,7 +77,7 @@ export function programNotes(p: {
 }): SendNote[] {
   const out: SendNote[] = [];
   const empty = p.builder ? p.days.filter((d) => !d.descriptionEn?.trim()).map((d) => d.dayNo) : [];
-  if (empty.length) out.push({ text: `Ngày ${empty.join(", ")} chưa có nội dung`, go: empty[0] });
+  if (empty.length) out.push({ text: empty.length === p.days.length ? "Chương trình chưa có nội dung ngày nào" : `Ngày ${empty.join(", ")} chưa có nội dung`, go: empty[0] });
   if (!p.title?.trim()) out.push({ text: "Chưa có tên tour", go: "common" });
   if (p.incomplete) out.push({ text: `${p.incomplete} đoạn thiếu nội dung chưa lưu, khách không thấy`, go: "common" });
   if (!p.included.length) out.push({ text: "Bao gồm chưa có mục nào", go: "common" });
@@ -105,6 +96,7 @@ export function sendErrors(i: SendCheckInput): string[] {
   else if (!(i.pricePerPax > 0)) e.push("Giá / khách đang là 0");
   if (!i.startDate) e.push("Chưa có ngày đến");
   if (i.missingItineraryLink) e.push("Chưa có link itinerary");
-  if (i.program) e.push(...programErrors(i.program));
+  const expired = i.today && validUntilError(i.validUntil, i.today);
+  if (expired) e.push(expired);
   return e;
 }

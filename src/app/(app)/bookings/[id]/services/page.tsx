@@ -8,12 +8,12 @@ import { diffForm, diffSummary, type FormDiffRow, type FormField, type FormSnap 
 import { addDays, diffDays, fmtDate, vnDay } from "@/lib/domain/dates";
 import { SERVICE_CATEGORY_LABEL, SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import { requestQuantityText } from "@/lib/domain/ops";
+import { programStart } from "@/lib/domain/trip-change";
 import type { OpsService } from "@/lib/domain/types";
 import { canRequestServices, canSeeBooking } from "@/lib/rbac";
 import { bookingUrl } from "@/lib/trip-nav";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { InfoTip } from "@/components/info-tip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { FormItemDialog, FormNoteBox, FormRowMenu, SendUpdateButton, type ItemDialogProps } from "./services-client";
 import { Pill } from "@/components/lean";
@@ -38,7 +38,7 @@ export default async function BookingFormPage({ params, searchParams }: { params
   const users = await usersMap();
   await markTripRead(user.id, { requestId: b.requestId, bookingId: b.id });
   const { items, versions } = await loadBookingForm(b.id);
-  const { last, diff: draftDiff } = formState(items, versions);
+  const { last, diff: draftDiff, pax: sentPax, unsent } = formState(items, versions, b);
   const edit = canRequestServices(user, b) && b.status !== "CANCELLED" && b.opsStatus !== "COMPLETED";
   const sent = b.opsStatus !== "NOT_SENT";
   const services = d.services.filter((s) => s.bookingId === b.id);
@@ -52,26 +52,27 @@ export default async function BookingFormPage({ params, searchParams }: { params
   const prevOfView = viewVersion ? versions.find((v) => v.version === viewVersion.version - 1) : undefined;
   const diff = isDraft ? draftDiff : diffForm(prevOfView?.items, viewVersion.items);
   const showLabels = isDraft ? !!last : !!prevOfView;
-  const noteDirty = isDraft && !!last && (b.formNote ?? "") !== (last.note ?? "");
-  const dirtyCount = draftDiff.counts.added + draftDiff.counts.changed + draftDiff.counts.removed + (noteDirty ? 1 : 0);
   const removedIds = new Set(items.filter((x) => x.removed).map((x) => x.id));
   const sentBy = (by?: string) => (by ? users.get(by)?.name : undefined);
   const booked = (s?: OpsService) => !!s && s.status !== "PENDING";
 
   const acceptedQuote = b.acceptedQuoteId ? d.quotes.find((q) => q.id === b.acceptedQuoteId) : undefined;
-  const programDays = acceptedQuote ? d.quoteDays.filter((x) => x.quoteId === acceptedQuote.id).sort((a, c) => a.dayNo - c.dayNo) : [];
+  // Ngày của chương trình → ngày thứ mấy của tour (khách đến sớm / muộn mà giữ dịch vụ thì hai số lệch nhau)
+  const programOffset = diffDays(b.startDate, programStart(acceptedQuote, b));
+  const programDays = acceptedQuote ? d.quoteDays.filter((x) => x.quoteId === acceptedQuote.id).map((x) => ({ ...x, dayNo: x.dayNo + programOffset })).sort((a, c) => a.dayNo - c.dayNo) : [];
+  const tourDays = diffDays(b.startDate, b.endDate) + 1;
 
   return (
     <>
-      <PageActions className={cn("justify-between", isDraft && sent && last && dirtyCount > 0 && "rounded-lg bg-amber-50 px-3 py-2 dark:bg-amber-950/40")}>
+      <PageActions className={cn("justify-between", isDraft && sent && last && unsent > 0 && "rounded-lg bg-amber-50 px-3 py-2 dark:bg-amber-950/40")}>
         <div className="min-w-0 text-sm">
           {isDraft ? (
             !sent ? (
               <span className="text-muted-foreground">Chưa gửi điều hành</span>
             ) : !last ? (
               <span className="text-muted-foreground">Chưa có bản đã gửi</span>
-            ) : dirtyCount > 0 ? (
-              <span><b>{dirtyCount} thay đổi chưa gửi</b><span className="text-muted-foreground"> · điều hành đang làm theo v{last.version}</span></span>
+            ) : unsent > 0 ? (
+              <span><b>{unsent} thay đổi chưa gửi</b><span className="text-muted-foreground"> · điều hành đang làm theo v{last.version}{sentPax !== undefined && ` cho ${sentPax} khách, booking nay ${b.adults + b.children} khách`}</span></span>
             ) : (
               <span className="text-muted-foreground">Đã gửi v{last.version} · {fmtDate(vnDay(last.sentAt))}{sentBy(last.sentById) ? ` · ${sentBy(last.sentById)}` : ""}</span>
             )
@@ -97,13 +98,17 @@ export default async function BookingFormPage({ params, searchParams }: { params
         {isDraft && edit && (
           <div className="flex items-center gap-2">
             <FormItemDialog {...dialog} />
-            {sent && last && <SendUpdateButton bookingId={b.id} next={last.version + 1} disabled={dirtyCount === 0} />}
+            {sent && last && <SendUpdateButton bookingId={b.id} next={last.version + 1} disabled={unsent === 0} />}
           </div>
         )}
       </PageActions>
 
       {isDraft && sent && last && draftDiff.rows.some((r) => (r.kind === "CHANGED" || r.kind === "REMOVED") && booked(svcBy.get(r.item.id))) && (
         <p className="text-sm text-rose-700">Có dòng đã đặt với NCC bị đổi / bỏ — gửi xong, điều hành sẽ đổi / huỷ với NCC.</p>
+      )}
+
+      {isDraft && last && sentPax !== undefined && b.adults + b.children !== sentPax && (
+        <p className="text-sm text-amber-700">Kiểm lại số phòng, loại xe cho {b.adults + b.children} khách trước khi gửi cập nhật.</p>
       )}
 
       {diff.rows.length === 0 && (!isDraft || programDays.length === 0) ? (
@@ -125,7 +130,7 @@ export default async function BookingFormPage({ params, searchParams }: { params
               {dayGroups(diff.rows, b.startDate, isDraft ? programDays.map((x) => x.dayNo) : []).map(([day, rows]) => [
                 <TableRow key={`d-${day}`} className="hover:bg-transparent">
                   <TableCell colSpan={isDraft && edit ? 6 : 5} className="pt-4 pb-1 pl-4 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                    {day > 0 ? <>Ngày {day} · {dayLabel(addDays(b.startDate, day - 1))}{programDays.find((x) => x.dayNo === day)?.title && <span className="normal-case"> · <span className="text-foreground">{programDays.find((x) => x.dayNo === day)!.title}</span>{programDays.find((x) => x.dayNo === day)!.overnight && <span className="font-normal"> · nghỉ {programDays.find((x) => x.dayNo === day)!.overnight}</span>}</span>}{rows.length === 0 && <span className="font-normal normal-case text-amber-700"> · chưa có dịch vụ</span>}</> : day < 0 ? "Trước ngày đến" : "Chưa có ngày"}
+                    {day > 0 ? <>Ngày {day} · {dayLabel(addDays(b.startDate, day - 1))}{programDays.find((x) => x.dayNo === day)?.title && <span className="normal-case"> · <span className="text-foreground">{programDays.find((x) => x.dayNo === day)!.title}</span>{programDays.find((x) => x.dayNo === day)!.overnight && <span className="font-normal"> · nghỉ {programDays.find((x) => x.dayNo === day)!.overnight}</span>}</span>}{day > tourDays ? <span className="font-normal normal-case text-amber-700"> · ngoài ngày tour</span> : rows.length === 0 && <span className="font-normal normal-case text-amber-700"> · chưa có dịch vụ</span>}</> : day < 0 ? "Trước ngày đến" : "Chưa có ngày"}
                   </TableCell>
                 </TableRow>,
                 ...rows.map((r) => (

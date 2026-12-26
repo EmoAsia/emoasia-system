@@ -1,3 +1,4 @@
+import { paxText } from "./domain/pax-range";
 import "server-only";
 import type { ComponentProps } from "react";
 import type { TripBar } from "@/components/trip-bar";
@@ -55,7 +56,7 @@ export async function requestTripBarProps(user: User, r: Lead, active: TripNavKe
     code: r.code ?? undefined,
     customerName: r.customerName,
     startDate: r.travelStart,
-    pax: r.pax ?? undefined,
+    pax: paxText(r) || undefined,
     people: sales ? `Sales: ${sales}` : "",
     active,
     stage: b ? undefined : tripStage(r, undefined, todayISO()),

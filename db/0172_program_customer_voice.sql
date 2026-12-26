@@ -13,16 +13,18 @@ ALTER TABLE "app"."tour_product_block"
 -- Ghi chú không có tác giả = khách nhắn qua link chương trình
 ALTER TABLE "app"."internal_note" ALTER COLUMN "author_id" DROP NOT NULL;
 
--- Thêm loại thông báo "khách nhắn" vào danh sách đang có (không ghi đè loại do migration khác thêm)
+-- Thêm loại thông báo "khách nhắn" vào danh sách đang có (không ghi đè loại do migration khác thêm).
+-- Danh sách cũ đọc được cả hai dạng Postgres in ra: ARRAY['A'::text, …] và '{A,…}'::text[]
 DO $$
 DECLARE kinds TEXT[];
 BEGIN
   SELECT array_agg(DISTINCT m[1]) INTO kinds
-    FROM pg_constraint c, regexp_matches(pg_get_constraintdef(c.oid), '''([A-Z_]+)''', 'g') m
+    FROM pg_constraint c, regexp_matches(pg_get_constraintdef(c.oid), '[''{,]([A-Z_]+)(?=[''},])', 'g') m
    WHERE c.conname = 'notification_kind_chk' AND c.conrelid = 'app.notification'::regclass;
-  IF NOT ('QUOTE_MESSAGE' = ANY (kinds)) THEN
+  IF kinds IS NOT NULL AND NOT ('QUOTE_MESSAGE' = ANY (kinds)) THEN
     ALTER TABLE "app"."notification" DROP CONSTRAINT "notification_kind_chk";
-    EXECUTE format('ALTER TABLE "app"."notification" ADD CONSTRAINT "notification_kind_chk" CHECK ("kind" = ANY (%L::text[]))', kinds || 'QUOTE_MESSAGE'::text);
+    EXECUTE format('ALTER TABLE "app"."notification" ADD CONSTRAINT "notification_kind_chk" CHECK ("kind" IN (%s))',
+      (SELECT string_agg(quote_literal(k), ', ') FROM unnest(kinds || 'QUOTE_MESSAGE'::text) k));
   END IF;
 END $$;
 

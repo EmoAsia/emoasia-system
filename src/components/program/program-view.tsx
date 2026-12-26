@@ -3,7 +3,7 @@ import type { CoreDB as DB } from "@/lib/data/repo";
 import { addDays, diffDays, vnDay } from "@/lib/domain/dates";
 import { BLOCK_KIND_EN, parseDayImages, richBlocks, richInline, sleepsLastNight, stays, type BlockKind } from "@/lib/domain/program";
 import { excludedList, includedFromLines, includedList, isWholeList } from "@/lib/domain/included";
-import { programStatus } from "@/lib/domain/program-state";
+import { canConfirmProgram, programStatus } from "@/lib/domain/program-state";
 import { serviceNameEn } from "@/lib/domain/service-name";
 import { itineraryLink, type Quote } from "@/lib/domain/quote";
 import { LAND_INCL_OVERSEAS, cleanTiers, programPriceTable } from "@/lib/domain/quote-tiers";
@@ -96,8 +96,8 @@ export function ProgramView({ d, q, today, preview, names, url }: {
   const pax = q.adults + q.children;
   const start = q.startDate;
   const end = start ? addDays(start, days.length - 1) : undefined;
-  const nights = Math.max(0, days.length - (sleepsLastNight(days.length, lines) ? 0 : 1));
   const lateStay = sleepsLastNight(days.length, lines);
+  const nights = Math.max(0, days.length - (lateStay ? 0 : 1));
   const stay = stays(days, start, lateStay);
   const expired = state === "EXPIRED";
   const whatsapp = sales?.whatsapp || d.settings.companyWhatsapp;
@@ -151,7 +151,7 @@ export function ProgramView({ d, q, today, preview, names, url }: {
   };
 
   // ---- Xác nhận ----
-  const canConfirm = state === "OPEN";
+  const canConfirm = canConfirmProgram(state);
   const agreed = state === "CONFIRMED" || state === "BOOKED";
   const ctaLabel = canConfirm ? "Confirm this trip" : expired ? "Ask for an updated price" : undefined;
   const initials = (sales?.name ?? "EmoAsia").split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
@@ -190,7 +190,13 @@ export function ProgramView({ d, q, today, preview, names, url }: {
             {agreed && <span className="inline-flex h-8 items-center rounded-lg bg-inverse-accent px-3 text-sm font-medium text-gold">✓ {state === "BOOKED" ? "Booked" : "Confirmed"}</span>}
           </div>
         </div>
-        {newer && !agreed && (
+        {state === "CANCELLED" && <div className="bg-rose-50 px-4 py-2 text-center text-sm font-medium text-rose-800">This booking has been cancelled. Please contact your travel consultant if you have any questions.</div>}
+        {state === "RECONFIRM" && start && end && (
+          <div className="bg-gold px-4 py-2 text-center text-sm text-inverse">
+            Your travel dates are now <b>{dateRange(start, end)}</b>. <a className="font-semibold underline" href="#confirm">Please review and confirm</a>
+          </div>
+        )}
+        {newer && state === "REPLACED" && (
           <div className="bg-gold px-4 py-2 text-center text-sm text-inverse">
             This version (RV{q.revision}) has been updated.{" "}
             {newer.shareToken ? <a className="font-semibold underline" href={`/p/${newer.shareToken}`}>See the latest version (RV{newer.revision}) →</a> : "Please ask your travel consultant for the latest version."}

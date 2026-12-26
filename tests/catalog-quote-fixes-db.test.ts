@@ -6,7 +6,8 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => ({ get: () => undefined }) }));
 vi.mock("next/navigation", () => ({ redirect: (u: string) => { throw new Error(`REDIRECT ${u}`); }, notFound: () => { throw new Error("404"); } }));
 import { todayISO } from "@/lib/domain/dates";
-import { copyPrices, savePrice, setServicePrice } from "@/app/actions/catalog";
+import { copyPrices, savePrice } from "@/app/actions/catalog";
+import { setYearCost } from "@/app/actions/rates";
 import { addRooms } from "@/app/actions/catalog-grid";
 import { createQuote, saveQuote } from "@/app/actions/quotes";
 import { catalogData, db } from "@/lib/data/repo";
@@ -60,7 +61,7 @@ describe("giá danh mục", () => {
     const mine = (await catalogData()).productPrices.filter((x) => x.productId === p);
     // Thứ Tư, thứ Bảy đều hiện giá Thường
     expect(["2026-12-23", "2026-12-26"].map((d) => listPrice(mine.map((x) => ({ ...x, validFrom: "2026-01-01", validTo: "2027-12-31" })), "TICKET", d)?.cost)).toEqual([100_000, 100_000]);
-    expect(await as(() => setServicePrice(p, 110_000))).toMatchObject({ ok: true });
+    expect(await as(() => setYearCost({ productId: p, cost: 110_000 }))).toMatchObject({ ok: true });
     expect((await q("SELECT cost FROM app.product_price WHERE product_id = $1 ORDER BY cost", [p])).map((x) => Number(x.cost))).toEqual([110_000, 130_000, 150_000]);
   });
 
@@ -134,7 +135,7 @@ describe("báo giá", () => {
     const m = await create(src.id, "MANUAL");
     await q("UPDATE app.quote SET total_price = 99900000, price_per_pax = 25000000, price_per_pax_usd = 999 WHERE id = $1", [m.id]);
     const c = await create(m.id, "CATALOG");
-    const t = quoteTotals({ ...c, rounding: "SHEET" }, (await db()).quoteLines.filter((l) => l.quoteId === c.id));
+    const t = quoteTotals(c, (await db()).quoteLines.filter((l) => l.quoteId === c.id));
     expect(c.pricePerPaxUsd).not.toBe(999);
     expect([c.totalCost, c.totalPrice, c.pricePerPaxUsd]).toEqual([t.totalCost, t.totalPrice, t.pricePerPaxUsd]);
     void saveQuote;

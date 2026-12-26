@@ -11,6 +11,7 @@ import { BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL } from "@/lib/domain/quo
 import { quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote-owner";
 import { quotesEnabled } from "@/lib/features";
 import { quoteForBooking } from "@/lib/quote-booking";
+import { saleLock } from "@/lib/domain/booking-state";
 import { canMessageCustomer, canEditSupplierRates, canManageCatalog, canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canManageTours, canViewBookingQuotes, canViewQuotes } from "@/lib/rbac";
 import { activeTourCount } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
@@ -21,6 +22,7 @@ import { ChooseQuoteButton } from "./choose-quote";
 import { QuoteEditor, type BookingCtx } from "../quotes/[id]/quote-editor";
 import { opsChangesForQuote } from "@/lib/data/booking-quote";
 import { SetMainQuoteDialog } from "./set-main-quote";
+import { ProgramMismatchBanner } from "./program-mismatch";
 import { RevisionPicker } from "./revision-picker";
 import { loadBookingForm } from "@/lib/data/booking-form";
 import { opsServicesForQuote } from "@/lib/data/quote-copy";
@@ -61,6 +63,8 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   // Request: bản đã gửi → "Khách chốt"; bản đã chốt → "Bỏ chốt". Tạo booking ở đầu trang (chọn sẵn bản này)
   const canChoose = !inBooking && canEdit && user.role !== "MARKETING";
   const chosenQ = !inBooking ? quotes.find((x) => x.status === "ACCEPTED") : undefined;
+  /** Tour đã hoàn tất / booking đã huỷ: chỉ còn xem và soạn nháp */
+  const locked = inBooking && saleLock(b!);
   /** Booking đã có revision chính khác bản đang xem → dải "Đang xem RVx · revision chính là RVy" */
   const mainQ = inBooking && !isMain && b!.acceptedQuoteId ? quotes.find((x) => x.id === b!.acceptedQuoteId) : undefined;
   const today = todayISO();
@@ -97,7 +101,6 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   // Booking: so với bản đã gửi điều hành (Tính giá) + bản khách đã xác nhận / đã gửi (Chương trình)
   let bookingCtx: BookingCtx | undefined;
   if (inBooking) {
-    const pax = Math.max(1, b!.adults + b!.children);
     const main = d.quotes.find((x) => x.id === b!.acceptedQuoteId);
     const others = quotes.filter((x) => x.id !== q.id && x.status !== "DRAFT" && x.status !== "DECLINED");
     const base = others.filter((x) => x.customerConfirmedAt).sort((a, z) => z.revision - a.revision)[0]
@@ -108,9 +111,11 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
       isMain,
       mainRevision: main?.revision,
       opsSent: b!.opsStatus !== "NOT_SENT",
+      locked: !!locked,
       soldVnd: sellingPrice(b!),
+      inUsd: b!.currency === "USD",
       // Booking tính bằng USD: lấy thẳng giá USD; VND: quy theo tỷ giá của báo giá
-      soldUsd: b!.currency === "USD" ? Math.round(sellingPriceRaw(b!) / pax) : q.usdRate ? Math.round(sellingPrice(b!) / pax / q.usdRate) : 0,
+      soldTotalUsd: b!.currency === "USD" ? sellingPriceRaw(b!) : q.usdRate ? sellingPrice(b!) / q.usdRate : 0,
       mainCost: main && main.id !== q.id ? main.totalCost : undefined,
       changes: await opsChangesForQuote(d, q, b!, await citiesData()),
       opsHref: bookingUrl(b!, "ops"),
@@ -128,7 +133,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   // Giá theo bản này, quy sang tiền tệ booking để so với giá bán
   const newPrice = inBooking ? pricesInBooking(b!, quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id))) : undefined;
 
-  // Danh mục gửi xuống màn soạn: bỏ cột thừa, chỉ giá chuẩn còn hiệu lực từ ~1 tháng trước ngày đi / hôm nay
+  // Danh mục gửi xuống màn soạn: bỏ cột thừa, chỉ giá chuẩn còn hiệu lực từ ~1 tháng trước ngày đến / hôm nay
   const usedIds = new Set(d.quoteLines.filter((l) => l.quoteId === q.id && l.productId).map((l) => l.productId!));
   const stars = supplierStars(d.suppliers);
   const editorProducts = d.products.filter((p) => p.active || usedIds.has(p.id)).map((p) => slimProduct(p, stars));
@@ -180,7 +185,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
           notice={mainQ ? (
             <div key="notice" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-muted/60 px-3 py-2 text-sm">
               <span>Đang xem <b>RV{q.revision}</b> · revision chính là <Link href={url(mainQ.revision)} className="font-medium underline-offset-2 hover:underline">RV{mainQ.revision}</Link> <span className="text-muted-foreground">(Booking form tạo từ RV{mainQ.revision})</span></span>
-              {canEdit && q.status !== "DECLINED" && <SetMainQuoteDialog
+              {canEdit && !locked && q.status !== "DECLINED" && <SetMainQuoteDialog
                 compact
                 quoteId={q.id}
                 revision={q.revision}
@@ -192,7 +197,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
                 locks={q.status === "DRAFT"}
               />}
             </div>
-          ) : undefined}
+          ) : isMain ? <ProgramMismatchBanner key="notice" b={b!} /> : undefined}
           acceptSlot={
             !inBooking ? (canChoose && q.status === "SENT" ? (
               <ChooseQuoteButton id={q.id} revision={q.revision} chosenRevision={chosenQ?.revision} on />
@@ -201,7 +206,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
             ) : null)
             : isMain || mainQ ? (
               null
-            ) : inBooking && canEdit && q.status !== "DECLINED" ? (
+            ) : inBooking && canEdit && !locked && q.status !== "DECLINED" ? (
               <SetMainQuoteDialog
                 quoteId={q.id}
                 revision={q.revision}

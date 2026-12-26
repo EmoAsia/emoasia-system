@@ -45,7 +45,7 @@ const REQ: Lead = {
 };
 const BK: Booking = {
   id: "b1", bookingNo: "EA26-0007", code: "101226-S5-BOB-6D-4P", salesId: "u5", customerName: "Bob Stone", adults: 4, children: 0, closedAt: "2026-11-05", startDate: "2026-12-10", endDate: "2026-12-15",
-  status: "RECEIVED", landTourVN: 30_000_000, landTourIntl: 0, airfare: 10_000_000, opsStatus: "IN_PROGRESS", sentToOpsAt: "2026-11-05",
+  status: "ACTIVE", landTourVN: 30_000_000, landTourIntl: 0, airfare: 10_000_000, opsStatus: "IN_PROGRESS", sentToOpsAt: "2026-11-05",
 };
 
 describe("mẫu request / booking: tạo mới", () => {
@@ -94,7 +94,7 @@ describe("mẫu request / booking: tạo mới", () => {
   it("booking: gắn request, mặc định, ngày điều hành, chốt hoa hồng", () => {
     const b = p.ops.bookings[0];
     expect(b.linkRequestKey).toBe("c:NA0326-S7-CARA-4D-3P");
-    expect(b.values).toMatchObject({ status: "RECEIVED", children: 0, landTourVN: 12_000_000, opsStatus: "COMPLETED", sentToOpsAt: "2026-11-01", opsCompletedAt: "2026-12-24" });
+    expect(b.values).toMatchObject({ status: "ACTIVE", children: 0, landTourVN: 12_000_000, opsStatus: "COMPLETED", sentToOpsAt: "2026-11-01", opsCompletedAt: "2026-12-24" });
     expect(b.values.commissionSnapshot).toMatchObject({ profit: 4_000_000, mainAmount: 320_000, mainRate: 0.08, supportAmount: 0, finalizedAt: "2026-12-24" });
   });
   it("tiền: VND + quỹ, USD theo tỉ giá mặc định (cảnh báo)", () => {
@@ -170,8 +170,9 @@ describe("mẫu request / booking: sửa theo code", () => {
     expect(msgs.some((m) => m.startsWith("error:3:") && /trước start_date/.test(m))).toBe(true);
     expect(msgs.some((m) => m.startsWith("error:4:") && /Trùng code/.test(m))).toBe(true);
     const p2 = planTripImport({ BOOKINGS: sheet([{ code: BK.code, status: "CANCELLED" }]) }, existing({ bookings: [BK] }), TODAY);
-    expect(p2.issues.some((i) => i.level === "warning" && /Huỷ/.test(i.message))).toBe(true);
-    expect(p2.ops.bookings[0].values).toEqual({ status: "CANCELLED" });
+    // Huỷ trong app còn xử lý NCC, đề nghị thanh toán, phí huỷ → import không đổi trạng thái booking có sẵn
+    expect(p2.issues.some((i) => i.level === "warning" && /huỷ \/ khôi phục booking trong app/.test(i.message))).toBe(true);
+    expect(p2.ops.bookings.flatMap((b) => Object.keys(b.values))).toEqual([]);
   });
   it("thiếu cột bắt buộc → lỗi cả tab; giá trị lạ → lỗi dòng", () => {
     const p = planTripImport({
@@ -224,7 +225,7 @@ sales_2,201026-S5-EVE-5D-2P,Eve Hayes,,,2,01/09/2026,20/10/2026,24/10/2026,Austr
   it("đổi sang các tab mẫu, bỏ request không code, booking trùng code giữ dòng chưa huỷ", () => {
     expect(rows.REQUESTS.map((r) => r.code)).toEqual(["101226-S5-BOB-6D-4P"]);
     expect(rows.REQUESTS[0].internal_note).toBe("Notes của Lead (Sheet): Khách quen");
-    expect(rows.BOOKINGS.map((b) => [b.code, b.status, b.request_code])).toEqual([["101226-S5-BOB-6D-4P", "RECEIVED", "101226-S5-BOB-6D-4P"], ["201026-S5-EVE-5D-2P", "DONE", null]]);
+    expect(rows.BOOKINGS.map((b) => [b.code, b.status, b.request_code])).toEqual([["101226-S5-BOB-6D-4P", "ACTIVE", "101226-S5-BOB-6D-4P"], ["201026-S5-EVE-5D-2P", "ACTIVE", null]]);
     expect(rows.BOOKINGS[1]).toMatchObject({ commission_main: 250_000, commission_support: 150_000, land_tour_vn: 20_000_000 });
     expect(rows.PAYMENTS.map((x) => [x.booking_code, x.kind, x.amount])).toEqual([
       ["101226-S5-BOB-6D-4P", "DEPOSIT", 9_000_000], ["201026-S5-EVE-5D-2P", "DEPOSIT", 6_000_000], ["201026-S5-EVE-5D-2P", "BALANCE", 14_000_000],

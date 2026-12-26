@@ -19,6 +19,8 @@ export interface IntegrationChannel {
   lastCheckOk?: boolean;
   lastCheckError?: string;
   eventsToday: number;
+  /** Số hội thoại đã nhận — có rồi thì trang chỉ ngừng dùng, không xoá */
+  chats: number;
 }
 
 const ts = (c: string) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
@@ -28,7 +30,8 @@ export async function listChannels(): Promise<IntegrationChannel[]> {
     `SELECT c.id, c.provider, c.page_id, c.name, c.platform, (c.token_enc IS NOT NULL) AS has_token, c.token_hint,
             (c.webhook_secret_hash IS NOT NULL) AS has_webhook, c.active, ${ts("c.last_event_at")} AS last_event_at,
             ${ts("c.last_check_at")} AS last_check_at, c.last_check_ok, c.last_check_error,
-            (SELECT count(*)::int FROM app.chat_event e WHERE e.channel_id = c.id AND e.received_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Ho_Chi_Minh') AT TIME ZONE 'Asia/Ho_Chi_Minh') AS events_today
+            (SELECT count(*)::int FROM app.chat_event e WHERE e.channel_id = c.id AND e.received_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Ho_Chi_Minh') AT TIME ZONE 'Asia/Ho_Chi_Minh') AS events_today,
+            (SELECT count(*)::int FROM app.chat_conversation v WHERE v.channel_id = c.id) AS chats
        FROM app.integration_channel c ORDER BY c.created_at`,
   );
   return rows.map((r) => ({
@@ -36,7 +39,7 @@ export async function listChannels(): Promise<IntegrationChannel[]> {
     hasToken: !!r.has_token, tokenHint: (r.token_hint as string) ?? undefined, hasWebhook: !!r.has_webhook, active: !!r.active,
     lastEventAt: (r.last_event_at as string) ?? undefined, lastCheckAt: (r.last_check_at as string) ?? undefined,
     lastCheckOk: r.last_check_ok === null || r.last_check_ok === undefined ? undefined : !!r.last_check_ok,
-    lastCheckError: (r.last_check_error as string) ?? undefined, eventsToday: Number(r.events_today ?? 0),
+    lastCheckError: (r.last_check_error as string) ?? undefined, eventsToday: Number(r.events_today ?? 0), chats: Number(r.chats ?? 0),
   }));
 }
 
