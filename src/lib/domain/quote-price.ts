@@ -129,6 +129,8 @@ export interface PriceRow {
   sub?: string;
   /** Nhóm đang báo trong bảng giá theo cỡ nhóm */
   highlight?: boolean;
+  /** Nhóm đang báo có trẻ em trả giá riêng: "2 adults + 1 child" — giá người lớn thấp hơn cỡ nhóm toàn người lớn */
+  who?: string;
   /** Giá thay cho giá người lớn (trẻ em), không phải khoản cộng thêm */
   instead?: boolean;
 }

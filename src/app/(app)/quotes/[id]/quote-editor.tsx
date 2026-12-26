@@ -567,7 +567,7 @@ export function QuoteEditor({
     ...(twoGuides ? [`Ngày ${twoGuides.days.join(", ")} đang tính ${twoGuides.names.length} guide: ${twoGuides.names.join(", ")}`] : []),
     ...(manual ? [] : overnightWarnings(days, lines)),
     ...(titleWarn ? [{ text: titleWarn, action: { label: "Mở", onClick: () => goFix("common") } }] : []),
-    ...(manual || tourMode ? [] : tierWarnings({ pax, landUsd: main.landPerPax }, tiers, tierCalc, h.usdRate)),
+    ...(manual || tourMode ? [] : tierWarnings({ pax, landUsd: kids ? 0 : main.landPerPax }, tiers, tierCalc, h.usdRate)),
   ];
   const warnings = [...totals.warnings, ...extraWarnings];
   const priceText = (v: number) => (totals.per.currency === "USD" ? `USD ${v.toLocaleString("en-US")}` : `${money(v)}đ`);

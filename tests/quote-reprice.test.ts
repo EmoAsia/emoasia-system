@@ -135,6 +135,9 @@ describe("giá cỡ nhóm cùng mặt bằng với đoàn đang báo", () => {
     expect(w[1]).toContain("chưa có giá Đón sân bay · 29 chỗ");
     expect(tierWarnings({ pax: 2, landUsd: 294 }, [{ pax: 4, price: 320 }], new Map(), q.usdRate)).toEqual(["Nhóm 4 khách (USD 320) đắt hơn nhóm 2 khách (USD 294)"]);
     expect(tierWarnings({ pax: 2, landUsd: 294 }, [{ pax: 4, price: 250 }], new Map(), q.usdRate)).toEqual([]);
+    // Đoàn có trẻ em giá riêng: không so với cỡ nhóm toàn người lớn, các cỡ nhóm vẫn so với nhau
+    expect(tierWarnings({ pax: 3, landUsd: 0 }, [{ pax: 2, price: 301 }, { pax: 4, price: 291 }], new Map(), q.usdRate)).toEqual([]);
+    expect(tierWarnings({ pax: 3, landUsd: 0 }, [{ pax: 2, price: 290 }, { pax: 4, price: 301 }], new Map(), q.usdRate)).toHaveLength(1);
   });
   it("tổng gửi khách không đổi khi thêm cỡ nhóm; chốt cỡ nhóm đúng giá / khách × số khách", () => {
     const seven = { ...q, adults: 7, rooms: 4 }, lines = [L({ unitCost: 1_000_000, quantity: 3.5, times: 5 }), L({ category: "FLIGHT", unit: "PAX", unitCost: 1_234_567, quantity: 7 })];
