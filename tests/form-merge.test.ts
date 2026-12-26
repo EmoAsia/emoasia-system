@@ -18,7 +18,7 @@ describe("lưu form mở từ trước", () => {
     expect(v).toEqual({ name: "An", note: "ăn chay", qty: 6, active: false });
   });
   it("cùng sửa một ô: báo lỗi ở ô đó, không đè; sửa ra cùng giá trị thì thôi", () => {
-    expect(run(opened, { ...opened, qty: "3" }, { qty: 6 }).clash?.fieldErrors).toEqual({ qty: "Người khác vừa đổi thành “6”. Đóng và mở lại form" });
+    expect(run(opened, { ...opened, qty: "3" }, { qty: 6 }).clash?.fieldErrors).toEqual({ qty: "Người khác vừa đổi thành “6”" });
     expect(run(opened, { ...opened, qty: "6" }, { qty: 6 }).clash).toBeUndefined();
   });
   it("người khác xoá trắng ô mình không sửa: giữ trống", () => {

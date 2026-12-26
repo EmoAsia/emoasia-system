@@ -30,9 +30,11 @@ export function keepNewer<T extends object>(form: FormData, schema: z.ZodTypeAny
     const theirs = !same(now[k], before[k]) && !same(now[k], raw[k]);
     if (!theirs || same(now[k], v[k])) continue;
     if (same(v[k], before[k])) v[k] = now[k] as T[typeof k];
-    else errors[k] = `Người khác vừa đổi ${show(now[k])}. Đóng và mở lại form`;
+    else errors[k] = `Người khác vừa đổi ${show(now[k])}`;
   }
-  return Object.keys(errors).length ? { error: "Có ô vừa được người khác sửa, chưa lưu", fieldErrors: errors } : undefined;
+  const said = Object.values(errors);
+  // Nói luôn giá trị mới trong câu báo chung: nhiều form không có chỗ hiện lỗi từng ô
+  return said.length ? { error: `Chưa lưu. ${said.join(". ")}. Đóng và mở lại form để sửa trên bản mới`, fieldErrors: errors } : undefined;
 }
 
 /** Lấy các trường của `row` cho `keepNewer` */
