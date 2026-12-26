@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 export function ResolveChangeButton({ bookingId, serviceId }: { bookingId: string; serviceId: string }) {
   const [pending, start] = useTransition();
   return (
-    <Button size="sm" variant="outline" disabled={pending} onClick={() => start(async () => { const r = await resolveChange(bookingId, serviceId); if (r.error) toast.error(r.error); else toast.success("Đã cập nhật dòng theo Booking form"); })}>
+    <Button size="sm" variant="outline" disabled={pending} onClick={() => start(async () => { const r = await resolveChange(bookingId, serviceId); if (r.error) toast.error(r.error); else { toast.success("Đã cập nhật dòng theo Booking form"); if (r.notice) toast.warning(r.notice); } })}>
       Đã đổi
     </Button>
   );

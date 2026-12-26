@@ -1,10 +1,11 @@
-import { servicesWithMoney } from "./pay-guard";
+import { saleLock } from "@/lib/domain/booking-state";
+import { PayError, servicesWithMoney } from "./pay-guard";
 import { dropFromRequests } from "./payment-requests";
 import { randomUUID } from "node:crypto";
 import { cache } from "react";
 import { diffForm, formItemFromService, planFormFromQuote, planOpsSync, snapshotOf, type FormDiff, type FormItem, type FormSnap, type FormVersion } from "@/lib/domain/booking-form";
-import type { Booking, OpsService, SupplierPayment } from "@/lib/domain/types";
-import type { QuoteLine } from "@/lib/domain/quote";
+import type { Booking, OpsService } from "@/lib/domain/types";
+import { moveGuideAssignment, type GuideRow } from "./guide-assign";
 import { fromRow, insertMany, insertRow, updateRow } from "./rows";
 import { sql, type Query } from "./sql";
 
@@ -62,16 +63,18 @@ export async function insertServicesWithForm(q: Query, bookingId: string, servic
   await insertMany(q, "ops_service", withIds.map(({ s, itemId }) => ({ ...s, bookingId, formItemId: itemId })));
 }
 
+/** Dịch vụ sinh từ bản chính, theo dòng báo giá (`mainQuoteServices`) — điền sẵn NCC + giá NCC cho dòng mới trên phiếu */
+export type ServiceFill = Map<string, Pick<OpsService, "supplierId" | "supplierName" | "unitPrice" | "productId">>;
+
 /**
  * Gửi điều hành / Gửi cập nhật: chụp nháp thành bản mới, áp lên Phiếu điều tour (dòng chưa đặt tự cập nhật / thêm / xoá;
- * dòng đã đặt → Cần đổi / Cần huỷ), dọn dòng nháp đã bỏ. Trả về số bản + thay đổi so với bản trước.
+ * dòng đã đặt → Cần đổi / Cần huỷ), dọn dòng nháp đã bỏ. Khoá booking rồi đọc lại phiếu, nháp: bấm đúp không ra hai bản trùng số,
+ * dòng điều hành vừa đặt không bị coi là chưa đặt. Trả về số bản + thay đổi so với bản trước + guide trùng lịch sau khi đổi ngày.
  */
-export async function sendFormVersion(
-  q: Query,
-  b: Pick<Booking, "id" | "acceptedQuoteId" | "formNote" | "adults" | "children">,
-  userId: string,
-  ctx: { services: OpsService[]; supplierPayments: SupplierPayment[]; quoteLines: QuoteLine[] },
-): Promise<{ version: number; diff: FormDiff }> {
+export async function sendFormVersion(q: Query, bookingId: string, userId: string, fill: ServiceFill = new Map()): Promise<{ version: number; diff: FormDiff; clashes: string[] }> {
+  const b = fromRow<Booking>((await q("SELECT * FROM app.booking WHERE id = $1 FOR UPDATE", [bookingId]))[0]);
+  const lock = saleLock(b);
+  if (lock) throw new PayError(lock);
   const items = (await q("SELECT * FROM app.booking_form_item WHERE booking_id = $1", [b.id])).map((x) => normItem(fromRow<FormItem>(x)));
   const prevRow = (await q("SELECT version, items FROM app.booking_form_version WHERE booking_id = $1 ORDER BY version DESC LIMIT 1", [b.id]))[0] as { version: number; items: FormSnap[] } | undefined;
   const prev = prevRow ? (prevRow.items ?? []).map((i) => normItem(i)) : undefined;
@@ -79,26 +82,38 @@ export async function sendFormVersion(
   const version = (prevRow ? Number(prevRow.version) : 0) + 1;
   const diff = diffForm(prev, next);
   await insertRow(q, "booking_form_version", { bookingId: b.id, version, items: JSON.stringify(next), note: b.formNote, adults: b.adults, children: b.children, fromQuoteId: b.acceptedQuoteId, sentById: userId });
-  const services = ctx.services.filter((s) => s.bookingId === b.id);
-  const paid = new Set(ctx.supplierPayments.map((p) => p.opsServiceId));
+  const services = (await q("SELECT * FROM app.ops_service WHERE booking_id = $1 ORDER BY id FOR UPDATE", [b.id])).map((x) => fromRow<OpsService>(x));
+  const paid = new Set((await q<{ id: string }>("SELECT DISTINCT ops_service_id AS id FROM app.fin_txn WHERE booking_id = $1 AND ops_service_id IS NOT NULL AND kind IN ('SUPPLIER_PAY', 'GUIDE_SPEND') AND voided_at IS NULL", [b.id])).map((x) => x.id));
   const plan = planOpsSync(next, prev, services, version, paid);
   for (const u of plan.update) await updateRow(q, "ops_service", u.id, nullable(u.patch));
+  // Dòng Guide đổi ngày / bị bỏ → lịch phân công của guide theo cùng
+  const clashes: string[] = [];
+  const guides = async (id: string, patch: Partial<GuideRow>) => {
+    const old = services.find((s) => s.id === id);
+    const c = old && (await moveGuideAssignment(q, { bookingId: b.id, userId }, id, old, { ...old, ...patch }));
+    if (c) clashes.push(c);
+  };
+  for (const u of plan.update) await guides(u.id, u.patch);
   if (plan.remove.length) {
     // Dòng chưa đặt nhưng từng có giao dịch (đã huỷ) hoặc đang trong đề nghị thanh toán: giữ dòng, chuyển Huỷ — không xoá lịch sử tiền
     const keep = await servicesWithMoney(q, plan.remove);
     for (const id of keep) await updateRow(q, "ops_service", id, { status: "CANCELLED" });
-    await dropFromRequests(q, b as Booking, { id: userId }, [...keep], `Booking form v${version} bỏ dịch vụ`);
+    await dropFromRequests(q, b, { id: userId }, [...keep], `Booking form v${version} bỏ dịch vụ`);
     await q("DELETE FROM app.ops_service WHERE id = ANY($1::uuid[])", [plan.remove.filter((id) => !keep.has(id))]);
+    for (const id of plan.remove) await guides(id, { status: "CANCELLED" });
   }
   for (const c of plan.change) await updateRow(q, "ops_service", c.id, { pendingAction: "CHANGE", pendingDetail: JSON.stringify(c.detail) });
   for (const id of plan.settled) await updateRow(q, "ops_service", id, { pendingAction: null, pendingDetail: null });
   for (const id of plan.cancel) await updateRow(q, "ops_service", id, { pendingAction: "CANCEL", pendingDetail: JSON.stringify({ version }) });
-  const lines = new Map(ctx.quoteLines.map((l) => [l.id, l]));
+  const lineIds = plan.insert.flatMap((x) => (x.quoteLineId ? [x.quoteLineId] : []));
+  const costs = new Map(lineIds.length ? (await q<{ id: string; unit_cost: number; product_id: string | null }>("SELECT id, unit_cost, product_id FROM app.quote_line WHERE id = ANY($1::uuid[])", [lineIds])).map((l) => [l.id, l]) : []);
   await insertMany(q, "ops_service", plan.insert.map((it) => {
-    const l = it.quoteLineId ? lines.get(it.quoteLineId) : undefined;
+    const f = it.quoteLineId ? fill.get(it.quoteLineId) : undefined;
+    const l = it.quoteLineId ? costs.get(it.quoteLineId) : undefined;
     return {
       bookingId: b.id, formItemId: it.id, category: it.category, date: it.date, checkOut: it.checkOut, region: it.region, description: it.description,
-      detail: it.detail, quantity: it.quantity, note: it.note, status: "PENDING", unitPrice: l?.unitCost ?? 0, productId: l?.productId ?? undefined, quoteLineId: it.quoteLineId,
+      detail: it.detail, quantity: it.quantity, note: it.note, status: "PENDING", supplierId: f?.supplierId, supplierName: f?.supplierName,
+      unitPrice: f?.unitPrice ?? Number(l?.unit_cost ?? 0), productId: f?.productId ?? l?.product_id ?? undefined, quoteLineId: it.quoteLineId,
     };
   }));
   // Đổi revision chính: dịch vụ không đổi cũng trỏ sang dòng của bản mới, không thì phiếu ghi "ngoài BG" và mất vốn báo giá
@@ -108,7 +123,7 @@ export async function sendFormVersion(
     [b.id],
   );
   await q("DELETE FROM app.booking_form_item WHERE booking_id = $1 AND removed", [b.id]);
-  return { version, diff };
+  return { version, diff, clashes };
 }
 
 /** Trường trống → NULL khi cập nhật */
