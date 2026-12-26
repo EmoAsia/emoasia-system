@@ -7,7 +7,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => new Map() }));
 vi.mock("@/lib/session", () => ({ requireUser: async () => S.user, currentUser: async () => S.user, impersonation: async () => undefined, actingUserId: () => undefined }));
 import { addHoliday, addLeaveAdjustment, cancelLeave, carryOverLeave, decideLeave, deleteHoliday, requestLeave, saveEmployee, saveSalary } from "@/app/actions/hr";
-import { voidTxn } from "@/app/actions/finance";
+import { updateTxn, voidTxn } from "@/app/actions/finance";
 import { createPayroll, deletePayroll, payPayroll, recalcPayroll, savePayslip, setPayrollStatus, unpayPayroll } from "@/app/actions/hr-payroll";
 import { todayISO } from "@/lib/domain/dates";
 import { db } from "@/lib/data/repo";
@@ -170,6 +170,7 @@ describe("bảng lương", () => {
     expect(await paySlips(id)).toEqual([{ amount: Number(n), voided_at: null }]);
     const [{ id: txn }] = await q<{ id: string }>("SELECT id FROM app.fin_txn WHERE payroll_id = $1", [id]);
     expect((await voidTxn({ id: txn }, "thử")).error).toContain("Bảng lương");
+    expect((await updateTxn(txn, {}, form({ date: "2026-12-01" }))).error).toContain("Bảng lương");
     await unpayPayroll(id);
     expect((await paySlips(id)).every((x) => x.voided_at)).toBe(true);
     // Trả lại lần nữa vẫn được (khoản cũ đã huỷ), nháp từng trả thì không xoá được

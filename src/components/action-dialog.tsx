@@ -76,6 +76,8 @@ export function ActionDialog({
   const open = openProp ?? openState;
   const setOpen = (o: boolean) => { setOpenState(o); onOpenChange?.(o); };
   const [key, setKey] = useState(0);
+  // Câu báo lúc bấm Lưu: lưu xong trang đổi trạng thái (Chốt → Đã trả) thì prop đã là của thao tác kế tiếp
+  const sentMessage = useRef(successMessage);
   return (
     <Dialog
       open={open}
@@ -93,14 +95,14 @@ export function ActionDialog({
         <InnerForm
           key={key}
           draftKey={`draft:${title}`}
-          action={action}
+          action={(st, form) => { sentMessage.current = successMessage; return action(st, form); }}
           submitLabel={submitLabel}
           againLabel={againLabel}
           once={once}
           onDone={(st, again) => {
             if (again) setKey((k) => k + 1);
             else setOpen(false);
-            toast.success(successMessage);
+            toast.success(sentMessage.current);
             toastNotice(st);
           }}
           className={formClassName}

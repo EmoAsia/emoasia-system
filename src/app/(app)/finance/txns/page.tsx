@@ -87,7 +87,7 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
         </>
       ),
       fund: r.fund || (r.txns.some(noFund) ? <SetFundSelect ids={r.txns.map((x) => x.id)} funds={form.funds} currency={t.currency} suggested={suggestFund(form.funds, t.method, t.currency)?.id} label={label} /> : <span className="text-muted-foreground">—</span>),
-      actions: !r.voided && (
+      actions: !r.voided && !t.payrollId && (
         <>
           {!r.awaiting && (
             <EditTxnDialog
