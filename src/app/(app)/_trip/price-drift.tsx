@@ -3,7 +3,8 @@ import { priceDrift } from "@/lib/domain/price-drift";
 import type { Booking } from "@/lib/domain/types";
 import { quotesEnabled } from "@/lib/features";
 import { moneyCur } from "@/lib/format";
-import { pricesInBooking } from "@/lib/domain/finance";
+import { bookingToVnd, pricesInBooking } from "@/lib/domain/finance";
+import { isSmallRest } from "@/lib/domain/schedule";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { can, canEditBookingQuotes, canViewBookingQuotes } from "@/lib/rbac";
 import { currentUser } from "@/lib/session";
@@ -22,7 +23,8 @@ export async function PriceDriftBanner({ b }: { b: Booking }) {
   const p = quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id));
   const audits = (await auditFor([b.id])).filter((a) => a.entity === "booking");
   const drift = priceDrift(b, { id: q.id, price: pricesInBooking(b, p) }, audits);
-  if (!drift) return null;
+  // Chênh vài nghìn đồng do làm tròn USD ↔ VND không phải lệch giá
+  if (!drift || isSmallRest(bookingToVnd(b, drift.soldTotal), bookingToVnd(b, Math.abs(drift.diff)))) return null;
   const canAct = canEditBookingQuotes(user, b) || can(user, "booking.edit_any");
   const rvLink = canViewBookingQuotes(user, b) ? <Link href={bookingQuoteUrl(b, q.revision)} className="font-semibold underline underline-offset-2">RV{q.revision}</Link> : <>RV{q.revision}</>;
   return (

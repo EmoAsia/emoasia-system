@@ -111,7 +111,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
   const fus = d.followUps.filter((f) => f.requestId === r.id);
   const docs = b ? d.documents.filter((x) => x.bookingId === b.id) : d.documents.filter((x) => x.requestId === r.id && !x.bookingId);
   const dues = view?.finance.dues ?? [];
-  const nextDue = dues.find((x) => x.state !== "PAID");
+  const nextDue = dues.find((x) => x.state !== "PAID" && !x.waiting);
   const overdue = dues.find((x) => x.state === "OVERDUE" && !x.waiting);
   const msgVars = messageVars({
     customer: b?.customerName ?? r.customerName,
@@ -123,7 +123,8 @@ export async function TripView({ id, section, scope, content, quoteId }: {
     pax: b ? b.adults + b.children : paxText(r) || undefined,
     days: b ? diffDays(b.startDate, b.endDate) + 1 : r.days,
     total: view?.finance.price,
-    paid: view?.finance.paid,
+    paid: view?.finance.credited,
+    balance: view?.finance.receivable,
     nextDue: nextDue ? { amount: nextDue.remaining, dueDate: nextDue.dueDate } : undefined,
     currency: b?.currency,
     fxRate: b?.fxRate,
@@ -181,7 +182,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
           title={<span className="flex items-center gap-2">Khách {returning ? <Pill tone={returning.tone}>{returning.text}</Pill> : <Pill>Khách mới</Pill>}</span>}
           action={
             <>
-              {editReq && (!bk || canEditBookingSales(user, bk)) && (
+              {(bk ? canEditBookingSales(user, bk) : editReq) && (
                 <ChangeCustomerDialog
                   requestId={r.id}
                   current={customer ? { id: customer.id, name: customer.name, otherTrips: others.requests } : undefined}
@@ -196,6 +197,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
             ["Phone", <Contact key="p" kind="phone" value={r.phone} />],
             ["Email", <Contact key="e" kind="email" value={r.email} />],
             ["Quốc tịch", customer?.nationality ?? r.nationality ?? "—"],
+            ...(customer?.note ? [["Ghi chú khách", <span key="cn" className="whitespace-pre-line text-amber-700">{customer.note}</span>] as [string, React.ReactNode]] : []),
           ]} />
         </Section>
         <Section title="Nhu cầu">

@@ -75,7 +75,7 @@ export function IncomingTable({ rows, funds, today }: { rows: IncomingRow[]; fun
           <Button size="sm" disabled={pending || missing.length > 0} onClick={confirm}>Xác nhận đủ số tiền</Button>
         </div>
       )}
-      <div className="overflow-x-auto rounded-lg border">
+      <div className="relative overflow-x-auto rounded-lg border">
         <table className="w-full min-w-[820px] text-sm [&_td]:px-2 [&_th]:px-2 [&_th]:whitespace-nowrap">
           <thead className="text-left text-xs text-muted-foreground">
             <tr className="border-b">
