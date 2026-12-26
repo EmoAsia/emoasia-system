@@ -57,7 +57,7 @@ function navFor(user: User, d: CoreDB, badges: Record<string, number>): NavGroup
 
   // Nhân sự (module HR độc lập)
   const hr: NavGroup = { label: "Nhân sự", items: [{ href: "/hr", label: "Của tôi", icon: "user" }] };
-  if (isLeaveApprover(user)) hr.items.push({ href: "/hr/leaves", label: "Nghỉ phép", icon: "leave" });
+  if (isLeaveApprover(user)) hr.items.push({ href: "/hr/leaves", label: "Nghỉ phép & lịch làm việc", icon: "leave" });
   if (canManageHR(user)) {
     hr.items.push({ href: "/hr/employees", label: "Nhân viên", icon: "users" });
     hr.items.push({ href: "/hr/payroll", label: "Bảng lương", icon: "payroll" });

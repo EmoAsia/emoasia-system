@@ -5,7 +5,7 @@ import { kpiBonuses } from "../domain/commission";
 import { fromRow } from "../data/rows";
 import { salaryAt } from "./domain";
 import { MANUAL_KEYS, buildPayslip, diffPayslip, editsOf, settlePayslip, type CommissionInput, type NewLine, type Payslip, type PayslipDiff, type PayslipRow } from "./payroll";
-import { hrInsert, hrUpdate, loadAdjustments, loadEmployees, loadHolidays, loadLeaves, loadPayrolls, loadPayslips, loadSalaries } from "./repo";
+import { hrInsert, hrUpdate, loadAdjustments, loadCalendar, loadEmployees, loadHolidayWork, loadLeaves, loadPayrolls, loadPayslips, loadSalaries } from "./repo";
 import { statutoryAt } from "./statutory";
 
 /** Hoa hồng + thưởng KPI hiện tại, đọc từ dữ liệu booking — gọi TRƯỚC khi mở transaction (trong tx không được gọi db()) */
@@ -25,7 +25,7 @@ export interface BuiltSlip { employeeId: string; row: PayslipRow; lines: NewLine
 /** Tính mọi phiếu của tháng; `old` = phiếu nháp đang có, giữ ô nhập tay và ô đã sửa */
 export async function buildPayroll(q: Query, month: string, sales: PayrollSales, old: Payslip[] = []): Promise<BuiltSlip[]> {
   const employees = await loadEmployees(q), salaries = await loadSalaries(q), leaves = await loadLeaves(q), adjustments = await loadAdjustments(q);
-  const holidays = new Set((await loadHolidays(q)).map((h) => h.date)), statutory = statutoryAt(month);
+  const cal = await loadCalendar(q), holidayWork = await loadHolidayWork(q), statutory = statutoryAt(month);
   const others = (await loadPayrolls(q)).filter((p) => p.month !== month);
   const monthOf = new Map(others.map((p) => [p.id, p.month]));
   const otherSlips = (await loadPayslips(q, "WHERE payroll_id = ANY($1::uuid[])", [others.map((p) => p.id)])).map((s) => ({ ...s, month: monthOf.get(s.payrollId)! }));
@@ -37,7 +37,7 @@ export async function buildPayroll(q: Query, month: string, sales: PayrollSales,
   const startMonth = [month, ...otherSlips.filter((s) => s.auto.commission !== undefined).map((s) => s.month)].sort()[0];
   const out: BuiltSlip[] = [];
   for (const e of employees) {
-    const built = buildPayslip(e, salaryAt(salaries, e.id, month), { month, startMonth, holidays, leaves, adjustments, ...sales, paid, otherSlips });
+    const built = buildPayslip(e, salaryAt(salaries, e.id, month), { month, startMonth, cal, holidayWork, leaves, adjustments, ...sales, paid, otherSlips });
     const was = old.find((s) => s.employeeId === e.id);
     if (!built) continue;
     out.push({ employeeId: e.id, lines: built.lines, row: { ...settlePayslip(built.base, was ? Object.fromEntries(MANUAL_KEYS.map((k) => [k, was[k]])) : {}, was ? editsOf(was) : {}, statutory), note: was?.note } });

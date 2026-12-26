@@ -263,7 +263,7 @@ export function QuoteEditor({
     const p = l.productId ? productsById.get(l.productId) : undefined, from = l.dayNo && h.startDate ? dayDate(h.startDate, l.dayNo) : undefined;
     return !tourMode && transportHolidays && p?.transportRouteId && from ? holidayOf(transportHolidays.rates, p.region, from, addDays(from, (transportHolidays.routeDays[p.transportRouteId] ?? 1) - 1)) : undefined;
   }, [productsById, h.startDate, tourMode, transportHolidays]);
-  const holidayPct = useCallback((l: Pick<QuoteLine, "productId" | "dayNo">) => holidayAt(l)?.pct, [holidayAt]);
+  const holidayPct = useCallback((l: Pick<QuoteLine, "productId" | "dayNo">) => holidayAt(l)?.pct || undefined, [holidayAt]);
   /** Dòng đang tính theo giá năm cũ / ngày Tết chưa có giá Tết / dịp lễ nhà xe cộng % / giá nhà xe / chưa VAT (giá sửa tay thì không nhắc) */
   const priceNote = useCallback((l: QuoteLine) => {
     const c = l.costManual ? undefined : costInfo(l, pax);
@@ -540,8 +540,9 @@ export function QuoteEditor({
   })), [manual, lines, days, autoById]);
   const twoGuides = manual ? undefined : doubleGuideDays(lines);
   const names = (xs: { name: string }[]) => { const u = [...new Set(xs.map((x) => x.name))]; return `${u.slice(0, 3).join(", ")}${u.length > 3 ? ` và ${u.length - 3} dịch vụ khác` : ""}`; };
-  const holidayText = holidays.length ? `Xe đi dịp ${[...new Set(holidays.map((x) => `${x.holiday!.name} (nhà xe +${x.holiday!.pct}%)`))].join(", ")}, giá chưa cộng: ${names(holidays)}` : "";
-  const addHoliday = () => edit<Line[]>((ls) => ls.map((l) => { const x = priceNote(l)?.holiday; return x ? { ...l, ...holidayPatch(l, x.pct) } : l; }), setLines);
+  const surcharged = holidays.filter((x) => x.holiday!.pct), unknownPct = holidays.filter((x) => !x.holiday!.pct);
+  const holidayText = surcharged.length ? `Xe đi dịp ${[...new Set(surcharged.map((x) => `${x.holiday!.name} (nhà xe +${x.holiday!.pct}%)`))].join(", ")}, giá chưa cộng: ${names(surcharged)}` : "";
+  const addHoliday = () => edit<Line[]>((ls) => ls.map((l) => { const x = priceNote(l)?.holiday; return x?.pct ? { ...l, ...holidayPatch(l, x.pct) } : l; }), setLines);
   const refreshFix = { label: "Cập nhật giá", onClick: refreshPrices };
   const titleWarn = tourMode ? null : titleDaysWarning(h.title, days.length);
   const halfRooms = manual || tourMode || !totals.totalPrice ? 0 : halfRoomCost(lines);
@@ -552,6 +553,7 @@ export function QuoteEditor({
     ...(diffs.noPrice.length ? [`Danh mục chưa có giá cho ngày / cỡ đoàn này: ${names(diffs.noPrice)}, đang giữ giá cũ`] : []),
     ...(noTets.length ? [`Chuyến rơi vào Tết mà chưa có giá Tết: ${names(noTets)} — hỏi NCC, giá thật thường cao hơn`] : []),
     ...(holidayText ? [editable ? { text: holidayText, action: { label: "Cộng vào giá", onClick: addHoliday } } : holidayText] : []),
+    ...(unknownPct.length ? [`Xe đi dịp ${[...new Set(unknownPct.map((x) => x.holiday!.name))].join(", ")}, nhà xe chưa ghi % lễ tết: ${names(unknownPct)}. Hỏi giá rồi sửa tay`] : []),
     ...(noVats.length ? [`Giá danh mục chưa gồm VAT: ${names(noVats)}`] : []),
     ...(olds.length ? [`${olds.length} dòng đang tính theo giá cũ (${[...new Set(olds.map((x) => `giá ${x.oldYear}`))].sort().join(", ")}), chưa có giá mới`] : []),
     ...(manual ? [] : zoneVehicleWarnings(lines, { startDate: h.startDate || undefined, dayCities })),

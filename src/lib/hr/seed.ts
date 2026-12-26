@@ -1,9 +1,11 @@
 import "server-only";
 import type { Sql } from "../data/sql";
 import { todayISO } from "../domain/dates";
-import { normDays, workingDays, type LeaveType } from "./domain";
+import { lastDayOf, leaveDays, normDays, saturdayPlan, shiftMonth } from "./calendar";
+import type { LeaveType } from "./domain";
 import { buildPayroll, payrollSales, writePayroll } from "./payroll-data";
-import { hrInsert, loadHolidays } from "./repo";
+import { hrInsert, loadCalendar, loadEmployees } from "./repo";
+import { fillSaturdays, recountLeaves, saveSaturdayRow } from "./schedule-data";
 
 /**
  * Dữ liệu HR GIẢ cho demo / chạy local: hồ sơ từ tài khoản sẵn có + vài hồ sơ không có tài khoản cho ca khó
@@ -23,15 +25,17 @@ export async function seedHr(s: Sql) {
   const sales = await payrollSales(today);
 
   await s.tx(async (q) => {
-    const holidays = new Set((await loadHolidays(q)).map((h) => h.date));
+    // Tính phép từ đầu năm trước để có phép năm cũ, phép hết hạn
+    await q("UPDATE app.setting SET value = value || jsonb_build_object('hr', jsonb_build_object('leaveStart', $1::text)) WHERE id = 1", [`${year - 1}-01`]);
+    const cal = await loadCalendar(q);
     const employee = async (e: Record<string, unknown>, pay: Record<string, unknown>, from = `${year - 1}-01`) => {
-      const id = await hrInsert(q, "hr_employee", { dependents: 0, annualLeaveDays: 12, ...e });
+      const id = await hrInsert(q, "hr_employee", { dependents: 0, ...e });
       await hrInsert(q, "hr_salary", { employeeId: id, fromMonth: from, ...pay });
       return id;
     };
     const leave = async (employeeId: string, type: LeaveType, startDate: string, endDate: string, status: string, reason: string, o: { startHalf?: boolean; endHalf?: boolean; handover?: string } = {}) => {
-      const days = workingDays(startDate, endDate, o.startHalf, o.endHalf, holidays);
-      if (days > 0) await hrInsert(q, "hr_leave", { employeeId, type, startDate, endDate, startHalf: !!o.startHalf, endHalf: !!o.endHalf, days, reason, handover: o.handover, status });
+      const range = { startDate, endDate, startHalf: !!o.startHalf, endHalf: !!o.endHalf }, days = leaveDays(cal, { id: employeeId }, range);
+      if (days > 0) await hrInsert(q, "hr_leave", { employeeId, type, ...range, days, reason, handover: o.handover, status });
     };
 
     let i = 0;
@@ -65,10 +69,24 @@ export async function seedHr(s: Sql) {
     const longLeave = await employee({ fullName: "Nhân viên mẫu D", department: "OPERATIONS", title: "Điều hành tour", startDate: `${year - 6}-05-01` }, pay);
     await leave(longLeave, "UNPAID", `${prev}-03`, `${prev}-22`, "APPROVED", "Chăm người thân ốm");
 
+    // Thứ 7 đi làm: tháng trước, tháng này xếp đủ; tháng tới vài người đã đăng ký, còn lại chờ
+    await fillSaturdays(q, prev, today);
+    await fillSaturdays(q, cur, today);
+    const next = shiftMonth(cur, 1);
+    for (const [k, e] of (await loadEmployees(q)).filter((x) => x.userId).entries()) {
+      const p = saturdayPlan(cal, e, next);
+      if (k % 3 === 0 && p.need) await saveSaturdayRow(q, e.id, next, Array.from({ length: p.need }, (_, j) => p.dates[(j + k) % p.dates.length]).sort(), "SELF", e.userId);
+    }
+    await recountLeaves(q, `${prev}-01`, lastDayOf(next));
+    // Tháng trước có ngày lễ thì một người đi làm ngày lễ (trả thêm %)
+    const fest = [...cal.holidays].filter((d) => d.startsWith(prev)).sort()[0];
+    if (fest) await hrInsert(q, "hr_holiday_work", { employeeId: longLeave, date: fest, days: 1, note: "Trực điều hành" });
+
     // Tháng trước đã trả (có lịch sử), tháng này còn nháp để thử sửa / tính lại / chốt
+    const work = await loadCalendar(q);
     for (const [month, status] of [[prev, "PAID"], [cur, "DRAFT"]] as const) {
       const closed = status === "PAID" ? { finalizedAt: `${cur}-01T03:00:00Z`, paidAt: `${cur}-01T09:00:00Z` } : {};
-      const id = await hrInsert(q, "hr_payroll", { month, normDays: normDays(month), status, ...closed });
+      const id = await hrInsert(q, "hr_payroll", { month, normDays: normDays(work, month), status, ...closed });
       await writePayroll(q, id, await buildPayroll(q, month, sales));
     }
   });

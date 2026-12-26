@@ -1,5 +1,7 @@
 import "server-only";
 import { cleanupOAuth } from "../auth/oauth";
+import { todayISO } from "../domain/dates";
+import { runHrDaily } from "../hr/daily";
 import { alertSilentChannels } from "../integrations/catch-up";
 import { processChatEvents } from "../integrations/process";
 import { sql } from "./sql";
@@ -38,5 +40,6 @@ export async function runDailyJobs(): Promise<{ failed: string[] }> {
       WHERE (processed_at IS NOT NULL AND error IS NULL AND received_at < now() - interval '30 days') OR received_at < now() - interval '90 days' LIMIT 20000)`,
   ));
   await step("silent_channels", alertSilentChannels);
+  await step("hr", () => runHrDaily(todayISO()));
   return { failed };
 }

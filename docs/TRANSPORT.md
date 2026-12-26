@@ -49,7 +49,7 @@ Không có mục menu riêng (12/2026 gộp vào 2 chỗ quen thuộc; `/transpo
 - **Hồ sơ nhà xe › tab Biểu giá xe** (`/suppliers/<id>?tab=transport&tariff=<id>`, `catalog/transport/tariff-panel.tsx`; hiện khi NCC loại Xe hoặc đã có biểu giá): chọn biểu giá, thông tin + lưới đơn giá/km, km riêng, giá trọn (ô trống hiện giá tính theo km). *Chép sang kỳ mới* (`copyTariff`) tạo bảng giá năm sau từ biểu giá đang xem, tăng %, giữ phụ phí và ưu tiên. Link: `tariffHref`.
 - Trang dịch vụ của xe có thông báo giá tự tính + link về tab Xe.
 
-Quyền: tuyến — Quản lý / Quản trị (`canManageCatalog`); biểu giá, cao tốc, ngày lễ — Ops Manager / Quản lý / Quản trị (`canEditSupplierRates`).
+Quyền: tuyến — Quản lý / Quản trị (`canManageCatalog`); biểu giá, cao tốc — Ops Manager / Quản lý / Quản trị (`canEditSupplierRates`).
 
 ## GĐ2 — phụ phí (db/0149)
 
@@ -60,11 +60,11 @@ Tính sẵn vào giá danh mục (chỉ **giá theo km** — giá trọn coi nh�
 | Miền núi | `transport_route.mountain` + `transport_tariff.mountain_pct` | + km × đơn giá × % |
 | Cao tốc | `toll_segment` (phí 1 chiều theo hạng xe: 1 dưới 12 chỗ · 2 từ 12–30 · 3 từ 31 — `vehicle_type.toll_class`), `transport_route_toll` (đoạn × số lượt) | + Σ phí × lượt, khi biểu giá ghi **chưa gồm** cao tốc (`toll_included = false`; chưa rõ → không cộng) |
 | Lưu đêm lái xe | `transport_tariff.overnight_fee` | tuyến nhiều ngày: + phí × (số ngày − 1), khi chưa gồm lưu đêm |
-| Lễ tết | `transport_tariff.holiday_pct` + lịch `transport_holiday` (TET / PEAK) | thêm dòng giá mùa Tết / Cao điểm trong khoảng ngày lễ (cả giá trọn), + % trên phần xe (không tính cao tốc / lưu đêm). Chỉ áp cho giá nhà xe (điều hành); định mức báo giá không cộng, màn báo giá nhắc dịp lễ kèm % và nút cộng |
+| Lễ tết | `transport_tariff.holiday_pct` + lịch lễ dùng chung `app.holiday` (cột `surcharge` TET / PEAK; sửa ở Thông số kinh doanh › Nhân sự, view `transport_holiday` cho hàm sinh giá) | thêm dòng giá mùa Tết / Cao điểm trong khoảng ngày lễ (cả giá trọn), + % trên phần xe (không tính cao tốc / lưu đêm). Chỉ áp cho giá nhà xe (điều hành); định mức báo giá không cộng, màn báo giá nhắc dịp lễ kèm % và nút cộng; nhà xe chưa ghi % thì vẫn nhắc, sales tự sửa giá |
 | Đón / tiễn đêm, ngoài giờ, lưu đêm lẻ | `night_fee`, `overtime_fee_hour`, `overnight_fee` | dịch vụ **Phụ phí xe <miền>** (`product.transport_fee`, mã `TRN-FEE-<MIỀN>-<NIGHT\|OVERTIME\|OVERNIGHT>`), giá chuẩn theo nhà xe ưu tiên / thấp nhất — sales tick khi cần |
 
 Ghi chú giá (`product_price.note`) ghi cách tính: `1000 km × 6800đ/km + miền núi … + cao tốc … + lưu đêm 2 đêm …`.
-Màn: tab **Cao tốc** và **Ngày lễ** ở Nhà cung cấp › Nhà xe; hộp thoại tuyến có ô số lượt từng đoạn cao tốc + ô Tuyến miền núi. Hàm TS cùng quy tắc: `tariffQuote`, `routeTolls`, `quoteHow` (`src/lib/domain/transport.ts`).
+Màn: tab **Cao tốc** và **Ngày lễ** (chỉ xem) ở Nhà cung cấp › Nhà xe; hộp thoại tuyến có ô số lượt từng đoạn cao tốc + ô Tuyến miền núi. Hàm TS cùng quy tắc: `tariffQuote`, `routeTolls`, `quoteHow` (`src/lib/domain/transport.ts`).
 
 ## Còn lại
 

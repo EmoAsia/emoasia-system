@@ -2,12 +2,13 @@ import "server-only";
 import { cache } from "react";
 import { fromRow, snake } from "../data/rows";
 import { sql, type Query } from "../data/sql";
-import type { Employee, Holiday, Leave, LeaveAdjustment, SalaryLevel } from "./domain";
+import { paidDates, satKey, type Holiday, type HolidayWork, type HrSettings, type WorkCalendar } from "./calendar";
+import type { Employee, Leave, LeaveAdjustment, SalaryLevel } from "./domain";
 import type { Payroll, Payslip, PayslipLine } from "./payroll";
 
 export type { Payroll, Payslip } from "./payroll";
 
-export type HrTable = "hr_employee" | "hr_salary" | "hr_leave" | "hr_leave_adjustment" | "hr_payroll" | "hr_payslip" | "hr_payslip_line";
+export type HrTable = "hr_employee" | "hr_salary" | "hr_leave" | "hr_leave_adjustment" | "hr_payroll" | "hr_payslip" | "hr_payslip_line" | "hr_holiday_work" | "holiday";
 
 /** INSERT / UPDATE riêng cho bảng HR (không phụ thuộc danh sách bảng chung) */
 export async function hrInsert(q: Query, table: HrTable, obj: Record<string, unknown>): Promise<string> {
@@ -27,18 +28,27 @@ export async function hrUpdate(q: Query, table: HrTable, id: string, patch: Reco
 
 const ISO = (c: string) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS ${c}`;
 
-const LEAVE_COLS = `id, employee_id, type, start_date, end_date, start_half, end_half, days, reason, handover, handover_to_id, status, approver_id, decision_note, ${ISO("decided_at")}, ${ISO("created_at")}`;
+const LEAVE_COLS = `id, employee_id, type, start_date, end_date, start_half, end_half, days, group_id, reason, handover, handover_to_id, status, approver_id, decision_note, ${ISO("decided_at")}, ${ISO("created_at")}`;
 
 const list = async <T>(q: Query, text: string, params?: unknown[]) => (await q(text, params)).map((r) => fromRow<T>(r));
 
 export const loadLeaves = (q: Query, employeeId?: string) => list<Leave>(q, `SELECT ${LEAVE_COLS} FROM app.hr_leave ${employeeId ? "WHERE employee_id = $1" : ""} ORDER BY start_date DESC, created_at DESC`, employeeId ? [employeeId] : []);
 export const loadAdjustments = (q: Query, employeeId?: string) =>
-  list<LeaveAdjustment>(q, `SELECT id, employee_id, year, days, note, kind, created_by_id, ${ISO("created_at")} FROM app.hr_leave_adjustment ${employeeId ? "WHERE employee_id = $1" : ""} ORDER BY year, created_at`, employeeId ? [employeeId] : []);
+  list<LeaveAdjustment>(q, `SELECT id, employee_id, year, days, note, created_by_id, ${ISO("created_at")} FROM app.hr_leave_adjustment WHERE kind = 'MANUAL' ${employeeId ? "AND employee_id = $1" : ""} ORDER BY year, created_at`, employeeId ? [employeeId] : []);
 export const loadEmployees = (q: Query) =>
-  list<Employee>(q, `SELECT id, user_id, full_name, email, department, title, grade, start_date, probation_end, end_date, probation_rate, tax_method, dependents, annual_leave_days, kpi_eligible, bank_name, bank_account, bank_holder, note
+  list<Employee>(q, `SELECT id, user_id, full_name, email, department, title, grade, start_date, probation_end, end_date, probation_rate, tax_method, dependents, kpi_eligible, bank_name, bank_account, bank_holder, note
     FROM app.hr_employee ORDER BY department, full_name`);
 export const loadSalaries = (q: Query) => list<SalaryLevel>(q, `SELECT id, employee_id, from_month, base_salary, insurance_base, allowance, allowance_nontax, note, created_by_id, ${ISO("created_at")} FROM app.hr_salary ORDER BY from_month DESC`);
-export const loadHolidays = (q: Query) => list<Holiday>(q, "SELECT date, name FROM app.hr_holiday ORDER BY date");
+export const loadHolidays = (q: Query) => list<Holiday>(q, "SELECT id, name, date_from, date_to, paid, surcharge FROM app.holiday ORDER BY date_from, name");
+export const loadHolidayWork = (q: Query) => list<HolidayWork>(q, "SELECT id, employee_id, date, days, note FROM app.hr_holiday_work ORDER BY date");
+
+export interface SaturdayRow { employeeId: string; month: string; dates: string[]; source: "SELF" | "MANAGER" | "AUTO" }
+export const loadSaturdays = (q: Query) => list<SaturdayRow>(q, "SELECT employee_id, month, dates, source FROM app.hr_saturday");
+export const loadHrSettings = async (q: Query): Promise<HrSettings> => (await q<{ hr: HrSettings | null }>("SELECT value -> 'hr' AS hr FROM app.setting WHERE id = 1"))[0]?.hr ?? {};
+
+const calendarOf = (holidays: Holiday[], saturdays: SaturdayRow[], settings: HrSettings): WorkCalendar => ({ holidays: paidDates(holidays), settings, saturdays: Object.fromEntries(saturdays.map((s) => [satKey(s.employeeId, s.month), s.dates])) });
+/** Ngày lễ + quy định + thứ 7 đã đăng ký. Trong transaction truyền `q` để thấy số vừa ghi */
+export const loadCalendar = async (q: Query) => calendarOf(await loadHolidays(q), await loadSaturdays(q), await loadHrSettings(q));
 export const loadPayrolls = (q: Query) => list<Payroll>(q, `SELECT id, month, norm_days, status, note, ${ISO("finalized_at")}, ${ISO("paid_at")} FROM app.hr_payroll ORDER BY month DESC`);
 export const loadPayslips = (q: Query, where = "", params: unknown[] = []) => list<Payslip>(q, `SELECT * FROM app.hr_payslip ${where}`, params);
 
@@ -54,7 +64,7 @@ export async function lockPayroll(q: Query, payrollId: string): Promise<Payroll[
 }
 
 /** Local / demo: nạp hồ sơ mẫu ở lần đọc đầu tiên */
-async function hrSql() {
+export async function hrSql() {
   const s = await sql();
   if (process.env.DEMO_SEED === "1" || !process.env.DATABASE_URL) {
     const g = globalThis as unknown as { hrSeeded?: Promise<unknown> };
@@ -67,10 +77,10 @@ async function hrSql() {
 /** Dữ liệu HR — đọc riêng, chỉ khi vào trang HR */
 export const hrData = cache(async () => {
   const { query: q } = await hrSql();
-  const [employees, salaries, leaves, adjustments, payrolls, payslips, holidays] = await Promise.all([
-    loadEmployees(q), loadSalaries(q), loadLeaves(q), loadAdjustments(q), loadPayrolls(q), loadPayslips(q), loadHolidays(q),
+  const [employees, salaries, leaves, adjustments, payrolls, payslips, holidays, holidayWork, saturdays, settings] = await Promise.all([
+    loadEmployees(q), loadSalaries(q), loadLeaves(q), loadAdjustments(q), loadPayrolls(q), loadPayslips(q), loadHolidays(q), loadHolidayWork(q), loadSaturdays(q), loadHrSettings(q),
   ]);
-  return { employees, salaries, leaves, adjustments, payrolls, payslips, holidays, holidaySet: new Set(holidays.map((h) => h.date)) };
+  return { employees, salaries, leaves, adjustments, payrolls, payslips, holidays, holidayWork, saturdays, cal: calendarOf(holidays, saturdays, settings) };
 });
 
 /** Dòng thành phần của bảng lương (kèm số booking, tên khách) — màn bảng lương / phiếu lương */
@@ -94,7 +104,7 @@ export const paidCommissions = async (): Promise<PaidCommission[]> => list<PaidC
 /** Số đơn nghỉ người này duyệt được — cho menu và Dashboard, đếm bằng SQL vì chạy ở mọi trang */
 export const pendingLeaveCount = cache(async (userId: string, department: string | null): Promise<number> => {
   const [r] = await (await hrSql()).query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM app.hr_leave l JOIN app.hr_employee e ON e.id = l.employee_id
+    `SELECT count(DISTINCT COALESCE(l.group_id, l.id))::int AS n FROM app.hr_leave l JOIN app.hr_employee e ON e.id = l.employee_id
       WHERE l.status = 'PENDING' AND e.user_id IS DISTINCT FROM $1 AND ($2::text IS NULL OR e.department = $2)`, [userId, department]);
   return Number(r?.n ?? 0);
 });

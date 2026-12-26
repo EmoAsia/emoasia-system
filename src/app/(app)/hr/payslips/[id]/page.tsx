@@ -33,6 +33,7 @@ const lineText = (l: PayslipLineView) =>
   l.kind === "COMMISSION" ? `${l.bookingNo ?? ""} ${l.customerName ?? ""}`
     : l.kind === "COMMISSION_SUPPORT" ? `${l.bookingNo ?? ""} ${l.customerName ?? ""} (hỗ trợ / support)`
     : l.kind === "KPI" ? `Booking chốt ${fmtMonth(l.month)}`
+    : l.kind === "HOLIDAY" ? `Ngày lễ ${fmtMonth(l.month)}: ${String(l.days).replace(".", ",")} công`
     : `${l.leaveType ? leaveTypeText(l.leaveType) : "Nghỉ"} ${fmtMonth(l.month)}: ${String(l.days).replace(".", ",")} ngày`;
 
 /** Phiếu lương song ngữ theo mẫu Payslip hiện dùng (A–D) — in / lưu PDF vừa 1 trang A4 */
@@ -106,6 +107,7 @@ export default async function PayslipPage({ params }: { params: Promise<{ id: st
               <Money vi="Phụ cấp" en="Allowances" v={p.allowance} />
               <Money vi="Thưởng KPI" en="KPI bonus" v={p.kpiBonus} from={of("KPI")} />
               <Money vi="Hoa hồng" en="Commission" v={p.commission} from={of("COMMISSION", "COMMISSION_SUPPORT")} />
+              <Money vi="Làm ngày lễ" en="Public holiday work" v={p.holidayPay} from={of("HOLIDAY")} />
               <Money vi="Bù trừ công tháng trước" en="Prior-month leave adjustment" v={p.leaveAdjust} from={of("LEAVE")} />
               <Money vi="Phép chưa nghỉ" en="Unused leave payout" v={p.leavePayout} />
               <Money vi="Thưởng review MXH" en="Social media review" v={p.socialReview} />

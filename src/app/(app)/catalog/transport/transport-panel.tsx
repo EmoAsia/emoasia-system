@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
 import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UrlTabs } from "@/components/url-tabs";
@@ -5,13 +6,14 @@ import { db } from "@/lib/data/repo";
 import { tariffDetail, transportData, transportStd } from "@/lib/data/transport";
 import { todayISO } from "@/lib/domain/dates";
 import { supplierStatus, supplierTypes } from "@/lib/domain/suppliers";
-import { HOLIDAY_KIND_LABEL, quoteHow, routeTolls, stdIndex, tariffIndex, tollClassOf } from "@/lib/domain/transport";
+import { quoteHow, routeTolls, stdIndex, tariffIndex, tollClassOf } from "@/lib/domain/transport";
 import { money } from "@/lib/format";
 import { REGION_LABEL } from "@/lib/domain/catalog";
-import { canEditSupplierRates } from "@/lib/rbac";
+import { canEditSupplierRates, canManageBusinessSettings } from "@/lib/rbac";
 import type { User } from "@/lib/domain/types";
 import { pickTab } from "@/lib/tabs";
-import { CompareView, HolidayDialog, SegmentDialog, TariffDialog, TariffsTable, type CompareData, type TariffRow } from "./transport-client";
+import { HolidayList } from "../../settings/holiday-list";
+import { CompareView, SegmentDialog, TariffDialog, TariffsTable, type CompareData, type TariffRow } from "./transport-client";
 
 const TABS = ["tariffs", "compare", "tolls", "holidays", "vehicles"] as const;
 const dmy = (d: string) => d.split("-").reverse().join("/");
@@ -19,7 +21,7 @@ const dmy = (d: string) => d.split("-").reverse().join("/");
 /** Nhà cung cấp › Nhà xe (docs/TRANSPORT.md): biểu giá từng nhà xe, so với định mức, cao tốc, ngày lễ, loại xe — điều hành dùng khi đặt xe. Tuyến sửa ở Dịch vụ & giá › Xe */
 export async function TransportPanel({ user, sub }: { user: User; sub?: string }) {
   const tab = pickTab(sub, TABS);
-  const [{ vehicles, routes, tariffs, segments, routeTolls: rtolls, holidays }, detail, d, std] = await Promise.all([transportData(), tariffDetail(), db(), transportStd()]);
+  const [{ vehicles, routes, tariffs, segments, routeTolls: rtolls }, detail, d, std] = await Promise.all([transportData(), tariffDetail(), db(), transportStd()]);
   const today = todayISO();
   const tollOf = routeTolls(segments, rtolls);
   const quoteOf = tariffIndex(detail.rates, detail.kms, detail.prices, tollOf);
@@ -107,25 +109,8 @@ export async function TransportPanel({ user, sub }: { user: User; sub?: string }
             </div>
           </TabsContent>
           <TabsContent value="holidays" className="mt-4 space-y-3">
-            {editTariffs && <div className="flex justify-end"><HolidayDialog /></div>}
-            <div className="overflow-x-auto rounded-xl border bg-card">
-              <table className="w-full text-sm">
-                <thead className="bg-muted/50 text-xs text-muted-foreground">
-                  <tr><th className="px-3 py-2 text-left font-medium">Ngày lễ</th><th className="px-3 py-2 text-left font-medium">Từ – đến</th><th className="px-3 py-2 text-left font-medium">Giá áp dụng</th>{editTariffs && <th className="w-10" />}</tr>
-                </thead>
-                <tbody>
-                  {holidays.map((h) => (
-                    <tr key={h.id} className="border-t">
-                      <td className={h.active ? "px-3 py-2 font-medium" : "px-3 py-2 text-muted-foreground line-through"}>{h.name}</td>
-                      <td className="px-3 py-2 tabular-nums">{dmy(h.dateFrom)} – {dmy(h.dateTo)}</td>
-                      <td className="px-3 py-2">{HOLIDAY_KIND_LABEL[h.kind]}</td>
-                      {editTariffs && <td className="px-1"><HolidayDialog h={h} /></td>}
-                    </tr>
-                  ))}
-                  {holidays.length === 0 && <tr><td colSpan={4} className="px-3 py-6 text-center text-muted-foreground">Chưa có ngày lễ</td></tr>}
-                </tbody>
-              </table>
-            </div>
+            {canManageBusinessSettings(user) && <p className="text-right text-sm"><Link href="/settings?tab=hr" className="underline">Sửa ở Thông số kinh doanh</Link></p>}
+            <HolidayList />
           </TabsContent>
           <TabsContent value="vehicles" className="mt-4">
             <div className="overflow-hidden rounded-xl border bg-card">

@@ -26,7 +26,7 @@ import { PAYROLL_STATUS } from "../status";
 
 export const metadata = { title: "Bảng lương tháng" };
 
-const AUTO_LABEL: Record<AutoKey, string> = { unpaidDays: "nghỉ trừ lương", allowance: "phụ cấp", kpiBonus: "KPI", commission: "hoa hồng", leaveAdjust: "bù trừ công", leavePayout: "phép chưa nghỉ", insurance: "bảo hiểm", pit: "thuế" };
+const AUTO_LABEL: Record<AutoKey, string> = { unpaidDays: "nghỉ trừ lương", allowance: "phụ cấp", kpiBonus: "KPI", commission: "hoa hồng", holidayPay: "làm ngày lễ", leaveAdjust: "bù trừ công", leavePayout: "phép chưa nghỉ", insurance: "bảo hiểm", pit: "thuế" };
 
 export default async function PayrollPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -39,7 +39,7 @@ export default async function PayrollPage({ params }: { params: Promise<{ id: st
   const rows = h.payslips.filter((s) => s.payrollId === pr.id).sort((a, b) => a.department.localeCompare(b.department) || a.fullName.localeCompare(b.fullName));
   const emp = new Map(h.employees.map((e) => [e.id, e]));
   const t = (f: (s: Payslip) => number) => rows.reduce((a, s) => a + f(s), 0);
-  const other = (s: Payslip) => s.allowance + s.kpiBonus + s.leaveAdjust + s.leavePayout + s.socialReview + s.yearEndBonus + s.otherTaxable + s.otherNontaxable;
+  const other = (s: Payslip) => s.allowance + s.kpiBonus + s.holidayPay + s.leaveAdjust + s.leavePayout + s.socialReview + s.yearEndBonus + s.otherTaxable + s.otherNontaxable;
   const paidOut = t((s) => Math.max(0, s.net));
   const st = PAYROLL_STATUS[pr.status];
   const title = `Lương ${fmtMonth(pr.month)}`;
@@ -93,7 +93,7 @@ export default async function PayrollPage({ params }: { params: Promise<{ id: st
                   <TableHead>Nhân viên</TableHead>
                   <TableHead className="text-right">Công</TableHead>
                   <TableHead className="text-right">Lương thực tế</TableHead>
-                  <TableHead className="text-right">Phụ cấp, thưởng<InfoTip>Phụ cấp, KPI, review MXH, thưởng cuối năm, phép chưa nghỉ, bù trừ công, điều chỉnh khác</InfoTip></TableHead>
+                  <TableHead className="text-right">Phụ cấp, thưởng<InfoTip>Phụ cấp, KPI, làm ngày lễ, review MXH, thưởng cuối năm, phép chưa nghỉ, bù trừ công, điều chỉnh khác</InfoTip></TableHead>
                   <TableHead className="text-right">Hoa hồng</TableHead>
                   <TableHead className="text-right">Gross</TableHead>
                   <TableHead className="text-right">BH</TableHead>

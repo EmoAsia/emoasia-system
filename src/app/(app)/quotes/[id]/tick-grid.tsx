@@ -1490,7 +1490,7 @@ function ChosenRow({
           </PriceCell>
         ) : byDay(range("unitCost"))}
         {noteText && <span className={NOTE}>{noteText}</span>}
-        {holiday && <span className={NOTE} title={`${holiday.name}: nhà xe cộng ${holiday.pct}%, giá định mức chưa cộng`}>lễ{holidayDays.length < row.lines.length && ` ${holidayDays.join(", ")}`}, nhà xe +{holiday.pct}%{editable && <> · <button type="button" className="underline underline-offset-2" onClick={() => onPatch((x) => { const h = noteOf?.(x)?.holiday; return h ? holidayPatch(x, h.pct) : {}; })}>cộng</button></>}</span>}
+        {holiday && <span className={NOTE} title={holiday.pct ? `${holiday.name}: nhà xe cộng ${holiday.pct}%, giá định mức chưa cộng` : `${holiday.name}: nhà xe chưa ghi % lễ tết, hỏi giá rồi sửa tay`}>lễ{holidayDays.length < row.lines.length && ` ${holidayDays.join(", ")}`}, nhà xe {holiday.pct ? `+${holiday.pct}%` : "chưa ghi %"}{editable && holiday.pct > 0 && <> · <button type="button" className="underline underline-offset-2" onClick={() => onPatch((x) => { const h = noteOf?.(x)?.holiday; return h?.pct ? holidayPatch(x, h.pct) : {}; })}>cộng</button></>}</span>}
         {mixed && <span className="block text-[10px] text-muted-foreground" title={nights.map((c, i) => `Đêm ${l.dayNo! + i}: ${c === undefined ? "chưa có giá" : money(c)}`).join("\n")}>bình quân {nights.length} đêm</span>}
       </td>
       <td className="border-b py-2 pr-3 text-right align-top font-medium tabular-nums max-sm:col-start-4 max-sm:row-start-1">{money(amount)}</td>
