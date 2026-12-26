@@ -2,12 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { db, getBooking } from "@/lib/data/repo";
+import { recordInvoicesInMessage } from "@/lib/data/invoice-doc";
 import { recordMessage } from "@/lib/data/message-log";
 import { insertRow } from "@/lib/data/rows";
 import { sql, type Query } from "@/lib/data/sql";
 import { tripTarget } from "@/lib/data/trip-target";
 import { todayISO } from "@/lib/domain/dates";
 import { MAX_RECIPIENTS, emailFooter, parseEmailList, withFooter } from "@/lib/domain/email";
+import type { DocMode } from "@/lib/domain/invoice";
 import type { User } from "@/lib/domain/types";
 import { canSendFrom, emailConfig } from "@/lib/email/config";
 import { deliverEmail, type EmailStatus } from "@/lib/email/send";
@@ -68,7 +70,7 @@ async function logSent(status: EmailStatus, write: (q: Query) => Promise<void>):
 const recipients = (to: string[], cc: string[]) => [to.join(", "), cc.length ? `CC ${cc.join(", ")}` : ""].filter(Boolean).join(" · ");
 
 /** Gửi email cho khách từ request / booking (tin mẫu, báo giá, invoice). Gửi xong ghi vào Hoạt động. */
-export async function sendTripEmail(input: Draft & { requestId?: string; bookingId?: string; templateId?: string }): Promise<Result> {
+export async function sendTripEmail(input: Draft & { requestId?: string; bookingId?: string; templateId?: string; docMode?: DocMode }): Promise<Result> {
   const user = await requireUser();
   const t = await tripTarget(input);
   if ("error" in t) return t;
@@ -89,6 +91,7 @@ export async function sendTripEmail(input: Draft & { requestId?: string; booking
       toEmails: JSON.stringify(p.to), ccEmails: JSON.stringify(p.cc), subject: p.subject, body: text, status: res.status, providerId: res.providerId, error: res.error,
     });
   });
+  if (b && res.status !== "FAILED") await recordInvoicesInMessage(user, b, text, input.docMode);
   revalidatePath("/", "layout");
   if (res.status === "FAILED") return { error: res.error ?? "Gửi email lỗi", status: res.status };
   return { ok: true, status: res.status, ...log };

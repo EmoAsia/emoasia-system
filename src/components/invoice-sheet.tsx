@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { invoiceSheetData } from "@/app/actions/invoice-sheet";
 import { InvoiceEditor } from "@/app/(app)/bookings/[id]/invoices/invoice-client";
+import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { LEAVE_UNSAVED } from "@/components/use-leave-guard";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 
 const RE = /^\/bookings\/([0-9a-f-]{36})\/invoices\/([0-9a-f-]{36})$/;
@@ -45,26 +47,30 @@ export function InvoiceSheetHost() {
   // Đang ở đúng trang invoice thì không mở ngăn chồng lên; chuyển trang thì đóng
   useEffect(() => { setRef(null); }, [path]);
 
-  const close = () => setRef(null);
+  const dirty = useRef(false);
+  const onDirtyChange = useCallback((x: boolean) => { dirty.current = x; }, []);
+  const close = () => { dirty.current = false; setRef(null); };
   const full = ref ? `/bookings/${ref.bookingId}/invoices/${ref.invId}` : "";
   const inv = data?.editor.inv;
 
   return (
-    <Sheet open={!!ref} onOpenChange={(o) => !o && close()}>
+    <Sheet open={!!ref} onOpenChange={(o) => !o && (!dirty.current || confirm(LEAVE_UNSAVED)) && close()}>
       <SheetContent side="right" data-invoice-sheet className="gap-0 p-0 data-[side=right]:sm:max-w-[min(1400px,96vw)]">
-        <SheetHeader className="shrink-0 flex-row items-center gap-3 space-y-0 border-b px-5 py-3 pr-12">
-          <SheetTitle className="font-mono text-base">{inv ? inv.invoiceNo : "Invoice"}</SheetTitle>
-          <SheetDescription className="text-sm">{data ? `${data.statusLabel} · ${data.editor.booking.bookingNo} · ${data.editor.booking.customerName}` : data === null ? "Không mở được invoice" : "Đang tải…"}</SheetDescription>
-          <Button asChild size="sm" variant="ghost" className="ml-auto"><Link href={full}><ExternalLink /> Trang đầy đủ</Link></Button>
+        <SheetHeader className="shrink-0 flex-row flex-wrap items-center gap-x-3 gap-y-1 space-y-0 border-b px-5 py-3 pr-12">
+          <SheetTitle className="font-mono text-base whitespace-nowrap">{inv ? inv.invoiceNo : "Invoice"}</SheetTitle>
+          {data && <ToneBadge t={data.badge.tone}>{data.badge.text}</ToneBadge>}
+          <SheetDescription className="min-w-0 truncate text-sm max-sm:order-last max-sm:basis-full">{data ? `${data.editor.booking.bookingNo} · ${data.editor.booking.customerName}` : data === null ? "Không mở được invoice" : "Đang tải…"}</SheetDescription>
+          <Button asChild size="sm" variant="ghost" className="ml-auto"><Link href={full} aria-label="Trang đầy đủ"><ExternalLink /> <span className="max-sm:hidden">Trang đầy đủ</span></Link></Button>
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto p-5">
           {data === undefined && <div className="h-96 animate-pulse rounded-xl bg-muted" />}
           {data && inv && ref && (
             <InvoiceEditor
-              key={`${inv.id}-${inv.updatedAt}-${inv.status}-${inv.versions.length}`}
+              key={inv.id}
               {...data.editor}
               onChanged={() => load(ref)}
               onDeleted={close}
+              onDirtyChange={onDirtyChange}
             />
           )}
         </div>

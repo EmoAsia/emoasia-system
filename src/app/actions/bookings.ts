@@ -24,7 +24,7 @@ import { fundError } from "@/lib/data/funds";
 import { confirmed, customerPayWarning, txnMoney } from "@/lib/domain/pay-check";
 import { rowsOf } from "@/lib/data/core-cache";
 import { cancelServiceTx } from "@/lib/data/ops-cancel";
-import { assertPayable, guardedServiceUpdate, PayError, servicePaid, servicesWithMoney, txOrError } from "@/lib/data/pay-guard";
+import { assertPayable, guardedServiceUpdate, lockServices, PayError, servicePaid, servicesWithMoney, txOrError } from "@/lib/data/pay-guard";
 import { sql } from "@/lib/data/sql";
 import { conflictNotice } from "@/lib/data/customers";
 import { tripProfilePatch } from "@/lib/domain/customer";
@@ -561,6 +561,9 @@ export async function patchServices(bookingId: string, ids: string[], input: z.i
   const s = await sql();
   let paidSkipped: string[] = [], refund: number | undefined;
   const done = await txOrError(s, async (t) => {
+    const now = await lockServices(t, ok.map((x) => x.id));
+    const moved = patch.status && now.find((r) => r.status !== ok.find((x) => x.id === r.id)?.status);
+    if (moved) throw new PayError(`“${moved.description}” vừa được người khác đổi tình trạng — tải lại trang`);
     if (patch.status === "CANCELLED" && cancelFee !== undefined && ok.length === 1 && one.status !== "CANCELLED") {
       refund = await cancelServiceTx(t, b!, user, one, cancelFee);
       return;
@@ -571,8 +574,7 @@ export async function patchServices(bookingId: string, ids: string[], input: z.i
       paidSkipped = keep.map((x) => x.description);
       ok = ok.filter((x) => !keep.includes(x));
     }
-    // Khoá theo thứ tự id như các đường ghi tiền
-    for (const x of [...ok].sort((a, c) => a.id.localeCompare(c.id))) {
+    for (const x of ok) {
       await guardedServiceUpdate(t, x.id, {
         ...patch,
         ...(patch.status === "BOOKED" && x.status !== "BOOKED" ? { confirmedAt: new Date() } : {}),

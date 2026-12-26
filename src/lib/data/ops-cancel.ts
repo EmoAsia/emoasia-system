@@ -2,7 +2,7 @@ import "server-only";
 import { todayISO } from "../domain/dates";
 import type { Booking, OpsService, User } from "../domain/types";
 import { moveGuideAssignment } from "./guide-assign";
-import { servicePaid } from "./pay-guard";
+import { PayError, servicePaid } from "./pay-guard";
 import { dropFromRequests } from "./payment-requests";
 import { insertRow, updateRow } from "./rows";
 import type { Query } from "./sql";
@@ -18,6 +18,8 @@ const vnd = (n: number) => `${Math.round(n).toLocaleString("vi-VN")}đ`;
 export async function cancelServiceTx(q: Query, b: Booking, user: Pick<User, "id" | "name">, s: OpsService, fee: number): Promise<number> {
   const amount = Math.max(0, Math.round(fee || 0));
   const paid = (await servicePaid(q, [s.id])).get(s.id) ?? 0;
+  // Bấm đúp / hai người cùng huỷ: người sau chờ khoá rồi thấy đã huỷ, không ra hai dòng phí
+  if ((await q<{ status: string }>("SELECT status FROM app.ops_service WHERE id = $1", [s.id]))[0]?.status === "CANCELLED") throw new PayError(`“${s.description}” vừa được huỷ — tải lại trang`);
   const refund = Math.max(0, Math.round(paid - amount));
   await updateRow(q, "ops_service", s.id, { status: "CANCELLED", pendingAction: null, pendingDetail: null });
   if (amount > 0) {

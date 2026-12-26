@@ -129,10 +129,12 @@ export function InvoiceDocument({
 
       <div className="grid gap-6 @2xl:grid-cols-[1fr_20rem]">
         <div className="min-w-0 space-y-3">
-          <div>
-            <h3 className="text-xs font-semibold tracking-[0.2em] text-[#11656d]">NOTES</h3>
-            <p className="whitespace-pre-line">{data.notes || "—"}</p>
-          </div>
+          {data.notes && (
+            <div>
+              <h3 className="text-xs font-semibold tracking-[0.2em] text-[#11656d]">NOTES</h3>
+              <p className="whitespace-pre-line">{data.notes}</p>
+            </div>
+          )}
           {!isVoid && settings.invoicePaymentInfo && (
             <div>
               <h3 className="text-xs font-semibold tracking-[0.2em] text-[#11656d]">PAYMENT</h3>
