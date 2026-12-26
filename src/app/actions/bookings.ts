@@ -36,7 +36,7 @@ import { canCompleteOps } from "@/lib/domain/finance";
 import { closeSnapshotOf, commissionSnapshotOf, isSettled } from "@/lib/domain/finance/settle";
 import { assertTourMoney } from "@/lib/data/tour-settle";
 import {
-  PAYMENT_KINDS, SERVICE_CATEGORIES, SERVICE_STATUSES, type Booking, type OpsService, type User, VAT_OPTIONS, VISA_STATUSES,
+  PAYMENT_KINDS, SERVICE_CATEGORIES, SERVICE_STATUSES, type Booking, type OpsService, type Traveller, type User, VAT_OPTIONS, VISA_STATUSES,
 } from "@/lib/domain/types";
 import {
   can, canChangeCode, canEditBookingSales, canEditClosedAt, canEditOps, canEditTravellers, canManageFinance, canRecordPayment, canSeeBooking,
@@ -841,6 +841,55 @@ export async function saveOpsTodo(bookingId: string, text: string): Promise<{ er
 }
 
 /** Sửa 1 khách (giữ nguyên phòng nếu form không gửi ô phòng) */
+const PassportRows = z.array(TravellerSchema.pick({ name: true, sex: true, dob: true, passportNo: true, nationality: true, passportExpiry: true }).extend({ travellerId: z.string().uuid().optional() })).min(1, "Chưa chọn khách nào").max(200, "Tối đa 200 khách một lần");
+
+/** Lưu các hộ chiếu đã xem lại: `travellerId` = điền vào khách có sẵn (ô trống không xoá số cũ), không có = thêm khách; trùng số hộ chiếu với khách khác thì bỏ qua */
+export async function savePassports(bookingId: string, input: unknown): Promise<{ error?: string; added?: number; updated?: number; skipped?: string[] }> {
+  const { user, b } = await load(bookingId);
+  if (!b || !canEditTravellers(user, b)) return { error: "Bạn không có quyền" };
+  const p = PassportRows.safeParse(input);
+  if (!p.success) {
+    const i = p.error.issues[0];
+    return { error: typeof i?.path[0] === "number" ? `Khách ${i.path[0] + 1}: ${i.message}` : i?.message ?? "Dữ liệu không hợp lệ" };
+  }
+  const ids = p.data.flatMap((r) => r.travellerId ?? []);
+  if (new Set(ids).size !== ids.length) return { error: "Hai hộ chiếu đang ghép vào cùng một khách" };
+  const no = (s?: string | null) => s?.replace(/\s/g, "").toUpperCase() || undefined;
+  const s = await sql();
+  const r = await s.tx(async (t) => {
+    // Khoá booking: bấm Lưu hai lần thì lần sau thấy khách vừa thêm
+    await t("SELECT id FROM app.booking WHERE id = $1 FOR UPDATE", [bookingId]);
+    const have = (await t<Record<string, unknown>>("SELECT id, name, sex, dob, passport_no, nationality, passport_expiry FROM app.traveller WHERE booking_id = $1", [bookingId])).map((x) => fromRow<Traveller>(x));
+    let added = 0, updated = 0;
+    const skipped: string[] = [];
+    for (const { travellerId, ...row } of p.data) {
+      const v = { ...row, name: row.name.toUpperCase(), passportNo: no(row.passportNo) };
+      const cur = travellerId ? have.find((x) => x.id === travellerId) : undefined;
+      if (travellerId && !cur) { skipped.push(v.name); continue; }
+      if (v.passportNo && have.some((x) => x !== cur && no(x.passportNo) === v.passportNo)) { skipped.push(v.name); continue; }
+      if (cur) {
+        const patch = Object.fromEntries(Object.entries(v).filter(([k, x]) => x && x !== cur[k as keyof Traveller]));
+        if (!Object.keys(patch).length) continue;
+        await updateRow(t, "traveller", cur.id, patch);
+        Object.assign(cur, patch);
+        updated++;
+      } else {
+        const id = await insertRow(t, "traveller", { bookingId, ...v });
+        have.push({ id, bookingId, ...v } as Traveller);
+        added++;
+      }
+    }
+    return { added, updated, skipped };
+  });
+  if (r.added || r.updated) {
+    await audit(user.id, "traveller", b.id, r.added ? "create" : "update", { count: r.added + r.updated, added: r.added, updated: r.updated, passport: true });
+    const text = [r.added && `thêm ${r.added} khách`, r.updated && `điền hộ chiếu ${r.updated} khách`].filter(Boolean).join(", ");
+    await notifyOps(await q(), b, user, `${user.name} ${text}`, { group: TRAVELLER_GROUP, log: false });
+    touch(b.id);
+  }
+  return r;
+}
+
 export async function updateTraveller(bookingId: string, travellerId: string, _: FormState, form: FormData): Promise<FormState> {
   const { user, b } = await load(bookingId);
   if (!b || !canEditTravellers(user, b)) return { error: "Bạn không có quyền" };
