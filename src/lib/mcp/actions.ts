@@ -17,16 +17,18 @@ import { createTour, duplicateTour, saveQuoteAsTour, saveTour, type SaveTourInpu
 import { saveFlight } from "@/app/actions/trip-info";
 import { saveFormItem } from "@/app/actions/booking-form";
 import {
-  addOpsLog, addTraveller, changeBookingCode, completeOps, reopenOps, saveService, sendToOps, setBookingStatus, updateBooking, updateGuestInfo,
+  addOpsLog, addTraveller, changeBookingCode, completeOps, reopenOps, saveService, sendToOps, updateBooking, updateGuestInfo,
   updateOpsInfo, updateTraveller,
 } from "@/app/actions/bookings";
 import type { DB } from "@/lib/data/seed";
 import type { PricingMode } from "@/lib/domain/quote-price";
 import type { SupplierStatus, SupplierType } from "@/lib/domain/suppliers";
 import { chatPrefill, defaultChatSource } from "@/lib/integrations/link";
+import type { IgnoreReason } from "@/lib/inbox";
 import { adsSource } from "@/lib/integrations/pancake";
 import { actAs } from "@/lib/session";
 import { ACTION_SPECS, buildForm, checkArgs, type ActionName, type ActionSpec, type Args } from "./action-specs";
+import { hasHidden } from "./mask";
 import { ToolError } from "./tools";
 
 /**
@@ -48,7 +50,6 @@ const RUN: Record<ActionName, Run> = {
   link_request_booking: (a) => linkRequestBooking(S(a.requestId), S(a.bookingId)),
 
   update_booking: (a, f) => updateBooking(S(a.bookingId), st, f),
-  set_booking_status: (a, f) => setBookingStatus(S(a.bookingId), st, f),
   change_booking_code: (a, f) => changeBookingCode(S(a.bookingId), st, f),
   send_to_ops: (a) => sendToOps(S(a.bookingId), S(a.ownerId)),
   update_guest_info: (a, f) => updateGuestInfo(S(a.bookingId), st, f),
@@ -101,7 +102,7 @@ const RUN: Record<ActionName, Run> = {
   link_chat: (a) => linkChat(S(a.conversationId), S(a.requestId)),
   move_chat: (a) => moveChat(S(a.conversationId), S(a.requestRef)),
   import_chat_to_request: (a) => importChatToRequest(S(a.requestId), S(a.input)),
-  set_chat_ignored: (a) => setChatIgnored(S(a.conversationId), a.ignored === true),
+  set_chat_ignored: (a) => setChatIgnored(S(a.conversationId), a.ignored === true, O(a.reason) as IgnoreReason | undefined),
   sync_chat_history: (a) => syncChatHistory(S(a.conversationId)),
   save_template: (a, f) => saveTemplate(O(a.templateId), st, f),
   log_message: (a) =>
@@ -119,7 +120,7 @@ function navigation(e: unknown): { redirectTo?: string; notFound?: boolean } | n
 }
 
 /**
- * Form tạo request ở Pancake chat điền sẵn từ hội thoại; AI không thấy SĐT / email (bị che) nên phải lấy ở đây,
+ * Form tạo request ở Pancake Leads điền sẵn từ hội thoại; AI không thấy SĐT / email (bị che) nên phải lấy ở đây,
  * không thì request thiếu liên hệ và tạo trùng khách. Quyền trên hội thoại do action kiểm.
  */
 async function leadPrefill(d: DB, conversationId: string): Promise<Record<string, unknown> | undefined> {
@@ -147,6 +148,7 @@ export async function runAction(userId: string, d: DB, baseUrl: string, input: R
   const fields = input.fields ?? {};
   const bad = checkArgs(spec, a, fields);
   if (bad) throw new ToolError(bad);
+  if (hasHidden(a) || hasHidden(fields)) throw new ToolError("Nội dung gửi lên có chỗ đã ẩn ([SĐT ẩn], [email ẩn], [hộ chiếu ẩn]), ghi lại sẽ mất số thật: bỏ ô đó ra, hoặc để người dùng sửa trong app");
   const prefill = name === "create_lead_from_chat" ? await leadPrefill(d, S(a.conversationId)) : (spec as ActionSpec).prefill?.(d, a, fields);
   const form = buildForm(spec, prefill, fields);
 
@@ -157,7 +159,9 @@ export async function runAction(userId: string, d: DB, baseUrl: string, input: R
     const nav = navigation(e);
     if (!nav) throw e;
     if (nav.notFound) throw new ToolError("Không tìm thấy (hoặc bạn không có quyền)");
-    out = { ok: true, url: nav.redirectTo ? baseUrl.replace(/\/$/, "") + nav.redirectTo : undefined };
+    // Chuyển tới trang vừa tạo là đã ghi; về trang đăng nhập / đổi mật khẩu (requireUser) là chưa làm gì
+    if (!nav.redirectTo || /^\/(login|change-password)\b/.test(nav.redirectTo)) throw new ToolError("Chưa làm được: người dùng cần đăng nhập lại (hoặc đổi mật khẩu tạm) trong app trước");
+    out = { ok: true, url: baseUrl.replace(/\/$/, "") + nav.redirectTo };
   }
   const r = (out ?? { ok: true }) as { error?: string; fieldErrors?: Record<string, string> } & Record<string, unknown>;
   if (r.fieldErrors && Object.keys(r.fieldErrors).length) {

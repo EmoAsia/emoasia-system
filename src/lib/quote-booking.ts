@@ -30,6 +30,8 @@ export function quoteForBooking(q: Quote, days: QuoteDay[], lines: QuoteLine[]) 
     usdRate: q.usdRate,
     /** Tiền tệ đã báo khách → mặc định tiền tệ booking khi chốt (INR… → USD) */
     currency: (q.currency === "VND" ? "VND" : "USD") as "USD" | "VND",
+    /** Số dòng giá vốn sales sửa tay / tự nhập: chốt khác số khách, ngày thì không tự tính lại được */
+    handCosts: q.pricingMode === "MANUAL" ? 0 : lines.filter((l) => (l.costManual || !l.productId) && l.unitCost > 0).length,
     /** Giá điền sẵn cho các cỡ nhóm khác (khi số khách lúc chốt khớp 1 cỡ nhóm) */
     tiers: tierBookingPrices(q, p),
   };

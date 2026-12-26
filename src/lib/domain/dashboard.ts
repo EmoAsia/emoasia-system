@@ -1,6 +1,8 @@
 import { diffDays } from "./dates";
+import { isJunk } from "./lost";
+import { winRate } from "./overview";
 import { shiftMonth } from "./period";
-import { scheduleStatus, type PaymentDue } from "./schedule";
+import { isWon } from "./request-list";
 
 /**
  * Số cho trang chủ (dashboard theo vai trò). Hàm thuần — trang tự lọc quyền trước khi đưa dữ liệu vào.
@@ -20,12 +22,14 @@ interface BookingLike {
 }
 export interface DashView {
   booking: BookingLike;
-  finance: { price: number; receivable: number; paid: number; pendingServices: number; ended?: boolean };
+  finance: { price: number; receivable: number; overdue: number; paid: number; pendingServices: number; ended?: boolean };
 }
 interface RequestLike {
   salesId?: string;
   status: string;
   receivedAt: string;
+  lostCode?: string;
+  bookingCancelled?: boolean;
 }
 
 const live = (v: DashView) => v.booking.status !== "CANCELLED";
@@ -36,7 +40,7 @@ export interface SalesFigures {
   closed: number;
   received: number;
   won: number;
-  /** % chốt của request nhận trong tháng; null khi chưa nhận request nào */
+  /** % chốt của request nhận trong tháng (bỏ trùng / spam); null khi chưa nhận request nào */
   winRate: number | null;
   receivable: number;
   receivableCount: number;
@@ -48,7 +52,7 @@ export function salesFigures(views: DashView[], requests: RequestLike[], month: 
   const act = views.filter(live);
   const closed = act.filter((v) => v.booking.closedAt.startsWith(month));
   const recv = requests.filter((r) => r.receivedAt.startsWith(month));
-  const won = recv.filter((r) => r.status === "WON").length;
+  const won = recv.filter(isWon).length;
   const owing = act.filter((v) => v.finance.receivable > 0);
   return {
     revenue: closed.reduce((t, v) => t + v.finance.price, 0),
@@ -56,7 +60,7 @@ export function salesFigures(views: DashView[], requests: RequestLike[], month: 
     closed: closed.length,
     received: recv.length,
     won,
-    winRate: recv.length ? (won / recv.length) * 100 : null,
+    winRate: winRate(won, recv.filter((r) => !isJunk(r)).length),
     receivable: owing.reduce((t, v) => t + v.finance.receivable, 0),
     receivableCount: owing.length,
   };
@@ -108,18 +112,8 @@ export function opsFigures(views: DashView[], today: string, days = 14): OpsFigu
   };
 }
 
-/** Đợt thu đã quá hạn: số booking + số tiền còn thiếu */
-export function overdueDues(views: DashView[], dues: PaymentDue[], today: string): { count: number; amount: number } {
-  const by = new Map<string, PaymentDue[]>();
-  for (const d of dues) by.set(d.bookingId, [...(by.get(d.bookingId) ?? []), d]);
-  let count = 0, amount = 0;
-  for (const v of views.filter(live)) {
-    const ds = by.get(v.booking.id);
-    if (!ds || v.finance.receivable <= 0) continue;
-    const late = scheduleStatus(ds, v.finance.paid, today).filter((x) => x.state === "OVERDUE");
-    if (late.length === 0) continue;
-    count++;
-    amount += late.reduce((t, x) => t + x.remaining, 0);
-  }
-  return { count, amount };
+/** Khách nợ quá hạn: số booking + số tiền */
+export function overdueDues(views: DashView[]): { count: number; amount: number } {
+  const late = views.filter((v) => live(v) && v.finance.overdue > 0);
+  return { count: late.length, amount: late.reduce((t, v) => t + v.finance.overdue, 0) };
 }

@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { recordTxn } from "@/lib/data/fin-txn";
 import { assertPayable, PayError, txOrError } from "@/lib/data/pay-guard";
-import { payRequestsData } from "@/lib/data/payment-requests";
+import { deadRequestLines, payRequestsData } from "@/lib/data/payment-requests";
+import { fundError } from "@/lib/data/funds";
 import { audit, db } from "@/lib/data/repo";
 import { insertMany, insertRow } from "@/lib/data/rows";
 import { sql, type Query } from "@/lib/data/sql";
@@ -49,6 +50,7 @@ export async function createPaymentRequest(input: z.input<typeof CreateSchema>):
     const b = d.bookings.find((x) => x.id === sv.bookingId);
     if (!b) return { error: "Có dịch vụ không thuộc booking nào" };
     if (!canManageFinance(user) && !canOperateBooking(user, b)) return { error: `Booking ${b.bookingNo} bạn không phụ trách` };
+    if (sv.pendingAction === "CANCEL") return { error: `“${sv.description}” đang Cần huỷ — huỷ với NCC xong rồi đề nghị trả phần phí huỷ` };
     if (missingPayee(sv)) return { error: `Gắn “${sv.supplierName || sv.description}” vào NCC / guide trong danh sách trước` };
     rows.push({ sv, b, amount: it.amount, supplierKey: payeeKey(sv) ?? sv.supplierName?.toLowerCase(), due: serviceAmount(sv) - (paid.get(sv.id) ?? 0), requested: requested.get(sv.id) ?? 0, label: sv.description, serviceId: sv.id });
   }
@@ -110,7 +112,12 @@ export async function markOrdered(ids: string[]): Promise<{ error?: string; coun
   const r = await financeLoad(ids, ["PENDING"]);
   if ("error" in r) return { error: r.error };
   const { user, picked } = r;
-  await (await sql()).query("UPDATE app.payment_request SET status = 'ORDERED', ordered_by_id = $2, ordered_at = now() WHERE id = ANY($1::uuid[]) AND status = 'PENDING'", [picked.map((x) => x.id), user.id]);
+  const res = await txOrError(await sql(), async (q) => {
+    const dead = await deadRequestLines(q, picked.map((x) => x.id));
+    if (dead.length) throw new PayError(`${dead.map((x) => x.text).join("; ")} — bấm Từ chối đề nghị này thay vì lập lệnh`);
+    await q("UPDATE app.payment_request SET status = 'ORDERED', ordered_by_id = $2, ordered_at = now() WHERE id = ANY($1::uuid[]) AND status = 'PENDING'", [picked.map((x) => x.id), user.id]);
+  });
+  if ("error" in res) return { error: res.error };
   await audit(user.id, "payment_request", picked[0].id, "ordered", { ids: picked.map((x) => x.id) });
   revalidatePath("/", "layout");
   return { count: picked.length };
@@ -118,14 +125,16 @@ export async function markOrdered(ids: string[]): Promise<{ error?: string; coun
 
 const PaidSchema = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày chi"), accountId: z.string().uuid().optional().or(z.literal("")) });
 
-export async function markPaid(ids: string[], input: z.input<typeof PaidSchema>): Promise<{ error?: string; count?: number }> {
+/** `evenCancelled`: dịch vụ huỷ sau khi lập lệnh nhưng tiền đã đi → vẫn ghi vào sổ (thành khoản trả thừa, đòi NCC hoàn) */
+export async function markPaid(ids: string[], input: z.input<typeof PaidSchema>, evenCancelled = false): Promise<{ error?: string; count?: number }> {
   const p = PaidSchema.safeParse(input);
   if (!p.success) return { error: p.error.issues[0]?.message };
   const r = await financeLoad(ids, ["ORDERED", "PENDING"]);
   if ("error" in r) return { error: r.error };
   const { user, picked, lines, d } = r;
-  if (p.data.accountId && !d.finAccounts.some((a) => a.id === p.data.accountId && a.active)) return { error: "Quỹ không hợp lệ" };
   const accountId = p.data.accountId || undefined;
+  const noFund = fundError(d, accountId);
+  if (noFund) return { error: noFund };
   const s = await sql();
   const res = await txOrError(s, async (q) => {
     // Khoá mọi dịch vụ một lần, theo thứ tự id như các đường trả tiền khác — khoá dần từng đề nghị có thể khoá chéo nhau
@@ -141,7 +150,7 @@ export async function markPaid(ids: string[], input: z.input<typeof PaidSchema>)
       if (!claimed.length) throw new PayError(`Đề nghị của ${req.supplierName ?? "NCC"} vừa được người khác xử lý — tải lại trang`);
       if (req.kind !== "ADVANCE") {
         if (ls.some((l) => !l.opsServiceId)) throw new PayError("Có dịch vụ đã bị xoá khỏi phiếu điều tour — từ chối đề nghị này");
-        await assertPayable(q, ls.map((l) => ({ serviceId: l.opsServiceId!, amount: l.amount })));
+        await assertPayable(q, ls.map((l) => ({ serviceId: l.opsServiceId!, amount: l.amount })), { evenCancelled });
       }
       for (const l of ls) {
         if (req.kind === "ADVANCE") {

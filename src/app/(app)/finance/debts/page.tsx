@@ -25,7 +25,7 @@ export default async function DebtsPage() {
   const views = (await allBookingViews(today)).filter((v) => canSeeBooking(user, v.booking));
   const users = new Map(d.users.map((u) => [u.id, u]));
   const bookings = new Map(d.bookings.map((b) => [b.id, b]));
-  const ar = arRowsOf(views.flatMap((v) => receivables(v.booking, v.finance.price, v.finance.paid, d.paymentDues, today)));
+  const ar = arRowsOf(views.flatMap((v) => receivables(v.finance.dues, today)));
   const supById = new Map(d.suppliers.map((x) => [x.id, x]));
   const ap = agingBySupplier(outstandingBySupplier(d.services, d.supplierPayments, d.bookings, (id) => supById.get(id)), today);
   const apTot = ap.reduce((t, r) => ({ notDue: t.notDue + r.notDue, d1_30: t.d1_30 + r.d1_30, d31_60: t.d31_60 + r.d31_60, d60: t.d60 + r.d60, total: t.total + r.total }), { notDue: 0, d1_30: 0, d31_60: 0, d60: 0, total: 0 });

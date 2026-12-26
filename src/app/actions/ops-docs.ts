@@ -7,11 +7,14 @@ import { z } from "zod";
 import { audit, db, getBooking } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { recordTxn } from "@/lib/data/fin-txn";
+import { fundError } from "@/lib/data/funds";
 import { assertPayable, txOrError } from "@/lib/data/pay-guard";
 import { sql } from "@/lib/data/sql";
-import { todayISO } from "@/lib/domain/dates";
+import { fmtDate, todayISO } from "@/lib/domain/dates";
+import { docLinkUntil } from "@/lib/booking-docs";
 import { serviceAmount } from "@/lib/domain/finance";
 import { newShareToken } from "@/lib/domain/program";
+import type { Booking, User } from "@/lib/domain/types";
 import { canEditTravellers, canManageFinance, canOperateBooking } from "@/lib/rbac";
 import { notifyOps } from "@/lib/data/trip-notify";
 import { notifyUnverifiedPay, unverifiedBankSuppliers } from "@/lib/data/supplier-pay-guard";
@@ -80,7 +83,8 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
   if (!p.success) return { error: p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ" };
   const d = await db();
   const method = p.data.method;
-  if (p.data.accountId && !d.finAccounts.some((x) => x.id === p.data.accountId && x.active)) return { error: "Quỹ không hợp lệ" };
+  const noFund = fundError(d, p.data.accountId || undefined);
+  if (noFund) return { error: noFund };
   const paid = new Map<string, number>();
   for (const x of d.supplierPayments) paid.set(x.opsServiceId, (paid.get(x.opsServiceId) ?? 0) + x.amount);
   for (const it of p.data.items) {
@@ -115,14 +119,18 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
   return { ok: true, count: p.data.items.length, total };
 }
 
+/** Tạo / tắt link: phiếu guide do điều hành; xác nhận cuối thêm sales của booking (người gửi khách) */
+const canBookingLink = (user: User, b: Booking, kind: "voucher" | "guide") => canOperateBooking(user, b) || (kind === "voucher" && user.role === "SALES" && b.salesId === user.id);
+
 /** Bật link xác nhận cuối (khách) hoặc phiếu guide; trả về mã link */
 export async function createBookingLink(bookingId: string, kind: "voucher" | "guide") {
   const user = await requireUser();
   const b = await getBooking(bookingId);
   if (!b) return { error: "Không tìm thấy booking" };
-  if (!canOperateBooking(user, b) && !(kind === "voucher" && user.role === "SALES" && b.salesId === user.id)) return { error: "Bạn không có quyền" };
+  if (!canBookingLink(user, b, kind)) return { error: "Bạn không có quyền" };
   const existing = kind === "voucher" ? b.voucherToken : b.guideToken;
   if (existing) return { ok: true, token: existing };
+  if (docLinkUntil(kind, b) < todayISO()) return { error: `Link này chỉ mở được tới ${fmtDate(docLinkUntil(kind, b))} — tour đã kết thúc` };
   const token = newShareToken((n) => randomBytes(n));
   await updateRow((await sql()).query, "booking", bookingId, kind === "voucher" ? { voucherToken: token } : { guideToken: token });
   await audit(user.id, "booking", bookingId, kind === "voucher" ? "voucher_link" : "guide_link", {});
@@ -133,8 +141,9 @@ export async function createBookingLink(bookingId: string, kind: "voucher" | "gu
 export async function revokeBookingLink(bookingId: string, kind: "voucher" | "guide") {
   const user = await requireUser();
   const b = await getBooking(bookingId);
-  if (!b || !canOperateBooking(user, b)) return { error: "Bạn không có quyền" };
+  if (!b || !canBookingLink(user, b, kind)) return { error: "Bạn không có quyền" };
   await updateRow((await sql()).query, "booking", bookingId, kind === "voucher" ? { voucherToken: null } : { guideToken: null });
+  await audit(user.id, "booking", bookingId, kind === "voucher" ? "voucher_link_off" : "guide_link_off", {});
   touch();
   return { ok: true };
 }

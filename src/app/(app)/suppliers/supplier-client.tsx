@@ -314,6 +314,8 @@ export interface BankView {
   isDefault: boolean;
   note?: string;
   verified?: string;
+  /** Người đang xem xác minh được (không phải người vừa nhập) */
+  canVerify: boolean;
 }
 
 export function BankDialog({ supplierId, b }: { supplierId: string; b?: BankView }) {
@@ -345,8 +347,9 @@ export function BankActions({ supplierId, b }: { supplierId: string; b: BankView
   const [pending, start] = useTransition();
   return (
     <>
-      {!b.verified && (
-        <Button size="sm" variant="outline" disabled={pending} onClick={() => start(async () => { const r = await verifyBank(supplierId, b.id); if (r.error) toast.error(r.error); else { toast.success("Đã xác minh"); router.refresh(); } })}>
+      {!b.verified && !b.canVerify && <span className="text-xs text-muted-foreground">Chờ người khác xác minh</span>}
+      {!b.verified && b.canVerify && (
+        <Button size="sm" variant="outline" disabled={pending} onClick={() => start(async () => { const r = await verifyBank(supplierId, b.id, b.accountNo); if (r.error) toast.error(r.error); else { toast.success("Đã xác minh"); router.refresh(); } })}>
           <BadgeCheck /> Xác minh
         </Button>
       )}

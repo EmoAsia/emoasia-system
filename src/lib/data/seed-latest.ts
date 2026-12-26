@@ -3,7 +3,7 @@ import { suggestProductCities, type City } from "../domain/city";
 import type { OpsService, SupplierPayment } from "../domain/types";
 import { sendFormVersion } from "./booking-form";
 import { fromRow, insertRow, updateRow } from "./rows";
-import { FORM_V2_CUSTOMER } from "./seed-cases";
+import { FORM_V2_CUSTOMER, PAX_CHANGE_CUSTOMER } from "./seed-cases";
 import type { Query } from "./sql";
 
 /** Dữ liệu GIẢ cho các phần chỉ dựng được trong DB (12/2026): xe theo tuyến, Booking form v2, đề nghị thanh toán đủ trạng thái, email… */
@@ -73,15 +73,21 @@ async function seedTransport(q: Query) {
 
 /** Sales gửi cập nhật Booking form (v2): dòng đã đặt → Cần đổi / Cần huỷ, dòng mới → chờ đặt */
 async function seedFormV2(q: Query) {
-  const [b] = await q<{ id: string; sales_id: string; accepted_quote_id: string | null; form_note: string | null; start: string }>(
-    "SELECT id, sales_id, accepted_quote_id, form_note, to_char(start_date, 'YYYY-MM-DD') AS start FROM app.booking WHERE customer_name = $1", [FORM_V2_CUSTOMER]);
+  const [b] = await q<{ id: string; sales_id: string; accepted_quote_id: string | null; form_note: string | null; adults: number; children: number; start: string }>(
+    "SELECT id, sales_id, accepted_quote_id, form_note, adults, children, to_char(start_date, 'YYYY-MM-DD') AS start FROM app.booking WHERE customer_name = $1", [FORM_V2_CUSTOMER]);
   const item = async (name: string) => (await q<{ id: string }>("SELECT id FROM app.booking_form_item WHERE booking_id = $1 AND description LIKE $2 ORDER BY date LIMIT 1", [b.id, `${name}%`]))[0].id;
   await updateRow(q, "booking_form_item", await item("Du thuyền Ngọc Trai"), { quantity: 2, note: "Khách đi thêm bạn — đổi thành 2 cabin" });
   await updateRow(q, "booking_form_item", await item("Hà Nội city tour"), { removed: true });
   await q("INSERT INTO app.booking_form_item (booking_id, category, date, region, description, quantity, note, sort) VALUES ($1, 'MEAL', $2::date + 1, 'Hà Nội', 'Bữa tối kỷ niệm ngày cưới', 2, 'Bàn cạnh cửa sổ', 99)", [b.id, b.start]);
   const services = (await q("SELECT * FROM app.ops_service WHERE booking_id = $1", [b.id])).map((r) => fromRow<OpsService>(r));
   const paid = (await q("SELECT ops_service_id FROM app.fin_txn WHERE ops_service_id IS NOT NULL AND booking_id = $1", [b.id])).map((r) => fromRow<SupplierPayment>(r));
-  await sendFormVersion(q, { id: b.id, acceptedQuoteId: b.accepted_quote_id ?? undefined, formNote: b.form_note ?? undefined }, b.sales_id, { services, supplierPayments: paid, quoteLines: [] });
+  await sendFormVersion(q, { id: b.id, acceptedQuoteId: b.accepted_quote_id ?? undefined, formNote: b.form_note ?? undefined, adults: b.adults, children: b.children }, b.sales_id, { services, supplierPayments: paid, quoteLines: [] });
+}
+
+/** Khách thêm 1 người sau khi đã gửi điều hành: Booking form báo số khách chưa gửi, chương trình chính lệch số khách */
+async function seedPaxChange(q: Query) {
+  const [b] = await q<{ id: string }>("UPDATE app.booking SET adults = adults + 1 WHERE customer_name = $1 RETURNING id", [PAX_CHANGE_CUSTOMER]);
+  await q("UPDATE app.request SET pax = pax + 1 WHERE booking_id = $1", [b.id]);
 }
 
 /** Thu chi: đề nghị đã chi / bị từ chối / tạm ứng guide, khoản kế toán đã xác nhận / chưa thấy tiền, giao dịch đã huỷ */
@@ -135,6 +141,7 @@ async function seedMisc(q: Query) {
 export async function seedLatest(q: Query) {
   await seedTransport(q);
   await seedFormV2(q);
+  await seedPaxChange(q);
   await seedMoneyStates(q);
   await seedMisc(q);
 }

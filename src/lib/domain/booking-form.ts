@@ -32,6 +32,9 @@ export interface FormVersion {
   version: number;
   items: FormSnap[];
   note?: string;
+  /** Số khách lúc gửi (bản trước db/0170 trống) */
+  adults?: number;
+  children?: number;
   fromQuoteId?: ID;
   sentAt: string;
   sentById?: ID;

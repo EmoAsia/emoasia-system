@@ -8,18 +8,22 @@ import type { Query } from "./sql";
 
 /**
  * Chép nguyên 1 bản (thông tin, ngày, dịch vụ, nội dung) sang chủ khác — dùng lúc chốt: bản được chọn ở request thành
- * chương trình của booking (giữ số RV, trạng thái, xác nhận của khách; link khách vẫn là của bản gốc).
+ * chương trình của booking (giữ số RV, trạng thái, xác nhận của khách). Link khách đang giữ và lượt mở chuyển sang bản của booking:
+ * sửa chương trình ở booking thì khách mở link cũ vẫn thấy bản đang dùng / dải báo bản mới. Bản gốc giữ lượt mở làm lịch sử.
  * Trả về id bản mới + dòng dịch vụ đã đổi id (để sinh phiếu điều tour trỏ đúng dòng của booking).
  */
 export async function copyQuoteTo(
   tx: Query,
-  d: Pick<DB, "quoteDays" | "quoteLines" | "quoteBlocks">,
+  d: Pick<DB, "quoteDays" | "quoteBlocks">,
   src: Quote,
   owner: { bookingId: string },
+  srcLines: QuoteLine[],
 ): Promise<{ id: string; lines: QuoteLine[] }> {
   const {
-    id: _id, requestId: _r, bookingId: _b, createdAt: _c, updatedAt: _u, shareToken: _t, viewCount: _v, firstViewedAt: _f, lastViewedAt: _l, ...rest
+    id: _id, requestId: _r, bookingId: _b, createdAt: _c, updatedAt: _u, ...rest
   } = src;
+  // Mã link là duy nhất → gỡ ở bản gốc trước
+  if (src.shareToken) await tx("UPDATE app.quote SET share_token = NULL WHERE id = $1", [src.id]);
   const id = await insertRow(tx, "quote", {
     ...rest, requestId: null, bookingId: owner.bookingId,
     priceLines: JSON.stringify(rest.priceLines ?? []), paxTiers: JSON.stringify(rest.paxTiers ?? []),
@@ -27,7 +31,7 @@ export async function copyQuoteTo(
   });
   await insertMany(tx, "quote_day", d.quoteDays.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: id })));
   await insertMany(tx, "quote_block", d.quoteBlocks.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: id })));
-  const lines = d.quoteLines.filter((x) => x.quoteId === src.id).map((x) => ({ ...x, id: randomUUID(), quoteId: id }));
+  const lines = srcLines.map((x) => ({ ...x, id: randomUUID(), quoteId: id }));
   await insertMany(tx, "quote_line", lines.map((x) => ({ ...x, dayNo: x.dayNo ?? null, perPax: x.perPax ?? null, km: x.km ?? null })));
   return { id, lines };
 }

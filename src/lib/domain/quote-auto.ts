@@ -1,6 +1,6 @@
 import type { Product, ProductCategory, Region, Unit } from "./catalog";
 import { serviceBaseName } from "./catalog-grid";
-import type { QuoteLine } from "./quote";
+import { singleGuestsOf, type QuoteLine } from "./quote";
 
 /**
  * Số lượng tự tính cho dòng báo giá từ danh mục — theo quy tắc của "Bảng tính giá template" (sheet):
@@ -110,7 +110,7 @@ export function guideDays(lines: Pick<QuoteLine, "category" | "name" | "times">[
 }
 
 export function autoCtx(q: { adults: number; children: number; rooms: number; singleGuests?: number }, days: number, lines: Pick<QuoteLine, "category" | "name" | "times">[], vehicles?: VehicleRule[]): AutoCtx {
-  return { pax: Math.max(1, q.adults + q.children), rooms: Math.max(1, q.rooms), singles: Math.min(Math.max(0, q.singleGuests ?? 0), Math.max(1, q.adults + q.children)) || undefined, days: Math.max(1, days), guideDays: guideDays(lines), vehicles };
+  return { pax: Math.max(1, q.adults + q.children), rooms: Math.max(1, q.rooms), singles: singleGuestsOf(q) || undefined, days: Math.max(1, days), guideDays: guideDays(lines), vehicles };
 }
 
 /**
@@ -124,6 +124,12 @@ export function costRooms(pax: number, rooms: number, singles = 0): number {
   return pax > 1 && pax % 2 === 1 && r === Math.ceil(pax / 2) ? pax / 2 : r;
 }
 
+/** Số phòng khi đổi số khách: ghép đôi + số phòng sales đã thêm / bớt so với ghép đôi, ít nhất 1 phòng / 3 khách */
+export const shiftRooms = (rooms: number, from: number, to: number): number => (rooms > 0 ? Math.max(1, Math.ceil(to / 3), Math.ceil(to / 2) + rooms - Math.ceil(from / 2)) : 0);
+
+/** Số cabin đôi để tính giá vốn: như khách sạn (nửa cabin khi đoàn lẻ), ít nhất 1 cabin / 2 khách vì cabin không ở 3–4 người như phòng gia đình */
+export const costCabins = (pax: number, rooms: number, singles = 0): number => costRooms(pax, Math.max(rooms, Math.ceil(pax / 2)), singles);
+
 /** Đơn vị của dòng tự nhập: phòng / đêm; vé máy bay, tour ghép, tour nước ngoài theo khách (đổi số khách / cỡ nhóm thì tính lại); còn lại 1 lần */
 export function manualUnit(category: ProductCategory): Unit {
   if (category === "HOTEL" || category === "CRUISE") return "ROOM_NIGHT";
@@ -135,8 +141,7 @@ export function autoQty(l: Pick<QuoteLine, "category" | "unit" | "perPax"> & { n
   // "1 đơn vị / N khách": số lượng theo số khách, số lần vẫn theo quy tắc của nhóm (nước, tips)
   if (l.perPax && l.perPax >= 1) {
     const base = l.category === "WATER" || l.category === "TIPS" ? autoQty({ ...l, perPax: null }, c).times : undefined;
-    // Cabin đôi, đoàn lẻ: nửa cabin như khách sạn (costRooms) — khách ở một mình trả nửa còn lại bằng phụ thu phòng đơn
-    if (l.category === "CRUISE" && l.perPax === 2) return { quantity: costRooms(c.pax, Math.ceil(c.pax / 2)) };
+    if (l.category === "CRUISE" && l.perPax === 2) return { quantity: costCabins(c.pax, c.rooms, c.singles) };
     return { quantity: Math.ceil(c.pax / l.perPax), times: base };
   }
   switch (l.category) {
@@ -156,13 +161,14 @@ export function autoQty(l: Pick<QuoteLine, "category" | "unit" | "perPax"> & { n
 }
 
 /** Áp lại số tự tính khi ngữ cảnh đổi. Trả về chính mảng cũ nếu không có gì đổi. */
-export function syncAuto<L extends Pick<QuoteLine, "category" | "unit" | "quantity" | "times" | "perPax"> & { name?: string }>(lines: L[], before: AutoCtx, after: AutoCtx): L[] {
+export function syncAuto<L extends Pick<QuoteLine, "category" | "unit" | "quantity" | "times" | "perPax"> & { name?: string; dayNo?: number | null }>(lines: L[], before: AutoCtx, after: AutoCtx): L[] {
   let changed = false;
   const out = lines.map((l) => {
     const a0 = autoQty(l, before);
     const a1 = autoQty(l, after);
     const quantity = l.quantity === a0.quantity ? a1.quantity : l.quantity;
-    const times = a0.times !== undefined && a1.times !== undefined && l.times === a0.times ? a1.times : l.times;
+    // Nước, tips: số ngày chỉ đi theo tour ở dòng Cả tour; dòng gắn 1 ngày luôn tính 1 ngày
+    const times = !l.dayNo && a0.times !== undefined && a1.times !== undefined && l.times === a0.times ? a1.times : l.times;
     if (quantity === l.quantity && times === l.times) return l;
     changed = true;
     return { ...l, quantity, times };
@@ -262,9 +268,10 @@ export const defaultOption = (g: ProductGroup, pax: number, rules?: VehicleRule[
 
 /**
  * Đổi số khách: dòng xe đang dùng đúng loại xe gợi ý cũ → chuyển sang loại xe gợi ý mới (cùng dịch vụ).
- * `price` trả giá vốn của sản phẩm mới cho dòng đó (theo ngày + số khách mới). Trả về chính mảng cũ nếu không đổi.
+ * `price` trả giá vốn của xe mới cho dòng đó (theo ngày + số khách mới); xe mới chưa có giá → 0 để màn báo thiếu giá,
+ * không giữ giá xe nhỏ. Trả về chính mảng cũ nếu không đổi.
  */
-export function swapVehicles<L extends Pick<QuoteLine, "productId" | "category" | "name" | "unitCost">>(
+export function swapVehicles<L extends Pick<QuoteLine, "productId" | "category" | "name" | "unitCost" | "costManual">>(
   lines: L[],
   groupOf: (productId: string) => ProductGroup | undefined,
   paxBefore: number,
@@ -289,7 +296,7 @@ export function swapVehicles<L extends Pick<QuoteLine, "productId" | "category" 
     const old = seatsInName(l.name);
     const auto = q === vehicleCount(paxBefore, old, rules) || q === vehicleCount(paxAfter, old, rules);
     const quantity = auto ? vehicleCount(paxAfter, seatsInName(name), rules) : q;
-    return { ...l, productId: next.product.id, name, unitCost: price(l, next.product) ?? l.unitCost, ...(q === undefined ? {} : { quantity }) };
+    return { ...l, productId: next.product.id, name, unitCost: price(l, next.product) ?? 0, costManual: undefined, ...(q === undefined ? {} : { quantity }) };
   });
   return changed ? out : lines;
 }
@@ -349,17 +356,6 @@ export function vehicleWarnings<L extends Pick<QuoteLine, "category" | "unit" | 
  */
 export function cabinPerPaxFor(l: Pick<QuoteLine, "category" | "unit" | "quantity" | "perPax">, p: Pick<Product, "category" | "unit" | "perPax"> | undefined, pax: number): number | undefined {
   return p && l.category === "CRUISE" && l.unit === "PAX" && p.unit === "PAX" && !l.perPax && p.perPax && p.perPax > 1 && l.quantity === pax ? p.perPax : undefined;
-}
-
-/** Dòng lấy từ danh mục có giá vốn khác giá danh mục hiện tại (theo ngày + số khách) */
-export function staleLines<L extends Pick<QuoteLine, "productId" | "unitCost">>(lines: L[], current: (l: L) => number | undefined): { line: L; catalog: number }[] {
-  const out: { line: L; catalog: number }[] = [];
-  for (const l of lines) {
-    if (!l.productId) continue;
-    const c = current(l);
-    if (c !== undefined && c !== l.unitCost) out.push({ line: l, catalog: c });
-  }
-  return out;
 }
 
 // ---------------- Xe tính theo km ----------------

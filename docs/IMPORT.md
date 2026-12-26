@@ -22,8 +22,8 @@ mã sales / email tài khoản, nguồn request, phương thức thanh toán, qu
 | Tab | Khoá | Ghi chú |
 |---|---|---|
 | REQUESTS | `request_id` (8 ký tự đầu id, dài hơn nếu trùng — có sẵn khi xuất), không có thì `code` | Có `request_id` thì **sửa được code** (trống = giữ). Khách ghép theo SĐT / email (như form tạo request), không thấy → tạo khách mới. `nationality` lưu ở hồ sơ khách. `internal_note` thêm 1 ghi chú nội bộ (bỏ qua nếu đã có ghi chú cùng nội dung). |
-| FOLLOW_UPS | (`request_id` hoặc `request_code`) + `date` + `feedback` | Chỉ thêm; dòng đã có giữ nguyên. |
-| BOOKINGS | `booking_no` (EA26-0142), không có thì `code` | Có `booking_no` thì **sửa được code tour** (cảnh báo "Đổi code" — file cũ sẽ ghi đè code đã đổi trong app); booking mới để trống `booking_no`, DB tự cấp. `request_id` / `request_code` gắn request 1-1 (request → WON nếu booking chưa huỷ); đổi request đã gắn làm trong app. `status = CANCELLED` được (cảnh báo). `commission_profit / main / support`: chốt hoa hồng theo số này (tour cũ). `program_url` thêm link chương trình nếu chưa có. Ops `IN_PROGRESS` / `COMPLETED` tự điền ngày gửi / xong điều hành nếu trống. |
+| FOLLOW_UPS | (`request_id` hoặc `request_code`) + `date` + `feedback` | Chỉ thêm; dòng đã có giữ nguyên. `feedback` trống = đã liên hệ, khách chưa phản hồi. |
+| BOOKINGS | `booking_no` (EA26-0142), không có thì `code` | Có `booking_no` thì **sửa được code tour** (cảnh báo "Đổi code" — file cũ sẽ ghi đè code đã đổi trong app); booking mới để trống `booking_no`, DB tự cấp. `request_id` / `request_code` gắn request 1-1 (request → WON nếu booking chưa huỷ); đổi request đã gắn làm trong app. **Booking mới không ghi request → tự tạo request gốc** (trạng thái Đã chốt, khách ghép theo SĐT / email) để có hồ sơ khách và gắn được chat. `status = CANCELLED` được (cảnh báo). `commission_profit / main / support`: chốt hoa hồng theo số này (tour cũ). `program_url` thêm link chương trình nếu chưa có. Ops `IN_PROGRESS` / `COMPLETED` tự điền ngày gửi / xong điều hành nếu trống. |
 | PAYMENTS | (`booking_no` hoặc `booking_code`) + `date` + thu/hoàn + tiền tệ + số tiền | Chỉ thêm, ghi qua `recordTxn` (`fin_txn`). Trùng nhiều dòng giống nhau: chỉ thêm phần dư so với app. USD không có `fx_rate` → tỉ giá trong Thông số kinh doanh. `account` = tên quỹ. Sửa / huỷ khoản tiền làm trong app. |
 | COSTS | (`booking_no` hoặc `booking_code`) + `line_id` (8 ký tự đầu id, có sẵn khi xuất) hoặc `description` | Dòng Phiếu điều tour. Trống `line_id` → ghép theo mô tả; booking có nhiều dòng cùng mô tả → phải điền `line_id`. |
 
@@ -55,7 +55,7 @@ Quy tắc chung:
 - Request ↔ booking ghép theo code, dự phòng theo khách (SĐT / email / tên) + cùng sales khi code đổi sau khi chốt.
 - Trạng thái request: có booking → WON; booking huỷ → LOST; Follow up 2026 (*Confirmed* → WON, *Booked with others* / *no reply* → LOST, *Follow up N* → FOLLOW_UP);
   còn lại đã qua ngày đi hoặc > 90 ngày không hoạt động → LOST; ≤ 3 ngày → NEW; khác → CONTACTED.
-- Booking: Done → DONE; Cancel → CANCELLED; Operating / Booked / Received → RECEIVED; Pending → PENDING. Giữ đúng **Tổng giá bán** (chênh dồn vào Land tour VN).
+- Booking: Cancel → CANCELLED, còn lại → ACTIVE (đã cọc hay chưa suy từ tiền — [`BOOKING.md`](BOOKING.md)). Booking có sẵn trong app: import không đổi trạng thái, huỷ / khôi phục trong app. Giữ đúng **Tổng giá bán** (chênh dồn vào Land tour VN).
 - Tiền: cọc (số tiền / ngày / phương thức); tour đã kết thúc coi như đã thu đủ phần còn lại (dòng BALANCE).
 - Chi phí: 1 dòng COSTS "Chi phí chuẩn (import)" / booking; tour sắp đi điều hành nhập chi tiết sau (trang Điều hành gợi ý xoá dòng này khi thêm chi tiết).
 - Tour đã kết thúc: điều hành COMPLETED, **hoa hồng chốt đúng số trên sheet**.

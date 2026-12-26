@@ -1,3 +1,5 @@
+import { LOST_CODES, LOST_LABEL } from "../domain/lost";
+import { paxText } from "../domain/pax-range";
 import { payeeKey } from "@/lib/domain/suppliers";
 import type { DB } from "../data/seed";
 import { DAY_TYPES, PAX_TYPES, PRODUCT_CATEGORIES, REGIONS, SEASONS, UNITS } from "../domain/catalog";
@@ -6,7 +8,7 @@ import { SERVICE_REQUEST_CATEGORIES, hotelRooms } from "../domain/ops";
 import { PRICING_MODES } from "../domain/quote-price";
 import { RESOURCE_KINDS } from "../domain/resources";
 import { CONTACT_ROLES, PAYMENT_METHODS, SUPPLIER_STATUSES, SUPPLIER_TYPES } from "../domain/suppliers";
-import { BOOKING_STATUSES, DOCUMENT_KINDS, REQUEST_STATUSES, SERVICE_CATEGORIES, SERVICE_STATUSES, VAT_OPTIONS, VISA_STATUSES } from "../domain/types";
+import { DOCUMENT_KINDS, REQUEST_STATUSES, SERVICE_CATEGORIES, SERVICE_STATUSES, VAT_OPTIONS, VISA_STATUSES } from "../domain/types";
 
 /**
  * Danh mục thao tác ghi AI gọi được qua `run_action` (docs/MCP.md "Cầu nối action").
@@ -72,12 +74,12 @@ const NO_CANCEL = (field: string) => (_: Args, v: Rec) => (v[field] === "CANCELL
 const REQUEST_FIELDS = [
   req("customerName"), f("salesId", "id người dùng (list_items kind=staff)"), f("code", "mã request"), f("email"), f("phone"),
   f("nationality", "vd. Australia"), f("refPackage", "tour / gói khách tham khảo"), f("tourProductId", "id tour mẫu (list_items kind=tours)"),
-  f("travelDateText", "thời gian đi dạng chữ"), f("travelStart", DATE), f("pax", "số khách"), f("days", "số ngày"),
+  f("travelDateText", "thời gian đi dạng chữ"), f("travelStart", DATE), f("pax", 'số khách, hoặc khoảng "4-6"'), f("days", "số ngày"),
   f("source", "nguồn — trong danh sách nguồn của công ty"), f("customerNotes", "yêu cầu của khách"), f("receivedAt", DATE),
 ];
 const CONVERT_FIELDS = [
   req("code", "mã booking (≥ 5 ký tự)"), req("customerName"), req("startDate", DATE), req("endDate", DATE), req("closedAt", `ngày chốt ${DATE}`),
-  req("adults"), f("children"), f("currency", "tiền tệ giá bán: USD | VND (bỏ trống = VND)", { auto: true }), f("fxRate", "tỷ giá VND / 1 USD khi currency = USD (bỏ trống = theo Thông số)"), f("landTourVN", "giá land tour VN (theo currency)"), f("landTourIntl", "giá tour nước ngoài (theo currency)"), f("airfare", "vé máy bay (theo currency)"),
+  req("adults"), f("children"), f("currency", "tiền tệ giá bán: USD | VND (bỏ trống = VND)", { auto: true }), f("fxRate", "tỷ giá VND / 1 USD khi currency = USD (bỏ trống = theo Thông số)"), f("landTourVN", "giá land tour VN (theo currency); 3 ô giá phải có ít nhất một ô > 0"), f("landTourIntl", "giá tour nước ngoài (theo currency)"), f("airfare", "vé máy bay (theo currency)"),
   f("supportSalesId", "id sales hỗ trợ"), f("nationality"), f("quoteId", "id báo giá khách chốt"),
 ];
 const BOOKING_FIELDS = [
@@ -148,13 +150,13 @@ export const ACTION_SPECS = {
     // Quốc tịch nằm ở hồ sơ khách (form Sửa request cũng lấy từ đó) — thiếu thì ô gửi rỗng, action xoá quốc tịch của khách
     prefill: (d, a) => {
       const r = byId(d.requests, a.requestId);
-      return pick(r && { ...r, nationality: byId(d.customers, r.customerId)?.nationality ?? r.nationality }, names(REQUEST_FIELDS));
+      return pick(r && { ...r, pax: paxText(r) || undefined, nationality: byId(d.customers, r.customerId)?.nationality ?? r.nationality }, names(REQUEST_FIELDS));
     },
   },
   set_request_status: {
-    group: "Request", desc: "Đổi trạng thái request (Đã liên hệ, Mất khách + lý do, hẹn follow-up).", args: [requestId],
-    fields: [req("status", undefined, { values: REQUEST_STATUSES }), f("lostReason"), f("nextFollowUpAt", `${DATE}; bỏ trống = giữ hẹn cũ (chuyển sang Đã báo giá: tự dời nếu đã qua)`)],
-    prefill: (d, a) => pick(byId(d.requests, a.requestId), ["status", "lostReason"]),
+    group: "Request", desc: "Đổi trạng thái request (Đã liên hệ, Không chốt + lý do, mở lại, hẹn follow-up).", args: [requestId],
+    fields: [req("status", undefined, { values: REQUEST_STATUSES }), f("lostCode", `nhóm lý do khi LOST: ${LOST_CODES.map((x) => `${x} = ${LOST_LABEL[x]}`).join(", ")}`, { values: LOST_CODES }), f("lostReason", "ghi chú thêm"), f("nextFollowUpAt", `${DATE}; bỏ trống = giữ hẹn cũ (chuyển sang Đã báo giá: tự dời nếu đã qua)`)],
+    prefill: (d, a) => pick(byId(d.requests, a.requestId), ["status", "lostCode", "lostReason"]),
   },
   add_document: {
     group: "Request", desc: "Thêm link tài liệu vào request hoặc booking.",
@@ -170,12 +172,8 @@ export const ACTION_SPECS = {
 
   // ---- Booking
   update_booking: {
-    group: "Booking", desc: "Sửa thông tin booking (như form Sửa booking).", args: [bookingId], fields: BOOKING_FIELDS,
+    group: "Booking", desc: "Sửa thông tin booking (như form Sửa booking). Đổi ngày đến + ngày về: dịch vụ, Booking form, chương trình, phân công dời theo, dịch vụ đã đặt về Chưa đặt; chỉ đổi ngày đến thì giữ ngày dịch vụ (shift = 1 để dời).", args: [bookingId], fields: [...BOOKING_FIELDS, f("shift", "đổi ngày đến: 1 = dời dịch vụ theo, 0 = giữ ngày; bỏ trống = tự suy", { values: ["1", "0"], auto: true })],
     prefill: (d, a) => pick(byId(d.bookings, a.bookingId), names(BOOKING_FIELDS)),
-  },
-  set_booking_status: {
-    group: "Booking", desc: "Đổi trạng thái booking (không huỷ được qua AI).", args: [bookingId],
-    fields: [req("status", undefined, { values: BOOKING_STATUSES.filter((x) => x !== "CANCELLED") })], deny: NO_CANCEL("status"),
   },
   change_booking_code: { group: "Booking", desc: "Đổi mã booking.", args: [bookingId], fields: [req("code")] },
   send_to_ops: { group: "Booking", desc: "Gửi booking cho điều hành (khoá code & giá, báo người phụ trách).", args: [bookingId, arg("ownerId", "id người team Ops phụ trách")] },
@@ -231,7 +229,7 @@ export const ACTION_SPECS = {
     group: "Điều hành", desc: "Phân công guide / tài xế cho booking.", args: [bookingId],
     fields: [req("resourceId", "id guide / tài xế (list_items kind=resources)"), req("dateFrom", DATE), req("dateTo", DATE), f("note")],
   },
-  shift_tour: { group: "Điều hành", desc: "Dời cả tour sang ngày bắt đầu mới (dời ngày dịch vụ, chuyến bay…).", args: [bookingId], fields: [req("newStart", DATE)] },
+  shift_tour: { group: "Điều hành", desc: "Dời cả tour sang ngày đến mới, giữ số ngày: dịch vụ, Booking form, phân công, chương trình chính dời theo; dịch vụ đã đặt về Chưa đặt để xác nhận lại với NCC. Chuyến bay không đổi.", args: [bookingId], fields: [req("newStart", DATE)] },
 
   // ---- Báo giá & tour mẫu
   create_quote: {
@@ -320,7 +318,7 @@ export const ACTION_SPECS = {
   link_chat: { group: "Chat & mẫu tin", desc: "Gắn hội thoại Pancake vào request.", args: [arg("conversationId", "id hội thoại"), requestId] },
   move_chat: { group: "Chat & mẫu tin", desc: "Chuyển hội thoại sang request khác (mã hoặc link request).", args: [arg("conversationId", "id hội thoại"), arg("requestRef", "mã / link request")] },
   import_chat_to_request: { group: "Chat & mẫu tin", desc: "Gắn hội thoại vào request bằng link / id Pancake.", args: [requestId, arg("input", "link hoặc id hội thoại Pancake")] },
-  set_chat_ignored: { group: "Chat & mẫu tin", desc: "Bỏ qua / bỏ bỏ qua hội thoại ở Pancake chat.", args: [arg("conversationId", "id hội thoại"), arg("ignored", "true / false", { type: "boolean" })] },
+  set_chat_ignored: { group: "Chat & mẫu tin", desc: "Bỏ qua / khôi phục hội thoại ở Pancake Leads.", args: [arg("conversationId", "id hội thoại"), arg("ignored", "true / false", { type: "boolean" }), opt("reason", "lý do bỏ qua: SPAM (rác, khách nhắn thêm cũng không hiện lại) | IDLE (hỏi vu vơ) | NO_SERVICE (ngoài dịch vụ) | DUPLICATE (trùng) | JOB (tuyển dụng)")] },
   sync_chat_history: { group: "Chat & mẫu tin", desc: "Tải lại lịch sử hội thoại từ Pancake.", args: [arg("conversationId", "id hội thoại")] },
   save_template: {
     group: "Chat & mẫu tin", desc: "Thêm / sửa mẫu tin nhắn gửi khách.", args: [opt("templateId", "id mẫu để sửa")], fields: TEMPLATE_FIELDS,

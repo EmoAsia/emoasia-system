@@ -86,6 +86,9 @@ export function StdRates({ vehicles, rates, routes, edit, cities, segments, othe
   const hidden = routes.length - routes.filter((r) => r.sort !== null).length;
   const regions = REGIONS.filter((r) => ["NORTH", "CENTRAL", "SOUTH", "PHU_QUOC"].includes(r) || rates[r] || routes.some((x) => x.region === r));
   const n = cols.length + 3;
+  /** Xe lớn rẻ hơn xe nhỏ cùng tuyến: thường là nhập nhầm, đoàn đông sẽ bị báo giá thấp hơn đoàn ít */
+  const costOf = (r: StdRouteRow, v: StdVehicle) => r.prices[v.id] ?? r.fallback[v.id];
+  const inverted = (r: StdRouteRow, v: StdVehicle) => { const c = costOf(r, v); return v.main && c !== undefined && vehicles.some((x) => x.main && x.seats < v.seats && (costOf(r, x) ?? 0) > c); };
   const th = "px-2 py-2 text-right text-xs font-medium text-muted-foreground whitespace-nowrap";
   return (
     <div className="space-y-4" aria-busy={pending}>
@@ -153,12 +156,14 @@ export function StdRates({ vehicles, rates, routes, edit, cities, segments, othe
                             {cols.map((v) => {
                               const off = !!r.maxSeats && v.seats > r.maxSeats;
                               const price = r.prices[v.id];
+                              const low = !off && inverted(r, v);
                               return (
                                 <td key={v.id} className="px-2 py-1.5 text-right whitespace-nowrap tabular-nums">
                                   {off ? <span className="text-muted-foreground">–</span>
-                                    : r.fixed && edit ? <Cell value={price} disabled={pending} label={`Giá ${r.name} ${v.name}`} onSave={(value) => save({ kind: "price", routeId: r.id, vehicleTypeId: v.id, value })} />
+                                    : r.fixed && edit ? <Cell value={price} disabled={pending} label={`Giá ${r.name} ${v.name}`} onSave={(value) => save({ kind: "price", routeId: r.id, vehicleTypeId: v.id, value })} className={cn(low && "border-amber-500 bg-amber-50 dark:bg-amber-500/10")} />
                                     : price !== undefined ? <span title={r.own[v.id] ? `Đơn giá riêng ${fmt(r.own[v.id])}đ/km` : undefined} className={cn(r.own[v.id] && "font-medium text-primary")}>{fmt(price)}</span>
                                     : r.fallback[v.id] !== undefined ? <span className="text-muted-foreground" title="Chưa có định mức, đang lấy giá nhà xe">{fmt(r.fallback[v.id])}*</span> : <span className="text-muted-foreground">—</span>}
+                                  {low && <span className="block text-[10px] font-medium text-amber-700 dark:text-amber-300">rẻ hơn xe nhỏ</span>}
                                 </td>
                               );
                             })}

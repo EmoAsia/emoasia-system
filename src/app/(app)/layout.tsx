@@ -74,6 +74,7 @@ async function navFor(user: User): Promise<NavGroup[]> {
     admin.items.push({ href: "/admin/features", label: "Tính năng", icon: "toggle" });
     admin.items.push({ href: "/admin/integrations", label: "Tích hợp", icon: "plug" });
     admin.items.push({ href: "/admin/import", label: "Import dữ liệu", icon: "upload" });
+    admin.items.push({ href: "/admin/log", label: "Nhật ký", icon: "log" });
   }
 
   // Nhân sự (module HR độc lập)
@@ -125,7 +126,7 @@ function shellNav(groups: NavGroup[]) {
   ].filter((s) => s.items.length > 0);
   const gear = [
     pick("Thông số", ["/settings"]),
-    pick("Quản trị", ["/admin/users", "/admin/features", "/admin/integrations", "/admin/import"]),
+    pick("Quản trị", ["/admin/users", "/admin/features", "/admin/integrations", "/admin/import", "/admin/log"]),
     pick("Nhân sự", ["/hr/leaves", "/hr/employees", "/hr/payroll"]),
   ].filter((s) => s.items.length > 0);
   const personal = pick("", ["/hr"], { "/hr": "Hồ sơ & ngày phép của tôi" }).items;

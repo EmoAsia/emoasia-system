@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BedDouble, Car, MessageCircle, Phone, UserRound } from "lucide-react";
 import { PrintButton } from "@/components/program/program-client";
-import { bookingDocData, findByToken } from "@/lib/booking-docs";
+import { bookingDocData, docLinkUntil, findByToken } from "@/lib/booking-docs";
 import { computeView, db } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import { customerMoney, waDigits } from "@/lib/domain/message";
@@ -28,6 +28,21 @@ export default async function VoucherPage({ params }: { params: Promise<{ token:
   const d = await db();
   const b = findByToken(d, "voucher", (await params).token);
   if (!b) notFound();
+  const expired = docLinkUntil("voucher", b) < todayISO();
+  if (b.status === "CANCELLED" || expired) {
+    const contact = d.users.find((u) => u.id === b.salesId);
+    const wa = contact?.whatsapp || d.settings.companyWhatsapp;
+    return (
+      <main lang="en" className="mx-auto max-w-3xl px-5 py-8">
+        <header className="space-y-2 rounded-3xl bg-[#11656d] p-6 text-white">
+          <p className="text-xs uppercase tracking-[0.3em] opacity-80">EmoAsia Travel</p>
+          <h1 className="font-serif text-3xl">{b.customerName}</h1>
+          <p className="opacity-90">{dFull(b.startDate)} – {dFull(b.endDate)} · Booking No. <span className="font-mono">{b.bookingNo}</span></p>
+        </header>
+        <p className="mt-6 rounded-2xl bg-white p-5 shadow-sm">{b.status === "CANCELLED" ? <><b>This booking has been cancelled.</b> Hotels, transfers and tours are no longer reserved.</> : <><b>This link has expired.</b> We hope you enjoyed your trip.</>} Please contact your travel consultant{contact?.name ? `, ${clean(contact.name)},` : ""} if you have any questions{wa ? <>: <a className="text-[#11656d] underline" href={`https://wa.me/${waDigits(wa)}`}>WhatsApp {wa}</a></> : ""}.</p>
+      </main>
+    );
+  }
   const { days, hotels, travellers, flights, owner, sales } = bookingDocData(d, b);
   const f = computeView(d, b, todayISO()).finance;
   const wa = owner?.whatsapp || d.settings.companyWhatsapp;

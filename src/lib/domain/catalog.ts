@@ -356,9 +356,10 @@ export interface CostOpts { usdRate: number; pax?: number; nights?: number; oldP
 /**
  * Giá vốn danh mục của 1 dòng báo giá, VND (giá USD × tỉ giá). Ở nhiều đêm có giá khác nhau (cuối tuần, giao mùa)
  * → bình quân / đêm, để đơn giá × số đêm đúng tổng các đêm. Dịch vụ chưa từng có giá → undefined (không đoán).
- * `oldYear`: có đêm phải lấy giá cũ (năm cũ nhất đang dùng); `noTet`: có đêm Tết mà giá đang dùng không phải giá Tết.
+ * `oldYear`: có đêm phải lấy giá cũ (năm cũ nhất đang dùng); `noTet`: có đêm Tết mà giá đang dùng không phải giá Tết;
+ * `tariff`: xe chưa có định mức, đang lấy giá nhà xe.
  */
-export function catalogCostInfo(prices: ProductPrice[], unit: Unit, date: ISODate, o: CostOpts): { cost: number; oldYear?: number; noTet?: boolean } | undefined {
+export function catalogCostInfo(prices: ProductPrice[], unit: Unit, date: ISODate, o: CostOpts): { cost: number; oldYear?: number; noTet?: boolean; tariff?: boolean } | undefined {
   const ps = nightlyPrices(prices, unit, date, o.pax, o.nights, o.oldPct);
   if (ps.some((p) => !p)) return undefined;
   const costs = ps.map((p) => priceVnd(p!, o.usdRate));
@@ -367,6 +368,7 @@ export function catalogCostInfo(prices: ProductPrice[], unit: Unit, date: ISODat
     cost: costs.every((c) => c === costs[0]) ? costs[0] : Math.round(costs.reduce((t, c) => t + c, 0) / costs.length),
     ...(years.length ? { oldYear: Math.min(...years) } : {}),
     ...(ps.some((p, i) => p!.season !== "TET" && isTet(i ? addDays(date, i) : date)) ? { noTet: true } : {}),
+    ...(ps.some((p) => p!.tariffId) ? { tariff: true } : {}),
   };
 }
 export const catalogCost = (prices: ProductPrice[], unit: Unit, date: ISODate, o: CostOpts): number | undefined => catalogCostInfo(prices, unit, date, o)?.cost;

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-/** Request đổi ngày đi / số khách → RV mới tính lại; khách đồng ý → tạo booking thẳng từ RV đã gửi */
+/** Request đổi ngày đến / số khách → RV mới tính lại; khách đồng ý → tạo booking thẳng từ RV đã gửi */
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => ({ get: () => undefined }) }));
