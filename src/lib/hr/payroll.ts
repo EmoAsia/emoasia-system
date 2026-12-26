@@ -3,8 +3,8 @@
  * Mỗi khoản hoa hồng / KPI / ngày nghỉ ghi thành dòng thành phần (`hr_payslip_line`): đã tính ở kỳ khác thì chỉ lấy phần chênh,
  * nên không trả hai lần và số đổi sau khi trả tự bù trừ ở kỳ sau.
  */
-import { employedDays, lastDayOf, leaveDaysBetween, monthRange, normDays, ruleAt, type HolidayWork, type WorkCalendar } from "./calendar";
-import { UNPAID_TYPES, inProbation, type Employee, type ISODate, type Leave, type LeaveAdjustment, type SalaryLevel } from "./domain";
+import { employedDays, holidayDaysOf, lastDayOf, leaveDaysBetween, monthRange, normDays, ruleAt, saturdayPlan, type HolidayWork, type WorkCalendar } from "./calendar";
+import { PERSONAL_TYPES, UNPAID_TYPES, inProbation, type Employee, type ISODate, type Leave, type LeaveAdjustment, type SalaryLevel } from "./domain";
 import { bookOf, leaveLeft } from "./leave";
 import { incomeTax, insuranceOf, type Statutory, type TaxMethod } from "./statutory";
 
@@ -17,6 +17,8 @@ export interface Payroll {
   note?: string;
   finalizedAt?: string;
   paidAt?: string;
+  calculatedAt?: string;
+  changes: PayrollRun[];
 }
 
 /** Số app tự tính; ô trên phiếu khác số này là đã sửa tay */
@@ -35,7 +37,8 @@ export interface PayslipAuto {
   insurance: number;
   pit: number;
 }
-export const AUTO_KEYS = ["unpaidDays", "allowance", "kpiBonus", "commission", "holidayPay", "leaveAdjust", "leavePayout", "insurance", "pit"] as const;
+/** Ô tự tính sửa được trên phiếu. Hoa hồng sửa theo từng tour (`CommissionAdjust`), không sửa tổng */
+export const AUTO_KEYS = ["unpaidDays", "allowance", "kpiBonus", "holidayPay", "leaveAdjust", "leavePayout", "insurance", "pit"] as const;
 export type AutoKey = (typeof AUTO_KEYS)[number];
 /** Khoản chỉ nhập tay */
 export const MANUAL_KEYS = ["socialReview", "yearEndBonus", "otherTaxable", "otherNontaxable"] as const;
@@ -58,6 +61,10 @@ export interface Payslip {
   /** Phần công thực tế hưởng theo mức thử việc `probationRate` % */
   probationDays: number;
   probationRate: number;
+  /** Trong công thực tế: ngày lễ T2–T6, thứ 7 phải làm, việc riêng có lương */
+  holidayDays: number;
+  saturdayDays: number;
+  personalLeaveDays: number;
   annualLeaveUsed: number;
   annualLeaveBalance: number;
   actualPay: number;
@@ -97,11 +104,18 @@ export interface PayslipLine {
   month?: string;
   days: number;
   amount: number;
+  /** Dòng hoa hồng đã điều chỉnh: số app tính và lý do; trống = `amount` là số app tính */
+  autoAmount?: number;
+  reason?: string;
 }
 export type NewLine = Omit<PayslipLine, "payslipId" | "employeeId">;
+export type CommissionKind = "COMMISSION" | "COMMISSION_SUPPORT";
+export const isCommission = (k: PayslipLine["kind"]): k is CommissionKind => k === "COMMISSION" || k === "COMMISSION_SUPPORT";
+/** Hoa hồng một tour do người lập lương sửa trên phiếu nháp, thắng số app tính mỗi lần tính lại */
+export interface CommissionAdjust { employeeId: string; bookingId: string; kind: CommissionKind; amount: number; reason: string }
 
 /** Phần của phiếu lấy từ hồ sơ và số tự tính (chưa ghép ô sửa tay) */
-export type PayslipBase = Pick<Payslip, "fullName" | "department" | "title" | "grade" | "baseSalary" | "normDays" | "notEmployedDays" | "probationRate" | "annualLeaveUsed" | "annualLeaveBalance" | "insuranceBase" | "taxMethod" | "dependents"> & {
+export type PayslipBase = Pick<Payslip, "fullName" | "department" | "title" | "grade" | "baseSalary" | "normDays" | "notEmployedDays" | "probationRate" | "holidayDays" | "saturdayDays" | "personalLeaveDays" | "annualLeaveUsed" | "annualLeaveBalance" | "insuranceBase" | "taxMethod" | "dependents"> & {
   auto: Omit<PayslipAuto, "allowance" | "insurance" | "pit">;
 };
 export type PayslipRow = Omit<Payslip, "id" | "payrollId" | "employeeId" | "auto"> & { auto: PayslipAuto };
@@ -124,7 +138,7 @@ export function settlePayslip(b: PayslipBase, manual: Partial<Record<ManualKey, 
   const autoAllowance = Math.round(share(b.auto.fixedAllowance, actualDays));
   const allowance = n(edits.allowance ?? autoAllowance);
   const allowanceNontax = Math.min(allowance, Math.round(share(b.auto.fixedNontax, actualDays)));
-  const kpiBonus = n(edits.kpiBonus ?? b.auto.kpiBonus), commission = n(edits.commission ?? b.auto.commission);
+  const kpiBonus = n(edits.kpiBonus ?? b.auto.kpiBonus), commission = n(b.auto.commission);
   const holidayPay = n(edits.holidayPay ?? b.auto.holidayPay);
   const leaveAdjust = n(edits.leaveAdjust ?? b.auto.leaveAdjust), leavePayout = n(edits.leavePayout ?? b.auto.leavePayout);
   const m = { socialReview: n(manual.socialReview), yearEndBonus: n(manual.yearEndBonus), otherTaxable: n(manual.otherTaxable), otherNontaxable: n(manual.otherNontaxable) };
@@ -137,7 +151,7 @@ export function settlePayslip(b: PayslipBase, manual: Partial<Record<ManualKey, 
   const pit = n(edits.pit ?? autoPit);
   return {
     fullName: b.fullName, department: b.department, title: b.title, grade: b.grade, baseSalary: b.baseSalary, normDays: b.normDays, notEmployedDays: b.notEmployedDays, unpaidDays, actualDays,
-    probationDays, probationRate: b.probationRate, annualLeaveUsed: b.annualLeaveUsed, annualLeaveBalance: b.annualLeaveBalance, actualPay, allowance, allowanceNontax,
+    probationDays, probationRate: b.probationRate, holidayDays: b.holidayDays, saturdayDays: b.saturdayDays, personalLeaveDays: b.personalLeaveDays, annualLeaveUsed: b.annualLeaveUsed, annualLeaveBalance: b.annualLeaveBalance, actualPay, allowance, allowanceNontax,
     kpiBonus, commission, holidayPay, leaveAdjust, leavePayout, ...m, gross, insuranceBase: b.insuranceBase, insurance, employerInsurance, taxMethod: b.taxMethod, dependents: b.dependents, pit,
     totalDeductions: insurance + pit, net: gross - insurance - pit,
     auto: { ...b.auto, allowance: autoAllowance, insurance: ins.employee, pit: autoPit },
@@ -161,6 +175,9 @@ export function baseOf(p: Payslip): PayslipBase {
 /** Hoa hồng hiện tại của 1 booking (rút từ bookingCommission) */
 export interface CommissionInput {
   bookingId: string;
+  bookingNo?: string;
+  customerName?: string;
+  endDate?: ISODate;
   /** Tháng tour kết thúc */
   month: string;
   /** FINAL = Hoàn tất tour và đã kết thúc; NONE = đã huỷ */
@@ -181,6 +198,8 @@ export interface PayrollInput {
   leaves: Leave[];
   adjustments: LeaveAdjustment[];
   commissions: CommissionInput[];
+  /** Hoa hồng đã điều chỉnh trên bảng nháp này */
+  adjusts: CommissionAdjust[];
   /** Thưởng KPI theo bậc hiện tại, khoá `<userId>|<tháng chốt booking>` */
   kpi: ReadonlyMap<string, number>;
   /** Dòng thành phần ở bảng lương tháng khác */
@@ -188,6 +207,12 @@ export interface PayrollInput {
   /** Phiếu của các tháng khác — đơn giá công khi truy trừ */
   otherSlips: { employeeId: string; month: string; baseSalary: number; normDays: number; actualDays: number; actualPay: number }[];
 }
+
+/**
+ * Tổng hoa hồng một người được nhận của một tour: số app tính + phần quản lý đã thêm / bớt ở các kỳ trước (`kept`), nên kỳ sau không tự trả lại
+ * phần đã điều chỉnh. Tour huỷ, đổi sales (`now` = 0) thì thu lại đúng số đã trả.
+ */
+const commissionDue = (now: number, kept: number) => (now > 0 ? Math.max(0, now + kept) : now && now + kept);
 
 const later = (a: ISODate, b?: ISODate) => (b && b > a ? b : a);
 const earlier = (a: ISODate, b?: ISODate) => (b && b < a ? b : a);
@@ -232,21 +257,25 @@ export function buildPayslip(e: Employee, level: SalaryLevel | undefined, i: Pay
     const p = kind === "COMMISSION" ? c?.main : c?.support;
     return c?.state === "FINAL" && p && p.userId === e.userId ? Math.round(p.amount) : 0;
   };
-  const due = new Map<string, { kind: "COMMISSION" | "COMMISSION_SUPPORT"; bookingId: string }>();
+  const due = new Map<string, { kind: CommissionKind; bookingId: string }>();
   if (e.userId) for (const c of i.commissions) {
     if (c.state !== "FINAL" || c.month > i.month || c.month < i.startMonth) continue;
     if (c.main.userId === e.userId) due.set(`COMMISSION|${c.bookingId}`, { kind: "COMMISSION", bookingId: c.bookingId });
     if (c.support?.userId === e.userId) due.set(`COMMISSION_SUPPORT|${c.bookingId}`, { kind: "COMMISSION_SUPPORT", bookingId: c.bookingId });
   }
-  for (const x of paid) if ((x.kind === "COMMISSION" || x.kind === "COMMISSION_SUPPORT") && x.bookingId) due.set(`${x.kind}|${x.bookingId}`, { kind: x.kind, bookingId: x.bookingId });
+  for (const x of paid) if (isCommission(x.kind) && x.bookingId) due.set(`${x.kind}|${x.bookingId}`, { kind: x.kind, bookingId: x.bookingId });
   let commission = 0;
   for (const { kind, bookingId } of due.values()) {
     const c = byId.get(bookingId);
     if (!c || c.state === "ESTIMATED") continue; // tour đang mở lại: chờ Hoàn tất rồi mới bù trừ
-    const diff = amountOf(c, kind) - paidSum((x) => x.kind === kind && x.bookingId === bookingId, "amount");
-    if (!diff) continue;
-    commission += diff;
-    lines.push({ kind, bookingId, month: c.month, days: 0, amount: diff });
+    const was = paid.filter((x) => x.kind === kind && x.bookingId === bookingId);
+    const kept = was.reduce((t, x) => t + x.amount - (x.autoAmount ?? x.amount), 0);
+    const auto = commissionDue(amountOf(c, kind), kept) - was.reduce((t, x) => t + x.amount, 0);
+    const fix = i.adjusts.find((a) => a.employeeId === e.id && a.bookingId === bookingId && a.kind === kind);
+    if (!auto && !fix) continue;
+    const amount = fix ? Math.round(fix.amount) : auto;
+    commission += amount;
+    lines.push({ kind, bookingId, month: c.month, days: 0, amount, ...(fix ? { autoAmount: auto, reason: fix.reason } : {}) });
   }
 
   // Thưởng KPI theo tháng chốt booking (dòng 0đ = đã xét tháng đó). Tháng cũ đã xét mà lên bậc vì booking ghi trễ thì trả thêm phần chênh;
@@ -280,6 +309,8 @@ export function buildPayslip(e: Employee, level: SalaryLevel | undefined, i: Pay
   // Phép còn lại hết kỳ lương: không trừ đơn đã duyệt cho các tháng sau
   const { left } = leaveLeft(i.cal, bookOf(e, mine, i.adjustments), until);
   const leaving = !!e.endDate && e.endDate >= first && e.endDate <= last;
+  const paidLeave = (types: Leave["type"][]) => mine.filter((l) => types.includes(l.type) && l.status === "APPROVED").reduce((t, l) => t + leaveDaysBetween(i.cal, e, l, first, last), 0);
+  const saturdays = saturdayPlan(i.cal, e, i.month);
   const probationDays = e.probationEnd && from <= to ? Math.max(0, employedDays(i.cal, e, i.month, earlier(to, e.probationEnd)) - unpaidInProbation) : 0;
   return {
     lines,
@@ -288,7 +319,8 @@ export function buildPayslip(e: Employee, level: SalaryLevel | undefined, i: Pay
       probationRate: probationDays > 0 ? e.probationRate : 100, insuranceBase: level?.insuranceBase,
       // Trả cho người đã nghỉ việc từ trước: không còn hợp đồng lao động → khấu trừ 10%, không theo biểu luỹ tiến
       taxMethod: !employed && e.taxMethod === "PROGRESSIVE" ? "FLAT10" : e.taxMethod, dependents: e.dependents,
-      annualLeaveUsed: mine.filter((l) => l.type === "ANNUAL" && l.status === "APPROVED").reduce((t, l) => t + leaveDaysBetween(i.cal, e, l, first, last), 0),
+      holidayDays: holidayDaysOf(i.cal, e, i.month), saturdayDays: (saturdays.picked?.length ?? saturdays.need) * ruleAt(i.cal.settings, i.month).satWork,
+      personalLeaveDays: paidLeave(PERSONAL_TYPES), annualLeaveUsed: paidLeave(["ANNUAL"]),
       annualLeaveBalance: employed ? left : 0,
       auto: {
         unpaidDays, probationDays, fixedAllowance: level?.allowance ?? 0, fixedNontax: level?.allowanceNontax ?? 0, kpiBonus, commission, holidayPay, leaveAdjust,
@@ -300,7 +332,7 @@ export function buildPayslip(e: Employee, level: SalaryLevel | undefined, i: Pay
 
 /** Khoản tự tính đổi từ lần tính trước — hiện trước khi bấm Tính lại */
 export const DIFF_LABEL = {
-  baseSalary: "Lương cơ bản", normDays: "Công định mức", notEmployedDays: "Công ngoài thời gian làm", unpaidDays: "Nghỉ trừ lương", probationDays: "Công thử việc", fixedAllowance: "Phụ cấp", insuranceBase: "Lương đóng BH",
+  baseSalary: "Lương cơ bản", normDays: "Công định mức", notEmployedDays: "Công ngoài thời gian làm", unpaidDays: "Nghỉ trừ lương", holidayDays: "Ngày lễ", saturdayDays: "Thứ 7 đi làm", annualLeaveUsed: "Phép năm đã dùng", personalLeaveDays: "Việc riêng có lương", annualLeaveBalance: "Phép còn", probationDays: "Công thử việc", fixedAllowance: "Phụ cấp", insuranceBase: "Lương đóng BH",
   kpiBonus: "Thưởng KPI", commission: "Hoa hồng", holidayPay: "Làm ngày lễ", leaveAdjust: "Bù trừ công tháng trước", leavePayout: "Phép chưa nghỉ", dependents: "Người phụ thuộc", taxMethod: "Cách tính thuế",
 } as const;
 export interface PayslipDiff { fullName: string; kind: "NEW" | "GONE" | "CHANGED"; items: { label: string; from: number | string; to: number | string }[] }
@@ -315,3 +347,52 @@ export function diffPayslip(p: Payslip | undefined, row: PayslipRow | undefined)
   if (!items.length && p.net !== row.net) items.push({ label: "Thực lĩnh", from: p.net, to: row.net });
   return items.length ? { fullName: p.fullName, kind: "CHANGED", items } : null;
 }
+
+/* ---------------- Số đổi giữa hai lần tính ---------------- */
+
+export interface PayrollChange {
+  name: string;
+  label: string;
+  /** Dòng hoa hồng: đổi ở tour nào */
+  bookingId?: string;
+  from?: number | string;
+  to?: number | string;
+  /** Hoa hồng đã điều chỉnh tay: vẫn trả số này dù app tính lại ra số khác */
+  kept?: number;
+}
+/** Một lần tính lại có số đổi. `by` trống = app tự tính ban đêm */
+export interface PayrollRun { at: string; by?: string; items: PayrollChange[] }
+
+type OwnedLine = Pick<PayslipLine, "employeeId" | "kind" | "bookingId" | "amount" | "autoAmount" | "reason">;
+
+/** Như `diffs`, riêng hoa hồng tách theo từng tour (theo số app tính) */
+export function payrollChanges(diffs: (PayslipDiff & { employeeId: string })[], was: OwnedLine[], now: OwnedLine[], tours: ReadonlyMap<string, Pick<CommissionInput, "bookingNo" | "customerName">>, nameOf: (employeeId: string) => string): PayrollChange[] {
+  const out: PayrollChange[] = [];
+  for (const d of diffs) {
+    if (d.kind !== "CHANGED") out.push({ name: d.fullName, label: d.kind === "NEW" ? "Thêm phiếu lương" : "Bỏ phiếu lương" });
+    else out.push(...d.items.filter((x) => x.label !== DIFF_LABEL.commission).map((x) => ({ name: d.fullName, ...x })));
+  }
+  const key = (l: OwnedLine) => `${l.employeeId}|${l.kind}|${l.bookingId}`, auto = (l?: OwnedLine) => l?.autoAmount ?? l?.amount ?? 0;
+  const lines = (xs: OwnedLine[]) => new Map(xs.filter((l) => isCommission(l.kind) && l.bookingId).map((l) => [key(l), l]));
+  const a = lines(was), b = lines(now);
+  for (const k of new Set([...a.keys(), ...b.keys()])) {
+    const x = a.get(k), y = b.get(k), l = (y ?? x)!;
+    if (auto(x) === auto(y)) continue;
+    const t = tours.get(l.bookingId!);
+    out.push({
+      name: nameOf(l.employeeId), label: ["Hoa hồng", t?.bookingNo, t?.customerName, l.kind === "COMMISSION_SUPPORT" && "(hỗ trợ)"].filter(Boolean).join(" "), bookingId: l.bookingId,
+      from: auto(x), to: auto(y), ...(y?.autoAmount !== undefined ? { kept: y.amount } : {}),
+    });
+  }
+  return out;
+}
+
+/** Tour kết thúc tới hết tháng lương mà hoa hồng chưa chắc: chưa Hoàn tất (chưa trả kỳ này) hoặc Kế toán chưa quyết toán (số còn đổi được) */
+export function openTours(commissions: CommissionInput[], startMonth: string, month: string): { open: CommissionInput[]; unsettled: CommissionInput[] } {
+  const xs = commissions.filter((c) => c.month >= startMonth && c.month <= month).sort((a, b) => (a.endDate ?? a.month).localeCompare(b.endDate ?? b.month));
+  return { open: xs.filter((c) => c.state === "ESTIMATED"), unsettled: xs.filter((c) => c.state === "FINAL" && !c.settled) };
+}
+
+/** Thưởng KPI đã chốt mà khách huỷ làm giảm: chưa trả thì mở lại để trừ ra, trả rồi thì thôi */
+export const kpiDrops = (slips: Payslip[], now: { employeeId: string; row: { auto: Partial<PayslipAuto> } }[]) =>
+  slips.flatMap((p) => { const to = now.find((x) => x.employeeId === p.employeeId)?.row.auto.kpiBonus ?? 0, from = p.auto.kpiBonus ?? 0; return p.kpiBonus > 0 && to < from ? [{ fullName: p.fullName, from, to }] : []; });

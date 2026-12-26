@@ -68,7 +68,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </TabsContent>
           <TabsContent value="hr" className="space-y-4">
             <Card>
-              <CardHeader><CardTitle>Lịch làm việc & phép năm</CardTitle></CardHeader>
+              <CardHeader><CardTitle>Lịch làm việc, phép năm, trả lương</CardTitle></CardHeader>
               <CardContent><HrRulesForm s={d.settings.hr ?? {}} month={todayISO().slice(0, 7)} /></CardContent>
             </Card>
             <HolidayList edit />

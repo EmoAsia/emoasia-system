@@ -44,7 +44,7 @@ const TEXT: Record<string, string> = {
   "setting.features": "Bật / tắt tính năng",
   "setting.ai_access": "Đổi quyền AI theo vai trò",
   "setting.vehicle_rules": "Đổi quy tắc chọn xe",
-  "setting.hr": "Đổi quy định làm việc, phép năm",
+  "setting.hr": "Đổi quy định làm việc, phép năm, trả lương",
   "holiday.create": "Thêm ngày lễ",
   "holiday.update": "Sửa ngày lễ",
   "holiday.delete": "Xoá ngày lễ",

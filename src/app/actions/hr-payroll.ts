@@ -7,16 +7,16 @@ import { fundOptionsOf } from "@/lib/data/funds";
 import { PayError, txOrError } from "@/lib/data/pay-guard";
 import { audit, db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
-import { fmtMonth, todayISO } from "@/lib/domain/dates";
+import { fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { stripThousands } from "@/lib/domain/money-text";
 import { financeEnabled } from "@/lib/features";
-import { canEditPay, canManageHR } from "@/lib/hr/access";
-import { normDays } from "@/lib/hr/calendar";
+import { canEditPay, canManageHR, canPayPayroll } from "@/lib/hr/access";
+import { accountingSaturday, paySchedule } from "@/lib/hr/calendar";
 import { notifyHr } from "@/lib/hr/notify";
-import { AUTO_KEYS, MANUAL_KEYS, baseOf, editsOf, settlePayslip, type AutoKey, type ManualKey, type Payslip } from "@/lib/hr/payroll";
-import { buildPayroll, lockPayrollBuild, payrollDiff, payrollSales, savePayslipRow, writePayroll } from "@/lib/hr/payroll-data";
-import { hrData, hrUpdate, loadCalendar, loadPayslips, lockPayroll } from "@/lib/hr/repo";
-import { fillSaturdays } from "@/lib/hr/schedule-data";
+import { AUTO_KEYS, MANUAL_KEYS, baseOf, editsOf, isCommission, settlePayslip, type AutoKey, type ManualKey, type Payslip } from "@/lib/hr/payroll";
+import { payrollTeam } from "@/lib/hr/payroll-daily";
+import { buildPayroll, createDraft, lockPayrollBuild, payrollDiff, payrollSales, refreshDraft, savePayslipRow } from "@/lib/hr/payroll-data";
+import { hrData, hrUpdate, loadPayslips, lockPayroll, payslipLines } from "@/lib/hr/repo";
 import { statutoryAt } from "@/lib/hr/statutory";
 import { requireUser } from "@/lib/session";
 
@@ -24,6 +24,7 @@ export type FormState = { error?: string; fieldErrors?: Record<string, string>; 
 
 const done = () => revalidatePath("/hr", "layout");
 const only = { error: "Chỉ Quản trị / Quản lý" };
+const onlyPay = { error: "Chỉ Kế toán / Quản lý" };
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const slipHref = (id: string) => `/hr/payslips/${id}`;
 const vndText = (n: number) => `${Math.round(n).toLocaleString("vi-VN")}đ`;
@@ -38,18 +39,9 @@ export async function createPayroll(month: string): Promise<FormState & { id?: s
   await hrData(); // local: nạp hồ sơ mẫu trước khi mở transaction
   const s = await sql();
   const sales = await payrollSales(today);
-  const r = await s.tx(async (q) => {
-    await lockPayrollBuild(q);
-    await fillSaturdays(q, month, today);
-    // Hai người cùng bấm tạo: người sau không có dòng nào trả về
-    const [pr] = await q<{ id: string }>("INSERT INTO app.hr_payroll (month, norm_days, status) VALUES ($1, $2, 'DRAFT') ON CONFLICT (month) DO NOTHING RETURNING id", [month, normDays(await loadCalendar(q), month)]);
-    if (!pr) return null;
-    const slips = await buildPayroll(q, month, sales);
-    await writePayroll(q, pr.id, slips);
-    return { id: pr.id, n: slips.length };
-  });
+  const r = await s.tx((q) => createDraft(q, month, sales, today));
   if (!r) return { error: "Đã có bảng lương tháng này" };
-  await audit(me.id, "hr_payroll", r.id, "create", { month, employees: r.n });
+  await audit(me.id, "hr_payroll", r.id, "create", { month, employees: r.people });
   done();
   return { ok: true, id: r.id };
 }
@@ -62,18 +54,63 @@ export async function recalcPayroll(payrollId: string): Promise<FormState> {
   if (!pr) return { error: "Không tìm thấy" };
   const s = await sql();
   const today = todayISO(), sales = await payrollSales(today);
-  const diff = await s.tx(async (q) => {
-    await lockPayrollBuild(q);
-    if ((await lockPayroll(q, pr.id)) !== "DRAFT") return null;
-    await fillSaturdays(q, pr.month, today);
-    await hrUpdate(q, "hr_payroll", pr.id, { normDays: normDays(await loadCalendar(q), pr.month) });
-    const old = await loadPayslips(q, "WHERE payroll_id = $1", [pr.id]);
-    const slips = await buildPayroll(q, pr.month, sales, old);
-    await writePayroll(q, pr.id, slips, old);
-    return payrollDiff(old, slips);
+  const changes = await s.tx((q) => refreshDraft(q, pr, sales, today, me.name));
+  if (!changes) return { error: "Bảng lương đã chốt — mở lại để tính lại" };
+  await audit(me.id, "hr_payroll", pr.id, "recalc", { month: pr.month, changes });
+  done();
+  return { ok: true };
+}
+
+/**
+ * Điều chỉnh hoa hồng từng tour của một phiếu nháp: số mới + lý do. Ô trống hoặc bằng số app tính = bỏ điều chỉnh. Tính lại giữ số đã điều chỉnh;
+ * chốt rồi thì kỳ sau chỉ bù trừ phần tour đổi thêm, không trả lại phần đã điều chỉnh.
+ */
+export async function adjustCommissions(payslipId: string, _: FormState, form: FormData): Promise<FormState> {
+  const me = await requireUser();
+  if (!canManageHR(me)) return only;
+  const { employees, payslips, payrolls } = await hrData();
+  const seen = payslips.find((x) => x.id === payslipId);
+  const pr = seen && payrolls.find((x) => x.id === seen.payrollId);
+  if (!seen || !pr) return { error: "Không tìm thấy phiếu lương" };
+  if (!canEditPay(me, employees.find((e) => e.id === seen.employeeId))) return { error: "Phiếu lương của chính bạn do Quản trị sửa" };
+  const names = new Map((await payslipLines({ payslipId })).map((l) => [`${l.kind}|${l.bookingId}`, l.bookingNo]));
+  const r = await (await sql()).tx(async (q): Promise<FormState | { log: { tour?: string; from: number; to: number; auto: number; reason?: string }[] }> => {
+    await lockPayrollBuild(q); // cùng thứ tự khoá với Tính lại / Chốt
+    if ((await lockPayroll(q, pr.id)) !== "DRAFT") return { error: "Bảng lương đã chốt — mở lại để sửa" };
+    const [p] = await loadPayslips(q, "WHERE id = $1", [payslipId]);
+    if (!p) return { error: "Không tìm thấy phiếu lương" };
+    const lines = (await q<{ id: string; kind: "COMMISSION"; booking_id: string; amount: number; auto_amount: number | null; reason: string | null }>(
+      "SELECT id, kind, booking_id, amount, auto_amount, reason FROM app.hr_payslip_line WHERE payslip_id = $1", [payslipId])).filter((l) => isCommission(l.kind));
+    const errors: Record<string, string> = {}, log: { tour?: string; from: number; to: number; auto: number; reason?: string }[] = [], writes: { l: (typeof lines)[number]; amount: number; auto: number; reason?: string }[] = [];
+    for (const l of lines) {
+      const key = `${l.kind}|${l.booking_id}`, raw = form.get(`amount:${key}`);
+      if (raw === null) continue;
+      const auto = Number(l.auto_amount ?? l.amount), text = String(raw).trim(), amount = text ? Number(stripThousands(text)) : auto;
+      if (!Number.isFinite(amount) || Math.abs(amount) > 10_000_000_000) { errors[`amount:${key}`] = "Nhập số"; continue; }
+      const reason = amount === auto ? undefined : String(form.get(`reason:${key}`) ?? "").trim().slice(0, 300);
+      if (reason === "") { errors[`reason:${key}`] = "Nhập lý do"; continue; }
+      if (amount === Number(l.amount) && (reason ?? null) === l.reason) continue;
+      writes.push({ l, amount, auto, reason });
+      log.push({ tour: names.get(key), from: Number(l.amount), to: amount, auto, reason });
+    }
+    if (Object.keys(errors).length) return { fieldErrors: errors };
+    for (const { l, amount, auto, reason } of writes) {
+      const at = [pr.id, p.employeeId, l.booking_id, l.kind];
+      if (reason) await q(
+        `INSERT INTO app.hr_commission_adjust (payroll_id, employee_id, booking_id, kind, amount, reason, created_by_id) VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (payroll_id, employee_id, booking_id, kind) DO UPDATE SET amount = EXCLUDED.amount, reason = EXCLUDED.reason, created_by_id = EXCLUDED.created_by_id, created_at = now()`, [...at, amount, reason, me.id]);
+      else await q("DELETE FROM app.hr_commission_adjust WHERE payroll_id = $1 AND employee_id = $2 AND booking_id = $3 AND kind = $4", at);
+      await hrUpdate(q, "hr_payslip_line", l.id, { amount, autoAmount: reason ? auto : null, reason: reason ?? null });
+    }
+    if (writes.length) {
+      const base = baseOf(p);
+      base.auto.commission += writes.reduce((t, w) => t + w.amount - Number(w.l.amount), 0);
+      await savePayslipRow(q, p.id, { ...settlePayslip(base, Object.fromEntries(MANUAL_KEYS.map((k) => [k, p[k]])), editsOf(p), statutoryAt(pr.month)), note: p.note });
+    }
+    return { log };
   });
-  if (!diff) return { error: "Bảng lương đã chốt — mở lại để tính lại" };
-  await audit(me.id, "hr_payroll", pr.id, "recalc", { month: pr.month, changes: diff });
+  if (!("log" in r)) return r;
+  if (r.log.length) await audit(me.id, "hr_payslip", payslipId, "adjust_commission", { month: pr.month, employee: seen.fullName, tours: r.log });
   done();
   return { ok: true };
 }
@@ -133,7 +170,7 @@ export async function savePayslip(payslipId: string, _: FormState, form: FormDat
 export async function setPayrollStatus(payrollId: string, status: "DRAFT" | "FINAL"): Promise<FormState> {
   const me = await requireUser();
   if (!canManageHR(me)) return only;
-  const { payrolls, employees } = await hrData();
+  const { payrolls, employees, cal } = await hrData();
   const pr = payrolls.find((x) => x.id === payrollId);
   if (!pr || (status !== "DRAFT" && status !== "FINAL")) return { error: "Không tìm thấy" };
   const s = await sql();
@@ -143,10 +180,11 @@ export async function setPayrollStatus(payrollId: string, status: "DRAFT" | "FIN
     if ((await lockPayroll(q, pr.id)) !== (status === "FINAL" ? "DRAFT" : "FINAL")) throw new PayError("Bảng lương vừa đổi trạng thái — tải lại trang");
     const slips = await loadPayslips(q, "WHERE payroll_id = $1", [pr.id]);
     // Mở lại: phiếu không xem được nữa nên gỡ tin chưa đọc (chốt lại sẽ báo tin mới)
-    if (!sales) await q("DELETE FROM app.notification WHERE read_at IS NULL AND link = ANY($1::text[])", [slips.map((p) => slipHref(p.id))]);
+    if (!sales) await q("DELETE FROM app.notification WHERE read_at IS NULL AND (link = ANY($1::text[]) OR (link = $2 AND text LIKE 'Đã chốt lương%'))", [slips.map((p) => slipHref(p.id)), `/hr/payroll/${pr.id}`]);
     if (sales) {
       if (payrollDiff(slips, await buildPayroll(q, pr.month, sales, slips)).length) throw new PayError("Số liệu đã đổi từ lần tính trước — bấm Tính lại rồi chốt");
       for (const p of slips) await notifyHr(q, [employees.find((e) => e.id === p.employeeId)?.userId], me.id, `Đã có phiếu lương ${fmtMonth(pr.month)}`, slipHref(p.id));
+      await notifyHr(q, (await payrollTeam(q)).accountants, me.id, `Đã chốt lương ${fmtMonth(pr.month)}, trả ngày ${fmtDate(paySchedule(cal, pr.month, accountingSaturday(cal, employees)).pay)}`, `/hr/payroll/${pr.id}`);
     }
     await hrUpdate(q, "hr_payroll", pr.id, { status, finalizedAt: status === "FINAL" ? new Date().toISOString() : null });
   });
@@ -161,7 +199,7 @@ const PaySchema = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Ch�
 /** Đã trả lương: bật Tài chính thì ghi 1 khoản chi = tổng thực lĩnh vào quỹ đã chọn (không vào lãi lỗ — chi phí lương lấy từ bảng lương) */
 export async function payPayroll(payrollId: string, _: FormState, form: FormData): Promise<FormState> {
   const me = await requireUser();
-  if (!canManageHR(me)) return only;
+  if (!canPayPayroll(me)) return onlyPay;
   const parsed = PaySchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: { date: "Chọn ngày" } };
   const v = parsed.data;
@@ -194,7 +232,7 @@ export async function payPayroll(payrollId: string, _: FormState, form: FormData
 /** Bỏ đã trả: về Đã chốt, huỷ khoản chi đã ghi */
 export async function unpayPayroll(payrollId: string): Promise<FormState> {
   const me = await requireUser();
-  if (!canManageHR(me)) return only;
+  if (!canPayPayroll(me)) return onlyPay;
   const pr = (await hrData()).payrolls.find((x) => x.id === payrollId);
   if (!pr) return { error: "Không tìm thấy" };
   const s = await sql();

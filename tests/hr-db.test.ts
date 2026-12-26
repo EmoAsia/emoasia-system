@@ -9,21 +9,25 @@ vi.mock("@/lib/session", () => ({ requireUser: async () => S.user, currentUser: 
 import { addLeaveAdjustment, cancelLeave, decideLeave, requestLeave, saveEmployee, saveSalary } from "@/app/actions/hr";
 import { addStateHolidays, deleteHoliday, deleteHolidayWork, saveHoliday, saveHolidayWork, saveHrRules, saveSaturdays } from "@/app/actions/hr-schedule";
 import { updateTxn, voidTxn } from "@/app/actions/finance";
-import { createPayroll, deletePayroll, payPayroll, recalcPayroll, savePayslip, setPayrollStatus, unpayPayroll } from "@/app/actions/hr-payroll";
+import { adjustCommissions, createPayroll, deletePayroll, payPayroll, recalcPayroll, savePayslip, setPayrollStatus, unpayPayroll } from "@/app/actions/hr-payroll";
 import { todayISO } from "@/lib/domain/dates";
 import { db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
 import type { User } from "@/lib/domain/types";
 import { lastDayOf, saturdayPlan, shiftMonth } from "@/lib/hr/calendar";
 import { runHrDaily } from "@/lib/hr/daily";
+import { runPayrollDaily } from "@/lib/hr/payroll-daily";
 import { hrData, hrInsert, loadCalendar, loadEmployees } from "@/lib/hr/repo";
 import { fillSaturdays } from "@/lib/hr/schedule-data";
 
 vi.setConfig({ testTimeout: 30_000 });
 
+/** Form quy định nhân sự với giá trị ban đầu */
+const RULE = { leaveStart: "2028-01", satOff: "2", satWork: "1", satDeadline: "25", leavePerMonth: "1", leaveCutoff: "15", leaveExpiryMonth: "3", seniorityYears: "5", holidayPct: "300", payDay: "10", closeDay: "8", probationDays: "60", probationPct: "85" };
 let admin: User;
 let manager: User;
 let staff: User;
+let accountant: User;
 let empId: string;
 const q = async <T = Record<string, unknown>>(text: string, p?: unknown[]) => (await sql()).query<T>(text, p);
 const form = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
@@ -36,6 +40,7 @@ beforeAll(async () => {
   admin = d.users.find((u) => u.role === "ADMIN" && u.active)!;
   manager = d.users.find((u) => u.role === "MANAGER" && u.active)!;
   staff = d.users.find((u) => u.role === "SALES" && u.active)!;
+  accountant = d.users.find((u) => u.role === "ACCOUNTANT" && u.active)!;
   await hrData(); // nạp hồ sơ mẫu
   empId = (await q<{ id: string }>("SELECT id FROM app.hr_employee WHERE user_id = $1", [staff.id]))[0].id;
 }, 120_000);
@@ -230,7 +235,7 @@ describe("lịch làm việc", () => {
   });
   it("đổi quy định áp dụng từ tháng sau, tháng này giữ nguyên; tháng đã chốt lương không đổi được", async () => {
     as(admin);
-    const rule = { from: next, leaveStart: "2028-01", satOff: "1", satWork: "1", satDeadline: "25", leavePerMonth: "1", leaveCutoff: "15", leaveExpiryMonth: "3", seniorityYears: "5", holidayPct: "300" };
+    const rule = { ...RULE, from: next, satOff: "1" };
     const before = [(await plan(cur)).need, (await plan(next)).need];
     expect(await saveHrRules({}, form(rule))).toMatchObject({ ok: true });
     expect([(await plan(cur)).need, (await plan(next)).need]).toEqual([before[0], before[1] + 1]);
@@ -357,12 +362,12 @@ describe("bảng lương", () => {
   it("Tính lại lấy số mới, giữ khoản nhập tay và ô đã sửa; số đã đổi mà chưa tính lại thì chưa chốt được", async () => {
     const id = await create();
     const p = await slipOf(id);
-    expect(await savePayslip(p.id, {}, form({ allowance: "730.000", yearEndBonus: "1.000.000", commission: "-250.000" }))).toMatchObject({ ok: true });
-    expect(await slipOf(id)).toMatchObject({ allowance: 730_000, year_end_bonus: 1_000_000, commission: -250_000 });
+    expect(await savePayslip(p.id, {}, form({ allowance: "730.000", yearEndBonus: "1.000.000", otherTaxable: "-250.000" }))).toMatchObject({ ok: true });
+    expect(await slipOf(id)).toMatchObject({ allowance: 730_000, year_end_bonus: 1_000_000, other_taxable: -250_000 });
     await q("UPDATE app.hr_employee SET start_date = '2026-10-21' WHERE id = $1", [empId]);
     expect((await setPayrollStatus(id, "FINAL")).error).toContain("Tính lại");
     expect(await recalcPayroll(id)).toMatchObject({ ok: true });
-    expect(await slipOf(id)).toMatchObject({ actual_days: 9, allowance: 730_000, year_end_bonus: 1_000_000, commission: -250_000 });
+    expect(await slipOf(id)).toMatchObject({ actual_days: 9, allowance: 730_000, year_end_bonus: 1_000_000, other_taxable: -250_000 });
     expect(await savePayslip(p.id, {}, form({ allowance: "" }))).toMatchObject({ ok: true }); // xoá trống: về số tự tính
     expect((await slipOf(id)).allowance).not.toBe(730_000);
     expect(await setPayrollStatus(id, "FINAL")).toMatchObject({ ok: true });
@@ -404,6 +409,143 @@ describe("bảng lương", () => {
     const nov = (await q<{ id: string }>("SELECT id FROM app.hr_payroll WHERE month = '2026-11'"))[0].id;
     await recalcPayroll(nov);
     expect(await line(nov)).toEqual([-200_000]);
+  });
+  /** 1 tour của `staff` kết thúc 15/10/2026, hoa hồng `amount` */
+  const tour = async (amount: number, o: { ops?: string; settled?: boolean } = {}) => {
+    const [b] = await q<{ id: string; booking_no: string }>("SELECT id, booking_no FROM app.booking WHERE status = 'ACTIVE' AND support_sales_id IS NULL ORDER BY code LIMIT 1");
+    const ops = o.ops ?? "COMPLETED", snap = ops === "COMPLETED" ? JSON.stringify({ profit: 10_000_000, mainRate: 0.07, supportRate: 0, mainAmount: amount, supportAmount: 0, at: "2026-10-20" }) : null;
+    await q("UPDATE app.booking SET sales_id = $2, start_date = '2026-10-10', end_date = '2026-10-15', ops_status = $4, commission_snapshot = $3, settled_at = $5 WHERE id = $1", [b.id, staff.id, snap, ops, o.settled ? "2026-10-21" : null]);
+    return b;
+  };
+  it("điều chỉnh hoa hồng theo tour: bắt buộc lý do, Tính lại không ghi đè, mở lại rồi Hoàn tất lại vẫn giữ, kỳ sau không trả lại", async () => {
+    const b = await tour(700_000), id = await create(), p = await slipOf(id), key = `COMMISSION|${b.id}`, was = p.commission;
+    const adjust = (amount: string, reason: string) => adjustCommissions(p.id, {}, form({ [`amount:${key}`]: amount, [`reason:${key}`]: reason }));
+    expect((await adjust("500.000", " ")).fieldErrors).toEqual({ [`reason:${key}`]: "Nhập lý do" });
+    expect(await adjust("500.000", "Chia lại với sales khác")).toMatchObject({ ok: true });
+    expect((await slipOf(id)).commission).toBe(was - 200_000);
+    expect(p.net - (await slipOf(id)).net).toBeGreaterThan(0);
+    const [log] = await q<{ detail: { tours: unknown[] } }>("SELECT detail FROM app.audit_log WHERE action = 'adjust_commission' ORDER BY created_at DESC LIMIT 1");
+    expect(log.detail.tours).toEqual([{ tour: b.booking_no, from: 700_000, to: 500_000, auto: 700_000, reason: "Chia lại với sales khác" }]);
+
+    await tour(900_000);
+    expect(await recalcPayroll(id)).toMatchObject({ ok: true });
+    expect((await slipOf(id)).commission).toBe(was - 200_000);
+    const [run] = (await hrData()).payrolls.find((x) => x.id === id)!.changes;
+    expect(run).toMatchObject({ by: admin.name, items: [{ bookingId: b.id, from: 700_000, to: 900_000, kept: 500_000 }] });
+
+    await tour(900_000, { ops: "IN_PROGRESS" });
+    await recalcPayroll(id);
+    expect((await slipOf(id)).commission).toBe(was - 700_000);
+    await tour(900_000);
+    await recalcPayroll(id);
+    expect((await slipOf(id)).commission).toBe(was - 200_000);
+    expect(await setPayrollStatus(id, "FINAL")).toMatchObject({ ok: true });
+    expect((await adjust("1", "x")).error).toContain("đã chốt");
+
+    const line = async (pid: string) => (await q<{ amount: number }>("SELECT l.amount FROM app.hr_payslip_line l JOIN app.hr_payslip s ON s.id = l.payslip_id WHERE s.payroll_id = $1 AND l.booking_id = $2", [pid, b.id])).map((x) => x.amount);
+    const nov = await create("2026-11");
+    expect(await line(nov)).toEqual([]);
+    // Mở lại tháng 10, xoá trống = về số app tính
+    await setPayrollStatus(id, "DRAFT");
+    await adjust("", "");
+    expect((await slipOf(id)).commission).toBe(was + 200_000);
+    expect(await q("SELECT 1 FROM app.hr_commission_adjust")).toEqual([]);
+  });
+  it("điều chỉnh, sửa ô, Tính lại, việc ban đêm chạy cùng lúc: không khoá chéo, không mất số nào", async () => {
+    const b = await tour(700_000), id = await create(), p = await slipOf(id), key = `COMMISSION|${b.id}`;
+    for (let i = 1; i <= 4; i++) {
+      const r = await Promise.all([
+        recalcPayroll(id), adjustCommissions(p.id, {}, form({ [`amount:${key}`]: String(i * 100_000), [`reason:${key}`]: `Lần ${i}` })), runPayrollDaily("2026-11-05"), savePayslip(p.id, {}, form({ yearEndBonus: String(i * 1_000_000) })), recalcPayroll(id),
+      ]);
+      expect(r.filter((x) => x && "error" in x)).toEqual([]);
+      const now = await slipOf(id), [{ s }] = await q<{ s: number }>("SELECT sum(amount) AS s FROM app.hr_payslip_line WHERE payslip_id = $1 AND kind LIKE 'COMMISSION%'", [now.id]);
+      expect(now).toMatchObject({ commission: Number(s), year_end_bonus: i * 1_000_000 });
+      expect(now.commission).toBe(p.commission - 700_000 + i * 100_000);
+    }
+  });
+  it("Kế toán: xem mọi phiếu, đánh dấu đã trả / bỏ, không lập, không sửa, không chốt; sales không được gì", async () => {
+    const b = await tour(700_000), id = await create(), p = await slipOf(id), acc = await fund();
+    const pay = () => payPayroll(id, {}, form({ date: todayISO(), accountId: acc }));
+    for (const u of [accountant, staff]) {
+      as(u);
+      expect((await createPayroll("2026-11")).error).toBeTruthy();
+      expect((await recalcPayroll(id)).error).toBeTruthy();
+      expect((await savePayslip(p.id, {}, form({ yearEndBonus: "1" }))).error).toBeTruthy();
+      expect((await adjustCommissions(p.id, {}, form({ [`amount:COMMISSION|${b.id}`]: "1", [`reason:COMMISSION|${b.id}`]: "x" }))).error).toBeTruthy();
+      expect((await setPayrollStatus(id, "FINAL")).error).toBeTruthy();
+      expect((await deletePayroll(id)).error).toBeTruthy();
+    }
+    as(admin);
+    await setPayrollStatus(id, "FINAL");
+    expect((await notices(accountant)).at(-1)).toContain("Đã chốt lương 10/2026, trả ngày 10/11/2026");
+    as(staff);
+    expect((await pay()).error).toBeTruthy();
+    as(accountant);
+    expect((await setPayrollStatus(id, "DRAFT")).error).toBeTruthy();
+    expect(await pay()).toMatchObject({ ok: true });
+    expect(await status(id)).toBe("PAID");
+    as(staff);
+    expect((await unpayPayroll(id)).error).toBeTruthy();
+    as(accountant);
+    expect(await unpayPayroll(id)).toMatchObject({ ok: true });
+  });
+  it("mỗi đêm: ngày 1 tự lập nháp tháng trước, báo Quản lý + Kế toán kèm tour chưa xong; đêm sau tính lại; tới hạn thì nhắc", async () => {
+    const b = await tour(700_000, { ops: "IN_PROGRESS" });
+    const about = async (u: User) => (await notices(u)).filter((t) => t.includes("lương 10/2026") || t.includes("Lương 10/2026"));
+    await runPayrollDaily("2026-10-31");
+    expect(await q("SELECT 1 FROM app.hr_payroll WHERE month = '2026-10'")).toEqual([]);
+    await q("DELETE FROM app.hr_payroll");
+    await q("DELETE FROM app.audit_log WHERE entity = 'hr_payroll'"); // các test trên có xoá nháp tháng này
+    await runPayrollDaily("2026-11-01");
+    await runPayrollDaily("2026-11-01");
+    const [{ id }] = await q<{ id: string }>("SELECT id FROM app.hr_payroll WHERE month = '2026-10' AND status = 'DRAFT'");
+    for (const u of [manager, accountant]) {
+      expect(await about(u)).toHaveLength(1);
+      expect((await about(u))[0]).toMatch(/^Đã lập nháp lương 10\/2026, trả ngày 10\/11\/2026\. \d+ tour chưa Hoàn tất \(/);
+    }
+    expect(await about(staff)).toEqual([]);
+
+    // Ô sửa tay còn nguyên, tour Hoàn tất trong kỳ rà soát vào bảng lương này
+    as(admin);
+    const p = await slipOf(id);
+    await savePayslip(p.id, {}, form({ yearEndBonus: "1000000" }));
+    await tour(700_000);
+    await runPayrollDaily("2026-11-05");
+    expect(await slipOf(id)).toMatchObject({ commission: p.commission + 700_000, year_end_bonus: 1_000_000 });
+    const run = (await hrData()).payrolls.find((x) => x.id === id)!.changes[0];
+    expect(run.by).toBeUndefined();
+    expect(run.items).toEqual([expect.objectContaining({ label: expect.stringContaining(b.booking_no), from: 0, to: 700_000 })]);
+
+    expect(await about(manager)).toHaveLength(1);
+    await runPayrollDaily("2026-11-06"); // 8/11 Chủ nhật, thứ 7 không ai ở Kế toán làm: hạn chốt lùi về thứ 6
+    await runPayrollDaily("2026-11-09");
+    expect((await about(manager)).slice(1)).toEqual(["Lương 10/2026 chưa chốt, trả ngày 10/11/2026"]);
+    await setPayrollStatus(id, "FINAL");
+    await runPayrollDaily("2026-11-10");
+    await runPayrollDaily("2026-11-11");
+    expect((await about(accountant)).at(-1)).toBe("Lương 10/2026: ngày trả 10/11/2026, chưa đánh dấu đã trả");
+    expect((await about(accountant)).filter((t) => t.includes("chưa đánh dấu"))).toHaveLength(1);
+    expect(await status(id)).toBe("FINAL");
+  });
+  it("cron lỡ ngày 1 thì hôm sau lập bù; Quản lý đã xoá nháp thì không lập lại; quá ngày trả thì thôi", async () => {
+    await q("INSERT INTO app.audit_log (entity, action, detail, created_at) VALUES ('hr_payroll', 'delete', '{\"month\": \"2026-08\"}', '2026-08-20')"); // xoá bảng lập thử giữa tháng không tính
+    await runPayrollDaily("2026-09-20");
+    expect(await q("SELECT 1 FROM app.hr_payroll")).toEqual([]);
+    await runPayrollDaily("2026-09-03");
+    const [{ id }] = await q<{ id: string }>("SELECT id FROM app.hr_payroll WHERE month = '2026-08'");
+    as(admin);
+    expect(await deletePayroll(id)).toMatchObject({ ok: true });
+    await runPayrollDaily("2026-09-04");
+    expect(await q("SELECT 1 FROM app.hr_payroll")).toEqual([]);
+  });
+  it("đổi ngày trả lương, thử việc ở Thông số kinh doanh: kiểm khoảng hợp lệ", async () => {
+    as(admin);
+    const rule = { ...RULE, from: shiftMonth(todayISO().slice(0, 7), 1) };
+    expect((await saveHrRules({}, form({ ...rule, payDay: "29" }))).fieldErrors?.payDay).toBeTruthy();
+    expect((await saveHrRules({}, form({ ...rule, closeDay: "11" }))).fieldErrors?.closeDay).toContain("ngày trả lương");
+    expect((await saveHrRules({}, form({ ...rule, probationPct: "80" }))).fieldErrors?.probationPct).toBeTruthy();
+    expect(await saveHrRules({}, form({ ...rule, payDay: "5", closeDay: "5", probationDays: "30" }))).toMatchObject({ ok: true });
+    expect((await hrData()).cal.settings.rules?.at(-1)).toMatchObject({ from: rule.from, payDay: 5, closeDay: 5, probationDays: 30 });
   });
   it("thưởng KPI theo % doanh thu lưu số tròn đồng, khớp với Gross", async () => {
     await q("UPDATE app.hr_employee SET kpi_eligible = true WHERE id = $1", [empId]);

@@ -3,7 +3,7 @@ import type { Sql } from "../data/sql";
 import { todayISO } from "../domain/dates";
 import { lastDayOf, leaveDays, normDays, saturdayPlan, shiftMonth } from "./calendar";
 import type { LeaveType } from "./domain";
-import { buildPayroll, payrollSales, writePayroll } from "./payroll-data";
+import { buildPayroll, payrollSales, refreshDraft, writePayroll } from "./payroll-data";
 import { hrInsert, loadCalendar, loadEmployees } from "./repo";
 import { fillSaturdays, recountLeaves, saveSaturdayRow } from "./schedule-data";
 
@@ -87,7 +87,15 @@ export async function seedHr(s: Sql) {
     for (const [month, status] of [[prev, "PAID"], [cur, "DRAFT"]] as const) {
       const closed = status === "PAID" ? { finalizedAt: `${cur}-01T03:00:00Z`, paidAt: `${cur}-01T09:00:00Z` } : {};
       const id = await hrInsert(q, "hr_payroll", { month, normDays: normDays(work, month), status, ...closed });
-      await writePayroll(q, id, await buildPayroll(q, month, sales));
+      if (status === "PAID") { await writePayroll(q, id, await buildPayroll(q, month, sales)); continue; }
+      // Kỳ rà soát: lập nháp lúc hoa hồng một tour còn thấp hơn, tính lại thấy số đổi; một tour đã điều chỉnh có lý do
+      const done = sales.commissions.filter((c) => c.state === "FINAL" && c.month <= month && c.main.amount > 0);
+      const before = { ...sales, commissions: sales.commissions.map((c) => (c === done[0] ? { ...c, main: { ...c.main, amount: c.main.amount - 150_000 } } : c)) };
+      await writePayroll(q, id, await buildPayroll(q, month, before));
+      const [l] = await q<{ employee_id: string; booking_id: string; amount: number }>(
+        "SELECT l.employee_id, l.booking_id, l.amount FROM app.hr_payslip_line l JOIN app.hr_payslip s ON s.id = l.payslip_id WHERE s.payroll_id = $1 AND l.kind = 'COMMISSION' AND l.amount > 0 ORDER BY l.booking_id = $2, l.booking_id LIMIT 1", [id, done[0]?.bookingId ?? null]);
+      if (l) await hrInsert(q, "hr_commission_adjust", { payrollId: id, employeeId: l.employee_id, bookingId: l.booking_id, kind: "COMMISSION", amount: Math.round((Number(l.amount) * 0.8) / 1000) * 1000, reason: "Đồng nghiệp hỗ trợ chăm khách trong tour" });
+      await refreshDraft(q, { id, month }, sales, today);
     }
   });
 }

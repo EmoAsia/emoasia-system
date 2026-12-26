@@ -3,14 +3,16 @@
 import { confirmDialog } from "@/components/confirm-dialog";
 import { Pencil, Plus, Printer, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { createPayroll, deletePayroll, payPayroll, recalcPayroll, savePayslip, setPayrollStatus, unpayPayroll } from "@/app/actions/hr-payroll";
+import { adjustCommissions, createPayroll, deletePayroll, payPayroll, recalcPayroll, savePayslip, setPayrollStatus, unpayPayroll } from "@/app/actions/hr-payroll";
 import { ActionDialog } from "@/components/action-dialog";
 import { Field } from "@/components/form-field";
 import { FundSelect, type FundOption } from "@/components/fund-select";
 import { MoneyInput } from "@/components/money-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { bookingUrl } from "@/lib/trip-nav";
 import { isEdited, type AutoKey, type ManualKey, type Payroll, type Payslip } from "@/lib/hr/payroll";
+import type { PayslipLineView } from "@/lib/hr/repo";
 import { useRun } from "../hr-client";
 
 const vnd = (n: number) => Math.round(n).toLocaleString("vi-VN");
@@ -30,15 +32,17 @@ export function RecalcButton({ id }: { id: string }) {
   return <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => recalcPayroll(id), "Đã tính lại")}><RefreshCw /> {pending ? "Đang tính…" : "Tính lại"}</Button>;
 }
 
-export function PayrollStatusButtons({ id, status, title, people, net, warnings, funds, book, today }: {
-  id: string; status: Payroll["status"]; title: string; people: number; net: number; warnings: string[]; funds?: FundOption[];
+export function PayrollStatusButtons({ id, status, manage, title, people, net, warnings, funds, book, today }: {
+  id: string; status: Payroll["status"]; title: string;
+  /** Quản lý: chốt, mở lại, xoá. Kế toán chỉ đánh dấu đã trả */
+  manage: boolean; people: number; net: number; warnings: string[]; funds?: FundOption[];
   /** Module Tài chính bật → trả lương ghi 1 khoản chi vào quỹ */
   book: boolean; today: string;
 }) {
   const { pending, run } = useRun();
   const router = useRouter();
   if (status === "DRAFT")
-    return (
+    return manage && (
       <div className="flex gap-2">
         <Button size="sm" variant="ghost" disabled={pending} onClick={() => confirmDialog("Xoá bảng lương nháp này? Khoản nhập tay và ô đã sửa mất theo.", "Xoá nháp").then((ok) => { if (ok) run(() => deletePayroll(id), "Đã xoá", () => router.push("/hr/payroll")); })}>Xoá nháp</Button>
         <ActionDialog
@@ -61,7 +65,7 @@ export function PayrollStatusButtons({ id, status, title, people, net, warnings,
     return <Button size="sm" variant="outline" disabled={pending} onClick={() => confirmDialog(book ? "Bỏ đã trả? Khoản chi lương đã ghi ở Thu chi bị huỷ." : "Bỏ đã trả?", "Bỏ đã trả").then((ok) => { if (ok) run(() => unpayPayroll(id), "Đã bỏ đã trả"); })}>Bỏ đã trả</Button>;
   return (
     <div className="flex gap-2">
-      <Button size="sm" variant="outline" disabled={pending} onClick={() => confirmDialog("Mở lại bảng lương? Nhân viên không xem được phiếu cho tới khi chốt lại.", "Mở lại").then((ok) => { if (ok) run(() => setPayrollStatus(id, "DRAFT"), "Đã mở lại"); })}>Mở lại</Button>
+      {manage && <Button size="sm" variant="outline" disabled={pending} onClick={() => confirmDialog("Mở lại bảng lương? Nhân viên không xem được phiếu cho tới khi chốt lại.", "Mở lại").then((ok) => { if (ok) run(() => setPayrollStatus(id, "DRAFT"), "Đã mở lại"); })}>Mở lại</Button>}
       <ActionDialog
         trigger={<Button size="sm" disabled={pending}>Đã trả lương</Button>}
         title={`Trả ${title}`}
@@ -84,7 +88,6 @@ export function PayrollStatusButtons({ id, status, title, people, net, warnings,
 const FIELDS: { k: AutoKey | ManualKey; label: string; auto?: boolean; signed?: boolean; info?: string }[] = [
   { k: "unpaidDays", label: "Ngày nghỉ trừ lương", auto: true },
   { k: "allowance", label: "Phụ cấp", auto: true },
-  { k: "commission", label: "Hoa hồng", auto: true, signed: true },
   { k: "kpiBonus", label: "Thưởng KPI", auto: true },
   { k: "holidayPay", label: "Làm ngày lễ", auto: true, info: "Trả thêm % lương ngày cho ngày lễ đã ghi đi làm ở Nghỉ phép & lịch làm việc" },
   { k: "leaveAdjust", label: "Bù trừ công tháng trước", auto: true, signed: true, info: "Nghỉ không lương ghi hoặc huỷ sau khi tháng đó đã lập lương" },
@@ -122,6 +125,38 @@ export function PayslipEditDialog({ p }: { p: Payslip }) {
           })}
           <Field htmlFor="hr-note" label="Ghi chú" error={err.note} info="Nhân viên thấy trên phiếu" className="col-span-full"><Input id="hr-note" name="note" defaultValue={p.note} /></Field>
         </>
+      )}
+    </ActionDialog>
+  );
+}
+
+/** Hoa hồng của một phiếu nháp theo từng tour: số app tính, số trả, lý do khi khác nhau */
+export function CommissionDialog({ p, lines, label }: { p: Pick<Payslip, "id" | "fullName">; lines: PayslipLineView[]; label?: string }) {
+  return (
+    <ActionDialog
+      trigger={label ? <Button size="sm" variant="outline"><Pencil /> {label}</Button>
+        : <button type="button" className="tabular-nums underline decoration-dotted underline-offset-4 hover:decoration-solid" aria-label={`Hoa hồng theo tour ${p.fullName}`}>{vnd(lines.reduce((t, l) => t + l.amount, 0))}</button>}
+      title={`Hoa hồng · ${p.fullName}`}
+      info="Sửa số của tour nào thì ghi lý do cho tour đó, nhân viên thấy lý do trên phiếu. Tính lại giữ số đã sửa; kỳ sau app chỉ bù trừ phần tour đổi thêm. Xoá trống = số app tính."
+      action={adjustCommissions.bind(null, p.id)}
+      className="sm:max-w-2xl"
+    >
+      {(err) => (
+        <ul className="divide-y rounded-md border">
+          {lines.map((l) => {
+            const key = `${l.kind}|${l.bookingId}`, auto = l.autoAmount ?? l.amount;
+            return (
+              <li key={key} className="grid gap-x-3 gap-y-2 px-3 py-2.5 sm:grid-cols-[1fr_9rem_1fr]">
+                <div className="min-w-0 self-center text-sm">
+                  <a href={bookingUrl({ id: l.bookingId! })} target="_blank" className="font-medium underline-offset-4 hover:underline">{l.bookingNo}</a> {l.customerName}
+                  <div className="text-xs text-muted-foreground">{l.kind === "COMMISSION_SUPPORT" ? "Hỗ trợ · " : ""}App tính {vnd(auto)}</div>
+                </div>
+                <Field htmlFor={`amount-${key}`} label="Số trả" error={err[`amount:${key}`]}><Input id={`amount-${key}`} name={`amount:${key}`} className="tabular-nums" placeholder={vnd(auto)} defaultValue={vnd(l.amount)} /></Field>
+                <Field htmlFor={`reason-${key}`} label="Lý do" error={err[`reason:${key}`]}><Input id={`reason-${key}`} name={`reason:${key}`} maxLength={300} defaultValue={l.reason} placeholder="Khi số trả khác số app tính" /></Field>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </ActionDialog>
   );

@@ -6,11 +6,11 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { ToneBadge } from "@/components/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { fmtMonth, todayISO } from "@/lib/domain/dates";
+import { fmtDate, fmtMonth, todayISO, vnDay } from "@/lib/domain/dates";
 import { money, moneyShort } from "@/lib/format";
-import { canManageHR } from "@/lib/hr/access";
+import { canManageHR, canPayPayroll } from "@/lib/hr/access";
 import { DEPARTMENT_LABEL, DEPARTMENTS } from "@/lib/hr/domain";
-import { monthRange } from "@/lib/hr/calendar";
+import { accountingSaturday, monthRange, paySchedule } from "@/lib/hr/calendar";
 import { hrData } from "@/lib/hr/repo";
 import { requireUser } from "@/lib/session";
 import { CreatePayrollButton } from "./payroll-client";
@@ -20,11 +20,11 @@ export const metadata = { title: "Bảng lương" };
 
 export default async function PayrollListPage({ searchParams }: { searchParams: Promise<{ y?: string }> }) {
   const user = await requireUser();
-  if (!canManageHR(user)) notFound();
+  if (!canPayPayroll(user)) notFound();
   const today = todayISO();
   const current = today.slice(0, 7);
   const prev = new Date(Date.UTC(Number(current.slice(0, 4)), Number(current.slice(5, 7)) - 2, 1)).toISOString().slice(0, 7);
-  const { payrolls, payslips } = await hrData();
+  const { payrolls, payslips, employees, cal } = await hrData();
   const year = (await searchParams).y ?? current.slice(0, 4);
   const years = [...new Set([current.slice(0, 4), ...payrolls.map((p) => p.month.slice(0, 4))])].sort().reverse();
   const inYear = payrolls.filter((p) => p.month.startsWith(year)).sort((a, b) => a.month.localeCompare(b.month));
@@ -47,7 +47,7 @@ export default async function PayrollListPage({ searchParams }: { searchParams: 
       <PageHeader
         title="Bảng lương"
         crumbs={[{ href: "/hr", label: "Nhân sự" }]}
-        actions={missing.map((m) => (
+        actions={canManageHR(user) && missing.map((m) => (
           <CreatePayrollButton key={m} month={m} label={`Tạo lương ${fmtMonth(m)}`} />
         ))}
       />
@@ -68,7 +68,7 @@ export default async function PayrollListPage({ searchParams }: { searchParams: 
 
         <Card>
           <CardHeader>
-            <CardTitle>Các tháng<InfoTip>Bảng lương mới tự tính công, phép năm, hoa hồng đã chốt, thưởng KPI, bảo hiểm và thuế TNCN</InfoTip></CardTitle>
+            <CardTitle>Các tháng<InfoTip>Ngày 1 app tự lập bảng nháp của tháng trước: công, phép, hoa hồng tour đã Hoàn tất, thưởng KPI, bảo hiểm, thuế TNCN; còn nháp thì tính lại mỗi đêm. Quản lý chốt, Kế toán đánh dấu đã trả.</InfoTip></CardTitle>
           </CardHeader>
           <CardContent>
             {inYear.length === 0 ? (
@@ -82,6 +82,7 @@ export default async function PayrollListPage({ searchParams }: { searchParams: 
                     <TableHead className="text-right">Công định mức</TableHead>
                     <TableHead className="text-right">Gross</TableHead>
                     <TableHead className="text-right">Thực lĩnh</TableHead>
+                    <TableHead>Ngày trả</TableHead>
                     <TableHead>Trạng thái</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -99,6 +100,7 @@ export default async function PayrollListPage({ searchParams }: { searchParams: 
                         <TableCell className="text-right tabular-nums">{p.normDays}</TableCell>
                         <TableCell className="text-right tabular-nums">{money(slips(p.id).reduce((a, s) => a + s.gross, 0))}</TableCell>
                         <TableCell className="text-right font-medium tabular-nums">{money(sum(slips(p.id)))}</TableCell>
+                        <TableCell className="whitespace-nowrap">{fmtDate(p.paidAt ? vnDay(p.paidAt) : paySchedule(cal, p.month, accountingSaturday(cal, employees)).pay)}</TableCell>
                         <TableCell>
                           <ToneBadge t={st.tone}>{st.label}</ToneBadge>
                         </TableCell>

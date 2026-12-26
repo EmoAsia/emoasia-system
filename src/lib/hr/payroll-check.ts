@@ -1,7 +1,7 @@
 /** Danh sách Cần xem của bảng lương nháp (hàm thuần): chỉ nhắc, không chặn chốt */
 import { fmtMonth } from "../domain/dates";
 import { inProbation, isEmployed, salaryAt, type Employee, type ISODate, type Leave, type SalaryLevel } from "./domain";
-import type { CommissionInput, Payslip, PayslipDiff } from "./payroll";
+import { openTours, type CommissionInput, type Payslip, type PayslipDiff } from "./payroll";
 import { statutoryAt } from "./statutory";
 
 export interface PayrollWarning { text: string; href?: string }
@@ -9,7 +9,9 @@ export interface PayrollWarning { text: string; href?: string }
 const names = (xs: { fullName: string }[]) => `${xs.slice(0, 5).map((x) => x.fullName).join(", ")}${xs.length > 5 ? ` và ${xs.length - 5} người khác` : ""}`;
 
 export function payrollWarnings(i: {
-  month: string; today: ISODate; slips: Payslip[]; diff: PayslipDiff[]; employees: Employee[]; salaries: SalaryLevel[]; leaves: Leave[]; commissions: CommissionInput[]; userName: (id: string) => string;
+  month: string; startMonth: string; today: ISODate; slips: Payslip[]; diff: PayslipDiff[]; employees: Employee[]; salaries: SalaryLevel[]; leaves: Leave[]; commissions: CommissionInput[]; userName: (id: string) => string;
+  /** Hoa hồng đã điều chỉnh mà lần tính này không dùng: tour đang mở lại, đổi sales */
+  idleAdjusts?: string[];
 }): PayrollWarning[] {
   const { month } = i;
   const first = `${month}-01`, last = `${month}-31`;
@@ -23,11 +25,10 @@ export function payrollWarnings(i: {
   const waiting = i.leaves.filter((l) => l.status === "PENDING" && l.startDate <= last && l.endDate >= first);
   add(waiting.length, `Đơn nghỉ chờ duyệt: ${names([...new Set(waiting.map((l) => l.employeeId))].flatMap((id) => emp.get(id) ?? []))}`, `/hr/leaves?m=${month}`);
 
-  const open = i.commissions.filter((c) => c.state === "ESTIMATED" && c.month === month);
-  add(open.length, `${open.length} tour kết thúc trong tháng chưa Hoàn tất, hoa hồng dồn sang kỳ sau`, `/reports/commission?m=${month}`);
-
-  const unsettled = i.commissions.filter((c) => c.state === "FINAL" && !c.settled && c.month === month);
-  add(unsettled.length, `${unsettled.length} tour kết thúc trong tháng đã Hoàn tất, Kế toán chưa quyết toán: hoa hồng còn có thể đổi`, "/finance/tours?st=wait");
+  const { open, unsettled } = openTours(i.commissions, i.startMonth, month);
+  add(open.length, `${open.length} tour chưa Hoàn tất, hoa hồng dồn sang kỳ sau`, "#tours");
+  add(unsettled.length, `${unsettled.length} tour chưa quyết toán, hoa hồng còn có thể đổi`, "#tours");
+  add(i.idleAdjusts?.length, `Điều chỉnh hoa hồng chưa áp dụng, tour đang mở lại hoặc đã đổi sales: ${i.idleAdjusts?.join(", ")}`, "#tours");
 
   const accounts = new Set(i.employees.map((e) => e.userId));
   const missing = new Set(i.commissions.filter((c) => c.state === "FINAL" && c.month === month).flatMap((c) => [c.main, c.support].filter((p) => p && p.amount > 0 && !accounts.has(p.userId)).map((p) => p!.userId)));

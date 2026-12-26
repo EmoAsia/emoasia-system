@@ -207,7 +207,12 @@ const RuleSchema = z.object({
   seniorityYears: numField("INT", { max: 30 }).transform(need),
   probationLeave: z.string().optional().transform((v) => !!v),
   holidayPct: numField("PCT", { max: 1000 }).transform(need),
-});
+  // Tháng nào cũng có ngày 28
+  payDay: numField("INT", { min: 1, max: 28 }).transform(need),
+  closeDay: numField("INT", { min: 1, max: 28 }).transform(need),
+  probationDays: numField("INT", { max: 180 }).transform(need),
+  probationPct: numField("PCT", { min: 85, max: 100 }).transform(need),
+}).refine((v) => v.closeDay <= v.payDay, { message: "Không sau ngày trả lương", path: ["closeDay"] });
 
 /** Đổi quy định: áp dụng từ tháng này hoặc tháng sau, số của các tháng trước giữ nguyên */
 export async function saveHrRules(_: FormState, form: FormData): Promise<FormState> {
