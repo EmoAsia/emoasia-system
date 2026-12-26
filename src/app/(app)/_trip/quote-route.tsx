@@ -115,6 +115,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
       opsSent: b!.opsStatus !== "NOT_SENT",
       locked: !!locked,
       soldVnd: sellingPrice(b!),
+      inUsd: b!.currency === "USD",
       // Booking tính bằng USD: lấy thẳng giá USD; VND: quy theo tỷ giá của báo giá
       soldTotalUsd: b!.currency === "USD" ? sellingPriceRaw(b!) : q.usdRate ? sellingPrice(b!) / q.usdRate : 0,
       mainCost: main && main.id !== q.id ? main.totalCost : undefined,

@@ -2,9 +2,7 @@
 
 import { InfoTip } from "@/components/info-tip";
 import type { SummaryCtl } from "@/components/data-table";
-import type { PeriodKey } from "@/lib/domain/period";
 import { cn } from "@/lib/utils";
-import { chipCls } from "@/components/lean";
 
 /** Ô số liệu gọn phía trên bảng; có `quick` thì bấm để lọc bảng theo ô đó */
 export function SumCard({
@@ -51,43 +49,6 @@ export function SumGrid({ children, className }: { children: React.ReactNode; cl
   return (
     <div className={cn("overflow-hidden rounded-xl border bg-card", className)}>
       <div className="-mr-px -mb-px grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 [&>*]:border-r [&>*]:border-b [&>*]:border-border">{children}</div>
-    </div>
-  );
-}
-
-/** Hàng đếm nhanh "Hôm nay 1 · 7 ngày qua 4 · Tháng này 9" — bấm để lọc thời gian */
-export function PeriodCountsBar({
-  label, counts, ctl, field, future,
-}: {
-  label: string;
-  counts: { today: number; week: number; month: number };
-  ctl: SummaryCtl;
-  /** Cột ngày (khi bảng lọc thời gian theo nhiều cột) */
-  field?: string;
-  future?: boolean;
-}) {
-  const items: [PeriodKey, string, number][] = [
-    ["today", "Hôm nay", counts.today],
-    ["7d", future ? "7 ngày tới" : "7 ngày qua", counts.week],
-    ["month", "Tháng này", counts.month],
-  ];
-  return (
-    <div className="flex flex-wrap items-center gap-1.5 text-sm">
-      <span className="text-muted-foreground">{label}:</span>
-      {items.map(([k, l, n]) => {
-        const active = ctl.period === k;
-        return (
-          <button
-            key={k}
-            type="button"
-            aria-pressed={active}
-            onClick={() => ctl.setPeriod(active ? undefined : k, field)}
-            className={cn(chipCls(active), "h-7")}
-          >
-            {l} <b className="tabular-nums">{n}</b>
-          </button>
-        );
-      })}
     </div>
   );
 }

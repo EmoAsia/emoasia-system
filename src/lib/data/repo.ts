@@ -5,6 +5,7 @@ import { bookingCommission, type BookingCommission } from "../domain/commission"
 import { withCabinPax } from "../domain/cabin-price";
 import { todayISO } from "../domain/dates";
 import { bookingFinance, type BookingFinance } from "../domain/finance";
+import { guideCover } from "../domain/finance/guide";
 import { bookingExtras, toPayments, toSupplierPayments, waitingPayments } from "../domain/finance/txn";
 import type { FinAccount, FinCategory, FinTxn } from "../domain/finance/types";
 import type {
@@ -225,7 +226,7 @@ export function computeView(d: CoreDB, b: Booking, today = todayISO()): BookingV
   const payments = rowsOf(d.payments, "bookingId", b.id);
   const paid = services.flatMap((s) => rowsOf(d.supplierPayments, "opsServiceId", s.id));
   const txns = rowsOf(d.finTxns, "bookingId", b.id);
-  const finance = bookingFinance(b, services, payments, paid, d.settings, today, bookingExtras(txns, b.id), { invoices: rowsOf(d.customerInvoices, "bookingId", b.id), waiting: waitingPayments(txns) });
+  const finance = bookingFinance(b, services, payments, paid, d.settings, today, { ...bookingExtras(txns, b.id), cover: guideCover(d) }, { invoices: rowsOf(d.customerInvoices, "bookingId", b.id), waiting: waitingPayments(txns) });
   const commission = bookingCommission(b, finance, usersById(d.users));
   return { booking: b, finance, commission };
 }

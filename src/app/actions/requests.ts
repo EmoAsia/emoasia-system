@@ -487,7 +487,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
       await q("UPDATE app.quote SET status = 'DECLINED' WHERE request_id = $1 AND booking_id IS NULL AND id <> $2 AND status IN ('SENT', 'ACCEPTED')", [r.id, quote.id]);
       // Chép thành chương trình của booking (bản chính); từ đây sửa chương trình ở booking, request giữ nguyên lịch sử
       // Số khách / ngày đến lúc chốt khác báo giá → dịch vụ, giá vốn tính lại theo chuyến thật
-      const trip = quoteForTrip(d, quote, { adults: v.adults, children: v.children, startDate: v.startDate });
+      const trip = quoteForTrip(d, quote, { adults: v.adults, children: v.children, startDate: v.startDate }, bookingData);
       const copy = await copyQuoteTo(q, d, { ...trip.quote, status: "ACCEPTED" }, { bookingId: id }, trip.lines);
       await updateRow(q, "booking", id, { acceptedQuoteId: copy.id });
       // Bản giá tay không có dịch vụ danh mục → không sinh dòng Phiếu điều tour
@@ -615,16 +615,15 @@ export async function changeRequestCustomer(requestId: string, _: FormState, for
   const user = await requireUser();
   const d = await db();
   const r = d.requests.find((x) => x.id === requestId);
-  if (!r || !canSeeRequest(user, r) || !canEditRequest(user, r)) return { error: "Bạn không có quyền sửa request này" };
-  // Đổi khách ghi đè cả tên / liên hệ của booking → phải sửa được booking đó
-  const booked = r.bookingId ? await getBooking(r.bookingId) : undefined;
-  if (booked && !canEditBookingSales(user, booked)) return { error: "Request đã chốt booking — người phụ trách booking đổi khách" };
+  // Đã chốt: đổi khách ghi đè cả tên / liên hệ của booking → theo người phụ trách booking (có thể đã bàn giao, khác sales của request)
+  const b = r?.bookingId ? d.bookings.find((x) => x.id === r.bookingId) : undefined;
+  if (b && !canEditBookingSales(user, b)) return { error: "Request đã chốt booking — người phụ trách booking đổi khách" };
+  if (!r || (!b && !(canSeeRequest(user, r) && canEditRequest(user, r)))) return { error: "Bạn không có quyền sửa request này" };
   const toId = String(form.get("customerId") ?? "").trim();
   const to = d.customers.find((c) => c.id === toId);
   if (!to || !canSeeCustomer(user, to.id, d)) return { fieldErrors: { customerId: "Chọn khách hàng" } };
   if (to.id === r.customerId) return { fieldErrors: { customerId: "Request đang gắn khách này" } };
   const old = r.customerId ? d.customers.find((c) => c.id === r.customerId) : undefined;
-  const b = r.bookingId ? d.bookings.find((x) => x.id === r.bookingId) : undefined;
   const phone = b?.phone ?? r.phone, email = b?.email ?? r.email;
   const contact = { customerName: to.name, phone: to.phone ?? phone, email: to.email ?? email };
   let deleted = false;

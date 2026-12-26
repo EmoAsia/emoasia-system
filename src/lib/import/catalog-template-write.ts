@@ -8,7 +8,7 @@ import { supplierExtras } from "../data/suppliers";
 import { syncTransportCatalog, transportCodeClash } from "../data/transport";
 import { suggestRouteCode } from "../domain/transport";
 import type { RouteOp } from "./catalog-simple";
-import type { Existing, TabSummary, TemplatePlan, TemplateTab } from "./catalog-template";
+import type { Existing, SimpleTab, TabSummary, TemplatePlan, TemplateTab } from "./catalog-template";
 
 /** Ghi kế hoạch import theo mẫu (D22 GĐ3) trong 1 transaction + lưu lần nhập + audit_log kèm batch_id */
 
@@ -18,22 +18,22 @@ export async function loadExisting(): Promise<Existing> {
   return { suppliers: d.suppliers, contacts: ex.contacts, contracts: ex.contracts, products: d.products.map((p) => (p.perPaxAuto ? { ...p, perPax: chosenPerPax(p) } : p)), links: d.supplierProducts, prices: d.productPrices, cities };
 }
 
-export type BatchSummary = Partial<Record<TemplateTab | "ROUTES", Omit<TabSummary, "changes">>> & { warnings: number };
+export type BatchSummary = Partial<Record<TemplateTab | SimpleTab, Omit<TabSummary, "changes" | "read">>> & { warnings: number };
 
-export function batchSummary(plan: TemplatePlan, routeTab?: TabSummary): BatchSummary {
+export function batchSummary(plan: TemplatePlan): BatchSummary {
   const out: BatchSummary = { warnings: plan.issues.filter((i) => i.level === "warning").length };
-  for (const [k, v] of Object.entries({ ...plan.tabs, ...(routeTab ? { ROUTES: routeTab } : {}) }) as [TemplateTab | "ROUTES", TabSummary][]) out[k] = { create: v.create, update: v.update, unchanged: v.unchanged, deactivate: v.deactivate };
+  for (const [k, v] of Object.entries(plan.tabs) as [TemplateTab | SimpleTab, TabSummary][]) out[k] = { create: v.create, update: v.update, unchanged: v.unchanged, deactivate: v.deactivate };
   return out;
 }
 
-export async function writeTemplatePlan(plan: TemplatePlan, ex: Existing, opts: { userId: string; fileName?: string; /** Ghi thêm trong cùng transaction (sheet Xe) */ extra?: (q: Query) => Promise<void>; routeTab?: TabSummary }): Promise<{ batchId: string }> {
+export async function writeTemplatePlan(plan: TemplatePlan, ex: Existing, opts: { userId: string; fileName?: string; /** Ghi thêm trong cùng transaction (sheet Xe) */ extra?: (q: Query) => Promise<void> }): Promise<{ batchId: string }> {
   const supId = new Map(ex.suppliers.map((s) => [s.code.toUpperCase(), s.id]));
   const prodId = new Map(ex.products.filter((p) => p.code).map((p) => [p.code!.toUpperCase(), p.id]));
   const contractId = new Map(ex.contracts.map((c) => [c.code.toUpperCase(), c.id]));
   const audits: Record<string, unknown>[] = [];
   let batchId = "";
   await (await sql()).tx(async (q) => {
-    batchId = await insertRow(q, "import_batch", { kind: "catalog", fileName: opts.fileName?.slice(0, 200), createdById: opts.userId, summary: batchSummary(plan, opts.routeTab) });
+    batchId = await insertRow(q, "import_batch", { kind: "catalog", fileName: opts.fileName?.slice(0, 200), createdById: opts.userId, summary: batchSummary(plan) });
     const log = (entity: string, entityId: string, action: string, detail: Record<string, unknown>) =>
       audits.push({ userId: opts.userId, entity, entityId, action, detail: { batchId, ...detail } });
 
@@ -59,6 +59,8 @@ export async function writeTemplatePlan(plan: TemplatePlan, ex: Existing, opts: 
       await insertMany(q, "supplier_contact", g.rows.map((r) => ({ ...r, supplierId: sid })));
       log("supplier", sid, "import_contacts", { before: old, count: g.rows.length });
     }
+    // Dịch vụ mới hiện sẵn ở cuối nhóm trong bảng tính giá, theo thứ tự trong file (như nút Thêm dịch vụ); khách sạn / tàu / xe không xếp ở đây
+    let [{ sort }] = await q<{ sort: number }>("SELECT coalesce(max(quote_sort), 0)::int AS sort FROM app.product");
     for (const p of plan.ops.products) {
       const owner = p.supplierCode === undefined ? undefined : p.supplierCode === null ? null : supId.get(p.supplierCode);
       const values = { ...p.values, ...(owner !== undefined ? { supplierId: owner } : {}) };
@@ -66,7 +68,7 @@ export async function writeTemplatePlan(plan: TemplatePlan, ex: Existing, opts: 
         await updateRow(q, "product", p.id, values);
         log("product", p.id, "import_update", { code: p.code, fields: Object.keys(values) });
       } else {
-        const id = await insertRow(q, "product", values);
+        const id = await insertRow(q, "product", { ...values, ...(["HOTEL", "CRUISE", "TRANSPORT"].includes(String(p.values.category)) ? {} : { quoteSort: (sort += 10) }) });
         prodId.set(p.code, id);
         log("product", id, "import_create", { code: p.code });
       }
@@ -88,7 +90,7 @@ export async function writeTemplatePlan(plan: TemplatePlan, ex: Existing, opts: 
         [pid, sid],
       );
       await insertMany(q, "product_price", g.rows.map((r) => ({ ...r.values, productId: pid, supplierId: sid, contractId: r.contractCode ? contractId.get(r.contractCode) : null })));
-      log("product", pid, "price.import", { supplier: g.supplierCode, before: old, rows: g.rows.length });
+      log("product", pid, "price.import", { supplier: g.supplierCode, before: old, rows: g.rows.length, changes: g.changes.slice(0, 5) });
     }
     await opts.extra?.(q);
     await insertMany(q, "audit_log", audits);
@@ -111,10 +113,9 @@ export async function recentBatches(limit = 10): Promise<ImportBatchRow[]> {
 export async function writeRoutes(q: Query, routes: RouteOp[], codes: string[]) {
   if (!routes.length) return;
   const taken = new Set(codes.map((c) => c.toUpperCase()));
-  const created: string[] = [];
   for (const r of routes) {
     let id = r.id;
-    const v = { ...(r.region ? { region: r.region } : {}), ...(r.km ? { km: r.km } : {}), ...(r.maxSeats ? { maxSeats: r.maxSeats } : {}) };
+    const v = { ...(r.region ? { region: r.region } : {}), ...(r.km ? { km: r.km } : {}), ...(r.maxSeats ? { maxSeats: r.maxSeats } : {}), ...(r.active ? { active: true } : {}) };
     if (id) { if (Object.keys(v).length) await updateRow(q, "transport_route", id, v); }
     else {
       const base = suggestRouteCode(r.name) || "TUYEN";
@@ -122,7 +123,6 @@ export async function writeRoutes(q: Query, routes: RouteOp[], codes: string[]) 
       for (let i = 2; taken.has(code) || (await transportCodeClash(q, code)); i++) code = `${base.slice(0, 36)}-${i}`;
       taken.add(code);
       id = await insertRow(q, "transport_route", { code, name: r.name, kind: "DAY", active: true, ...v });
-      created.push(id);
     }
     for (const p of r.prices) {
       await q("DELETE FROM app.transport_std_price WHERE route_id = $1 AND vehicle_type_id = $2", [id, p.vehicleTypeId]);
@@ -130,5 +130,4 @@ export async function writeRoutes(q: Query, routes: RouteOp[], codes: string[]) 
     }
   }
   await syncTransportCatalog(q);
-  for (const id of created) await q("UPDATE app.product SET quote_sort = (SELECT coalesce(max(quote_sort), 0) + 10 FROM app.product) WHERE transport_route_id = $1 AND quote_sort IS NULL", [id]);
 }

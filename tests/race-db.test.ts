@@ -9,11 +9,13 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 vi.mock("next/headers", () => ({ headers: async () => new Map([["host", "localhost:3000"]]), cookies: async () => ({ get: () => undefined }) }));
 import * as BK from "@/app/actions/bookings";
 import * as FI from "@/app/actions/finance";
+import * as GS from "@/app/actions/guide-settle";
 import { createLeadFromChat } from "@/app/actions/leads";
 import * as IV from "@/app/actions/invoice";
 import * as OD from "@/app/actions/ops-docs";
 import * as OP from "@/app/actions/ops-pending";
 import * as PC from "@/app/actions/payment-confirm";
+import * as RF from "@/app/actions/refunds";
 import * as PG from "@/app/actions/program";
 import * as RW from "@/app/actions/request-work";
 import * as RQ from "@/app/actions/requests";
@@ -91,6 +93,47 @@ describe("cùng lúc", () => {
       const [t] = await q<{ v: boolean; w: boolean }>("SELECT voided_at IS NOT NULL v, needs_confirm w FROM app.fin_txn WHERE id = $1", [id]);
       expect(t.v || !t.w, JSON.stringify([c, x, t])).toBe(true);
       if (!c.error && (c as { count?: number }).count) expect(t.w).toBe(false);
+    }
+  });
+
+  it("tiền ra cùng lúc: hoàn khách, NCC hoàn, trả bằng tiền trả trước đều không vượt số có", async () => {
+    const bank = await insert("fin_account", { name: `ZZ race ${++n}`, kind: "BANK", currency: "VND", active: true });
+    const left = async (sup: string) => Number((await q<{ n: number }>("SELECT sum(CASE WHEN to_account_id = a.id THEN amount ELSE -amount END) n FROM app.fin_txn t JOIN app.fin_account a ON a.id IN (t.account_id, t.to_account_id) WHERE a.supplier_id = $1 AND voided_at IS NULL", [sup]))[0].n);
+    await actAs(U.acc.id, async () => {
+      for (let i = 0; i < 5; i++) {
+        const b = await booking(), ncc = await insert("supplier", { name: `ZZ Race ${++n}`, code: `ZR${n}` });
+        await insert("fin_txn", { kind: "CUSTOMER_IN", date: "2026-12-20", amount: 5_000_000, bookingId: b, accountId: bank });
+        const back = () => run(RF.refundCustomer(b, {}, fd({ currency: "VND", originalAmount: 4_000_000, note: "Khách bỏ dịch vụ", accountId: bank })));
+        const rs = await Promise.all([back(), back(), back()]);
+        expect(rs.filter((r) => r.ok)).toHaveLength(1);
+
+        const [x, y] = [await service(b, { supplierId: ncc }), await service(b, { supplierId: ncc })];
+        // Hai người cùng nạp lần đầu: chỉ một quỹ trả trước được tạo
+        const top = () => run(FI.movePrepaid(ncc, {}, fd({ direction: "IN", date: "2026-12-20", amount: 750_000, accountId: bank })));
+        expect((await Promise.all([top(), top()])).filter((r) => r.ok)).toHaveLength(2);
+        const [{ id: acc }] = await q<{ id: string }>("SELECT id FROM app.fin_account WHERE supplier_id = $1", [ncc]);
+        const pay = (id: string) => run(OD.paySupplierBatch({ date: "2026-12-20", items: [{ serviceId: id, amount: 1_000_000 }], accountId: acc }));
+        const ps = await Promise.all([pay(x), pay(y)]);
+        expect(ps.filter((r) => r.ok)).toHaveLength(1);
+        expect(await left(ncc)).toBe(500_000);
+        const paid = ps[0].ok ? x : y;
+        await q("UPDATE app.ops_service SET status = 'CANCELLED' WHERE id = $1", [paid]);
+        const refund = () => run(RF.saveSupplierRefund(paid, {}, fd({ amount: 1_000_000, date: "2026-12-20", accountId: bank })));
+        expect((await Promise.all([refund(), refund()])).filter((r) => r.ok)).toHaveLength(1);
+      }
+    });
+  });
+
+  it("vừa tạm ứng guide vừa trả thẳng dòng của guide: không khoá chéo, tiền không ra hai lần", async () => {
+    for (let i = 0; i < 8; i++) {
+      const b = await booking(), s = await service(b, { category: "MEAL", supplierId: null, resourceId: guide });
+      const [adv] = await actAs(U.acc.id, () => Promise.all([
+        run(GS.advanceGuide(b, {}, fd({ resourceId: guide, amount: 1_000_000, date: "2026-12-20", accountId: fund }))),
+        run(OD.paySupplierBatch({ date: "2026-12-20", items: [{ serviceId: s, amount: 1_000_000 }], accountId: fund })),
+      ]));
+      const settled = await actAs(U.acc.id, () => Promise.all([1, 2].map(() => run(GS.settleGuide(b, guide, { date: "2026-12-20", held: 1_000_000, items: [{ serviceId: s, due: 1_000_000, actual: 1_000_000 }], extras: [] })))));
+      const [t] = await q<{ n: number }>("SELECT coalesce(sum(amount), 0) n FROM app.fin_txn WHERE ops_service_id = $1 AND voided_at IS NULL", [s]);
+      expect(Number(t.n), JSON.stringify([adv, settled])).toBe(1_000_000);
     }
   });
 

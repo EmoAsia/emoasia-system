@@ -61,7 +61,7 @@ export async function setInvoice(bookingId: string, serviceId: string, invoiceNo
 }
 
 const BatchSchema = z.object({
-  date: z.string().regex(date, "Chọn ngày"),
+  date: z.string().regex(date, "Chọn ngày").refine((v) => v <= todayISO(), "Ngày trả không sau hôm nay"),
   method: z.string().trim().max(100).optional(),
   note: z.string().trim().max(500).optional(),
   items: z.array(z.object({ serviceId: z.string().uuid(), amount: z.number().positive() })).min(1, "Chọn ít nhất 1 khoản").max(200),
@@ -83,7 +83,7 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
   if (!p.success) return { error: p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ" };
   const d = await db();
   const method = p.data.method;
-  const noFund = fundError(d, p.data.accountId || undefined);
+  const noFund = fundError(d, p.data.accountId || undefined, d.services.find((x) => x.id === p.data.items[0].serviceId)?.supplierId);
   if (noFund) return { error: noFund };
   const paid = new Map<string, number>();
   for (const x of d.supplierPayments) paid.set(x.opsServiceId, (paid.get(x.opsServiceId) ?? 0) + x.amount);
@@ -95,7 +95,8 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
     if (it.amount > due + 0.5) return { error: `“${sv.description}” chỉ còn phải trả ${Math.round(due).toLocaleString("vi-VN")}đ` };
   }
   const services = p.data.items.map((it) => d.services.find((x) => x.id === it.serviceId)!);
-  const unverified = await unverifiedBankSuppliers(services.map((x) => x.supplierId));
+  // Trả bằng tiền trả trước ở NCC thì không chuyển khoản, khỏi hỏi TK
+  const unverified = d.finAccounts.find((x) => x.id === p.data.accountId)?.supplierId ? [] : await unverifiedBankSuppliers(services.map((x) => x.supplierId));
   if (unverified.length && !p.data.confirmUnverified) return { error: "Tài khoản ngân hàng của NCC chưa được xác minh — tick xác nhận để vẫn ghi" };
   const batchId = randomUUID();
   const total = p.data.items.reduce((t, x) => t + x.amount, 0);
