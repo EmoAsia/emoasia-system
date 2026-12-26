@@ -199,7 +199,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
     if (s.selfBooked || s.category === "CANCELLATION" || isImportCostLine(s) || guideIdOf(payeeKey(s)) || !(canRequestSupplier(s) || (s.pendingAction === "CHANGE" && s.status !== "CANCELLED"))) return undefined;
     const g = payeeKey(s) ? groupOf.get(payeeKey(s)!) : undefined;
     const rows = g?.services.filter(canRequestSupplier) ?? [];
-    return { key: g?.key ?? "", name: g?.supplierName ?? "", count: rows.length, resend: rows.every((x) => x.status === "REQUESTED"), blocked: !g ? "Chọn NCC trong danh sách trước" : s.pendingAction ? "Bấm Đã đổi trước" : undefined };
+    return { key: g?.key ?? "", name: g?.supplierName ?? "", count: rows.length, resend: rows.length > 0 && rows.every((x) => x.status === "REQUESTED"), blocked: !g ? "Chọn NCC trong danh sách trước" : s.pendingAction ? "Bấm Đã đổi trước" : undefined };
   };
 
   /** Nội dung từng ô của 1 dòng — dùng chung cho bảng (máy tính, bản in) và thẻ (điện thoại) */
@@ -243,7 +243,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         <>
           {canCell && s.category !== "CANCELLATION" ? <PayeeCell {...ref} category={s.category} payee={payeeKey(s)} name={s.supplierName} canCreate={catalog.canCreateSupplier}>{payeeText}</PayeeCell> : payeeText}
           {canCell ? <RefCell {...ref} value={s.bookingRef} /> : s.bookingRef && <div className="text-xs text-muted-foreground">{s.bookingRef}</div>}
-          {s.category === "TRANSPORT" && (canCell ? <RefCell {...ref} field="driverInfo" value={s.driverInfo} /> : s.driverInfo && <div className="text-xs text-muted-foreground">Lái xe: {s.driverInfo}</div>)}
+          {/* Lái xe thường chỉ biết sát ngày: ô trống chỉ hiện khi sắp đi / đang đi, trước đó nhập ở nút Sửa */}
+          {s.category === "TRANSPORT" && (canCell && (s.driverInfo || daysToGo <= 7) ? <RefCell {...ref} field="driverInfo" value={s.driverInfo} /> : s.driverInfo && <div className="text-xs text-muted-foreground">Lái xe: {s.driverInfo}</div>)}
           {s.contactInfo && <div className="text-xs text-muted-foreground">{s.contactInfo}</div>}
           {s.vat && <div className={cn("text-xs", s.vat === "VAT" ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground")}>{VAT_LABEL[s.vat]}</div>}
           {s.invoiceReceivedAt && <div className="text-xs text-emerald-700">✓ Đã nhận HĐ{s.invoiceNo ? ` ${s.invoiceNo}` : ""}</div>}
@@ -523,7 +524,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                       </TableRow>
                     )}
                   </TableBody>
-                  <TableFooter>
+                  {/* Bản in nhiều trang: dòng Tổng chỉ in 1 lần ở cuối */}
+                  <TableFooter className="print:table-row-group">
                     <TableRow>
                       {showPick && <TableCell className="print:hidden" />}
                       <TableCell colSpan={2} className="pl-3">Tổng</TableCell>

@@ -6,7 +6,7 @@ import type { Booking, ISODate, OpsService } from "./types";
 export type OpsTaskKind = "HOLD" | "DEPOSIT" | "PENDING_ACTION" | "CANCEL" | "DECLINED" | "UNCONFIRMED" | "NIGHT" | "RECONFIRM" | "REJECTED" | "UNSENT" | "NO_REPLY" | "TODO" | "COMPLETE";
 export const OPS_TASK_LABEL: Record<OpsTaskKind, string> = {
   HOLD: "Hết giữ chỗ", DEPOSIT: "Hạn trả NCC", PENDING_ACTION: "Cần đổi / huỷ", CANCEL: "Booking huỷ", DECLINED: "NCC từ chối", UNCONFIRMED: "Chưa xác nhận", NIGHT: "Thiếu chỗ nghỉ", RECONFIRM: "Chốt lại NCC",
-  REJECTED: "Đề nghị TT bị từ chối", UNSENT: "Chưa gửi NCC", NO_REPLY: "NCC chưa trả lời", TODO: "Việc còn lại", COMPLETE: "Chưa hoàn tất",
+  REJECTED: "Kế toán từ chối", UNSENT: "Chưa gửi NCC", NO_REPLY: "NCC chưa trả lời", TODO: "Việc còn lại", COMPLETE: "Chưa hoàn tất",
 };
 export interface OpsTask {
   kind: OpsTaskKind;

@@ -35,3 +35,17 @@ Bấm lại ⋯ › *Lý do & phí huỷ* để sửa. Import không huỷ / kh�
 - **Ngày chốt** (`closedAtError`): không ở tương lai; sales chỉ lùi 7 ngày, quản lý lùi tự do.
 - **Tỷ giá booking** lệch quá 5% tỷ giá công ty: cảnh báo ngay ở ô nhập và sau khi lưu, không chặn (`fxDriftText`).
 - **Sửa đè nhau**: form Sửa gửi kèm giá trị lúc mở (`was`); ô không đổi lấy theo bản mới nhất, ô mình đổi mà người khác cũng vừa đổi thì báo lỗi ở ô đó (giá và tiền tệ, ngày đến và ngày đi tính theo nhóm).
+
+## Phiếu điều tour: quy tắc nghiệp vụ (rà 12/2026, db/0175)
+
+- **Đổi dịch vụ sau khi gửi** (`otherService`, `src/lib/domain/booking-form.ts`): đổi *loại* hoặc *tên* là dịch vụ khác, không giữ NCC, giá, mã đặt chỗ cũ. Dòng chưa đặt: phiếu tự bỏ các ô đó và báo điều hành "Chọn lại NCC, giá". Dòng đã đặt: *Đã đổi* mở hộp thoại để nhập NCC, giá, code, tình trạng mới (`resolveChange`). Chỉ sửa hoa thường / dấu / khoảng trắng thì vẫn là dịch vụ đó.
+- **Dòng đã có tiền** (đã chi hoặc đang đề nghị): không đổi được NCC / guide ở mọi chỗ (`payeeMoneyBlock`, `src/lib/data/service-payee.ts`) vì công nợ suy NCC từ dòng dịch vụ. Huỷ dòng đó (kèm Phí huỷ nếu có) rồi thêm dòng mới.
+- **NCC trả lời trong lúc điều hành đang sửa**: form Sửa gửi kèm giá trị lúc mở (`statusWas`, `bookingRefWas`, `holdUntilWas`); ô không đụng tới thì giữ bản mới của NCC, tự đổi tình trạng thì báo tải lại.
+- **Đổi tình trạng nhiều dòng**: dòng đã huỷ, Cần huỷ, NCC từ chối, phí huỷ được bỏ qua và báo tên kèm lý do.
+- **Dòng Cần đổi / Cần huỷ**: không gửi lại yêu cầu, NCC không xác nhận qua link cũ được; nút *Tin cho NCC* soạn sẵn tin đổi / huỷ kèm mã đặt chỗ.
+- **Hoàn tất tour**: hộp thoại hiện doanh thu, chi phí, lãi sẽ chốt; dòng còn giá 0 (không tính khách tự đặt, phí huỷ) phải tick *Miễn phí / đã gồm* — server kiểm lại, AI gửi `zeroOk`.
+- **Giờ** (`start_time`) ở Booking form và phiếu; **Lái xe** (`driver_info`) ở dòng xe; **Chốt lại NCC** (`reconfirmed_at`) đánh dấu ở nhãn tình trạng hoặc thanh chọn nhiều dòng, tự mất khi đổi NCC / ngày / giờ / số lượng.
+- **Việc cần làm** (`ops-tasks.ts`): còn xa thì *Chưa gửi NCC* (2 ngày từ lúc nhận), *NCC chưa trả lời* (2 ngày từ lúc gửi); ≤ 7 ngày *Chưa xác nhận*; ≤ 14 ngày *Thiếu chỗ nghỉ* (`nightGaps`); ≤ 3 ngày *Chốt lại NCC*; *Kế toán từ chối* đề nghị chưa gửi lại. Đêm khách tự lo thì thêm dòng Khách sạn, tick *Khách tự đặt*.
+- **Đón / tiễn hôm nay, ngày mai** ở khối Điều hành của Dashboard: `transfersOn` (`board.ts`).
+- **Hạn chốt dịch vụ**: booking mới = ngày đến − số ngày ở Thông số kinh doanh (mặc định 7, `defaultCutOff`), dời theo ngày tour.
+- **Booking form do sales và quản lý soạn** (`canRequestServices`); điều hành xem bản đã gửi, thêm dịch vụ thì thêm thẳng ở phiếu. Chỉ đổi ghi chú chung hoặc số khách vẫn gửi cập nhật được; không đổi gì thì server từ chối.

@@ -38,7 +38,7 @@ export function ResolveChangeButton({ bookingId, serviceId, title, changes, cate
         </DialogHeader>
         <ul className="space-y-0.5 text-sm">{changes.map((c) => <li key={c}>{c}</li>)}</ul>
         <div className="grid gap-3 sm:grid-cols-2">
-          {open && <div className="sm:col-span-2"><PayeePick bookingId={bookingId} serviceId={serviceId} label={title} category={category} payee={v.payee} name={other ? undefined : supplierName} canCreate={canCreate} onPick={(id) => setV((x) => ({ ...x, payee: id, ...(id !== payee ? { ref: "" } : {}) }))} /></div>}
+          {open && <div className="sm:col-span-2"><PayeePick bookingId={bookingId} serviceId={serviceId} label={title} category={category} payee={v.payee} name={other ? undefined : supplierName} canCreate={canCreate} autoFocus={other} onPick={(id) => setV((x) => ({ ...x, payee: id, ...(id !== payee ? { ref: "" } : {}) }))} /></div>}
           <div className="grid gap-1"><Label htmlFor={`rc-p-${serviceId}`}>{hotel ? "Giá / phòng / đêm" : "Đơn giá"}</Label><MoneyInput id={`rc-p-${serviceId}`} value={v.price} onChange={(price) => setV((x) => ({ ...x, price }))} placeholder="0" /></div>
           <div className="grid gap-1"><Label htmlFor={`rc-r-${serviceId}`}>Code booking</Label><Input id={`rc-r-${serviceId}`} value={v.ref} onChange={(e) => setV((x) => ({ ...x, ref: e.target.value }))} /></div>
           <div className="grid gap-1"><Label htmlFor={`rc-s-${serviceId}`}>Tình trạng</Label>

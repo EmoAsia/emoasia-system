@@ -333,13 +333,13 @@ function OpsTaskList({ tasks }: { tasks: OpsTask[] }) {
   const row = (t: OpsTask) => {
     const follow = t.kind === "UNSENT" || t.kind === "NO_REPLY";
     const tone = t.kind === "COMPLETE" || t.kind === "TODO" ? "gray" : follow ? "amber" : t.left <= 0 ? "red" : t.left <= 3 ? "amber" : "gray";
-    const when = t.kind === "HOLD" || t.kind === "DEPOSIT" || follow ? "hạn" : t.kind === "NIGHT" ? "đêm" : t.kind === "REJECTED" ? "" : t.cancelled ? "huỷ" : t.kind === "COMPLETE" ? "về" : "đi";
+    const when = t.kind === "HOLD" || t.kind === "DEPOSIT" || follow ? "hạn" : t.kind === "NIGHT" ? "đêm" : t.cancelled ? "huỷ" : t.kind === "COMPLETE" ? "về" : "đi";
     return (
       <TaskRow
         key={`${t.bookingId}-${t.kind}`} href={`/bookings/${t.bookingId}/ops`}
         kind={OPS_TASK_LABEL[t.kind]} kindTone={t.kind === "DECLINED" || t.kind === "PENDING_ACTION" || (tone === "red") ? "red" : tone === "amber" ? "amber" : "muted"}
         who={t.customerName} sub={t.bookingNo} detail={t.detail} dueTone={tone}
-        due={`${when} ${fmtDate(t.date).slice(0, 5)}${t.kind !== "COMPLETE" ? (t.left < 0 ? ` · ${t.kind === "CANCEL" ? "" : "quá "}${-t.left} ngày${t.kind === "CANCEL" ? " trước" : ""}` : t.left === 0 ? " · hôm nay" : t.left <= 7 ? ` · còn ${t.left} ngày` : "") : ""}`}
+        due={t.kind === "REJECTED" ? undefined : `${when} ${fmtDate(t.date).slice(0, 5)}${t.kind !== "COMPLETE" ? (t.left < 0 ? ` · ${t.kind === "CANCEL" ? "" : "quá "}${-t.left} ngày${t.kind === "CANCEL" ? " trước" : ""}` : t.left === 0 ? " · hôm nay" : t.left <= 7 ? ` · còn ${t.left} ngày` : "") : ""}`}
       />
     );
   };

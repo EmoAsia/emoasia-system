@@ -138,7 +138,7 @@ export function supplierChangeMessage(input: {
     "Chào anh/chị,",
     `EmoAsia Travel xin ${cancel ? "HUỶ" : "ĐỔI"} dịch vụ của đoàn ${b.customerName} (code ${b.code})${s.bookingRef ? `, mã đặt chỗ ${s.bookingRef}` : ""}:`,
     requestLineText({ ...s, note: undefined }),
-    ...(cancel ? [] : [...changes, `Số khách: ${b.adults + b.children}`]),
+    ...(cancel ? [] : [...changes.map((c) => c.replace(": — → ", ": ")), `Số khách: ${b.adults + b.children}`]),
     cancel ? "Anh/chị xác nhận huỷ và báo giúp em phí huỷ (nếu có)." : "Anh/chị xác nhận giúp em, kèm mã đặt chỗ và giá mới nếu thay đổi.",
     signOff(operator),
   ].join("\n");

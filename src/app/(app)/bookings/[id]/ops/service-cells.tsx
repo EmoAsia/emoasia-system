@@ -197,17 +197,17 @@ export function PayeeCell({ category, payee, name, canCreate, children, ...ref }
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild><button type="button" disabled={pending} aria-label={`Đổi NCC · ${ref.label}`} className={editCls}>{children}</button></PopoverTrigger>
-      <PopoverContent align="start" className="w-80 overflow-visible"><PayeePick {...ref} category={category} payee={payee} name={name} canCreate={canCreate} onPick={(id) => save({ payee: id }, undefined, () => setOpen(false))} /></PopoverContent>
+      <PopoverContent align="start" className="w-80 overflow-visible"><PayeePick {...ref} category={category} payee={payee} name={name} canCreate={canCreate} autoFocus onPick={(id) => save({ payee: id }, undefined, () => setOpen(false))} /></PopoverContent>
     </Popover>
   );
 }
-export function PayeePick({ bookingId, serviceId, category, payee, name, canCreate, onPick }: Ref & { category: ServiceCategory; payee?: string; name?: string; canCreate?: boolean; onPick: (id: string) => void }) {
+export function PayeePick({ bookingId, serviceId, category, payee, name, canCreate, autoFocus, onPick }: Ref & { autoFocus?: boolean; category: ServiceCategory; payee?: string; name?: string; canCreate?: boolean; onPick: (id: string) => void }) {
   const data = useOpsCatalog(bookingId, category);
   if (!data) return <p className="text-sm text-muted-foreground">{data === undefined ? "Đang tải danh sách NCC…" : "Không tải được danh sách NCC"}</p>;
   return (
     <div className="grid gap-1.5">
       <label htmlFor={`sup-${serviceId}`} className="text-xs">Nhà cung cấp</label>
-      <SupplierPicker autoFocus id={`sup-${serviceId}`} options={data.suppliers} types={SERVICE_SUPPLIER_TYPES[category] ?? []} defaultId={payee} defaultName={name} canCreate={canCreate} onPick={onPick} />
+      <SupplierPicker autoFocus={autoFocus} id={`sup-${serviceId}`} options={data.suppliers} types={SERVICE_SUPPLIER_TYPES[category] ?? []} defaultId={payee} defaultName={name} canCreate={canCreate} onPick={onPick} />
     </div>
   );
 }
