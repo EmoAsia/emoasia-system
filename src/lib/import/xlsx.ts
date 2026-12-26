@@ -47,7 +47,7 @@ export interface XlsxSpec {
   /** Các dòng hướng dẫn đầu tab HUONG_DAN */
   intro: string[];
   tabs: readonly string[];
-  columns: Record<string, { key: string; required?: boolean; ref?: string; type?: "date" | "number"; help?: string }[]>;
+  columns: Record<string, { key: string; required?: boolean; ref?: string; type?: "date" | "number"; help?: string; hidden?: boolean }[]>;
   /** Danh sách chọn ở tab _REF (khoá → giá trị) */
   lists: [string, readonly string[]][];
   /** Tên sheet hiện trong file (mặc định = mã tab) */
@@ -146,7 +146,8 @@ export async function buildTemplateXlsx(cities: Pick<City, "code" | "nameEn" | "
       title: "Mẫu nhập Dịch vụ & giá, Nhà cung cấp — EmoAsia",
       intro: [
         "Phòng & cabin: mỗi dòng 1 loại phòng trong 1 giai đoạn. Dịch vụ khác: tour ghép, vé, guide, ăn uống. Xe: mỗi dòng 1 tuyến. Không cần mã, app nhận ra theo tên.",
-        "Ba sheet này: ô trống = giữ nguyên giá trị đang có, không xoá gì. Tên chưa có trong app = thêm mới.",
+        "Ba sheet này: ô trống = giữ nguyên giá trị đang có, không xoá gì. Tên chưa có trong app = thêm mới. Dòng không sửa thì app bỏ qua.",
+        "Cột ghi chú chỉ để đọc. Giá USD, giá theo số khách và giá riêng của từng NCC không sửa bằng file, sửa trên app.",
         "SUPPLIERS, CONTACTS, CONTRACTS: sửa theo mã NCC; ô trống = xoá giá trị cũ, cột không có trong file = giữ nguyên. Tài khoản ngân hàng NCC không nằm trong file.",
         "Tên sheet và tên cột cố định. Ngày: yyyy-mm-dd. Số: không dấu phân cách.",
       ],
@@ -172,7 +173,7 @@ export async function buildSpecXlsx(spec: XlsxSpec, data?: Partial<Record<string
   for (const line of spec.intro) guide.addRow([line]);
   guide.addRow([]);
   guide.addRow(["Tab", "Cột", "Bắt buộc", "Ghi chú"]).font = { bold: true };
-  for (const tab of spec.tabs) for (const c of spec.columns[tab]) guide.addRow([spec.names?.[tab] ?? tab, c.key, c.required ? "✓" : "", c.help ?? (c.ref ? `Chọn trong _REF.${c.ref}` : "")]);
+  for (const tab of spec.tabs) for (const c of spec.columns[tab]) if (!c.hidden) guide.addRow([spec.names?.[tab] ?? tab, c.key, c.required ? "✓" : "", c.help ?? (c.ref ? `Chọn trong _REF.${c.ref}` : "")]);
 
   // Danh sách chọn
   const ref = wb.addWorksheet("_REF");
@@ -190,7 +191,7 @@ export async function buildSpecXlsx(spec: XlsxSpec, data?: Partial<Record<string
   for (const tab of spec.tabs) {
     const cols = spec.columns[tab];
     const ws = wb.addWorksheet(spec.names?.[tab] ?? tab, { views: [{ state: "frozen", ySplit: 1 }] });
-    ws.columns = cols.map((c) => ({ header: c.key, key: c.key, width: Math.max(12, Math.min(40, c.key.length + 6)), style: c.type === "date" ? { numFmt: "yyyy-mm-dd" } : {} }));
+    ws.columns = cols.map((c) => ({ header: c.key, key: c.key, width: Math.max(12, Math.min(40, c.key.length + 6)), hidden: c.hidden, style: c.type === "date" ? { numFmt: "yyyy-mm-dd" } : {} }));
     ws.getRow(1).eachCell((cell, i) => {
       cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
       cell.fill = cols[i - 1].required ? REQ_FILL : HEAD_FILL;
