@@ -346,6 +346,11 @@ describe("file xuất nhập lại: chỉ ghi chỗ đã sửa (cột ẩn _goc)
     expect(p.ops.products.map((o) => [o.id, o.values.active])).toEqual([["dlx", true], ["a", true]]);
     expect(p.tabs.ROOMS!.changes[0].fields!.map((f) => f.field)).toContain("active");
   });
+  it("khung giá lúc xuất đã đổi ngày trong app → báo xuất lại, không tạo khung thiếu ô", () => {
+    const was = cat({ ...D, prices: [price("1", "dlx", { cost: 950_000 })] }), now = cat({ ...D, prices: [price("1", "dlx", { cost: 950_000, validFrom: "2026-02-01" })] });
+    const { x } = later(was, now, (r) => { r.ROOMS[0]["cao điểm"] = 1_200_000; });
+    expect([x.issues.map((i) => i.message), x.book.RATES]).toEqual([[expect.stringMatching(/không còn trong app/)], undefined]);
+  });
   it("phòng giá 0: file vừa xuất nhập lại được", () => {
     const e = cat({ ...D, prices: [price("1", "dlx", { cost: 0 })] });
     expect(later(e, e, (r) => { r.ROOMS[0]["cao điểm"] = 500_000; }).x.issues).toEqual([]);
