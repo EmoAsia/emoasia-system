@@ -6,7 +6,7 @@ import { NoteComposer } from "@/components/internal-notes-client";
 import { NoteBody } from "@/components/note-body";
 import { Card, CardContent } from "@/components/ui/card";
 import { auditFor, db, type AuditEntry } from "@/lib/data/repo";
-import { fmtDate, todayISO, vnDay } from "@/lib/domain/dates";
+import { fmtDate, todayISO, vnDay, fmtDateTime } from "@/lib/domain/dates";
 import { DOCUMENT_KIND_LABEL, PAYMENT_KIND_LABEL, REQUEST_STATUS_LABEL, ROLE_LABEL } from "@/lib/domain/labels";
 import { CANCEL_REASON_LABEL } from "@/lib/domain/booking-state";
 import { lostText } from "@/lib/domain/lost";
@@ -19,8 +19,6 @@ import { ActivityFilter, ActivityTabs, type ActivityKind } from "./trip-client";
 
 /** Hiện 2 nơi trên cùng trang → chỉ đọc nhật ký 1 lần */
 const auditOf = cache((requestId: string, bookingId: string) => auditFor([requestId, bookingId]));
-
-const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /**
  * Internal notes + Activity log của 1 chuyến đi. Tách theo giai đoạn:
@@ -163,7 +161,7 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, place }: {
 
   function LogRow({ e, users }: { e: Ev; users: Map<string, User> }) {
     const u = e.who ? users.get(e.who) : undefined;
-    const when = e.at.endsWith("T00:00:00.000Z") ? fmtDate(e.at.slice(0, 10)) : timeFmt.format(new Date(e.at));
+    const when = e.at.endsWith("T00:00:00.000Z") ? fmtDate(e.at.slice(0, 10)) : fmtDateTime(e.at);
     return (
       <div className="flex gap-2 text-sm">
         <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", { followup: "bg-amber-500", payment: "bg-emerald-500", ops: "bg-sky-500", system: "bg-muted-foreground/50", note: "bg-primary" }[e.kind])} />
@@ -184,7 +182,7 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, place }: {
 
   function Event({ e, users }: { e: Ev; users: Map<string, User> }) {
     const u = e.who ? users.get(e.who) : undefined;
-    const when = e.at.endsWith("T00:00:00.000Z") ? fmtDate(e.at.slice(0, 10)) : timeFmt.format(new Date(e.at));
+    const when = e.at.endsWith("T00:00:00.000Z") ? fmtDate(e.at.slice(0, 10)) : fmtDateTime(e.at);
     // Mọi chữ người viết cùng một kiểu; nền vàng để không nhầm với tin gửi khách
     return (
       <li data-kind={e.kind} className="flex gap-2.5 text-sm">

@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it , vi } from "vitest";
+import { fmtDateTime } from "@/lib/domain/dates";
 import { dateText, parseDateText } from "@/lib/domain/date-text";
 
 const p = (t: string, o = {}) => parseDateText(t, { today: "2026-12-26", ...o });
@@ -26,5 +27,15 @@ describe("ô ngày dd/mm/yyyy", () => {
   it("hiện ra dd/mm/yyyy, giá trị lạ thì trống", () => {
     expect(dateText("2027-03-11")).toBe("11/03/2027");
     expect([dateText(""), dateText(undefined), dateText("2027-03")]).toEqual(["", "", ""]);
+  });
+});
+
+describe("fmtDateTime", () => {
+  it("giờ Việt Nam, chỉ kèm năm khi khác năm nay", () => {
+    vi.useFakeTimers({ now: new Date("2026-12-26T03:00:00Z") });
+    expect(fmtDateTime("2026-12-14T09:05:00Z")).toBe("14/12 16:05");
+    expect(fmtDateTime("2026-12-13T18:30:00Z")).toBe("14/12 01:30");
+    expect(fmtDateTime(new Date("2025-01-02T02:00:00Z"))).toBe("02/01/2025 09:00");
+    vi.useRealTimers();
   });
 });
