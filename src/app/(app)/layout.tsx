@@ -1,6 +1,6 @@
 import type { NavGroup, NavItem } from "@/components/nav-icons";
 // Module Nhân sự (độc lập)
-import { canManageHR, isLeaveApprover } from "@/lib/hr/access";
+import { canManageHR, canPayPayroll, isLeaveApprover } from "@/lib/hr/access";
 import { db, type CoreDB } from "@/lib/data/repo";
 import { appBuild, shellCounts } from "@/lib/data/shell-counts";
 import { ROLE_LABEL } from "@/lib/domain/labels";
@@ -58,10 +58,8 @@ function navFor(user: User, d: CoreDB, badges: Record<string, number>): NavGroup
   // Nhân sự (module HR độc lập)
   const hr: NavGroup = { label: "Nhân sự", items: [{ href: "/hr", label: "Của tôi", icon: "user" }] };
   if (isLeaveApprover(user)) hr.items.push({ href: "/hr/leaves", label: "Nghỉ phép & lịch làm việc", icon: "leave" });
-  if (canManageHR(user)) {
-    hr.items.push({ href: "/hr/employees", label: "Nhân viên", icon: "users" });
-    hr.items.push({ href: "/hr/payroll", label: "Bảng lương", icon: "payroll" });
-  }
+  if (canManageHR(user)) hr.items.push({ href: "/hr/employees", label: "Nhân viên", icon: "users" });
+  if (canPayPayroll(user)) hr.items.push({ href: "/hr/payroll", label: "Bảng lương", icon: "payroll" });
 
   // Pipeline, Phiếu điều tour (danh sách) và Lịch tour đã gộp vào view Board / Calendar của Requests, Bookings (12/2026)
   // Trang Hôm nay (/today) và Điều hành hôm nay (/operations/board) đã gỡ 12/2026. Thông báo ở chuông header

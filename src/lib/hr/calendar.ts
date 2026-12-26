@@ -44,10 +44,18 @@ export interface HrRule {
   probationLeave: boolean;
   /** Làm ngày lễ trả thêm % lương ngày, ngoài lương ngày lễ */
   holidayPct: number;
+  /** Trả lương vào ngày này của tháng sau */
+  payDay: number;
+  /** Tới ngày này của tháng sau mà bảng lương chưa chốt thì nhắc Quản lý */
+  closeDay: number;
+  /** Hồ sơ mới: số ngày thử việc, % lương trong lúc thử việc (từng người sửa được) */
+  probationDays: number;
+  probationPct: number;
 }
 /** Giá trị ban đầu khi chưa ai sửa ở Thông số kinh doanh */
 export const DEFAULT_RULE: HrRule = {
   satOff: 2, satWork: 1, satDeadline: 25, leavePerMonth: 1, leaveCutoff: 15, leaveExpiryMonth: 3, seniorityYears: 5, probationLeave: false, holidayPct: 300,
+  payDay: 10, closeDay: 8, probationDays: 60, probationPct: 85,
 };
 export interface HrSettings {
   /** Tháng bắt đầu tính phép trong app; phép còn từ trước nhập bằng ± Phép */
@@ -233,3 +241,28 @@ export function arrangeSaturdays(p: { dates: ISODate[]; need: number }, o: { kee
 
 /** Ngày lễ mà quản lý ghi người này đi làm */
 export interface HolidayWork { id: string; employeeId: string; date: ISODate; days: number; note?: string }
+
+/** Ngày lễ rơi vào T2–T6 trong thời gian làm: nằm sẵn trong công định mức, hưởng nguyên lương */
+export const holidayDaysOf = (cal: WorkCalendar, e: Worker, month: string) =>
+  [...eachDay(`${month}-01`, lastDayOf(month))].filter((d) => cal.holidays.has(d) && !isSaturday(d) && !isSunday(d) && (!e.startDate || d >= e.startDate) && (!e.endDate || d <= e.endDate)).length;
+
+/* ---------------- Lịch trả lương ---------------- */
+
+/** Ngày cuối thử việc: đủ `days` ngày tính cả ngày vào làm */
+export const probationEndOf = (startDate: ISODate, days: number): ISODate | undefined => (days > 0 ? shiftDay(startDate, days - 1) : undefined);
+
+/** Lịch trả lương tháng `month`: ngày 1 tháng sau lập nháp, rà soát tới hạn chốt, trả lương. Rơi vào ngày nghỉ thì lùi về ngày làm việc liền trước; `saturday` = thứ 7 đó có người trả lương được không */
+export function paySchedule(cal: WorkCalendar, month: string, saturday: (d: ISODate) => boolean): { from: ISODate; close: ISODate; pay: ISODate } {
+  const next = shiftMonth(month, 1), { payDay, closeDay } = ruleAt(cal.settings, next);
+  const workday = (day: number) => {
+    let d: ISODate = `${next}-${String(day).padStart(2, "0")}`;
+    while (isSunday(d) || cal.holidays.has(d) || (isSaturday(d) && !saturday(d))) d = shiftDay(d, -1);
+    return d;
+  };
+  const pay = workday(payDay), close = workday(closeDay);
+  return { from: `${next}-01`, close: close < pay ? close : pay, pay };
+}
+
+/** Thứ 7 trả được lương: có người phòng Kế toán đi làm hôm đó */
+export const accountingSaturday = (cal: WorkCalendar, employees: Pick<Employee, "id" | "startDate" | "endDate" | "department">[]) => (d: ISODate) =>
+  employees.some((e) => e.department === "ACCOUNTING" && (!e.startDate || e.startDate <= d) && (!e.endDate || e.endDate >= d) && dayWork(cal, e, d) > 0);

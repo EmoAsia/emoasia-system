@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useRun as useSafeRun } from "@/components/use-run";
 import { fmtDate, fmtMonth, todayISO, vnDay } from "@/lib/domain/dates";
-import { saturdayPlan, type WorkCalendar } from "@/lib/hr/calendar";
+import { probationEndOf, saturdayPlan, type WorkCalendar } from "@/lib/hr/calendar";
 import { DEPARTMENT_LABEL, DEPARTMENTS, LEAVE_LIMIT, LEAVE_TYPES, leaveTypeText, type Employee, type LeaveAdjustment, type LeaveType, type SalaryLevel } from "@/lib/hr/domain";
 import { leaveUsable, partDays, planLeave, type LeaveBook } from "@/lib/hr/leave";
 import { TAX_METHOD_LABEL, TAX_METHODS } from "@/lib/hr/statutory";
@@ -234,7 +234,21 @@ function SalaryFields({ level, err }: { level?: SalaryLevel; err: Record<string,
   );
 }
 
-export function EmployeeDialog({ employee: e, users }: { employee?: Employee; users: { id: string; name: string; email: string }[] }) {
+/** Ngày vào làm + thử việc: hồ sơ mới tự điền hết thử việc theo quy định, sửa tay rồi thì thôi */
+function ProbationFields({ e, err, probation }: { e?: Employee; err: Record<string, string>; probation: { days: number; pct: number } }) {
+  const [start, setStart] = useState(e?.startDate ?? ""), [own, setOwn] = useState<string | undefined>(e ? (e.probationEnd ?? "") : undefined);
+  const end = own ?? (start ? (probationEndOf(start, probation.days) ?? "") : "");
+  return (
+    <>
+      <Field htmlFor="hr-startDate" label="Ngày vào làm" error={err.startDate} info="Tháng đầu trả lương từ ngày này"><Input id="hr-startDate" name="startDate" type="date" value={start} onChange={(x) => setStart(x.target.value)} /></Field>
+      <Field htmlFor="hr-endDate" label="Ngày làm cuối" error={err.endDate} info="Điền khi nghỉ việc: lương tính tới ngày này, thêm tiền phép chưa nghỉ; hoa hồng tour về sau vẫn trả ở các kỳ lương tiếp theo"><Input id="hr-endDate" name="endDate" type="date" defaultValue={e?.endDate} /></Field>
+      <Field htmlFor="hr-probationEnd" label="Hết thử việc" error={err.probationEnd} info={`Hồ sơ mới tự điền ${probation.days} ngày tính cả ngày vào làm, sửa được. Hưởng mức thử việc tới hết ngày này, sau đó đủ lương và bắt đầu được cộng phép năm. Trống = không thử việc`}><Input id="hr-probationEnd" name="probationEnd" type="date" value={end} onChange={(x) => setOwn(x.target.value)} /></Field>
+      <Field htmlFor="hr-probationRate" label="Lương thử việc (%)" error={err.probationRate}><Input id="hr-probationRate" name="probationRate" type="number" min="0" max="100" defaultValue={e?.probationRate ?? probation.pct} /></Field>
+    </>
+  );
+}
+
+export function EmployeeDialog({ employee: e, users, probation }: { employee?: Employee; users: { id: string; name: string; email: string }[]; probation: { days: number; pct: number } }) {
   return (
     <ActionDialog
       trigger={
@@ -262,10 +276,7 @@ export function EmployeeDialog({ employee: e, users }: { employee?: Employee; us
           </Field>
           <Field htmlFor="hr-title" label="Chức danh" error={err.title}><Input id="hr-title" name="title" defaultValue={e?.title} /></Field>
           <Field htmlFor="hr-grade" label="Bậc" error={err.grade}><Input id="hr-grade" name="grade" defaultValue={e?.grade} /></Field>
-          <Field htmlFor="hr-startDate" label="Ngày vào làm" error={err.startDate} info="Tháng đầu trả lương từ ngày này"><Input id="hr-startDate" name="startDate" type="date" defaultValue={e?.startDate} /></Field>
-          <Field htmlFor="hr-endDate" label="Ngày làm cuối" error={err.endDate} info="Điền khi nghỉ việc: lương tính tới ngày này, thêm tiền phép chưa nghỉ; hoa hồng tour về sau vẫn trả ở các kỳ lương tiếp theo"><Input id="hr-endDate" name="endDate" type="date" defaultValue={e?.endDate} /></Field>
-          <Field htmlFor="hr-probationEnd" label="Hết thử việc" error={err.probationEnd} info="Hưởng mức thử việc tới hết ngày này, sau đó đủ lương và bắt đầu được cộng phép năm. Trống = không thử việc"><Input id="hr-probationEnd" name="probationEnd" type="date" defaultValue={e?.probationEnd} /></Field>
-          <Field htmlFor="hr-probationRate" label="Mức thử việc (%)" error={err.probationRate}><Input id="hr-probationRate" name="probationRate" type="number" min="0" max="100" defaultValue={e?.probationRate ?? 85} /></Field>
+          <ProbationFields e={e} err={err} probation={probation} />
           {!e && <SalaryFields err={err} />}
           <Field htmlFor="hr-taxMethod" label="Thuế TNCN" error={err.taxMethod} info="Luỹ tiến: hợp đồng từ 3 tháng. Khấu trừ 10%: thử việc ký riêng hoặc hợp đồng dưới 3 tháng, từ 5.000.000 mỗi lần trả. Không khấu trừ: có cam kết thu nhập">
             <NativeSelect id="hr-taxMethod" name="taxMethod" defaultValue={e?.taxMethod ?? "PROGRESSIVE"}>

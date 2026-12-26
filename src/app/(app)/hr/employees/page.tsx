@@ -7,7 +7,7 @@ import { db } from "@/lib/data/repo";
 import { fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
 import { canEditPay, canManageHR } from "@/lib/hr/access";
-import { expiryOf, leaveStartOf, monthRange, shiftMonth } from "@/lib/hr/calendar";
+import { expiryOf, leaveStartOf, monthRange, ruleAt, shiftMonth } from "@/lib/hr/calendar";
 import { DEPARTMENT_LABEL, accountOptions, inProbation, isEmployed, salaryAt } from "@/lib/hr/domain";
 import { bookOf, leaveLeft } from "@/lib/hr/leave";
 import { hrData } from "@/lib/hr/repo";
@@ -31,12 +31,13 @@ export default async function EmployeesPage() {
   const months = monthRange(`${y - 1}-01`, shiftMonth(month, 3)).reverse();
   // Phép tồn trước khi dùng app ghi vào năm liền trước tháng bắt đầu tính phép
   const years = [y, y - 1].filter((v) => v >= Number(leaveStartOf(cal.settings).slice(0, 4)) - 1).map((year) => ({ year, expiry: expiryOf(cal.settings, year + 1) }));
+  const rule = ruleAt(cal.settings, month), probation = { days: rule.probationDays, pct: rule.probationPct };
   const active = (e: (typeof employees)[number]) => isEmployed(e, today);
   const sorted = [...employees].sort((a, b) => Number(active(b)) - Number(active(a)) || a.department.localeCompare(b.department) || a.fullName.localeCompare(b.fullName));
 
   return (
     <>
-      <PageHeader title="Nhân viên" crumbs={[{ href: "/hr", label: "Nhân sự" }]} actions={<EmployeeDialog users={users} />} />
+      <PageHeader title="Nhân viên" crumbs={[{ href: "/hr", label: "Nhân sự" }]} actions={<EmployeeDialog users={users} probation={probation} />} />
       <PageBody>
         <Card>
           <CardContent>
@@ -97,7 +98,7 @@ export default async function EmployeesPage() {
                         <div className="flex items-center justify-end">
                         {canEditPay(user, e) && <SalaryDialog employee={e} levels={levels} months={months} />}
                         {canEditPay(user, e) && <AdjustmentDialog employee={e} years={years} left={left} rows={adjustments.filter((a) => a.employeeId === e.id && a.year >= y - 1).map((a) => ({ ...a, by: a.createdById && userName.get(a.createdById) }))} />}
-                        <EmployeeDialog employee={e} users={users} />
+                        <EmployeeDialog employee={e} users={users} probation={probation} />
                         </div>
                       </TableCell>
                     </TableRow>

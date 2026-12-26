@@ -9,3 +9,8 @@ export async function notifyHr(q: Query, to: (string | undefined)[], actorId: st
   const on = await q<{ id: string }>("SELECT id FROM app.app_user WHERE active AND id = ANY($1::uuid[])", [ids]);
   for (const u of on) await insertRow(q, "notification", { userId: u.id, actorId, kind: "SYSTEM", text: text.slice(0, 600), link });
 }
+
+/** Nhắc tự động: cron chạy lại thì không nhắc hai lần */
+export async function remindOnce(q: Query, userId: string | undefined, text: string, link: string) {
+  if (userId && !(await q("SELECT 1 FROM app.notification WHERE user_id = $1 AND text = $2 LIMIT 1", [userId, text])).length) await notifyHr(q, [userId], undefined, text, link);
+}

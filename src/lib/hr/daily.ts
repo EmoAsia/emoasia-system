@@ -3,18 +3,12 @@ import { diffDays, fmtDate, fmtMonth } from "../domain/dates";
 import { expiryOf, hasChoice, satDeadline, saturdayPlan, shiftDay, shiftMonth } from "./calendar";
 import { isEmployed } from "./domain";
 import { bookOf, leaveLeft } from "./leave";
-import { notifyHr } from "./notify";
+import { remindOnce } from "./notify";
 import { hrSql, loadAdjustments, loadCalendar, loadEmployees, loadLeaves } from "./repo";
 import { fillSaturdays } from "./schedule-data";
-import type { Query } from "../data/sql";
 
 /** Nhắc trước hạn bấy nhiêu ngày, rồi nhắc lại đúng hạn */
 const REMIND_BEFORE = 3;
-
-/** Cron chạy lại trong ngày thì không nhắc hai lần */
-async function remindOnce(q: Query, userId: string | undefined, text: string, link: string) {
-  if (userId && !(await q("SELECT 1 FROM app.notification WHERE user_id = $1 AND text = $2 LIMIT 1", [userId, text])).length) await notifyHr(q, [userId], undefined, text, link);
-}
 
 /** Việc nhân sự mỗi ngày: nhắc đăng ký thứ 7, xếp cho người chưa đăng ký khi vào tháng, nhắc phép năm cũ sắp hết hạn */
 export async function runHrDaily(today: string): Promise<void> {
