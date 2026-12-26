@@ -1,4 +1,5 @@
 import "server-only";
+import { updateRow } from "./rows";
 import type { Query, Sql } from "./sql";
 
 /** Lỗi nghiệp vụ trong transaction: huỷ cả transaction, action trả câu này cho người dùng (qua `txOrError`) */
@@ -72,10 +73,43 @@ export async function assertPayable(q: Query, items: { serviceId: string; amount
     if (!s) throw new PayError("Có dịch vụ đã bị xoá khỏi phiếu điều tour — từ chối đề nghị này hoặc tải lại trang");
     if (s.status === "CANCELLED" && opts.evenCancelled) continue;
     if (s.status === "CANCELLED") throw new PayError(`“${s.description}” (${s.no}) đã huỷ — không trả được (phí huỷ ghi ở dòng Phí huỷ)`);
-    const left = Number(s.amount) - (paid.get(id) ?? 0) - (requested.get(id) ?? 0);
-    if (amount > left + 0.5) throw new PayError(left > 0.5 ? `“${s.description}” (${s.no}) chỉ còn ${vnd(left)} ${opts.withRequested ? "chưa đề nghị" : "chưa trả"}` : `“${s.description}” (${s.no}) ${opts.withRequested && (requested.get(id) ?? 0) > 0 ? "đã có đề nghị thanh toán đủ" : "đã trả đủ"}`);
+    const asked = requested.get(id) ?? 0, left = Number(s.amount) - (paid.get(id) ?? 0) - asked;
+    // Đề nghị còn mở: Kế toán có thể đã lập lệnh trên ngân hàng — trả / đề nghị thêm lần nữa là chuyển tiền hai lần
+    if (amount > left + 0.5 && asked > 0.5) throw new PayError(`“${s.description}” (${s.no}) đang có đề nghị thanh toán ${vnd(asked)} ở Thu chi${left > 0.5 ? `, chỉ còn ${vnd(left)} chưa đề nghị` : ""}`);
+    if (amount > left + 0.5) throw new PayError(left > 0.5 ? `“${s.description}” (${s.no}) chỉ còn ${vnd(left)} chưa trả` : `“${s.description}” (${s.no}) đã trả đủ`);
   }
   if (!opts.byGuide) await assertNotHeldByGuide(q, want, opts.withRequested);
+}
+
+/** Đã trả ròng (trả NCC + guide chi − NCC hoàn) theo dịch vụ, đọc sau khi khoá dòng */
+export async function servicePaid(q: Query, ids: string[]): Promise<Map<string, number>> {
+  await lockServices(q, ids);
+  return sums(q, PAID_SQL, ids);
+}
+
+/**
+ * Sửa 1 dòng phiếu điều tour mà không làm lạc tiền của nó: đã trả tiền thì không đổi người nhận (tiền trả NCC cũ thành của NCC mới)
+ * và không huỷ trơn (phải ghi phí huỷ — `cancelServiceTx`); đang đề nghị thanh toán thì không đổi người nhận, không giảm xuống dưới số đang đề nghị.
+ */
+export async function guardedServiceUpdate(q: Query, id: string, patch: Record<string, unknown>): Promise<void> {
+  await lockServices(q, [id]);
+  const read = async () => (await q<{ description: string; supplier_id: string | null; resource_id: string | null; name: string | null; status: string; amount: number }>(
+    "SELECT description, supplier_id, resource_id, supplier_name AS name, status, unit_price * quantity AS amount FROM app.ops_service WHERE id = $1", [id]))[0];
+  const old = await read();
+  await updateRow(q, "ops_service", id, patch);
+  const now = await read();
+  if (!old || !now) return;
+  const paid = (await sums(q, PAID_SQL, [id])).get(id) ?? 0, asked = (await sums(q, REQUESTED_SQL, [id])).get(id) ?? 0;
+  const who = old.name ?? "NCC";
+  if ((old.supplier_id || old.resource_id) && (old.supplier_id !== now.supplier_id || old.resource_id !== now.resource_id)) {
+    if (paid > 0.5) throw new PayError(`“${old.description}” đã trả ${vnd(paid)} cho ${who} — huỷ dòng này (ghi phí huỷ nếu có) rồi thêm dòng mới cho NCC khác`);
+    if (asked > 0.5) throw new PayError(`“${old.description}” đang đề nghị thanh toán ${vnd(asked)} cho ${who} — rút đề nghị trước khi đổi NCC`);
+  }
+  if (now.status === "CANCELLED") {
+    if (old.status !== "CANCELLED" && paid > 0.5) throw new PayError(`“${old.description}” đã trả ${vnd(paid)} cho ${who} — bấm vào tình trạng trên bảng, chọn Huỷ để ghi phí huỷ`);
+  } else if (asked > 0.5 && Number(now.amount) < Number(old.amount) - 0.5 && paid + asked > Number(now.amount) + 0.5) {
+    throw new PayError(`“${old.description}” đang đề nghị thanh toán ${vnd(asked)} — rút đề nghị trước khi giảm giá`);
+  }
 }
 
 /** Trả thẳng dòng của guide: phần còn lại sau lần trả này vẫn phải đủ cho số tiền guide đang giữ của tour */
