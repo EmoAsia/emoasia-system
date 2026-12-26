@@ -83,7 +83,10 @@ export async function sendFormVersion(q: Query, bookingId: string, userId: strin
   const diff = diffForm(prev, next);
   await insertRow(q, "booking_form_version", { bookingId: b.id, version, items: JSON.stringify(next), note: b.formNote, adults: b.adults, children: b.children, fromQuoteId: b.acceptedQuoteId, sentById: userId });
   const services = (await q("SELECT * FROM app.ops_service WHERE booking_id = $1 ORDER BY id FOR UPDATE", [b.id])).map((x) => fromRow<OpsService>(x));
-  const paid = new Set((await q<{ id: string }>("SELECT DISTINCT ops_service_id AS id FROM app.fin_txn WHERE booking_id = $1 AND ops_service_id IS NOT NULL AND kind IN ('SUPPLIER_PAY', 'GUIDE_SPEND') AND voided_at IS NULL", [b.id])).map((x) => x.id));
+  // Đã trả tiền hoặc đang đề nghị thanh toán: như dòng đã đặt — điều hành xử lý Cần đổi / Cần huỷ, không tự đổi / huỷ
+  const paid = new Set((await q<{ id: string }>(
+    `SELECT ops_service_id AS id FROM app.fin_txn WHERE booking_id = $1 AND ops_service_id IS NOT NULL AND kind IN ('SUPPLIER_PAY', 'GUIDE_SPEND') AND voided_at IS NULL
+     UNION SELECT l.ops_service_id FROM app.payment_request_line l JOIN app.payment_request r ON r.id = l.request_id WHERE l.booking_id = $1 AND l.ops_service_id IS NOT NULL AND r.status IN ('PENDING', 'ORDERED')`, [b.id])).map((x) => x.id));
   const plan = planOpsSync(next, prev, services, version, paid);
   for (const u of plan.update) await updateRow(q, "ops_service", u.id, nullable(u.patch));
   // Dòng Guide đổi ngày / bị bỏ → lịch phân công của guide theo cùng

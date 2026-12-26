@@ -4,7 +4,7 @@ import { InfoTip } from "@/components/info-tip";
 import { bookingQuoteUrl, bookingUrl } from "@/lib/trip-nav";
 import { quotesOfOwner } from "@/lib/domain/quote-owner";
 import { VAT_LABEL } from "@/lib/domain/labels";
-import { IMPORT_COST_DESCRIPTION, guideIdOf, isImportCostLine, payeeKey } from "@/lib/domain/suppliers";
+import { IMPORT_COST_DESCRIPTION, guideIdOf, isImportCostLine, payeeKey, supplierDueDate } from "@/lib/domain/suppliers";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { bankUnverified } from "@/lib/domain/supplier-alerts";
 import Link from "next/link";
@@ -136,6 +136,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const prepaid = prepaidFunds(d), cover = guideCover(d);
   const guideNote = guideAdvances(d.finTxns.filter((t) => t.bookingId === b.id)).filter(isUnsettled)
     .map((g) => `${d.resources.find((r) => r.id === g.resourceId)?.name ?? "Guide"} ${g.outstanding > 0 ? "còn giữ" : "chi quá, công ty nợ"} ${money(Math.abs(g.outstanding))}đ`).join(", ");
+  // Hoàn tất tour là khoá chi phí: nhắc phần tiền chưa xong với guide, NCC
+  const closeNotes = [guideNote && `Chưa quyết toán guide: ${guideNote}. Hoàn tất rồi thì thực chi của guide không sửa được chi phí nữa.`, f.supplierOver > 0.5 && `NCC còn phải hoàn ${money(f.supplierOver)}đ (dịch vụ đã huỷ / giảm giá sau khi trả). NCC không hoàn đủ thì ghi phần giữ lại thành Phí huỷ trước.`].filter(Boolean).join("\n");
   const myAssignments = d.assignments.filter((a) => a.bookingId === b.id);
   // Người đang phụ trách đã khoá / rời team vẫn hiện tên (không thì ô chọn hiện "Chưa phân công")
   const operators = d.users.filter((u) => isOpsTeam(u) || u.id === b.opsOwnerId).map((u) => ({ id: u.id, name: isOpsTeam(u) ? u.name : `${u.name} (không còn trong team Ops)` }));
@@ -169,7 +171,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         .map(({ s, left }) => ({
           serviceId: s.id, description: s.description, date: s.date, left, supplierKey: payeeKey(s)!,
           supplierName: s.supplierName ?? d.suppliers.find((x) => x.id === s.supplierId)?.name ?? "NCC",
-          bankUnverified: !!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? []), dueDate: s.depositDue,
+          bankUnverified: !!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? []), dueDate: supplierDueDate(d.suppliers.find((x) => x.id === s.supplierId), s.date ?? b.startDate, s.depositDue),
         }))
     : [];
   // Ngày điền sẵn khi thêm dịch vụ: khách sạn nối tiếp ngày trả phòng cuối, loại khác theo dòng cuối cùng loại; không vượt ngày về
@@ -255,7 +257,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
       status: (
         <>
           {s.selfBooked ? <Pill tone={s.status === "CANCELLED" ? "gray" : "green"}>{s.status === "CANCELLED" ? text : "Khách tự đặt"}</Pill>
-            : editable ? <StatusCell {...ref} status={s.status} tone={tone} text={text} holdUntil={s.holdUntil} depositDue={s.depositDue} />
+            : editable ? <StatusCell {...ref} status={s.status} tone={tone} text={text} holdUntil={s.holdUntil} depositDue={s.depositDue} paid={paid} />
             : <Pill tone={tone}>{text}</Pill>}
           {s.pendingAction && <div className="text-xs font-medium text-rose-700">{s.pendingAction === "CHANGE" ? "Cần đổi" : "Cần huỷ"}</div>}
           {s.depositDue && s.status !== "CANCELLED" && <div className={cn("text-xs", s.depositDue <= today && paid + covered + (requested.get(s.id) ?? 0) < amt ? "font-medium text-rose-700" : "text-muted-foreground")}>hạn cọc {fmtDate(s.depositDue)}</div>}
@@ -279,7 +281,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           <ServiceRowMenu
             bookingId={b.id} bookingNo={b.bookingNo} serviceId={s.id} label={s.description} today={today}
             copy={editable && !isImportCostLine(s) ? { hotel, dated: !!s.date } : undefined}
-            invoice={ops && s.status !== "CANCELLED" && !s.selfBooked ? { invoiceNo: s.invoiceNo, receivedAt: s.invoiceReceivedAt } : undefined}
+            invoice={(ops || canManageFinance(user)) && s.status !== "CANCELLED" && !s.selfBooked ? { invoiceNo: s.invoiceNo, receivedAt: s.invoiceReceivedAt } : undefined}
             pay={canManageFinance(user) && s.status !== "CANCELLED" && amt - paid - covered > 0.5 ? { due: amt - paid - covered, funds: payFunds(funds, prepaid, s.supplierId), methods: d.settings.paymentMethods, bankUnverified: !!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? []) } : undefined}
           />
         </>
@@ -294,7 +296,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           <PrintButton />
           {ops && b.opsStatus !== "NOT_SENT" && canChangeCode(user, b) && <ChangeCodeDialog bookingId={b.id} code={b.code} />}
           {ops && b.opsStatus === "IN_PROGRESS" && b.status !== "CANCELLED" && <ShiftTourDialog bookingId={b.id} start={b.startDate} />}
-          {ops && b.opsStatus === "IN_PROGRESS" && <CompleteOpsButton bookingId={b.id} ended={f.ended || b.status === "CANCELLED"} blocker={check.ok ? undefined : check.reason} warning={guideNote ? `Chưa quyết toán guide: ${guideNote}. Hoàn tất rồi thì thực chi của guide không sửa được chi phí nữa.` : undefined} />}
+          {ops && b.opsStatus === "IN_PROGRESS" && <CompleteOpsButton bookingId={b.id} ended={f.ended || b.status === "CANCELLED"} blocker={check.ok ? undefined : check.reason} warning={closeNotes || undefined} />}
           {ops && b.opsStatus === "COMPLETED" && <ReopenDialog bookingId={b.id} />}
         </PageActions>
         {importCost && b.opsStatus !== "COMPLETED" && (
@@ -338,7 +340,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                       <span className="text-muted-foreground"> · {fmtDate(s.date)}{s.supplierName ? ` · ${s.supplierName}` : ""}{det.version ? ` · Booking form v${det.version}` : ""}</span>
                       {changes.length > 0 && <div className="text-xs">{changes.join(" · ")}</div>}
                     </div>
-                    {editable && (s.pendingAction === "CHANGE" ? <ResolveChangeButton bookingId={b.id} serviceId={s.id} /> : <ResolveCancelButton bookingId={b.id} serviceId={s.id} description={s.description} />)}
+                    {editable && (s.pendingAction === "CHANGE" ? <ResolveChangeButton bookingId={b.id} serviceId={s.id} /> : <ResolveCancelButton bookingId={b.id} serviceId={s.id} description={s.description} paid={paidBySvc.get(s.id) ?? 0} />)}
                   </li>
                 );
               })}
