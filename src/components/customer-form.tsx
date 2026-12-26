@@ -25,6 +25,8 @@ export function useCustomerForm(init: { customer?: CustomerOption; name?: string
   const [match, setMatch] = useState<CustomerMatch | null>(init.match ?? null);
   /** Đã chọn dùng hồ sơ trùng / vẫn tạo mới */
   const [confirmed, setConfirmed] = useState(false);
+  /** Tên / SĐT / email trước khi chọn khách có sẵn */
+  const before = useRef({ name: init.name ?? "", phone: init.phone ?? "", email: init.email ?? "" });
   const last = useRef(contactKey(init.phone ?? "", init.email ?? ""));
 
   /** Tra lại khi SĐT / email đổi (rời ô, bấm gợi ý từ chat) */
@@ -37,19 +39,22 @@ export function useCustomerForm(init: { customer?: CustomerOption; name?: string
     if (last.current === key) setMatch(m);
   };
   const choose = (v: CustomerPick) => {
+    // Bỏ khách đang chọn: ô nào còn đúng như hồ sơ đó thì trả về chữ có trước khi chọn (SĐT của khách trước không dính sang khách sau)
+    const old = pick.kind === "existing" ? pick.customer : undefined;
+    const back = (cur: string, filled: string | undefined, was: string) => (old && filled && cur === filled ? was : cur);
+    const was = { name: back(name, old?.name, before.current.name), phone: back(phone, old?.phone, before.current.phone), email: back(email, old?.email, before.current.email) };
+    before.current = was;
     setPick(v);
     setConfirmed(false);
-    if (v.kind === "existing") {
-      setName(v.customer.name);
-      if (v.customer.phone) setPhone(v.customer.phone);
-      if (v.customer.email) setEmail(v.customer.email);
-      setNat((n) => ({ key: n.key + 1, value: v.customer.nationality }));
-      // Khách có sẵn vẫn cần biết ai đang theo
-      void check(v.customer.phone || phone, v.customer.email || email);
-    } else {
-      if (v.kind === "new" && v.name) setName(v.name);
-      void check();
-    }
+    const now = v.kind === "existing"
+      ? { name: v.customer.name, phone: v.customer.phone || was.phone, email: v.customer.email || was.email }
+      : { ...was, name: (v.kind === "new" && v.name) || was.name };
+    setName(now.name);
+    setPhone(now.phone);
+    setEmail(now.email);
+    if (v.kind === "existing" || old) setNat((n) => ({ key: n.key + 1, value: v.kind === "existing" ? v.customer.nationality : "" }));
+    // Khách có sẵn vẫn cần biết ai đang theo
+    void check(now.phone, now.email);
   };
   return { pick, choose, name, setName, phone, setPhone, email, setEmail, nat, match, confirmed, setConfirmed, check };
 }
@@ -122,7 +127,7 @@ function MatchNotice({ f, what, error, onLink, linking }: { f: CustomerForm; wha
           {m.trips.map((t) => (
             <li key={t.requestId} className="flex items-center justify-between gap-2 rounded-md bg-background/70 px-2 py-1 text-xs dark:bg-background/20">
               <span className="min-w-0">
-                {t.open && !t.mine && <><b>{t.sales ?? "Chưa chia sales"}</b> đang theo · </>}
+                {t.open && !t.mine && (t.sales ? <><b>{t.sales}</b> đang theo · </> : <>Chưa chia sales · </>)}
                 {t.open && t.mine && <>Bạn đang theo · </>}
                 {t.href ? <a href={t.href} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">{t.label}</a> : t.label}
               </span>

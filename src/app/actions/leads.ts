@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { audit, db, getUser } from "@/lib/data/repo";
 import { insertRow } from "@/lib/data/rows";
-import { ChatTaken, attachChat, attachSamePerson } from "@/lib/data/chat-writes";
+import { ChatTaken, attachChat, attachSamePerson, lockPersonChats } from "@/lib/data/chat-writes";
 import { notifyRequestAssigned, notifySharedCustomer } from "@/lib/data/trip-notify";
 import { sql } from "@/lib/data/sql";
 import { buildTourCode, findRequestByRef, salesTag } from "@/lib/domain/code";
@@ -89,7 +89,8 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
   let clash: ReturnType<typeof conflictNotice> = {};
   const made = await s.tx(async (q) => {
     // Khoá hội thoại: chỉ tạo khi còn Mới / Đã bỏ qua (chống bấm 2 lần / 2 người cùng xử lý)
-    const [conv] = await q("SELECT id FROM app.chat_conversation WHERE id = $1::uuid AND status IN ('NEW','IGNORED') FOR UPDATE", [conversationId]);
+    await lockPersonChats(q, conversationId);
+    const [conv] = await q("SELECT id FROM app.chat_conversation WHERE id = $1::uuid AND status IN ('NEW','IGNORED')", [conversationId]);
     if (!conv) throw new ChatTaken();
     const { nationality, ...rest } = v;
     const cus = await resolveCustomer(q, d.customers, { name: v.customerName, phone: v.phone, email: v.email, nationality }, choice);
@@ -136,6 +137,7 @@ export async function linkChatToRequest(conversationId: string, requestRef: stri
   if (!r || !canLinkChat(user, r, r.bookingId ? d.bookings.find((b) => b.id === r.bookingId) : undefined)) return { error: `Không tìm thấy request "${ref}"` };
   let reopened = false;
   const done = await (await sql()).tx(async (q) => {
+    await lockPersonChats(q, conversationId);
     const chat = await attachChat(q, user, { conversationId, requestId: r.id, status: "LINKED", from: "OPEN", fill: "all" });
     await attachSamePerson(q, user, conversationId, r.id);
     const now = await lockRequest(q, r.id);

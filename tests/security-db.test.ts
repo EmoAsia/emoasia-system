@@ -8,6 +8,7 @@ vi.mock("next/navigation", () => ({ redirect: (u: string) => { throw new Error(`
 import GuideSheetPage from "@/app/g/[token]/page";
 import VoucherPage from "@/app/v/[token]/page";
 import * as C from "@/app/actions/chat-link";
+import { saveGuideTxn } from "@/app/actions/finance";
 import { supplierRespond } from "@/app/actions/ops";
 import { createBookingLink, revokeBookingLink } from "@/app/actions/ops-docs";
 import { quickPayContext } from "@/app/actions/quick";
@@ -185,6 +186,17 @@ describe("tài khoản ngân hàng NCC", () => {
     expect((await save("javascript:alert(1)")).fieldErrors).toHaveProperty("fileUrl");
     expect(await save("https://example.com/hd.pdf")).toEqual({ ok: true });
   });
+});
+
+it("tiền guide: điều hành không tự ghi hoàn ứng vào quỹ; không ai ghi quá số guide đang giữ", async () => {
+  const d = await db(), b = await booking(), guide = d.resources.find((r) => r.kind === "GUIDE")!.id, fund = d.finAccounts.find((a) => a.active)!.id;
+  const save = (u: User, kind: string, amount: string) => as(u, () => saveGuideTxn(b, {}, fd({ kind, date: T, resourceId: guide, accountId: fund, amount })));
+  expect(await save(U.acc, "GUIDE_ADVANCE", "5000000")).toEqual({ ok: true });
+  expect((await save(U.ops, "GUIDE_RETURN", "1000000")).error).toContain("Kế toán");
+  expect(await save(U.ops, "GUIDE_SPEND", "9000000")).toHaveProperty("fieldErrors.amount");
+  expect(await save(U.ops, "GUIDE_SPEND", "3000000")).toEqual({ ok: true });
+  expect(await save(U.acc, "GUIDE_RETURN", "2500000")).toHaveProperty("fieldErrors.amount");
+  expect(await save(U.acc, "GUIDE_RETURN", "2000000")).toEqual({ ok: true });
 });
 
 it("Ghi tiền khách về: người không ghi được khoản nào thì không nhận danh sách quỹ", async () => {

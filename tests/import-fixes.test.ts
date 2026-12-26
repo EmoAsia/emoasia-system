@@ -188,9 +188,15 @@ describe("request / booking: nhập lại, ghép, tiền tệ", () => {
     const p = planTripImport({ REQUESTS: sheet([{ code: "N-1", received_at: "2026-11-01", customer_name: "Zed Khác", phone: "+84 917 000 1111" }]) }, existing(), TODAY);
     expect(p.ops.customers).toHaveLength(1);
   });
-  it("đổi ngày đến → nhắc dịch vụ không dời theo", () => {
+  it("đổi ngày đến: báo dịch vụ giữ ngày hay dời theo; tour hoàn tất trong app giữ nguyên ngày, giá", () => {
     const svc = { id: "cccccccc-1", bookingId: "b1", category: "HOTEL", description: "H", date: "2026-12-10", unitPrice: 1, quantity: 1, status: "BOOKED" } as OpsService;
-    expect(warns(planTripImport({ BOOKINGS: sheet([{ code: BK.code, start_date: "2026-12-11" }]) }, existing({ services: [svc] }), TODAY))).toMatch(/không dời/);
+    const plan = (row: Record<string, string>, b: Partial<Booking> = {}) => planTripImport({ BOOKINGS: sheet([{ code: BK.code, ...row }]) }, existing({ services: [svc], bookings: [{ ...BK, ...b }] }), TODAY);
+    expect(warns(plan({ start_date: "2026-12-11" }))).toMatch(/dịch vụ giữ ngày cũ/);
+    expect(warns(plan({ start_date: "2026-12-11", end_date: "2026-12-20" }))).toMatch(/dời theo/);
+    const p = plan({ start_date: "2026-12-11", land_tour_vn: "99000000", note: "x" }, { opsStatus: "COMPLETED", closeSnapshot: {} as Booking["closeSnapshot"] });
+    expect(warns(p)).toMatch(/Tour đã hoàn tất.*giữ nguyên ngày/);
+    expect(p.ops.bookings[0].values).toEqual({ note: "x" });
+    expect(p.tabs.BOOKINGS!.changes[0].fields?.map((x) => x.field)).toEqual(["note"]);
   });
   it("import không khôi phục booking huỷ: giữ trạng thái, báo làm trong app", () => {
     const old = { ...BK, id: "b0", bookingNo: "EA26-0001", status: "CANCELLED" as const };

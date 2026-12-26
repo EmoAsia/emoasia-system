@@ -78,6 +78,14 @@ describe("SĐT trong tin: không nhầm ngày đi / ngân sách", () => {
     expect(findPhones("84 912 345 678")).toEqual(["84912345678"]);
     expect(findPhones("+45 12.34.56.78")).toEqual(["+4512345678"]);
   });
+  it("số người, giờ, ngày đứng ngay sau SĐT không dính vào số; 2 số cạnh nhau tách riêng", () => {
+    const au = ["+61412555018"];
+    for (const t of ["+61 412 555 018\n2 adults 1 kid", "my whatsapp +61412555018 2 adults", "+61 412 555 018 (4 pax)", "+61 412 555 018. 2 people", "+61 412 555 018 10am", "+61 412 555 018 10:30", "+61 412 555 018 14 May 2027", "+61412555018 12/2027", "+61 412 555 018 2-3 người", "15 days +61 412 555 018"])
+      expect(findPhones(t), t).toEqual(au);
+    for (const t of ["0912345678 - 0987654321", "0912345678 0987654321", "0912 345 678 / 0987 654 321", "0912345678\n0987654321"]) expect(findPhones(t), t).toEqual(["0912345678", "0987654321"]);
+    expect(findPhones("+33 6 12 34 56 78 whatsapp")).toEqual(["+33612345678"]);
+    expect(findPhones("+1 (415) 555-0100")).toEqual(["+14155550100"]);
+  });
   it("nhiều số: ưu tiên số có mã nước", () => {
     expect(bestPhone(["0912345678", "+447700900999"])).toBe("+447700900999");
     expect(bestPhone(["0912345678"])).toBe("0912345678");

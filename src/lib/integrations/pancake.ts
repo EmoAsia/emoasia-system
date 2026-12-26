@@ -98,7 +98,8 @@ export function pancakeTime(v: unknown, fallback = new Date().toISOString()): st
   return Number.isNaN(d.getTime()) ? fallback : d.toISOString();
 }
 
-const PHONE_RE = /(?:\+?\d[\d\s.\-()]{7,16}\d)/g;
+/** 9–15 chữ số, ngăn cách tối đa 3 ký tự; không cắt giữa một dãy số ("0912345678 - 0987654321" là 2 số) */
+const PHONE_RE = /(?<!\d)\+?\d(?:[ \u00a0.\-()]{0,3}\d){8,14}(?!\d)/g;
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 
 /** Chuẩn hoá SĐT: giữ + đầu, bỏ ký tự ngăn cách và "(0)" sau mã nước; 9–15 chữ số */
@@ -109,10 +110,16 @@ export function normalizePhone(raw: string): string | null {
   return (plus ? "+" : "") + digits;
 }
 
-/** Ngày tháng và số tiền trong tin: bỏ trước khi dò SĐT ("25.12.2026 - 05.01.2027", "45.000.000 - 50.000.000 VND" ghép lại dài đúng như SĐT) */
+/** Từ đứng sau một con số không phải SĐT: "+61 412 555 018 2 adults", "0912 345 678 10am", "… 12 Jan" */
+const UNIT = "adults?|pax|people|persons?|kids?|child(?:ren)?|guests?|travell?ers?|infants?|bab(?:y|ies)|of\\s+us|days?|nights?|weeks?|months?|years?|yrs?|rooms?|am|pm|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|người|nguoi|khách|khach|bé|trẻ|tuổi|tuoi|ngày|ngay|đêm|dem|tháng|thang|phòng|phong";
+
+/** Ngày tháng, giờ, số lượng, số tiền trong tin: bỏ trước khi dò SĐT ("25.12.2026 - 05.01.2027", "45.000.000 - 50.000.000 VND" ghép lại dài đúng như SĐT) */
 const NOT_PHONE = [
   /(?<![\d+])(?:19|20)\d{2}[-./](?:0?[1-9]|1[0-2])[-./](?:[12]\d|3[01]|0?[1-9])(?!\d)/g,
   /(?<![\d+][-./]?)(?:[12]\d|3[01]|0?[1-9])[-./](?:[12]\d|3[01]|0?[1-9])[-./](?:20)?\d{2}(?![-./]?\d)/g,
+  // "24/12", "12/2027", "10:30"
+  /(?<![\d+])\d{1,2}(?:\/(?:\d{1,2}|20\d{2})|[:h]\d{2})(?![\d/])/g,
+  new RegExp(`(?<![\\d+])\\d{1,2}(?:\\s*[-–]\\s*\\d{1,2})?\\s*(?:${UNIT})(?![\\p{L}\\d])`, "giu"),
   // Tiền có ký hiệu trước / sau
   /(?:[$€£₫]|\b(?:usd|vnd|eur|aud))\s*\d[\d.,]*/gi,
   /(?<![\d+])\d[\d.,]*\s*(?:[$€£₫đ]|(?:usd|vnđ|vnd|eur|aud|triệu|tr|k|million|mil)(?![\p{L}]))/giu,
@@ -123,7 +130,7 @@ const NOT_PHONE = [
 /** SĐT trong 1 đoạn chữ. Số không có dấu + chỉ nhận khi bắt đầu bằng 0 hoặc dài 9–12 số (mã đơn, mã quảng cáo… dài hơn) */
 export function findPhones(text?: string | null): string[] {
   if (!text) return [];
-  const clean = NOT_PHONE.reduce((t, re) => t.replace(re, " | "), text);
+  const clean = NOT_PHONE.reduce((t, re) => t.replace(re, " | "), text.replace(/\(0\)/g, "").replace(/\s*[\r\n]+\s*/g, " | "));
   const out = new Set<string>();
   for (const m of clean.match(PHONE_RE) ?? []) {
     // "10-20 2027 5 pax": cụm có năm đứng riêng, mở đầu bằng số ngày

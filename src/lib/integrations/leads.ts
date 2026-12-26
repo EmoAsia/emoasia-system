@@ -65,8 +65,10 @@ const AFTER_TOUR_DAYS = 14;
 export const TRIP_OPEN = (at: string) =>
   `(r.status <> 'LOST' AND (b.id IS NULL OR (b.status <> 'CANCELLED' AND b.end_date >= (${at} AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - ${AFTER_TOUR_DAYS})))`;
 
+/** Chat đã gắn chuyến mà khách nhắn lâu hơn chừng này ngày thì thôi coi là chờ: thường đã trả lời qua WhatsApp / email */
+const AWAIT_DAYS = 14;
 /** Điều kiện SQL: khách nhắn cuối mà chưa ai trả lời — hội thoại Mới, hoặc đã gắn chuyến còn chạy */
-const AWAITING = `(c.status <> 'IGNORED' AND c.last_customer_message_at > COALESCE(c.last_reply_at, '-infinity') AND (c.status = 'NEW' OR (r.id IS NOT NULL AND ${TRIP_OPEN("now()")})))`;
+const AWAITING = `(c.status <> 'IGNORED' AND c.last_customer_message_at > COALESCE(c.last_reply_at, '-infinity') AND (c.status = 'NEW' OR (r.id IS NOT NULL AND c.last_customer_message_at > now() - interval '${AWAIT_DAYS} days' AND ${TRIP_OPEN("now()")})))`;
 /** Chờ quá 2 giờ — số hiện ở Dashboard, đầu danh sách và bộ lọc ?wait=1 là một */
 const WAITING = `(${AWAITING} AND c.last_customer_message_at < now() - interval '2 hours')`;
 const FROM = `app.chat_conversation c LEFT JOIN app.request r ON r.id = c.request_id LEFT JOIN app.booking b ON b.id = r.booking_id`;
@@ -121,10 +123,10 @@ export async function listChatLeads(f: { status?: ChatLeadStatus | "ALL" | "DONE
   if (rows.length === 0) return [];
   const [staff, ads, tagMap] = await Promise.all([pancakeStaffMap(), adInfoMap(rows.map((r) => str(r.ad_id))), pancakeTagMap()]);
   const msgs = await s.query(
-    `SELECT conversation_id, from_customer, sender_name, body, (attachments IS NOT NULL AND attachments <> '[]'::jsonb) AS has_att, ${ts("sent_at")} AS sent_at
-       FROM (SELECT m.*, row_number() OVER (PARTITION BY m.conversation_id ORDER BY m.sent_at DESC) AS rn
+    `SELECT conversation_id, from_customer, sender_name, body, (attachments IS NOT NULL AND attachments <> '[]'::jsonb) AS has_att, ${ts("x.sent_at")} AS sent_at
+       FROM (SELECT m.*, row_number() OVER (PARTITION BY m.conversation_id ORDER BY m.sent_at DESC, m.id DESC) AS rn
                FROM app.chat_message m WHERE m.conversation_id = ANY($1::uuid[])) x
-      WHERE rn <= 8 ORDER BY sent_at`,
+      WHERE rn <= 8 ORDER BY x.sent_at, x.id`,
     [rows.map((r) => r.id)],
   );
   const msgsOf = new Map<unknown, typeof msgs>();
