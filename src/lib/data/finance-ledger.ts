@@ -20,7 +20,7 @@ export interface LedgerFilter {
 }
 
 /** Tiền thật vào / ra mà chưa ghi quỹ (guide chi từ tạm ứng, khoản đang chờ xác nhận thì chưa có quỹ là đúng) */
-export const noFund = (t: FinTxn) => isLive(t) && !t.accountId && t.kind !== "GUIDE_SPEND";
+export const noFund = (t: FinTxn) => isLive(t) && !t.accountId && t.kind !== "GUIDE_SPEND" && !(t.kind === "CUSTOMER_IN" && t.resourceId);
 
 export function parseLedgerFilter(sp: Record<string, string | string[] | undefined>, thisMonth: string): LedgerFilter {
   const one = (k: string) => (Array.isArray(sp[k]) ? sp[k]![0] : (sp[k] as string | undefined)) || undefined;

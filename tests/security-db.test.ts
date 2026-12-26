@@ -8,7 +8,7 @@ vi.mock("next/navigation", () => ({ redirect: (u: string) => { throw new Error(`
 import GuideSheetPage from "@/app/g/[token]/page";
 import VoucherPage from "@/app/v/[token]/page";
 import * as C from "@/app/actions/chat-link";
-import { saveGuideTxn } from "@/app/actions/finance";
+import { advanceGuide, settleGuide } from "@/app/actions/guide-settle";
 import { supplierRespond } from "@/app/actions/ops";
 import { createBookingLink, revokeBookingLink } from "@/app/actions/ops-docs";
 import { quickPayContext } from "@/app/actions/quick";
@@ -188,15 +188,15 @@ describe("tài khoản ngân hàng NCC", () => {
   });
 });
 
-it("tiền guide: điều hành không tự ghi hoàn ứng vào quỹ; không ai ghi quá số guide đang giữ", async () => {
-  const d = await db(), b = await booking(), guide = d.resources.find((r) => r.kind === "GUIDE")!.id, fund = d.finAccounts.find((a) => a.active)!.id;
-  const save = (u: User, kind: string, amount: string) => as(u, () => saveGuideTxn(b, {}, fd({ kind, date: T, resourceId: guide, accountId: fund, amount })));
-  expect(await save(U.acc, "GUIDE_ADVANCE", "5000000")).toEqual({ ok: true });
-  expect((await save(U.ops, "GUIDE_RETURN", "1000000")).error).toContain("Kế toán");
-  expect(await save(U.ops, "GUIDE_SPEND", "9000000")).toHaveProperty("fieldErrors.amount");
-  expect(await save(U.ops, "GUIDE_SPEND", "3000000")).toEqual({ ok: true });
-  expect(await save(U.acc, "GUIDE_RETURN", "2500000")).toHaveProperty("fieldErrors.amount");
-  expect(await save(U.acc, "GUIDE_RETURN", "2000000")).toEqual({ ok: true });
+it("tiền guide: điều hành ghi hoàn ứng thì chờ Kế toán xác nhận, chưa vào quỹ; không ai ghi quá số guide đang giữ", async () => {
+  const d = await db(), b = await booking(), guide = d.resources.find((r) => r.kind === "GUIDE")!.id, accountId = d.finAccounts.find((a) => a.active)!.id;
+  const back = (u: User, held: number, amount: number) => as(u, () => settleGuide(b, guide, { date: T, held, items: [], extras: [], giveBack: { amount, accountId } }));
+  expect(await as(U.acc, () => advanceGuide(b, {}, fd({ resourceId: guide, amount: "5000000", accountId })))).toEqual({ ok: true });
+  expect((await back(U.ops, 5_000_000, 9_000_000)).error).toContain("còn giữ");
+  expect(await back(U.ops, 5_000_000, 1_000_000)).toEqual({ ok: true });
+  expect((await db()).finTxns.filter((t) => t.bookingId === b && t.kind === "GUIDE_RETURN").map((t) => t.needsConfirm)).toEqual([true]);
+  expect((await back(U.acc, 5_000_000, 4_500_000)).error).toContain("còn giữ"); // trừ cả khoản đang chờ
+  expect(await back(U.acc, 5_000_000, 4_000_000)).toEqual({ ok: true });
 });
 
 it("Ghi tiền khách về: người không ghi được khoản nào thì không nhận danh sách quỹ", async () => {

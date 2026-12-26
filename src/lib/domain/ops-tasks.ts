@@ -3,10 +3,10 @@ import { nightGaps, type SupplierDeadline } from "./ops";
 import type { Booking, ISODate, OpsService } from "./types";
 
 /** Việc cần làm của điều hành ở trang chủ — mỗi tour mỗi loại việc 1 dòng, gấp nhất lên đầu. */
-export type OpsTaskKind = "HOLD" | "DEPOSIT" | "PENDING_ACTION" | "CANCEL" | "DECLINED" | "UNCONFIRMED" | "NIGHT" | "RECONFIRM" | "REJECTED" | "UNSENT" | "NO_REPLY" | "TODO" | "COMPLETE";
+export type OpsTaskKind = "HOLD" | "DEPOSIT" | "PENDING_ACTION" | "CANCEL" | "DECLINED" | "UNCONFIRMED" | "NIGHT" | "RECONFIRM" | "REJECTED" | "UNSENT" | "NO_REPLY" | "TODO" | "GUIDE" | "COMPLETE";
 export const OPS_TASK_LABEL: Record<OpsTaskKind, string> = {
   HOLD: "Hết giữ chỗ", DEPOSIT: "Hạn trả NCC", PENDING_ACTION: "Cần đổi / huỷ", CANCEL: "Booking huỷ", DECLINED: "NCC từ chối", UNCONFIRMED: "Chưa xác nhận", NIGHT: "Thiếu chỗ nghỉ", RECONFIRM: "Chốt lại NCC",
-  REJECTED: "Kế toán từ chối", UNSENT: "Chưa gửi NCC", NO_REPLY: "NCC chưa trả lời", TODO: "Việc còn lại", COMPLETE: "Chưa hoàn tất",
+  REJECTED: "Kế toán từ chối", UNSENT: "Chưa gửi NCC", NO_REPLY: "NCC chưa trả lời", TODO: "Việc còn lại", GUIDE: "Quyết toán guide", COMPLETE: "Chưa hoàn tất",
 };
 export interface OpsTask {
   kind: OpsTaskKind;
@@ -18,6 +18,8 @@ export interface OpsTask {
   date: ISODate;
   /** Số ngày tới mốc (âm = đã qua) */
   left: number;
+  /** Mở thẳng chỗ xử lý (trống = Phiếu điều tour) */
+  href?: string;
   /** Booking đã huỷ: mốc là ngày huỷ */
   cancelled?: boolean;
 }
@@ -30,14 +32,17 @@ const UNSENT_DAYS = 2, NO_REPLY_DAYS = 2;
 const CONFIRM_DAYS = 7, NIGHT_DAYS = 14, RECONFIRM_DAYS = 3;
 const RECONFIRM: readonly string[] = ["HOTEL", "TRANSPORT", "GUIDE"];
 /** Việc gấp lên đầu, việc theo dõi sau, thủ tục sau tour xuống cuối; cùng hạng thì theo mốc gần nhất */
-const rank = (t: OpsTask) => (t.kind === "COMPLETE" ? 2 : t.kind === "UNSENT" || t.kind === "NO_REPLY" || t.kind === "TODO" ? 1 : 0);
+const rank = (t: OpsTask) => (t.kind === "COMPLETE" || t.kind === "GUIDE" ? 2 : t.kind === "UNSENT" || t.kind === "NO_REPLY" || t.kind === "TODO" ? 1 : 0);
 
-export function opsTasks(tours: { booking: B; services: OpsService[]; deadlines: SupplierDeadline[]; /** Đề nghị thanh toán Kế toán từ chối, chưa gửi lại */ rejected?: string[] }[], today: ISODate): OpsTask[] {
+export function opsTasks(tours: { booking: B; services: OpsService[]; deadlines: SupplierDeadline[]; /** Tiền từng guide chưa quyết toán (+ còn giữ, − công ty nợ) */ guides?: { id: string; name: string; amount: number }[]; /** Đề nghị thanh toán Kế toán từ chối, chưa gửi lại */ rejected?: string[] }[], today: ISODate): OpsTask[] {
   const out: OpsTask[] = [];
-  for (const { booking: b, services, deadlines, rejected = [] } of tours) {
+  for (const { booking: b, services, deadlines, guides = [], rejected = [] } of tours) {
+    const add = (kind: OpsTaskKind, date: ISODate, detail: string, href?: string) =>
+      out.push({ kind, bookingId: b.id, customerName: b.customerName, bookingNo: b.bookingNo, detail, date, left: diffDays(today, date), ...(href ? { href } : {}), ...(b.status === "CANCELLED" ? { cancelled: true } : {}) });
+    // Tour đã về (kể cả đã hoàn tất) hoặc đã huỷ mà guide chưa trả lại tiền / công ty chưa chi bù
+    if (guides.length && (b.endDate <= today || b.status === "CANCELLED"))
+      add("GUIDE", b.endDate, guides.map((g) => `${g.name} · ${g.amount > 0 ? "còn giữ" : "công ty nợ"} ${Math.round(Math.abs(g.amount)).toLocaleString("vi-VN")}đ`).join(", "), guides.length === 1 ? `/bookings/${b.id}/costs/guide/${guides[0].id}` : `/bookings/${b.id}/costs`);
     if (b.opsStatus !== "IN_PROGRESS") continue;
-    const add = (kind: OpsTaskKind, date: ISODate, detail: string) =>
-      out.push({ kind, bookingId: b.id, customerName: b.customerName, bookingNo: b.bookingNo, detail, date, left: diffDays(today, date), ...(b.status === "CANCELLED" ? { cancelled: true } : {}) });
     const list = (xs: string[]) => [...new Set(xs)].slice(0, 3).join(", ") + (new Set(xs).size > 3 ? ` +${new Set(xs).size - 3}` : "");
     // Booking huỷ: chỉ còn việc huỷ với NCC (gấp — càng muộn phí huỷ càng cao), xong thì hoàn tất để khoá số
     if (b.status === "CANCELLED") {

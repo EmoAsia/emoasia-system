@@ -41,7 +41,7 @@ const bk = (p: Partial<Booking>): Booking => ({
 });
 const fin = (p: Partial<BookingFinance>): BookingFinance => ({
   price: 100, revenue: 100, awaiting: 0, refundDue: 0, cost: 0, profit: 100, marginPct: 100, minMargin: 17, marginFlag: null, paid: 0, receivable: 100, dues: [], overpaid: 0, overdue: 0, credited: 0, fxDiff: 0, holding: 0,
-  supplierPaid: 0, supplierDue: 0, ended: false, pendingServices: 0, ...p,
+  supplierPaid: 0, supplierDue: 0, supplierOver: 0, ended: false, pendingServices: 0, ...p,
 });
 
 describe("việc hôm nay", () => {

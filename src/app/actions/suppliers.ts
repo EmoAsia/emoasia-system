@@ -76,6 +76,7 @@ export async function saveSupplier(id: string | undefined, _: ActionState, form:
   let sid = id;
   if (id) {
     await updateRow(q, "supplier", id, row);
+    if (old!.name !== v.name) await q("UPDATE app.fin_account SET name = 'Trả trước · ' || $2 WHERE supplier_id = $1 AND NOT EXISTS (SELECT 1 FROM app.fin_account a WHERE a.supplier_id IS DISTINCT FROM $1 AND lower(a.name) = lower('Trả trước · ' || $2))", [id, v.name]);
     await audit(user.id, "supplier", id, "update", { name: v.name, ...(old!.code !== code ? { code: [old!.code, code] } : {}), ...(old!.status !== status ? { status: [old!.status, status] } : {}) });
   } else {
     sid = await insertRow(q, "supplier", { ...row, createdById: user.id });

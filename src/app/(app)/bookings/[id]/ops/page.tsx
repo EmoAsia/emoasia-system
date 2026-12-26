@@ -23,8 +23,9 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { bookingView, db, getBooking, usersMap } from "@/lib/data/repo";
 import { docLinkUntil } from "@/lib/booking-docs";
 import { addDays, diffDays, fmtDate, todayISO, vnDay } from "@/lib/domain/dates";
-import { canCompleteOps, serviceAmount, unpriced } from "@/lib/domain/finance";
-import { fundOptions } from "@/lib/data/funds";
+import { canCompleteOps, overpaidOf, serviceAmount, unpriced } from "@/lib/domain/finance";
+import { fundOptionsOf, payFunds, prepaidFunds } from "@/lib/data/funds";
+import { guideAdvances, guideCover, isUnsettled } from "@/lib/domain/finance/guide";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
 import { SERVICE_CATEGORIES } from "@/lib/domain/types";
 import { money, pct } from "@/lib/format";
@@ -140,7 +141,10 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const todo = services.filter((s) => s.pendingAction && s.status !== "CANCELLED");
   const cancelIds = todo.filter((s) => s.pendingAction === "CANCEL").map((s) => s.id);
   const canPay = ops || canManageFinance(user);
-  const funds = canPay ? await fundOptions() : undefined;
+  const funds = canPay ? fundOptionsOf(d) : undefined;
+  const prepaid = prepaidFunds(d), cover = guideCover(d);
+  const guideNote = guideAdvances(d.finTxns.filter((t) => t.bookingId === b.id)).filter(isUnsettled)
+    .map((g) => `${d.resources.find((r) => r.id === g.resourceId)?.name ?? "Guide"} ${g.outstanding > 0 ? "còn giữ" : "chi quá, công ty nợ"} ${money(Math.abs(g.outstanding))}đ`).join(", ");
   const myAssignments = d.assignments.filter((a) => a.bookingId === b.id);
   // Người đang phụ trách đã khoá / rời team vẫn hiện tên (không thì ô chọn hiện "Chưa phân công")
   const operators = d.users.filter((u) => isOpsTeam(u) || u.id === b.opsOwnerId).map((u) => ({ id: u.id, name: isOpsTeam(u) ? u.name : `${u.name} (không còn trong team Ops)` }));
@@ -172,7 +176,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
     ? liveServices
         // Đang Cần huỷ: chưa biết phí, đợi huỷ xong rồi đề nghị trả dòng Phí huỷ
         .filter((s) => payeeKey(s) && s.pendingAction !== "CANCEL")
-        .map((s) => ({ s, left: serviceAmount(s) - (paidBySvc.get(s.id) ?? 0) - (requested.get(s.id) ?? 0) }))
+        .map((s) => ({ s, left: serviceAmount(s) - (paidBySvc.get(s.id) ?? 0) - (cover.get(s.id) ?? 0) - (requested.get(s.id) ?? 0) }))
         .filter((x) => x.left > 0.5)
         .map(({ s, left }) => ({
           serviceId: s.id, description: s.description, date: s.date, left, supplierKey: payeeKey(s)!,
@@ -207,7 +211,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
     const ref = { bookingId: b.id, serviceId: s.id, label: s.description };
     const dayNo = s.date ? diffDays(b.startDate, s.date) + 1 : 0;
     const amt = serviceAmount(s);
-    const paid = paidBySvc.get(s.id) ?? 0;
+    const paid = paidBySvc.get(s.id) ?? 0, covered = cover.get(s.id) ?? 0, over = overpaidOf(s, paid);
     const st = serviceRequestState(s.id, pr.requests, pr.lines);
     const hotel = s.category === "HOTEL";
     const rooms = hotelRooms(s);
@@ -278,16 +282,17 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             : <Pill tone={tone}>{text}</Pill>}
           {s.pendingAction && <div className="text-xs font-medium text-rose-700">{s.pendingAction === "CHANGE" ? "Cần đổi" : "Cần huỷ"}</div>}
           {s.reconfirmedAt && s.status === "BOOKED" && <div className="text-xs text-emerald-700">✓ Chốt lại {fmtDate(vnDay(s.reconfirmedAt)).slice(0, 5)}</div>}
-          {s.depositDue && s.status !== "CANCELLED" && <div className={cn("text-xs", s.depositDue <= today && paid + (requested.get(s.id) ?? 0) < amt ? "font-medium text-rose-700" : "text-muted-foreground")}>hạn cọc {fmtDate(s.depositDue)}</div>}
+          {s.depositDue && s.status !== "CANCELLED" && <div className={cn("text-xs", s.depositDue <= today && paid + covered + (requested.get(s.id) ?? 0) < amt ? "font-medium text-rose-700" : "text-muted-foreground")}>hạn cọc {fmtDate(s.depositDue)}</div>}
           {s.supplierNote && <div className="max-w-40 text-xs whitespace-normal italic text-muted-foreground">“{s.supplierNote}”</div>}
         </>
       ),
-      hasPay: paid > 0 || (!!st && st.status !== "PAID"),
+      hasPay: paid > 0 || covered > 0.5 || (!!st && st.status !== "PAID"),
       pay: (
         <>
-          {paid > 0 && (paid >= amt ? <div className="text-emerald-700" title={`Đã chi ${money(paid)}`}>✓ Đã chi</div> : <div>Đã chi {money(paid)}</div>)}
+          {over > 0 ? <div className="text-amber-700">NCC phải hoàn {money(over)}</div> : paid > 0 && (paid >= amt ? <div className="text-emerald-700" title={`Đã chi ${money(paid)}`}>✓ Đã chi</div> : <div>Đã chi {money(paid)}</div>)}
           {st && st.status !== "PAID" && <div className={cn("text-xs", st.status === "REJECTED" ? "text-rose-700" : "text-amber-700")} title={st.reason}>{PAY_REQ_STATUS_LABEL[st.status]}{st.status !== "REJECTED" && ` · ${money(st.amount)}`}</div>}
-          {!paid && !(st && st.status !== "PAID") && <span className="text-muted-foreground">—</span>}
+          {covered > 0.5 && <div className="text-xs text-sky-700" title="Guide đang giữ tiền cho khoản này, chờ quyết toán guide">Guide giữ {money(covered)}</div>}
+          {!paid && covered <= 0.5 && !(st && st.status !== "PAID") && <span className="text-muted-foreground">—</span>}
         </>
       ),
       // Trên dòng chỉ Sửa · Xoá; thao tác khác (đề nghị TT, trả NCC, hoá đơn) trong ⋯
@@ -300,7 +305,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             send={editable ? sendProps(s) : undefined}
             copy={editable && !isImportCostLine(s) ? { hotel, dated: !!s.date } : undefined}
             invoice={ops && s.status !== "CANCELLED" && !s.selfBooked ? { invoiceNo: s.invoiceNo, receivedAt: s.invoiceReceivedAt } : undefined}
-            pay={canManageFinance(user) && s.status !== "CANCELLED" && paid < amt ? { due: amt - paid, funds, methods: d.settings.paymentMethods, bankUnverified: !!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? []) } : undefined}
+            pay={canManageFinance(user) && s.status !== "CANCELLED" && amt - paid - covered > 0.5 ? { due: amt - paid - covered, funds: payFunds(funds, prepaid, s.supplierId), methods: d.settings.paymentMethods, bankUnverified: !!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? []) } : undefined}
           />
         </>
       ),
@@ -314,7 +319,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           <PrintButton />
           {ops && b.opsStatus !== "NOT_SENT" && canChangeCode(user, b) && <ChangeCodeDialog bookingId={b.id} code={b.code} />}
           {ops && b.opsStatus === "IN_PROGRESS" && b.status !== "CANCELLED" && <ShiftTourDialog bookingId={b.id} start={b.startDate} />}
-          {ops && b.opsStatus === "IN_PROGRESS" && <CompleteOpsButton bookingId={b.id} ended={f.ended || b.status === "CANCELLED"} blocker={check.ok ? undefined : check.reason} sum={{ revenue: f.revenue, cost: f.cost, profit: showProfit ? f.profit : undefined, supplierDue: f.supplierDue, receivable: f.receivable, zero: check.zero }} />}
+          {ops && b.opsStatus === "IN_PROGRESS" && <CompleteOpsButton bookingId={b.id} ended={f.ended || b.status === "CANCELLED"} blocker={check.ok ? undefined : check.reason} warning={guideNote ? `Chưa quyết toán guide: ${guideNote}. Hoàn tất rồi thì thực chi của guide không sửa được chi phí nữa.` : undefined} sum={{ revenue: f.revenue, cost: f.cost, profit: showProfit ? f.profit : undefined, supplierDue: f.supplierDue, receivable: f.receivable, zero: check.zero }} />}
           {ops && b.opsStatus === "COMPLETED" && <ReopenDialog bookingId={b.id} />}
         </PageActions>
         {importCost && b.opsStatus !== "COMPLETED" && (

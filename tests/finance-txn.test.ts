@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { allocateTotal, inTourReport, monthEnd, monthlyReport, tourMonth, tourProfit } from "@/lib/domain/finance/reports";
-import { fundBalances, guideAdvances, ledgerRows, toPayments, toSupplierPayments } from "@/lib/domain/finance/txn";
+import { guideAdvances } from "@/lib/domain/finance/guide";
+import { fundBalances, ledgerRows, toPayments, toSupplierPayments } from "@/lib/domain/finance/txn";
 import type { FinAccount, FinCategory, FinTxn } from "@/lib/domain/finance/types";
 import type { Booking } from "@/lib/domain/types";
 
@@ -52,7 +53,7 @@ describe("số dư quỹ", () => {
     expect(fundBalances([a], txns, 25_500, "2026-11-02")[0].balance).toBe(1500);
   });
   it("tạm ứng guide còn giữ", () => {
-    expect(guideAdvances(txns)).toEqual([{ resourceId: "g", bookingId: undefined, advance: 100, spend: 60, returned: 40, outstanding: 0 }]);
+    expect(guideAdvances(txns)).toEqual([{ resourceId: "g", bookingId: undefined, advance: 100, collected: 0, spend: 60, returned: 40, outstanding: 0 }]);
   });
 });
 
@@ -88,7 +89,7 @@ const bk = (x: Partial<Booking>): Booking => ({
   id: "b", bookingNo: "EA26-0001", code: "C", salesId: "s", customerName: "K", adults: 2, children: 0, closedAt: "2026-10-01", startDate: "2026-11-01", endDate: "2026-11-05",
   status: "ACTIVE", landTourVN: 1000, landTourIntl: 0, airfare: 0, opsStatus: "IN_PROGRESS", ...x,
 });
-const fin = { price: 1000, revenue: 1000, awaiting: 0, refundDue: 0, cost: 700, profit: 300, marginPct: 30, minMargin: 15, marginFlag: null, paid: 1000, receivable: 0, dues: [], overpaid: 0, overdue: 0, credited: 1000, fxDiff: 0, holding: 0, supplierPaid: 600, supplierDue: 100, ended: true, pendingServices: 0 };
+const fin = { price: 1000, revenue: 1000, awaiting: 0, refundDue: 0, cost: 700, profit: 300, marginPct: 30, minMargin: 15, marginFlag: null, paid: 1000, receivable: 0, dues: [], overpaid: 0, overdue: 0, credited: 1000, fxDiff: 0, holding: 0, supplierPaid: 600, supplierDue: 100, supplierOver: 0, ended: true, pendingServices: 0 };
 
 describe("chốt tour", () => {
   it("vào báo cáo: đã gửi điều hành, đã kết thúc mà quên gửi, đã huỷ còn giữ tiền; tháng của tour huỷ = tháng huỷ", () => {

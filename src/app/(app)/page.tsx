@@ -12,6 +12,7 @@ import { OPS_TASK_LABEL, opsTasks, type OpsTask } from "@/lib/domain/ops-tasks";
 import { requestedByService, serviceRequestState } from "@/lib/domain/payment-request";
 import { bySales, mySalesFigures, opsFigures, overdueDues, salesFigures, type SalesFigures } from "@/lib/domain/dashboard";
 import { isAwaitingConfirm } from "@/lib/domain/finance/txn";
+import { guideAdvances, guideCover, isUnsettled } from "@/lib/domain/finance/guide";
 import { followUpDue, followUpState } from "@/lib/domain/follow-up";
 import { FollowedUpButton } from "@/components/follow-up-quick";
 import { isOpenRequest, markCancelled } from "@/lib/domain/request-list";
@@ -103,11 +104,15 @@ export default async function HomePage() {
         const pr = await payRequestsData();
         const covered = requestedByService(pr.requests, pr.lines);
         for (const p of d.supplierPayments) covered.set(p.opsServiceId, (covered.get(p.opsServiceId) ?? 0) + p.amount);
+        // Phần đã nằm trong tiền guide giữ không phải hạn trả NCC nữa
+        for (const [id, n] of guideCover(d)) covered.set(id, (covered.get(id) ?? 0) + n);
+        const guideName = new Map(d.resources.map((r) => [r.id, r.name])), unsettled = new Map<string, { id: string; name: string; amount: number }[]>();
+        for (const g of guideAdvances(d.finTxns)) if (g.bookingId && isUnsettled(g)) unsettled.set(g.bookingId, [...(unsettled.get(g.bookingId) ?? []), { id: g.resourceId, name: guideName.get(g.resourceId) ?? "Guide", amount: g.outstanding }]);
         // Kế toán từ chối đề nghị mà điều hành chưa gửi lại (dịch vụ còn, chưa trả đủ)
         const refused = new Set(pr.requests.filter((r) => r.status === "REJECTED").map((r) => r.id));
         const maybe = new Set(pr.lines.filter((l) => l.opsServiceId && refused.has(l.requestId)).map((l) => l.opsServiceId!));
         const rejectedOf = (xs: typeof d.services) => xs.filter((s) => maybe.has(s.id) && s.status !== "CANCELLED" && serviceAmount(s) - (covered.get(s.id) ?? 0) > 0.5 && serviceRequestState(s.id, pr.requests, pr.lines)?.status === "REJECTED").map((s) => s.supplierName ?? s.description);
-        const tasks = opsTasks(scope.map(({ booking }) => { const services = rowsOf(d.services, "bookingId", booking.id); return { booking, services, deadlines: supplierDeadlines(services, covered), rejected: maybe.size ? rejectedOf(services) : [] }; }), today);
+        const tasks = opsTasks(scope.map(({ booking }) => { const services = rowsOf(d.services, "bookingId", booking.id); return { booking, services, deadlines: supplierDeadlines(services, covered), rejected: maybe.size ? rejectedOf(services) : [], guides: unsettled.get(booking.id) }; }), today);
         const near = scope.map((v) => v.booking).filter((b) => b.opsStatus !== "NOT_SENT");
         const transfers = [today, addDays(today, 1)].flatMap((day) => {
           const there = near.filter((b) => b.startDate === day || b.endDate === day);
@@ -124,7 +129,7 @@ export default async function HomePage() {
         const { requests: prs } = await payRequestsData();
         const st = (s: string) => prs.filter((r) => r.status === s);
         const sum = (xs: { amount: number }[]) => xs.reduce((t, x) => t + x.amount, 0);
-        const inc = d.finTxns.filter((t) => isAwaitingConfirm(t) && (t.kind === "CUSTOMER_IN" || t.kind === "CUSTOMER_REFUND"));
+        const inc = d.finTxns.filter((t) => isAwaitingConfirm(t) && t.bookingId);
         return {
           incoming: { n: inc.length, total: sum(inc) },
           order: { n: st("PENDING").length, total: sum(st("PENDING")), late: st("PENDING").filter((r) => r.dueDate && r.dueDate < today).length },
@@ -332,14 +337,14 @@ const TASKS_MAX = 50;
 function OpsTaskList({ tasks }: { tasks: OpsTask[] }) {
   const row = (t: OpsTask) => {
     const follow = t.kind === "UNSENT" || t.kind === "NO_REPLY";
-    const tone = t.kind === "COMPLETE" || t.kind === "TODO" ? "gray" : follow ? "amber" : t.left <= 0 ? "red" : t.left <= 3 ? "amber" : "gray";
-    const when = t.kind === "HOLD" || t.kind === "DEPOSIT" || follow ? "hạn" : t.kind === "NIGHT" ? "đêm" : t.cancelled ? "huỷ" : t.kind === "COMPLETE" ? "về" : "đi";
+    const tone = t.kind === "COMPLETE" || t.kind === "TODO" || t.kind === "GUIDE" ? "gray" : follow ? "amber" : t.left <= 0 ? "red" : t.left <= 3 ? "amber" : "gray";
+    const when = t.kind === "HOLD" || t.kind === "DEPOSIT" || follow ? "hạn" : t.kind === "NIGHT" ? "đêm" : t.cancelled && t.kind !== "GUIDE" ? "huỷ" : t.kind === "COMPLETE" || t.kind === "GUIDE" ? "về" : "đi";
     return (
       <TaskRow
-        key={`${t.bookingId}-${t.kind}`} href={`/bookings/${t.bookingId}/ops`}
+        key={`${t.bookingId}-${t.kind}`} href={t.href ?? `/bookings/${t.bookingId}/ops`}
         kind={OPS_TASK_LABEL[t.kind]} kindTone={t.kind === "DECLINED" || t.kind === "PENDING_ACTION" || (tone === "red") ? "red" : tone === "amber" ? "amber" : "muted"}
         who={t.customerName} sub={t.bookingNo} detail={t.detail} dueTone={tone}
-        due={t.kind === "REJECTED" ? undefined : `${when} ${fmtDate(t.date).slice(0, 5)}${t.kind !== "COMPLETE" ? (t.left < 0 ? ` · ${t.kind === "CANCEL" ? "" : "quá "}${-t.left} ngày${t.kind === "CANCEL" ? " trước" : ""}` : t.left === 0 ? " · hôm nay" : t.left <= 7 ? ` · còn ${t.left} ngày` : "") : ""}`}
+        due={t.kind === "REJECTED" ? undefined : `${when} ${fmtDate(t.date).slice(0, 5)}${t.kind !== "COMPLETE" && t.kind !== "GUIDE" ? (t.left < 0 ? ` · ${t.kind === "CANCEL" ? "" : "quá "}${-t.left} ngày${t.kind === "CANCEL" ? " trước" : ""}` : t.left === 0 ? " · hôm nay" : t.left <= 7 ? ` · còn ${t.left} ngày` : "") : ""}`}
       />
     );
   };
