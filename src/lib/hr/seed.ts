@@ -1,3 +1,4 @@
+import { addDays } from "@/lib/domain/dates";
 import "server-only";
 import { encryptSecret, encryptionAvailable } from "../crypto";
 import { patchSettings } from "../data/settings-store";
@@ -97,7 +98,7 @@ export async function seedHr(s: Sql) {
       if (i % 2 === 1) await leave(id, i % 4 === 1 ? "ANNUAL" : "UNPAID", `${prev}-${10 + i}`, `${prev}-${10 + i}`, "APPROVED", "Việc gia đình", { handover: "Bàn giao khách cho đồng nghiệp" });
     }
     const pay = { baseSalary: 9_000_000, insuranceBase: 5_700_000, allowance: 730_000, allowanceNontax: 730_000 };
-    const trial = await employee({ fullName: "Nhân viên mẫu A", department: "OPERATIONS", title: "Điều hành tour", startDate: `${cur}-15`, probationEnd: `${year + 1}-03-31`, taxMethod: "FLAT10" }, { ...pay, insuranceBase: null }, cur);
+    const trial = await employee({ fullName: "Nhân viên mẫu A", department: "OPERATIONS", title: "Điều hành tour", startDate: `${cur}-15`, probationEnd: addDays(`${cur}-15`, 59), taxMethod: "FLAT10" }, { ...pay, insuranceBase: null }, cur);
     const ending = await employee({ fullName: "Nhân viên mẫu B", department: "SALES", title: "Nhân viên Sales", startDate: `${prev}-01`, probationEnd: `${cur}-10` }, { ...pay, insuranceBase: null }, prev);
     await employee({ fullName: "Nhân viên mẫu C", department: "MARKETING", title: "Marketing", startDate: `${year - 2}-05-01`, endDate: `${cur}-20` }, pay);
     const longLeave = await employee({ fullName: "Nhân viên mẫu D", department: "OPERATIONS", title: "Điều hành tour", startDate: `${year - 6}-05-01` }, pay);
