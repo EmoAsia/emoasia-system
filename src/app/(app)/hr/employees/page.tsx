@@ -8,6 +8,8 @@ import { fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
 import { canEditPay, canManageHR } from "@/lib/hr/access";
 import { expiryOf, leaveStartOf, monthRange, ruleAt, shiftMonth } from "@/lib/hr/calendar";
+import { contractAlert, contractDrift } from "@/lib/hr/contract";
+import { contractLists } from "@/lib/hr/contract-data";
 import { DEPARTMENT_LABEL, accountOptions, inProbation, isEmployed, salaryAt } from "@/lib/hr/domain";
 import { bookOf, leaveLeft } from "@/lib/hr/leave";
 import { hrData } from "@/lib/hr/repo";
@@ -15,14 +17,15 @@ import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { AdjustmentDialog, EmployeeDialog, SalaryDialog } from "../hr-client";
 import { dayNum } from "../ui";
+import { ContractsDialog } from "./contracts-dialog";
 
 export const metadata = { title: "Nhân viên" };
 
-export default async function EmployeesPage() {
+export default async function EmployeesPage({ searchParams }: { searchParams: Promise<{ hd?: string }> }) {
   const user = await requireUser();
   if (!canManageHR(user)) notFound();
   const today = todayISO();
-  const { employees, salaries, leaves, adjustments, cal } = await hrData();
+  const [{ employees, salaries, leaves, adjustments, cal }, { contracts, templates, settings }, { hd }] = await Promise.all([hrData(), contractLists(), searchParams]);
   const all = (await db()).users;
   const userName = new Map(all.map((u) => [u.id, u.name]));
   const users = accountOptions(all, employees).map((u) => ({ id: u.id, name: u.name, email: u.email }));
@@ -33,11 +36,13 @@ export default async function EmployeesPage() {
   const years = [y, y - 1].filter((v) => v >= Number(leaveStartOf(cal.settings).slice(0, 4)) - 1).map((year) => ({ year, expiry: expiryOf(cal.settings, year + 1) }));
   const rule = ruleAt(cal.settings, month), probation = { days: rule.probationDays, pct: rule.probationPct };
   const active = (e: (typeof employees)[number]) => isEmployed(e, today);
+  const people = employees.filter(active).map((e) => ({ id: e.id, fullName: e.fullName })).sort((a, b) => a.fullName.localeCompare(b.fullName));
+  const options = templates.filter((t) => t.active).map(({ id, kind, name, departments, sort, active: on }) => ({ id, kind, name, departments, sort, active: on, sections: [] }));
   const sorted = [...employees].sort((a, b) => Number(active(b)) - Number(active(a)) || a.department.localeCompare(b.department) || a.fullName.localeCompare(b.fullName));
 
   return (
     <>
-      <PageHeader title="Nhân viên" crumbs={[{ href: "/hr", label: "Nhân sự" }]} actions={<EmployeeDialog users={users} probation={probation} />} />
+      <PageHeader title="Nhân viên" crumbs={[{ href: "/hr", label: "Nhân sự" }]} actions={<EmployeeDialog users={users} people={people} probation={probation} />} />
       <PageBody>
         <Card>
           <CardContent>
@@ -45,9 +50,9 @@ export default async function EmployeesPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Họ tên</TableHead>
-                  <TableHead>Phòng ban</TableHead>
                   <TableHead>Chức danh</TableHead>
                   <TableHead>Vào làm</TableHead>
+                  <TableHead>Hợp đồng</TableHead>
                   <TableHead className="text-right">Lương cơ bản</TableHead>
                   <TableHead className="text-right">Phụ cấp</TableHead>
                   <TableHead className="text-right">Lương đóng BH</TableHead>
@@ -65,26 +70,23 @@ export default async function EmployeesPage() {
                         <div className="font-medium">{e.fullName}</div>
                         <div className="text-xs text-muted-foreground">{e.email}</div>
                       </TableCell>
-                      <TableCell>{DEPARTMENT_LABEL[e.department]}</TableCell>
                       <TableCell>
                         {e.title}
-                        {active(e) && inProbation(e, today) && (
-                          <ToneBadge t="amber" className="ml-1">
-                            Thử việc tới {fmtDate(e.probationEnd)}
-                          </ToneBadge>
-                        )}
-                        {e.kpiEligible && (
-                          <ToneBadge t="violet" className="ml-1">
-                            KPI
-                          </ToneBadge>
-                        )}
-                        {e.endDate && (
-                          <ToneBadge t="gray" className="ml-1">
-                            {active(e) ? `Làm tới ${fmtDate(e.endDate)}` : `Đã nghỉ ${fmtDate(e.endDate)}`}
-                          </ToneBadge>
-                        )}
+                        <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+                          {DEPARTMENT_LABEL[e.department]}
+                          {active(e) && inProbation(e, today) && <ToneBadge t="amber">Thử việc tới {fmtDate(e.probationEnd)}</ToneBadge>}
+                          {e.kpiEligible && <ToneBadge t="violet">KPI</ToneBadge>}
+                          {e.endDate && <ToneBadge t="gray">{active(e) ? `Làm tới ${fmtDate(e.endDate)}` : `Đã nghỉ ${fmtDate(e.endDate)}`}</ToneBadge>}
+                        </div>
                       </TableCell>
                       <TableCell className="whitespace-nowrap">{fmtDate(e.startDate)}</TableCell>
+                      <TableCell>
+                        <ContractsDialog
+                          employee={{ id: e.id, fullName: e.fullName, department: e.department, startDate: e.startDate, probationEnd: e.probationEnd, kpiEligible: e.kpiEligible }} today={today} edit={canEditPay(user, e)} defaultOpen={hd === e.id}
+                          contracts={contracts.filter((c) => c.employeeId === e.id).map(({ signedValues: _, ...c }) => c)} templates={options}
+                          alert={contractAlert(e, contracts, today, settings)} drift={active(e) ? contractDrift(contracts, e, salaries) : []} salaryFrom={levels[0]?.fromMonth} working={active(e)}
+                        />
+                      </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {money(pay?.baseSalary)}
                         {next && <div className="text-xs whitespace-nowrap text-muted-foreground">Từ {fmtMonth(next.fromMonth)}: {money(next.baseSalary)}</div>}
@@ -98,7 +100,7 @@ export default async function EmployeesPage() {
                         <div className="flex items-center justify-end">
                         {canEditPay(user, e) && <SalaryDialog employee={e} levels={levels} months={months} />}
                         {canEditPay(user, e) && <AdjustmentDialog employee={e} years={years} left={left} rows={adjustments.filter((a) => a.employeeId === e.id && a.year >= y - 1).map((a) => ({ ...a, by: a.createdById && userName.get(a.createdById) }))} />}
-                        <EmployeeDialog employee={e} users={users} probation={probation} />
+                        <EmployeeDialog employee={e} users={users} people={people} probation={probation} />
                         </div>
                       </TableCell>
                     </TableRow>

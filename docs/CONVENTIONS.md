@@ -92,6 +92,8 @@
 - Bảng lương tính bằng hàm thuần `buildPayslip` + `settlePayslip` (`src/lib/hr/payroll.ts`); mỗi khoản hoa hồng / KPI / ngày nghỉ đã tính ghi ở `hr_payslip_line`, kỳ khác chỉ lấy phần chênh; ô khác `hr_payslip.auto` là đã sửa tay, Tính lại giữ nguyên. Lập / tính lại chỉ qua `createDraft` / `refreshDraft` (nút bấm và cron dùng chung); thao tác chạm dòng thành phần gọi `lockPayrollBuild` rồi `lockPayroll`; `payrollSales()` gọi trước khi mở transaction.
 - **Hoa hồng trong lương** chỉ sửa theo từng tour qua `hr_commission_adjust` (`adjustCommissions`, lý do bắt buộc), không ghi thẳng `hr_payslip.commission`. Tính phần chênh kỳ sau phải đọc cả `amount` và `auto_amount` của dòng cũ.
 - Ngày trả lương, hạn chốt lấy từ `paySchedule` (đã lùi ngày nghỉ), không tự ghép ngày 10. Xem / trả lương kiểm `canPayPayroll`, lập / sửa kiểm `canManageHR`.
+- **Hợp đồng nhân viên**: thêm biến ở `CONTRACT_VARS` + `autoValues` (`src/lib/hr/contract.ts`), giá trị lấy từ hồ sơ / `HrRule` / `ContractSettings`, không viết số vào lời mẫu. Sửa nháp chỉ qua `onDraft` (khoá dòng, chặn bản đã ký); bản đã ký chỉ đọc `frozen`. Màn, bản in và Word cùng dựng từ `docBlocks`.
+- **CCCD, số tài khoản nhân viên** chỉ đọc / ghi qua `src/lib/hr/private.ts` (`loadProfile`, `readProfile`, `profileCols`, `bankAccounts`); không thêm vào `Employee`, nhật ký chỉ nêu tên ô.
 - Số thuế, bảo hiểm theo luật ở `STATUTORY` (`src/lib/hr/statutory.ts`), luật đổi thì thêm một kỳ. Lương theo tháng lấy từ `hr_salary` (`salaryAt`).
 
 ## Số liệu, báo cáo

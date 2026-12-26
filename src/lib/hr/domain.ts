@@ -46,8 +46,11 @@ export interface Employee {
   /** Được thưởng KPI doanh thu (theo booking mình là sales chính) */
   kpiEligible: boolean;
   bankName?: string;
-  bankAccount?: string;
+  /** Đã có số tài khoản. Số đọc riêng ở private.ts, không gửi kèm hồ sơ xuống màn hình */
+  hasBank?: boolean;
   bankHolder?: string;
+  /** Quản lý trực tiếp */
+  managerId?: string;
   note?: string;
 }
 
@@ -61,6 +64,8 @@ export interface SalaryLevel {
   /** Phụ cấp cố định / tháng, trong đó phần không chịu thuế */
   allowance: number;
   allowanceNontax: number;
+  /** Phụ cấp gồm những gì (ghi vào hợp đồng) */
+  allowanceNote?: string;
   note?: string;
   createdById?: string;
   createdAt?: string;

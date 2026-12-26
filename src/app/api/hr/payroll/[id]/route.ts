@@ -4,6 +4,7 @@ import { audit } from "@/lib/data/repo";
 import { fmtMonth } from "@/lib/domain/dates";
 import { canPayPayroll } from "@/lib/hr/access";
 import { DEPARTMENT_LABEL, type Department } from "@/lib/hr/domain";
+import { bankAccounts } from "@/lib/hr/private";
 import { hrData } from "@/lib/hr/repo";
 import { currentUser } from "@/lib/session";
 
@@ -42,11 +43,11 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
     { header: "Chủ tài khoản", key: "holder", width: 26 }, { header: "Số tiền", key: "amount", width: 16, style: { numFmt: M } }, { header: "Nội dung", key: "text", width: 22 },
   ];
   const emp = new Map(employees.map((e) => [e.id, e]));
-  const pay = rows.filter((s) => s.net > 0);
+  const pay = rows.filter((s) => s.net > 0), accounts = await bankAccounts(pay.map((s) => s.employeeId));
   for (const s of pay) {
     const e = emp.get(s.employeeId);
     // Số tài khoản để dạng chữ: Excel không cắt số 0 đầu, không đổi sang 1,2E+12
-    bank.addRow({ name: s.fullName, bank: e?.bankName ?? "", account: e?.bankAccount ?? "", holder: e?.bankHolder ?? s.fullName, amount: s.net, text: `Luong ${fmtMonth(pr.month).replace("/", "-")}` });
+    bank.addRow({ name: s.fullName, bank: e?.bankName ?? "", account: accounts.get(s.employeeId) ?? "", holder: e?.bankHolder ?? s.fullName, amount: s.net, text: `Luong ${fmtMonth(pr.month).replace("/", "-")}` });
   }
   bank.addRow({ name: "Tổng", amount: pay.reduce((t, s) => t + s.net, 0) });
   for (const r of [bank.getRow(1), bank.lastRow!]) r.font = { bold: true };

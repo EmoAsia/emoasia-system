@@ -8,7 +8,7 @@ import type { Payroll, Payslip, PayslipLine } from "./payroll";
 
 export type { Payroll, Payslip } from "./payroll";
 
-export type HrTable = "hr_employee" | "hr_salary" | "hr_leave" | "hr_leave_adjustment" | "hr_payroll" | "hr_payslip" | "hr_payslip_line" | "hr_commission_adjust" | "hr_holiday_work" | "holiday";
+export type HrTable = "hr_employee" | "hr_salary" | "hr_leave" | "hr_leave_adjustment" | "hr_payroll" | "hr_payslip" | "hr_payslip_line" | "hr_commission_adjust" | "hr_holiday_work" | "holiday" | "hr_contract" | "hr_contract_template";
 
 /** INSERT / UPDATE riêng cho bảng HR (không phụ thuộc danh sách bảng chung) */
 export async function hrInsert(q: Query, table: HrTable, obj: Record<string, unknown>): Promise<string> {
@@ -36,9 +36,9 @@ export const loadLeaves = (q: Query, employeeId?: string) => list<Leave>(q, `SEL
 export const loadAdjustments = (q: Query, employeeId?: string) =>
   list<LeaveAdjustment>(q, `SELECT id, employee_id, year, days, note, created_by_id, ${ISO("created_at")} FROM app.hr_leave_adjustment WHERE kind = 'MANUAL' ${employeeId ? "AND employee_id = $1" : ""} ORDER BY year, created_at`, employeeId ? [employeeId] : []);
 export const loadEmployees = (q: Query) =>
-  list<Employee>(q, `SELECT id, user_id, full_name, email, department, title, grade, start_date, probation_end, end_date, probation_rate, tax_method, dependents, kpi_eligible, bank_name, bank_account, bank_holder, note
+  list<Employee>(q, `SELECT id, user_id, full_name, email, department, title, grade, start_date, probation_end, end_date, probation_rate, tax_method, dependents, kpi_eligible, bank_name, (bank_account IS NOT NULL OR bank_account_enc IS NOT NULL) AS has_bank, bank_holder, manager_id, note
     FROM app.hr_employee ORDER BY department, full_name`);
-export const loadSalaries = (q: Query) => list<SalaryLevel>(q, `SELECT id, employee_id, from_month, base_salary, insurance_base, allowance, allowance_nontax, note, created_by_id, ${ISO("created_at")} FROM app.hr_salary ORDER BY from_month DESC`);
+export const loadSalaries = (q: Query) => list<SalaryLevel>(q, `SELECT id, employee_id, from_month, base_salary, insurance_base, allowance, allowance_nontax, allowance_note, note, created_by_id, ${ISO("created_at")} FROM app.hr_salary ORDER BY from_month DESC`);
 export const loadHolidays = (q: Query) => list<Holiday>(q, "SELECT id, name, date_from, date_to, paid, surcharge FROM app.holiday ORDER BY date_from, name");
 export const loadHolidayWork = (q: Query) => list<HolidayWork>(q, "SELECT id, employee_id, date, days, note FROM app.hr_holiday_work ORDER BY date");
 

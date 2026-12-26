@@ -23,7 +23,7 @@ import { fillSaturdays } from "@/lib/hr/schedule-data";
 vi.setConfig({ testTimeout: 30_000 });
 
 /** Form quy định nhân sự với giá trị ban đầu */
-const RULE = { leaveStart: "2028-01", satOff: "2", satWork: "1", satDeadline: "25", leavePerMonth: "1", leaveCutoff: "15", leaveExpiryMonth: "3", seniorityYears: "5", holidayPct: "300", payDay: "10", closeDay: "8", probationDays: "60", probationPct: "85" };
+const RULE = { leaveStart: "2028-01", satOff: "2", satWork: "1", satDeadline: "25", leavePerMonth: "1", leaveCutoff: "15", leaveExpiryMonth: "3", seniorityYears: "5", holidayPct: "300", payDay: "10", closeDay: "8", probationDays: "60", probationPct: "85", leaverPct: "100" };
 let admin: User;
 let manager: User;
 let staff: User;

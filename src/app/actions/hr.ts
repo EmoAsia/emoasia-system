@@ -9,15 +9,18 @@ import { fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { stripThousands } from "@/lib/domain/money-text";
 import { canApproveLeave, canEditPay, canManageHR } from "@/lib/hr/access";
 import { leaveDays, leaveDaysInMonth, leaveStartOf } from "@/lib/hr/calendar";
-import { DEPARTMENTS, LEAVE_LIMIT, LEAVE_TYPES, UNPAID_TYPES, isEmployed, leavesOverlap, leaveTypeText, type Employee, type Leave } from "@/lib/hr/domain";
+import { DEPARTMENTS, LEAVE_LIMIT, LEAVE_TYPES, UNPAID_TYPES, isEmployed, leavesOverlap, leaveTypeText, type Employee, type Leave, type SalaryLevel } from "@/lib/hr/domain";
+import { contractDrift, type EmployeeProfile } from "@/lib/hr/contract";
+import { loadContracts } from "@/lib/hr/contract-data";
 import { bookOf, partDays, planLeave, type LeavePart } from "@/lib/hr/leave";
 import { notifyHr } from "@/lib/hr/notify";
+import { NO_KEY, loadProfile, profileChanges, profileCols, readProfile, secretBlocked } from "@/lib/hr/private";
 import { hrData, hrInsert, hrUpdate, loadCalendar, lockLeaves } from "@/lib/hr/repo";
 import { partCols } from "@/lib/hr/schedule-data";
 import { TAX_METHODS } from "@/lib/hr/statutory";
 import { requireUser } from "@/lib/session";
 
-export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; notice?: string };
+export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; notice?: string; noticeHref?: string };
 
 const opt = z.string().trim().max(500).optional().transform((v) => (v ? v : undefined));
 const num = z.coerce.number({ invalid_type_error: "Nhập số" }).min(0, "Không âm");
@@ -219,6 +222,7 @@ const SalaryFields = {
   insuranceBase: z.preprocess((v) => (v === "" ? undefined : stripThousands(v)), num.optional()),
   allowance: vnd.default(0),
   allowanceNontax: vnd.default(0),
+  allowanceNote: z.string().trim().max(200).optional().transform((v) => v || undefined),
 };
 const nontaxOk = (v: { allowance: number; allowanceNontax: number }) => v.allowanceNontax <= v.allowance;
 
@@ -237,8 +241,8 @@ const EmployeeSchema = z
     taxMethod: z.enum(TAX_METHODS),
     dependents: z.coerce.number().int().min(0),
     bankName: opt,
-    bankAccount: opt,
     bankHolder: opt,
+    managerId: z.string().uuid().optional().or(z.literal("")).transform((v) => v || undefined),
     note: opt,
     kpiEligible: z.string().optional(),
   })
@@ -249,10 +253,11 @@ export async function saveEmployee(employeeId: string | null, _: FormState, form
   const me = await requireUser();
   if (!canManageHR(me)) return { error: "Chỉ Quản trị / Quản lý được sửa hồ sơ" };
   const raw = Object.fromEntries(form);
-  const parsed = EmployeeSchema.safeParse(raw);
-  if (!parsed.success) return { fieldErrors: fe(parsed.error) };
+  const parsed = EmployeeSchema.safeParse(raw), personal = readProfile(raw);
+  if (!parsed.success || "fieldErrors" in personal) return { fieldErrors: { ...("fieldErrors" in personal ? personal.fieldErrors : {}), ...(parsed.success ? {} : fe(parsed.error)) } };
   const v = parsed.data;
-  const { employees } = await hrData();
+  const { employees, salaries } = await hrData();
+  if (v.managerId && (v.managerId === employeeId || !employees.some((e) => e.id === v.managerId))) return { fieldErrors: { managerId: "Chọn người khác" } };
   if (v.userId && employees.some((e) => e.userId === v.userId && e.id !== employeeId)) return { fieldErrors: { userId: "Tài khoản này đã gắn với hồ sơ khác" } };
   const data = { ...v, kpiEligible: !!v.kpiEligible };
   const s = await sql();
@@ -263,17 +268,23 @@ export async function saveEmployee(employeeId: string | null, _: FormState, form
     const changed = keys.filter((k) => (data[k] ?? null) !== (old[k] ?? null));
     if (!canEditPay(me, old) && changed.some((k) => ["userId", "kpiEligible", "probationEnd", "probationRate", "startDate", "endDate", "taxMethod", "dependents"].includes(k)))
       return { error: "Phần tính lương của chính bạn do Quản trị sửa" };
+    // Ô cá nhân chỉ ghi khi thật sự đổi; nhật ký nêu tên ô, không ghi nội dung
+    const patch = profileChanges(await loadProfile(s.query, employeeId), personal.patch), blocked = secretBlocked(patch);
+    if (blocked) return { fieldErrors: { [blocked]: NO_KEY } };
     // null để xoá giá trị cũ khi bỏ trống
-    await hrUpdate(s.query, "hr_employee", employeeId, Object.fromEntries(keys.map((k) => [k, data[k] ?? null])));
-    const show = (o: Partial<Employee>) => Object.fromEntries(changed.map((k) => [k, k === "bankAccount" ? (o[k] ? `…${String(o[k]).slice(-4)}` : null) : (o[k] ?? null)]));
-    await audit(me.id, "hr_employee", employeeId, "update", { from: show(old), to: show(data) });
+    await hrUpdate(s.query, "hr_employee", employeeId, { ...Object.fromEntries(keys.map((k) => [k, data[k] ?? null])), ...profileCols(patch) });
+    const show = (o: Partial<Employee>) => Object.fromEntries(changed.map((k) => [k, o[k] ?? null]));
+    await audit(me.id, "hr_employee", employeeId, "update", { from: show(old), to: show(data), ...(Object.keys(patch).length ? { personal: Object.keys(patch) } : {}) });
+    if (changed.includes("title")) { done(); return { ok: true, ...(await driftNotice({ ...old, title: data.title }, salaries)) }; }
   } else {
     const pay = z.object(SalaryFields).safeParse(raw);
     if (!pay.success) return { fieldErrors: fe(pay.error) };
     if (!nontaxOk(pay.data)) return { fieldErrors: { allowanceNontax: "Lớn hơn phụ cấp" } };
+    const blocked = secretBlocked(personal.patch);
+    if (blocked) return { fieldErrors: { [blocked]: NO_KEY } };
     const fromMonth = (v.startDate ?? todayISO()).slice(0, 7);
     const id = await s.tx(async (q) => {
-      const eid = await hrInsert(q, "hr_employee", data);
+      const eid = await hrInsert(q, "hr_employee", { ...data, ...profileCols(personal.patch) });
       await hrInsert(q, "hr_salary", { employeeId: eid, fromMonth, ...pay.data, createdById: me.id });
       return eid;
     });
@@ -281,6 +292,19 @@ export async function saveEmployee(employeeId: string | null, _: FormState, form
   }
   done();
   return { ok: true };
+}
+
+/** Hồ sơ đổi mà hợp đồng lao động đã ký ghi khác → nhắc lập phụ lục */
+async function driftNotice(e: Pick<Employee, "id" | "title">, salaries: SalaryLevel[]): Promise<Pick<FormState, "notice" | "noticeHref">> {
+  const drift = contractDrift(await loadContracts((await sql()).query), e, salaries);
+  return drift.length ? { notice: `Khác hợp đồng đã ký: ${drift.map((d) => d.label.toLowerCase()).join(", ")}. Cần lập phụ lục`, noticeHref: `/hr/employees?hd=${e.id}` } : {};
+}
+
+/** Thông tin cá nhân để mở form hồ sơ: đọc lúc bấm Sửa, không gửi kèm danh sách */
+export async function employeeProfile(employeeId: string): Promise<EmployeeProfile | { error: string }> {
+  const me = await requireUser();
+  if (!canManageHR(me)) return only;
+  return loadProfile((await sql()).query, employeeId);
 }
 
 const SalarySchema = z.object({ fromMonth: monthStr, ...SalaryFields, note: opt }).refine(nontaxOk, { message: "Lớn hơn phụ cấp", path: ["allowanceNontax"] });
@@ -298,15 +322,16 @@ export async function saveSalary(employeeId: string, _: FormState, form: FormDat
   if (!canEditPay(me, emp)) return { error: "Lương của chính bạn do Quản trị sửa" };
   const old = salaries.find((s) => s.employeeId === employeeId && s.fromMonth === v.fromMonth);
   const [row] = await (await sql()).query<{ id: string }>(
-    `INSERT INTO app.hr_salary (employee_id, from_month, base_salary, insurance_base, allowance, allowance_nontax, note, created_by_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+    `INSERT INTO app.hr_salary (employee_id, from_month, base_salary, insurance_base, allowance, allowance_nontax, note, created_by_id, allowance_note) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
      ON CONFLICT (employee_id, from_month) DO UPDATE SET base_salary = EXCLUDED.base_salary, insurance_base = EXCLUDED.insurance_base, allowance = EXCLUDED.allowance,
-       allowance_nontax = EXCLUDED.allowance_nontax, note = EXCLUDED.note, created_by_id = EXCLUDED.created_by_id, created_at = now() RETURNING id`,
-    [employeeId, v.fromMonth, v.baseSalary, v.insuranceBase ?? null, v.allowance, v.allowanceNontax, v.note ?? null, me.id],
+       allowance_nontax = EXCLUDED.allowance_nontax, allowance_note = EXCLUDED.allowance_note, note = EXCLUDED.note, created_by_id = EXCLUDED.created_by_id, created_at = now() RETURNING id`,
+    [employeeId, v.fromMonth, v.baseSalary, v.insuranceBase ?? null, v.allowance, v.allowanceNontax, v.note ?? null, me.id, v.allowanceNote ?? null],
   );
   await audit(me.id, "hr_salary", row.id, old ? "update" : "create", { employeeId, from: old ?? null, to: v });
   done();
   const closed = payrolls.filter((p) => p.status !== "DRAFT" && p.month >= v.fromMonth).map((p) => fmtMonth(p.month)).sort();
-  return { ok: true, notice: closed.length ? `Lương ${closed.join(", ")} đã chốt, không tính lại theo mức mới` : undefined };
+  const drift = await driftNotice(emp, [...salaries.filter((x) => x.id !== old?.id), { ...v, id: row.id, employeeId }]);
+  return { ok: true, ...drift, notice: [closed.length && `Lương ${closed.join(", ")} đã chốt, không tính lại theo mức mới`, drift.notice].filter(Boolean).join(". ") || undefined };
 }
 
 export async function deleteSalary(id: string): Promise<FormState> {

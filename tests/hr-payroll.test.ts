@@ -127,6 +127,16 @@ describe("hoa hồng, KPI trả đúng một lần", () => {
     expect(run(com({ main: { userId: "khac", amount: 900_000 } }))).toBe(-1_000_000);
     expect(run(com({ state: "ESTIMATED", main: { userId: "u", amount: 300_000 } }))).toBe(0);
   });
+  it("tour về sau khi nghỉ việc trả theo % quy định của tháng nghỉ việc; tour về trước đó trả đủ", () => {
+    const cal: WorkCalendar = { ...FULL, settings: withRule(withRule(FULL.settings, "2026-09", { ...DEFAULT_RULE, satOff: 0, leaverPct: 50 }), "2026-10", { ...DEFAULT_RULE, satOff: 0 }) };
+    const commissions = [com({ endDate: "2026-10-05", main: { userId: "u", amount: 6_000_001 } }), com({ bookingId: "b2", month: "2026-09", endDate: "2026-09-30" })];
+    const pay = (e: Partial<Employee>, more: Partial<PayrollInput> = {}) => make(e, { startMonth: "2026-09", cal, commissions, ...more })!.row.commission;
+    expect(pay({ endDate: "2026-09-30" })).toBe(3_000_001 + 1_000_000);
+    expect(pay({})).toBe(7_000_001);
+    expect(pay({ endDate: "2026-10-02" })).toBe(7_000_001); // nghỉ tháng 10: quy định tháng 10 trả đủ
+    // Đã trả 50% ở kỳ trước thì kỳ sau không còn chênh
+    expect(make({ endDate: "2026-09-30" }, { startMonth: "2026-09", cal, commissions, paid: [paid({ bookingId: "b1", amount: 3_000_001 }), paid({ bookingId: "b2", amount: 1_000_000 })] })).toBeNull();
+  });
   it("người đã nghỉ việc còn hoa hồng: có phiếu 0 công, khấu trừ 10%", () => {
     const { row } = make({ endDate: "2026-09-30" }, { commissions: [com({ main: { userId: "u", amount: 6_000_000 } })] })!;
     expect(row).toMatchObject({ actualDays: 0, actualPay: 0, commission: 6_000_000, taxMethod: "FLAT10", pit: 600_000, net: 5_400_000 });
@@ -349,7 +359,7 @@ describe("sửa tay và tính lại", () => {
 describe("danh sách Cần xem", () => {
   const p = (o: Partial<Payslip> = {}): Payslip => ({ id: "p", payrollId: "r", employeeId: "e", ...make()!.row, ...o });
   const run = (o: Partial<Parameters<typeof payrollWarnings>[0]> = {}) =>
-    payrollWarnings({ month: "2026-10", startMonth: "2026-10", today: "2026-11-02", slips: [p()], diff: [], employees: [{ ...EMP, bankAccount: "1" }], salaries: [LV], leaves: [], commissions: [], userName: (id) => id, ...o }).map((w) => w.text);
+    payrollWarnings({ month: "2026-10", startMonth: "2026-10", today: "2026-11-02", slips: [p()], diff: [], employees: [{ ...EMP, hasBank: true }], salaries: [LV], leaves: [], commissions: [], userName: (id) => id, ...o }).map((w) => w.text);
   it("bảng lương sạch thì không nhắc gì", () => expect(run()).toEqual([]));
   it("nhắc từng việc còn thiếu", () => {
     expect(run({ today: "2026-10-20" })[0]).toContain("Chưa hết tháng");
@@ -370,7 +380,7 @@ describe("danh sách Cần xem", () => {
   });
   it("đang thử việc hoặc khấu trừ 10% thì không nhắc đóng bảo hiểm", () => {
     const salaries = [{ ...LV, insuranceBase: undefined }];
-    expect(run({ salaries, employees: [{ ...EMP, bankAccount: "1", probationEnd: "2026-12-31" }] })).toEqual([]);
-    expect(run({ salaries, employees: [{ ...EMP, bankAccount: "1", taxMethod: "FLAT10" }] })).toEqual([]);
+    expect(run({ salaries, employees: [{ ...EMP, hasBank: true, probationEnd: "2026-12-31" }] })).toEqual([]);
+    expect(run({ salaries, employees: [{ ...EMP, hasBank: true, taxMethod: "FLAT10" }] })).toEqual([]);
   });
 });

@@ -212,6 +212,7 @@ const RuleSchema = z.object({
   closeDay: numField("INT", { min: 1, max: 28 }).transform(need),
   probationDays: numField("INT", { max: 180 }).transform(need),
   probationPct: numField("PCT", { min: 85, max: 100 }).transform(need),
+  leaverPct: numField("PCT", { max: 100 }).transform(need),
 }).refine((v) => v.closeDay <= v.payDay, { message: "Không sau ngày trả lương", path: ["closeDay"] });
 
 /** Đổi quy định: áp dụng từ tháng này hoặc tháng sau, số của các tháng trước giữ nguyên */

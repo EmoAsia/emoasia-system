@@ -253,9 +253,10 @@ export function buildPayslip(e: Employee, level: SalaryLevel | undefined, i: Pay
 
   // Hoa hồng: chỉ booking đã chốt; đã trả ở kỳ khác thì lấy phần chênh (đổi số, huỷ, đổi sales)
   const byId = new Map(i.commissions.map((c) => [c.bookingId, c]));
+  const leaverPct = e.endDate ? ruleAt(i.cal.settings, e.endDate.slice(0, 7)).leaverPct : 100;
   const amountOf = (c: CommissionInput | undefined, kind: NewLine["kind"]) => {
     const p = kind === "COMMISSION" ? c?.main : c?.support;
-    return c?.state === "FINAL" && p && p.userId === e.userId ? Math.round(p.amount) : 0;
+    return c?.state === "FINAL" && p && p.userId === e.userId ? Math.round(e.endDate && c.endDate && c.endDate > e.endDate ? (p.amount * leaverPct) / 100 : p.amount) : 0;
   };
   const due = new Map<string, { kind: CommissionKind; bookingId: string }>();
   if (e.userId) for (const c of i.commissions) {
