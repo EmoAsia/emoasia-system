@@ -56,7 +56,7 @@ import {
   PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASON_LABEL, UNIT_LABEL, effectivePrice, type Product, type ProductCategory, type ProductPrice, type Region, type Unit,
   priceVnd,
 } from "@/lib/domain/catalog";
-import { addDays, fmtDate, todayISO, vnDay } from "@/lib/domain/dates";
+import { addDays, fmtDate, todayISO, vnDay, fmtDateTime } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
 import { AGE_INFO, CHILD_AGE_EN, partyShort, partyText } from "@/lib/domain/guests";
 import { DEFAULT_CHILD_PCT, guestSplit, hasChildRate, singleGuestsOf,
@@ -1359,7 +1359,7 @@ export function QuoteEditor({
   );
   /** Công cụ của tab: toàn màn hình (cách tính / nguồn chuyển vào menu ⋯ — ít khi đổi, giữ thanh 1 dòng) */
   const tabTools = (part === "pricing" ? !manual : !linkIt) && (
-    <Button size="sm" className="max-sm:hidden" onClick={() => (part === "pricing" ? setTickFull(true) : setStudioFull(true))} title="Phím F"><Maximize2 /> Phóng to <kbd className="ml-1 rounded border border-white/40 px-1 text-[10px]">F</kbd></Button>
+    <Button size="sm" variant="outline" className="max-sm:hidden" onClick={() => (part === "pricing" ? setTickFull(true) : setStudioFull(true))} title="Phím F"><Maximize2 /> Phóng to <kbd className="ml-1 rounded border border-border px-1 text-[10px]">F</kbd></Button>
   );
   return (
     <div className="space-y-4">
@@ -1387,7 +1387,6 @@ export function QuoteEditor({
                 const stale = age === undefined || age > 30;
                 return <><span aria-hidden>·</span><span className={cn("rounded-full px-2 text-xs font-medium", stale ? "bg-amber-100 text-amber-900" : "bg-muted text-muted-foreground")}>
                   {age === undefined ? "Chưa kiểm giá" : `Giá kiểm lại ${age === 0 ? "hôm nay" : `${age} ngày trước`}`}
-                  {editable && stale && <> · <button type="button" onClick={refreshPrices} className="font-semibold underline underline-offset-2">Cập nhật giá</button></>}
                 </span></>;
               })()}
               {!editable && <span className="inline-flex items-center gap-1 text-xs"><Lock className="size-3" /> Chỉ xem</span>}
@@ -1519,7 +1518,7 @@ export function QuoteEditor({
 
       {quote.customerConfirmedAt && (
         <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-100">
-          <b>{quote.customerConfirmName}</b> đã xác nhận chương trình này lúc {viewFmt.format(new Date(quote.customerConfirmedAt))}
+          <b>{quote.customerConfirmName}</b> đã xác nhận chương trình này lúc {fmtDateTime(quote.customerConfirmedAt)}
           {quote.customerConfirmNote && <> — “{quote.customerConfirmNote}”</>}
         </div>
       )}
@@ -1730,9 +1729,9 @@ function LockedBar({ quote, canRevise, pending, onNewRv }: { quote: Quote; canRe
   const views = quote.viewCount ?? 0;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-muted/40 px-4 py-2 text-sm">
-      {quote.sentAt && <span className="text-muted-foreground">Gửi khách {viewFmt.format(new Date(quote.sentAt))}</span>}
+      {quote.sentAt && <span className="text-muted-foreground">Gửi khách {fmtDateTime(quote.sentAt)}</span>}
       {quote.status !== "DRAFT" && (views > 0 ? (
-        <span className="text-emerald-700 dark:text-emerald-300">Khách mở {views} lần{quote.lastViewedAt && <> · lần cuối {viewFmt.format(new Date(quote.lastViewedAt))}</>}</span>
+        <span className="text-emerald-700 dark:text-emerald-300">Khách mở {views} lần{quote.lastViewedAt && <> · lần cuối {fmtDateTime(quote.lastViewedAt)}</>}</span>
       ) : (
         <span className="text-muted-foreground">{quote.shareToken ? "Khách chưa mở link" : "Chưa tạo link cho khách"}</span>
       ))}
@@ -2078,6 +2077,7 @@ function DaysInput({ value, disabled, onCommit }: { value: number; disabled?: bo
   return (
     <Input
       aria-label={label}
+      className="h-9"
       inputMode="numeric"
       value={text}
       disabled={disabled}
@@ -2461,8 +2461,6 @@ function ProgramCard({
   );
 }
 
-const viewFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-
 /** Bật / sao chép / tắt link chương trình cho khách */
 function ShareButton({ quoteId, token, onChange, viewCount, lastViewedAt, draft }: { quoteId: string; token?: string; onChange: (t?: string) => void; viewCount: number; lastViewedAt?: string; draft?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -2491,7 +2489,7 @@ function ShareButton({ quoteId, token, onChange, viewCount, lastViewedAt, draft 
                 {copied ? <Check /> : <Copy />} {copied ? "Đã chép" : "Chép"}
               </Button>
             </div>
-            <p className="text-xs text-muted-foreground">{viewCount > 0 ? <>Khách đã mở {viewCount} lần{lastViewedAt && <> · lần cuối {viewFmt.format(new Date(lastViewedAt))}</>}</> : "Khách chưa mở link."}</p>
+            <p className="text-xs text-muted-foreground">{viewCount > 0 ? <>Khách đã mở {viewCount} lần{lastViewedAt && <> · lần cuối {fmtDateTime(lastViewedAt)}</>}</> : "Khách chưa mở link."}</p>
             <Button
               variant="ghost"
               size="sm"

@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { fmtDateTime } from "@/lib/domain/dates";
 
 export interface SaveStatus {
   dirty: boolean;
@@ -34,7 +35,7 @@ export function SaveState({ dirty, saving, savedAt, error, onReload, incomplete,
 
 /** Lần trước chưa lưu được: khôi phục phần đã cất ở máy này, hoặc bỏ */
 export function StashBar({ at, onRestore, onDrop }: { at: string; onRestore: () => void; onDrop: () => void }) {
-  const when = new Date(at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
+  const when = fmtDateTime(new Date(at));
   return (
     <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:bg-amber-500/10 dark:text-amber-100">
       <span className="min-w-0 flex-1">Có thay đổi chưa lưu được lúc {when}. Khôi phục sẽ ghi đè bản đang hiện.</span>

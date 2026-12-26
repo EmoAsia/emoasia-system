@@ -16,7 +16,7 @@ import { auditFor, dbWithCatalog } from "@/lib/data/repo";
 import { isAutoPriced,
   DAY_TYPE_LABEL, PRODUCT_CATEGORY_LABEL, REGION_LABEL, SEASON_LABEL, UNIT_LABEL, overlappingPrices, PAX_TYPE_LABEL, priceFor, standardPrices, uncoveredRanges, type DayType, type ProductPrice, type Season,
 } from "@/lib/domain/catalog";
-import { addDays, fmtDate, todayISO } from "@/lib/domain/dates";
+import { addDays, fmtDate, todayISO, fmtDateTime } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
 import { showNum } from "@/lib/num-text";
 import { canEditServiceOptions, canEditSupplierRates, canManageCatalog, canViewCatalog } from "@/lib/rbac";
@@ -36,7 +36,6 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 }
 
 const SEASON_COLOR: Record<Season, string> = { NORMAL: "bg-sky-400/70", PEAK: "bg-amber-500", TET: "bg-rose-500" };
-const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** Một dòng Lịch sử thay đổi. Nhật ký cũ có thể thiếu trường → bỏ phần thiếu, không in "undefined" */
 function historyLabel(action: string, dt: Record<string, unknown>): React.ReactNode {
@@ -294,7 +293,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                   return (
                     <li key={h.id}>
                       <div>{label}</div>
-                      <div className="text-xs text-muted-foreground">{timeFmt.format(new Date(h.createdAt))} · {users.get(h.userId ?? "") ?? "Hệ thống"}</div>
+                      <div className="text-xs text-muted-foreground">{fmtDateTime(h.createdAt)} · {users.get(h.userId ?? "") ?? "Hệ thống"}</div>
                     </li>
                   );
                 })}

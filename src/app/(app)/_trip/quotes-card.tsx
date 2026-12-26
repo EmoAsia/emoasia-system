@@ -7,11 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { partyBrief } from "@/lib/domain/guests";
-import { fmtDate } from "@/lib/domain/dates";
+import { fmtDate, fmtDateTime } from "@/lib/domain/dates";
 import { BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL, priceUnit, type Quote } from "@/lib/domain/quote";
 import { money } from "@/lib/format";
-
-const shortFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 /** Danh sách các bản (RV) của 1 chủ — request: lịch sử chào giá; booking: chương trình (có bản chính) */
 export function QuotesCard({ quotes, mainId, title, info, action, empty, href }: {
@@ -58,7 +56,7 @@ export function QuotesCard({ quotes, mainId, title, info, action, empty, href }:
                     <ToneBadge t={x.status === "DRAFT" ? "amber" : x.status === "SENT" ? "blue" : x.status === "ACCEPTED" ? "green" : "gray"}>{(x.bookingId ? BOOKING_QUOTE_STATUS_LABEL : QUOTE_STATUS_LABEL)[x.status]}</ToneBadge>
                     {x.customerConfirmedAt && <ToneBadge t="green" className="ml-1">Khách xác nhận</ToneBadge>}
                     {!!x.viewCount && !x.customerConfirmedAt && <span className="ml-1 text-xs text-muted-foreground">{x.viewCount} lượt mở</span>}
-                    <div className="mt-0.5 text-xs whitespace-nowrap text-muted-foreground">{x.sentAt ? "gửi" : "sửa"} {shortFmt.format(new Date(x.sentAt ?? x.updatedAt))}</div>
+                    <div className="mt-0.5 text-xs whitespace-nowrap text-muted-foreground">{x.sentAt ? "gửi" : "sửa"} {fmtDateTime(x.sentAt ?? x.updatedAt)}</div>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{x.pricePerPax ? <>{money(x.pricePerPax)}đ<div className="text-xs text-muted-foreground">USD {x.pricePerPaxUsd}{priceUnit(x) !== "khách" && ` / ${priceUnit(x)}`}</div></> : "—"}</TableCell>
                   <TableCell className="pr-6">
