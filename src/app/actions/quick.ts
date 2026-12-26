@@ -1,14 +1,14 @@
 "use server";
 
-import { allBookingViews, computeView, db } from "@/lib/data/repo";
-import { fundOptionsOf } from "@/lib/data/funds";
+import { incomeForm } from "@/lib/data/customer-pay";
+import { computeView, db } from "@/lib/data/repo";
 import { hasChatChannels } from "@/lib/integrations/leads";
 import { tourOptions } from "@/lib/data/tours";
 import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { DEPOSIT_STATE_LABEL, depositState } from "@/lib/domain/booking-state";
 import { OPS_STATUS_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { money } from "@/lib/format";
-import { can, canEditOps, canEditRequest, canMessageCustomer, canRecordPayment, canSeeBooking, canSeeTrip, canViewCustomers, canViewSuppliers, isSalesTeam } from "@/lib/rbac";
+import { can, canEditOps, canEditRequest, canMessageCustomer, canSeeBooking, canSeeTrip, canViewCustomers, canViewSuppliers, isSalesTeam } from "@/lib/rbac";
 import { canSeeCustomer } from "@/lib/data/customers";
 import { supplierLines, isOutstanding } from "@/lib/domain/supplier-ledger";
 import { SUPPLIER_TYPE_LABEL, supplierTypes } from "@/lib/domain/suppliers";
@@ -19,23 +19,11 @@ import { rowsOf } from "@/lib/data/core-cache";
 import { hasQuote } from "@/lib/domain/request-list";
 import { leadUrl } from "@/lib/trip-nav";
 import { requireUser } from "@/lib/session";
-import type { PickBooking } from "@/app/(app)/cash/cash-client";
 
 /** Dữ liệu cho "Ghi tiền khách về" mở từ thanh trên: booking người dùng được ghi tiền, còn phải thu lên đầu */
 export async function quickPayContext() {
   const user = await requireUser();
-  const d = await db();
-  const today = todayISO();
-  const recv = new Map((await allBookingViews(today)).map((v) => [v.booking.id, Math.max(0, v.finance.receivable)]));
-  const bookings: PickBooking[] = d.bookings
-    .filter((b) => b.status !== "CANCELLED" && canRecordPayment(user, b))
-    .map((b) => ({
-      id: b.id, no: b.bookingNo, code: b.code ?? undefined, customer: b.customerName, start: b.startDate, receivable: recv.get(b.id) ?? 0,
-      fxRate: b.currency === "USD" ? b.fxRate : undefined,
-      invoices: d.customerInvoices.filter((i) => i.bookingId === b.id && i.status !== "VOID").map((i) => ({ id: i.id, label: `${i.invoiceNo}${i.title ? ` · ${i.title}` : ""}${i.billTo?.name ? ` · ${i.billTo.name}` : ""}` })),
-    }))
-    .sort((a, b) => Number(b.receivable > 0) - Number(a.receivable > 0) || a.start.localeCompare(b.start));
-  return { bookings, methods: d.settings.paymentMethods, usdRate: d.settings.usdRate, today, funds: fundOptionsOf(d) };
+  return incomeForm(await db(), user, todayISO());
 }
 
 /** Dữ liệu cho "Request mới" mở từ thanh trên (như trang Requests) */

@@ -17,14 +17,14 @@ import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { addDays, diffDays } from "@/lib/domain/dates";
+import { addDays, diffDays, fmtDate } from "@/lib/domain/dates";
 import { paxOf, paxText } from "@/lib/domain/pax-range";
 import { stateAfter } from "@/lib/domain/request-list";
 import { TourCodeField, suggestTourCode, useTourCode, type CodeSales } from "@/components/tour-code-field";
 import { DOCUMENT_KIND_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { DOCUMENT_KINDS, type BookingCurrency, type Lead, type RequestStatus } from "@/lib/domain/types";
 import { money, moneyCur } from "@/lib/format";
-import { BookingCurrencyFields } from "@/components/booking-currency-fields";
+import { BookingCurrencyFields, usePriceConvert } from "@/components/booking-currency-fields";
 import type { QuoteForBooking } from "@/lib/quote-booking";
 
 /** Đổi trạng thái: các bước còn mở kèm ngày hẹn follow-up, Không chốt kèm lý do. Request đã Không chốt → mở lại */
@@ -107,6 +107,12 @@ function EditRequestFields({ e, r, canAssign, sales, sources, tours }: { e: Reco
   const s = sales.find((x) => x.id === salesId);
   // Code đang có giữ nguyên (đổi ô khác chỉ hiện gợi ý + nút "Theo gợi ý"); request chưa có code thì chạy theo các ô
   const code = useTourCode({ name, sales: s, start, days: Number(days) || 0, pax: paxOf(pax) }, r.code);
+  const autoCode = suggestTourCode({ name: r.customerName, sales: sales.find((x) => x.id === r.salesId), start: r.travelStart, days: r.days, pax: r.pax });
+  // Chuyển sales mà code chưa ai sửa tay → code chạy theo tag của sales mới
+  const pickSales = (id: string) => {
+    setSalesId(id);
+    if (r.code === autoCode && code.value === r.code) code.reset();
+  };
   // Giá trị lúc mở form: server chỉ ghi ô người dùng đổi, không đè lên phần người khác vừa sửa
   const [was] = useState(() => JSON.stringify({
     customerName: r.customerName, salesId: r.salesId ?? "", source: r.source ?? "", adId: r.adId ?? "", phone: r.phone ?? "", email: r.email ?? "", nationality: r.nationality ?? "",
@@ -121,7 +127,7 @@ function EditRequestFields({ e, r, canAssign, sales, sources, tours }: { e: Reco
           </Field>
           {canAssign && !r.bookingId ? (
             <Field label="Sales phụ trách" htmlFor="salesId" error={e.salesId}>
-              <NativeSelect id="salesId" name="salesId" value={salesId} onChange={(ev) => setSalesId(ev.target.value)}>
+              <NativeSelect id="salesId" name="salesId" value={salesId} onChange={(ev) => pickSales(ev.target.value)}>
                 <option value="">— Chưa chia —</option>
                 {sales.map((s) => (
                   <option key={s.id} value={s.id}>{s.name}</option>
@@ -269,11 +275,13 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
     setFx(rate);
     applyTier(optionsOf(x)[0], x.currency, rate);
   };
-  // Đổi tiền tệ / tỷ giá khi đang lấy giá theo báo giá → quy lại giá (giá tự nhập giữ nguyên)
+  const convert = usePriceConvert();
+  // Đổi tiền tệ → quy lại giá: đang lấy theo báo giá thì tính từ giá gốc VND, tự nhập thì quy số trong ô. Đổi tỷ giá chỉ quy lại giá của báo giá
   const base = q ? (matchApplied && match ? match : options[0]) : undefined;
   const onCurrency = (c: BookingCurrency) => {
     setCurrency(c);
     if (base) applyTier(base, c, fx);
+    else { setVn(convert(vn, c, fx)); setIntl(convert(intl, c, fx)); setAir(convert(air, c, fx)); }
   };
   const onFx = (v: string) => {
     setFx(v);
@@ -345,7 +353,6 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm sm:col-span-2">
                 <span>
                   Báo giá có giá cho nhóm <b>{match.pax} khách</b>: tổng {moneyCur(conv(match.landTourVN + match.landTourIntl + match.airfare), currency)}
-                  {!q.manual && match.pax !== quotePax && <span className="block text-xs text-muted-foreground">Dòng Phiếu điều tour vẫn theo số lượng của nhóm {quotePax} khách — điều hành chỉnh lại.</span>}
                 </span>
                 <Button type="button" size="sm" variant="outline" onClick={() => applyTier(match)}>Dùng giá nhóm {match.pax} khách</Button>
               </div>
@@ -357,11 +364,17 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
               </p>
             )
           ))}
+          {q && !q.manual && paxNow > 0 && (paxNow !== quotePax || (!!start && start !== q.startDate)) && (
+            <p className="rounded-lg bg-muted px-3 py-2 text-sm sm:col-span-2">
+              Dịch vụ, số phòng, loại xe và giá vốn sẽ tính lại cho <b>{paxNow} khách</b>{start && start !== q.startDate && <>, ngày đến <b>{fmtDate(start)}</b></>}.
+              {!!q.handCosts && ` ${q.handCosts} dòng giá vốn sửa tay / tự nhập giữ nguyên giá — kiểm lại ở Booking form.`}
+            </p>
+          )}
           <TourCodeField code={code} label="Code tour *" error={e.code} />
           <BookingCurrencyFields currency={currency} onCurrency={onCurrency} fxRate={fx} onFxRate={onFx} companyRate={usdRate} errors={e} />
-          <Field label={`Land tour VN (${currency})`} htmlFor="landTourVN" error={e.landTourVN}><MoneyInput id="landTourVN" name="landTourVN" value={vn} onChange={setVn} /></Field>
-          <Field label={`Land tour nước ngoài (${currency})`} htmlFor="landTourIntl"><MoneyInput id="landTourIntl" name="landTourIntl" value={intl} onChange={setIntl} /></Field>
-          <Field label={`Vé máy bay — giá bán (${currency})`} htmlFor="airfare"><MoneyInput id="airfare" name="airfare" value={air} onChange={setAir} /></Field>
+          <Field label={`Land tour VN (${currency})`} htmlFor="landTourVN" error={e.landTourVN}><MoneyInput id="landTourVN" name="landTourVN" currency={currency} value={vn} onChange={setVn} /></Field>
+          <Field label={`Land tour nước ngoài (${currency})`} htmlFor="landTourIntl"><MoneyInput id="landTourIntl" name="landTourIntl" currency={currency} value={intl} onChange={setIntl} /></Field>
+          <Field label={`Vé máy bay — giá bán (${currency})`} htmlFor="airfare"><MoneyInput id="airfare" name="airfare" currency={currency} value={air} onChange={setAir} /></Field>
           <Field label="Sales hỗ trợ" htmlFor="supportSalesId" info="Có sales hỗ trợ → hoa hồng 5% + 3%">
             <NativeSelect id="supportSalesId" name="supportSalesId" defaultValue="">
               <option value="">— Không —</option>

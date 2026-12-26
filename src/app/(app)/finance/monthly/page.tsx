@@ -54,7 +54,7 @@ export default async function MonthlyPage({ searchParams }: { searchParams: Prom
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Lãi gộp tour" value={moneyShort(r.gross)} hint={`${r.tours} tour kết thúc${r.estimated ? ` · ${r.estimated} tạm tính` : ""}`} tone={r.estimated ? "warn" : undefined} />
           <StatCard label="Chi công ty + lương" value={moneyShort(r.expenseTotal + r.payroll)} hint={<>Lương: {PAYROLL_STATUS[r.payrollStatus ?? "MISSING"]}</>} tone={r.payrollStatus === "MISSING" || r.payrollStatus === "DRAFT" ? "warn" : undefined} />
-          <StatCard label="Lãi ròng" value={moneyShort(r.net)} tone={r.net < 0 ? "bad" : "good"} info="Lãi gộp tour − chi công ty − lương (bảng lương) + thu khác. Chưa trừ thuế TNDN." />
+          <StatCard label="Lãi ròng" value={moneyShort(r.net)} tone={r.net < 0 ? "bad" : "good"} info="Lãi gộp tour − chi công ty − lương (bảng lương) + thu khác ± chênh tỷ giá. Chưa trừ thuế TNDN." />
           <StatCard label="Tiền cuối tháng" value={moneyShort(r.cash.closing)} hint={<>Đầu tháng {moneyShort(r.cash.opening)} · thu {moneyShort(r.cash.inflow)} · chi {moneyShort(r.cash.outflow)}</>} info="Tổng các quỹ VND (quỹ USD xem ở Thu chi)" />
         </div>
 
@@ -72,6 +72,7 @@ export default async function MonthlyPage({ searchParams }: { searchParams: Prom
                   {line(<>Lương & BH công ty đóng <span className="text-xs text-muted-foreground">({PAYROLL_STATUS[r.payrollStatus ?? "MISSING"]})</span></>, r.payroll, { sign: "-" })}
                   {line("Thu khác", r.incomeTotal)}
                   {r.income.map((x) => line(x.name, x.amount, { sub: true, key: `i-${x.name}` }))}
+                  {r.fxDiff !== 0 && line(<>Chênh tỷ giá tiền khách<InfoTip>Doanh thu tour USD tính theo tỷ giá booking, tiền vào quỹ theo tỷ giá lúc nhận. Phần lệch ghi ở đây, không làm đổi lãi tour và hoa hồng.</InfoTip></>, r.fxDiff)}
                   {line("Lãi ròng (trước thuế)", r.net, { strong: true })}
                 </TableBody>
               </Table>

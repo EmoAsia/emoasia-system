@@ -6,6 +6,7 @@ import { Field } from "@/components/form-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 export function ChangePasswordForm() {
   const [state, action, pending] = useActionState<ChangePasswordState, FormData>(changePassword, {});
@@ -21,6 +22,7 @@ export function ChangePasswordForm() {
       <Field label="Nhập lại mật khẩu mới" htmlFor="confirm" error={e.confirm}>
         <Input id="confirm" name="confirm" type="password" autoComplete="new-password" required />
       </Field>
+      <Label className="font-normal"><input type="checkbox" name="revokeAi" defaultChecked /> Ngắt cả kết nối AI</Label>
       {state.error && (
         <Alert variant="destructive">
           <AlertDescription>{state.error}</AlertDescription>

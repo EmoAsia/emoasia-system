@@ -1,5 +1,5 @@
 import { todayISO } from "@/lib/domain/dates";
-import type { Booking, User } from "@/lib/domain/types";
+import type { Booking, Role, User } from "@/lib/domain/types";
 import { insertRow } from "./rows";
 import { rolesWith } from "@/lib/rbac";
 
@@ -118,4 +118,16 @@ export async function notifyRequestAssigned(
     const [to] = salesId ? await q<{ name: string }>("SELECT name FROM app.app_user WHERE id = $1", [salesId]) : [];
     await insertRow(q, "notification", { userId: from, actorId: actor.id, kind: "LEAD_ASSIGNED", text: to ? `${actor.name} chuyển request ${who} của bạn sang ${to.name}` : `${actor.name} rút request ${who} khỏi bạn, chưa chia lại` });
   }
+}
+
+/** Tin không gắn chuyến đi (bảo mật tài khoản, tài khoản ngân hàng NCC…), bấm vào mở `link`; còn tin giống hệt chưa đọc thì không gửi lại */
+export async function notifyUsers(q: Query, to: string[], actorId: string | undefined, text: string, link: string) {
+  for (const uid of await activeUsers(q, [...new Set(to)].filter((x) => x && x !== actorId))) {
+    if ((await q("SELECT 1 FROM app.notification WHERE user_id = $1 AND kind = 'SYSTEM' AND text = $2 AND read_at IS NULL LIMIT 1", [uid, text])).length) continue;
+    await insertRow(q, "notification", { userId: uid, actorId, kind: "SYSTEM", text, link });
+  }
+}
+/** Như notifyUsers, gửi cho mọi người đang hoạt động có vai trò trong `roles` */
+export async function notifyRoles(q: Query, roles: Role[], actorId: string | undefined, text: string, link: string) {
+  await notifyUsers(q, (await q<{ id: string }>("SELECT id FROM app.app_user WHERE active AND role = ANY($1)", [roles])).map((r) => r.id), actorId, text, link);
 }

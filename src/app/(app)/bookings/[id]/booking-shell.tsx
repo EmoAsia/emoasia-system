@@ -13,7 +13,7 @@ import { computeView, db, type CoreDB } from "@/lib/data/repo";
 import { CODE_ISSUE_LABEL, checkTourCode } from "@/lib/domain/code";
 import { diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { messageVars } from "@/lib/domain/message";
-import { scheduleStatus } from "@/lib/domain/schedule";
+import { serviceHealth } from "@/lib/domain/ops";
 import { bookingStage, nextStep } from "@/lib/domain/trip";
 import type { Booking, User } from "@/lib/domain/types";
 import { canMessageCustomer, canChangeCode, canEditBookingPrice, canEditBookingSales, canReassignBookingSales, isOpsTeam, isSalesTeam } from "@/lib/rbac";
@@ -52,7 +52,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
   const editBk = canEditBookingSales(user, b);
   const issues = checkTourCode(b.code, { start: b.startDate, days: diffDays(b.startDate, b.endDate) + 1, pax: b.adults + b.children });
   const bar = await tripBarProps(user, b, "overview");
-  const nextDue = b.status === "CANCELLED" ? undefined : scheduleStatus(d.paymentDues.filter((x) => x.bookingId === b.id), f.paid + f.awaiting, today).find((x) => x.state !== "PAID");
+  const nextDue = f.dues.find((x) => x.state !== "PAID");
   const templates = d.messageTemplates.filter((t) => t.active);
   // Điều hành / marketing không liên hệ khách
   const canMessage = canMessageCustomer(user);
@@ -66,7 +66,8 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
     pax: b.adults + b.children,
     days: diffDays(b.startDate, b.endDate) + 1,
     total: f.price,
-    paid: f.paid,
+    paid: f.credited,
+    balance: f.receivable,
     nextDue: nextDue ? { amount: nextDue.remaining, dueDate: nextDue.dueDate } : undefined,
     currency: b.currency,
     fxRate: b.fxRate,
@@ -81,8 +82,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
   const tripDay = today >= b.startDate && today <= b.endDate && b.status !== "CANCELLED" ? { n: diffDays(b.startDate, today) + 1, of: diffDays(b.startDate, b.endDate) + 1 } : undefined;
   const noteCount = d.internalNotes.filter((n) => n.bookingId === b.id).length + d.opsLogs.filter((l) => l.bookingId === b.id).length;
   // Đầu trang chỉ 1 trạng thái: gộp trạng thái booking + điều hành (+ số dịch vụ đã xác nhận / ngày thứ mấy)
-  const live = d.services.filter((s) => s.bookingId === b.id && s.status !== "CANCELLED");
-  const booked = live.filter((s) => s.status === "BOOKED").length;
+  const svc = serviceHealth(d.services.filter((s) => s.bookingId === b.id), b);
   const dep = depositState(f);
   const pill: { tone: PillTone; label: string } =
     b.status === "CANCELLED" ? { tone: "red", label: "Đã huỷ" }
@@ -90,7 +90,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
     : b.opsStatus === "NOT_SENT" ? { tone: dep === "PAID" ? "gray" : "amber", label: dep === "PAID" ? "Chưa gửi điều hành" : `${DEPOSIT_STATE_LABEL[dep]} · chưa gửi điều hành` }
     : tripDay ? { tone: "blue", label: `Đang đi · ngày ${tripDay.n}/${tripDay.of}` }
     : f.ended ? { tone: "amber", label: "Đã kết thúc · chưa hoàn tất" }
-    : { tone: live.length && booked === live.length ? "green" : "amber", label: live.length ? `Đang điều · ${booked}/${live.length} xác nhận` : OPS_STATUS_LABEL.IN_PROGRESS };
+    : { tone: svc.ok ? "green" : "amber", label: svc.outside ? `Đang điều · ${svc.outside} dịch vụ ngoài ngày tour` : svc.total ? `Đang điều · ${svc.booked}/${svc.total} xác nhận` : OPS_STATUS_LABEL.IN_PROGRESS };
   const pillTitle = `${DEPOSIT_STATE_LABEL[dep]} · Điều hành: ${OPS_STATUS_LABEL[b.opsStatus]}`;
 
   const panel = await bookingPanel({ user, b, r, paid: f.paid, noteCount, today });

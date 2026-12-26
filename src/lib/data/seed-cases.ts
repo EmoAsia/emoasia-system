@@ -25,6 +25,8 @@ import type { DB } from "./seed";
 
 /** Booking có bản Booking form v2 (seed-latest.ts) */
 export const FORM_V2_CUSTOMER = "Mr. Pieter de Vries";
+/** Thêm 1 khách sau khi đã gửi điều hành (seed-latest) */
+export const PAX_CHANGE_CUSTOMER = "Mr. David Cohen";
 
 type Ctx = { id: (p: string) => string; today: ISODate; adminId: ID };
 
@@ -193,13 +195,13 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     return { inv, deposit: t.totalDeposit, remaining: t.totalRemaining };
   };
   // Quỹ mẫu (module Tài chính) — tên trùng với "tài khoản" ghi ở các khoản thu / trả dưới đây
-  const FUNDS: [string, FinAccount["kind"], FinAccount["currency"], number][] = [
-    ["TK công ty VND", "BANK", "VND", 900_000_000], ["TK công ty USD", "BANK", "USD", 2_000], ["Wise", "BANK", "USD", 0],
-    ["OnePay", "GATEWAY", "VND", 0], ["9Pay", "GATEWAY", "VND", 0], ["Tiền mặt", "CASH", "VND", 20_000_000],
+  const FUNDS: [string, FinAccount["kind"], FinAccount["currency"], number, string[]][] = [
+    ["TK công ty VND", "BANK", "VND", 900_000_000, ["Bank Transfer (cty)"]], ["TK công ty USD", "BANK", "USD", 2_000, ["Bank Transfer (cty)"]], ["Wise", "BANK", "USD", 0, ["Wise"]],
+    ["OnePay", "GATEWAY", "VND", 0, ["OnePay"]], ["9Pay", "GATEWAY", "VND", 0, ["9pay"]], ["Tiền mặt", "CASH", "VND", 20_000_000, ["Tiền mặt"]],
   ];
   const fundId = new Map<string, ID>();
-  FUNDS.forEach(([name, kind, currency, openingBalance], i) => {
-    const f: FinAccount = { id: id("fund"), name, kind, currency, openingBalance, openingDate: T(-200), active: true, sort: (i + 1) * 10, holder: kind === "CASH" ? "Kế toán" : "Công ty" };
+  FUNDS.forEach(([name, kind, currency, openingBalance, methods], i) => {
+    const f: FinAccount = { id: id("fund"), name, kind, currency, openingBalance, methods, openingDate: T(-200), active: true, sort: (i + 1) * 10, holder: kind === "CASH" ? "Kế toán" : "Công ty" };
     db.finAccounts.push(f);
     fundId.set(name, f.id);
   });
@@ -544,7 +546,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   }
   // G5. Chương trình làm ngoài app: bản giá tay + Itinerary là link, kèm link ở Tài liệu
   {
-    const { b } = mkTrip({ name: "Mr. David Cohen", nationality: "Israel", phone: "+972 50 123 4567", email: "david.cohen@example.com", sales: U.salesManager, ops: U.ops2, source: "Giới thiệu", received: -24, closed: -13, start: 21, adults: 4, plan: CENTRAL_5, margin: 0.2, status: "ACTIVE", opsStatus: "IN_PROGRESS" });
+    const { b } = mkTrip({ name: PAX_CHANGE_CUSTOMER, nationality: "Israel", phone: "+972 50 123 4567", email: "david.cohen@example.com", sales: U.salesManager, ops: U.ops2, source: "Giới thiệu", received: -24, closed: -13, start: 21, adults: 4, plan: CENTRAL_5, margin: 0.2, status: "ACTIVE", opsStatus: "IN_PROGRESS" });
     mkInvoice(b, T(-13));
     const url = "https://docs.google.com/document/d/demo-program";
     const q: Quote = {

@@ -22,6 +22,7 @@ import { ChooseQuoteButton } from "./choose-quote";
 import { QuoteEditor, type BookingCtx } from "../quotes/[id]/quote-editor";
 import { opsChangesForQuote } from "@/lib/data/booking-quote";
 import { SetMainQuoteDialog } from "./set-main-quote";
+import { ProgramMismatchBanner } from "./program-mismatch";
 import { RevisionPicker } from "./revision-picker";
 import { loadBookingForm } from "@/lib/data/booking-form";
 import { opsServicesForQuote } from "@/lib/data/quote-copy";
@@ -99,7 +100,6 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   // Booking: so với bản đã gửi điều hành (Tính giá) + bản khách đã xác nhận / đã gửi (Chương trình)
   let bookingCtx: BookingCtx | undefined;
   if (inBooking) {
-    const pax = Math.max(1, b!.adults + b!.children);
     const main = d.quotes.find((x) => x.id === b!.acceptedQuoteId);
     const others = quotes.filter((x) => x.id !== q.id && x.status !== "DRAFT" && x.status !== "DECLINED");
     const base = others.filter((x) => x.customerConfirmedAt).sort((a, z) => z.revision - a.revision)[0]
@@ -112,7 +112,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
       opsSent: b!.opsStatus !== "NOT_SENT",
       soldVnd: sellingPrice(b!),
       // Booking tính bằng USD: lấy thẳng giá USD; VND: quy theo tỷ giá của báo giá
-      soldUsd: b!.currency === "USD" ? Math.round(sellingPriceRaw(b!) / pax) : q.usdRate ? Math.round(sellingPrice(b!) / pax / q.usdRate) : 0,
+      soldTotalUsd: b!.currency === "USD" ? sellingPriceRaw(b!) : q.usdRate ? sellingPrice(b!) / q.usdRate : 0,
       mainCost: main && main.id !== q.id ? main.totalCost : undefined,
       changes: await opsChangesForQuote(d, q, b!, await citiesData()),
       opsHref: bookingUrl(b!, "ops"),
@@ -130,7 +130,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   // Giá theo bản này, quy sang tiền tệ booking để so với giá bán
   const newPrice = inBooking ? pricesInBooking(b!, quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id))) : undefined;
 
-  // Danh mục gửi xuống màn soạn: bỏ cột thừa, chỉ giá chuẩn còn hiệu lực từ ~1 tháng trước ngày đi / hôm nay
+  // Danh mục gửi xuống màn soạn: bỏ cột thừa, chỉ giá chuẩn còn hiệu lực từ ~1 tháng trước ngày đến / hôm nay
   const usedIds = new Set(d.quoteLines.filter((l) => l.quoteId === q.id && l.productId).map((l) => l.productId!));
   const stars = supplierStars(d.suppliers);
   const editorProducts = d.products.filter((p) => p.active || usedIds.has(p.id)).map((p) => slimProduct(p, stars));
@@ -194,7 +194,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
                 locks={q.status === "DRAFT"}
               />}
             </div>
-          ) : undefined}
+          ) : isMain ? <ProgramMismatchBanner key="notice" b={b!} /> : undefined}
           acceptSlot={
             !inBooking ? (canChoose && q.status === "SENT" ? (
               <ChooseQuoteButton id={q.id} revision={q.revision} chosenRevision={chosenQ?.revision} on />

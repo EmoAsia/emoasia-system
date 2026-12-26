@@ -29,7 +29,8 @@ import { SERVICE_CATEGORIES } from "@/lib/domain/types";
 import { money, pct } from "@/lib/format";
 import { canManageFinance, canEditSuppliers, canChangeCode, canOperateBooking, canEditTravellers, canMarkFinalConfirmation, canSeeBooking, canSeeProfit, canWriteOpsLog, isOpsTeam } from "@/lib/rbac";
 import { markTripRead } from "@/lib/data/notifications";
-import { departureChecklist, groupBySupplier, passportExpiring } from "@/lib/domain/ops";
+import { departureChecklist, groupBySupplier, outOfTour, passportExpiring } from "@/lib/domain/ops";
+import { programStart } from "@/lib/domain/trip-change";
 import { FlightsCard } from "../travellers/flights-card";
 import { VISA_STATUS_LABEL } from "@/lib/domain/types";
 import { BookingLinkRow } from "./docs-client";
@@ -96,8 +97,9 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   await markTripRead(user.id, { requestId: req?.id, bookingId: b.id });
   // Hộp thoại dịch vụ tải danh mục (dịch vụ, giá, NCC) khi mở — `loadOpsCatalog`; trang chỉ gửi phần nhẹ
   const programQuoteId = b.acceptedQuoteId;
+  const programFrom = programStart(d.quotes.find((q) => q.id === programQuoteId), b);
   const catalog = {
-    cityOfDate: Object.fromEntries(d.quoteDays.filter((x) => programQuoteId && x.quoteId === programQuoteId && x.cityId).map((x) => [addDays(b.startDate, x.dayNo - 1), x.cityId!])),
+    cityOfDate: Object.fromEntries(d.quoteDays.filter((x) => programQuoteId && x.quoteId === programQuoteId && x.cityId).map((x) => [addDays(programFrom, x.dayNo - 1), x.cityId!])),
     usdRate: d.settings.usdRate,
     oldPct: d.settings.oldPricePct,
     canCreateSupplier: canEditSuppliers(user),
@@ -198,7 +200,12 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
     const tone = s.status === "ON_HOLD" && s.holdUntil && s.holdUntil <= today ? "red" : SVC_TONE[s.status];
     const text = s.status === "ON_HOLD" && s.holdUntil ? `Giữ chỗ tới ${fmtDate(s.holdUntil).slice(0, 5)}` : SERVICE_STATUS_LABEL[s.status];
     return {
-      date: canCell ? <DateCell {...ref} date={s.date} checkOut={s.checkOut} hotel={hotel}>{dateText}</DateCell> : dateText,
+      date: (
+        <>
+          {canCell ? <DateCell {...ref} date={s.date} checkOut={s.checkOut} hotel={hotel}>{dateText}</DateCell> : dateText}
+          {outOfTour(s, b) && !isImportCostLine(s) && <div className="text-xs font-medium text-rose-700">Ngoài ngày tour</div>}
+        </>
+      ),
       name: (
         <>
           <div className="font-medium">{s.description}</div>
@@ -565,7 +572,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
               </div>
               <Button asChild size="sm" variant="outline"><Link href={`/bookings/${b.id}/rooming`}>Mở rooming list</Link></Button>
             </div>
-            <BookingLinkRow bookingId={b.id} kind="voucher" warn={unsure ? `Còn ${unsure} dịch vụ NCC chưa xác nhận — bản gửi khách vẫn hiện như đã chắc chắn` : undefined} token={b.voucherToken} title="Xác nhận cuối cho khách (tiếng Anh)" hint="Lịch từng ngày, khách sạn + mã đặt chỗ, guide / tài xế, liên hệ khẩn — gửi trước ngày đi rồi đánh dấu ở checklist" canEdit={ops || b.salesId === user.id} />
+            <BookingLinkRow bookingId={b.id} kind="voucher" warn={unsure ? `Còn ${unsure} dịch vụ NCC chưa xác nhận — bản gửi khách vẫn hiện như đã chắc chắn` : undefined} token={b.voucherToken} title="Xác nhận cuối cho khách (tiếng Anh)" hint="Lịch từng ngày, khách sạn + mã đặt chỗ, guide / tài xế, liên hệ khẩn — gửi trước ngày đến rồi đánh dấu ở checklist" canEdit={ops || b.salesId === user.id} />
             <BookingLinkRow bookingId={b.id} kind="guide" token={b.guideToken} title="Phiếu guide / tài xế" hint="Danh sách đoàn, chuyến bay, ăn uống, dịch vụ từng ngày + SĐT nhà cung cấp, mã đặt chỗ" canEdit={ops} />
           </CardContent>
         </Card>
@@ -663,7 +670,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                 <TableBody>
                   {programDays.map((x) => (
                     <TableRow key={x.dayNo}>
-                      <TableCell className="px-6 whitespace-nowrap">Ngày {x.dayNo} · {fmtDate(addDays(b.startDate, x.dayNo - 1))}</TableCell>
+                      <TableCell className="px-6 whitespace-nowrap">Ngày {x.dayNo} · {fmtDate(addDays(programFrom, x.dayNo - 1))}</TableCell>
                       <TableCell><div className="font-medium">{x.title}</div></TableCell>
                       <TableCell>{x.meals}</TableCell>
                       <TableCell className="pr-6">{x.overnight}</TableCell>

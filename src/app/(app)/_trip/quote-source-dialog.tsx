@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 type Kind = "rev" | "tour" | "other";
 const LABEL: Record<Kind, string> = { rev: "Revision trước", tour: "Tour mẫu", other: "Báo giá khác" };
 const INFO: Record<Kind, string> = {
-  rev: "Chép toàn bộ nội dung, dịch vụ và % lãi. Request / booking đã đổi ngày đi hoặc số khách thì tính lại số lượng, loại xe, giá, tỉ giá theo chuyến hiện tại; giá sửa tay giữ nguyên. Bản cũ không đổi.",
+  rev: "Chép toàn bộ nội dung, dịch vụ và % lãi. Request / booking đã đổi ngày đến hoặc số khách thì tính lại số lượng, loại xe, giá, tỉ giá theo chuyến hiện tại; giá sửa tay giữ nguyên. Bản cũ không đổi.",
   tour: "Lấy chương trình, ảnh, dịch vụ. Số phòng, loại xe và giá tính theo chuyến này.",
   other: "Lấy chương trình, ảnh, dịch vụ, % lãi. Số phòng, loại xe và giá tính lại theo chuyến này. Không lấy tên khách và ghi chú nội bộ.",
 };
@@ -40,7 +40,7 @@ export function QuoteSourceDialog({ owner, open, onOpenChange, fromId }: {
   const [others, setOthers] = useState<{ items: SourceItem[]; more: boolean } | null>(null);
   const [preview, setPreview] = useState<{ key: string; data: SourcePreview | { error: string } } | null>(null);
   const [revName, setRevName] = useState("");
-  /** Revision trước khác chuyến hiện tại: giữ ngày đi, số khách, giá cũ thay vì tính lại */
+  /** Revision trước khác chuyến hiện tại: giữ ngày đến, số khách, giá cũ thay vì tính lại */
   const [keepTrip, setKeepTrip] = useState(false);
   const [pending, start] = useTransition();
   // owner là object tạo mới mỗi lần render → giữ trong ref để không tải lại
@@ -110,7 +110,7 @@ export function QuoteSourceDialog({ owner, open, onOpenChange, fromId }: {
     if (r?.error) toast.error(r.error);
   });
   const pick = (k: Kind) => { setKind(k); setQ(""); setPicked(undefined); };
-  const tripText = src ? [src.customer, `${src.pax} khách`, src.days ? `${src.days} ngày` : "", src.start ? `đi ${src.start.split("-").reverse().join("/")}` : "chưa có ngày đi"].filter(Boolean).join(" · ") : "";
+  const tripText = src ? [src.customer, `${src.pax} khách`, src.days ? `${src.days} ngày` : "", src.start ? `đến ${src.start.split("-").reverse().join("/")}` : "chưa có ngày đến"].filter(Boolean).join(" · ") : "";
 
   return (
     <Dialog open={open} onOpenChange={(o) => !pending && onOpenChange(o)}>
@@ -204,8 +204,8 @@ function Preview({ kind, sameCustomer, p, askedDays, pax, hasStart, keepTrip, on
   const warns = [
     askedDays && p.days.length !== askedDays ? `Khác số ngày: bản ${p.days.length} ngày, chuyến ${askedDays} ngày` : "",
     p.services === 0 ? "Chưa có dịch vụ, chỉ lấy được chương trình" : "",
-    kind !== "rev" && !hasStart && p.services > 0 ? "Chuyến chưa có ngày đi nên chưa lấy được giá theo ngày" : "",
-    // Chưa có ngày đi thì mọi dòng đều giữ giá cũ — đã báo ở dòng trên
+    kind !== "rev" && !hasStart && p.services > 0 ? "Chuyến chưa có ngày đến nên chưa lấy được giá theo ngày" : "",
+    // Chưa có ngày đến thì mọi dòng đều giữ giá cũ — đã báo ở dòng trên
     hasStart && kept.length ? `Giữ giá cũ, cần kiểm lại: ${kept.slice(0, 4).join(", ")}${kept.length > 4 ? ` và ${kept.length - 4} dịch vụ khác` : ""}` : "",
     p.nameDays.length ? `Nội dung ngày ${p.nameDays.join(", ")} còn nhắc tên khách cũ` : "",
   ].filter(Boolean);
@@ -214,7 +214,7 @@ function Preview({ kind, sameCustomer, p, askedDays, pax, hasStart, keepTrip, on
       <h3 className="flex items-center gap-1 text-base font-semibold">{p.title}<InfoTip>{sameCustomer ? INFO_REQUEST : INFO[kind]}</InfoTip></h3>
       {p.trip ? (
         <fieldset className="mt-2 grid gap-2">
-          <legend className="sr-only">Ngày đi và số khách</legend>
+          <legend className="sr-only">Ngày đến và số khách</legend>
           {([[false, "Theo chuyến hiện tại", p.trip.now, p.trip.nowPrice], [true, `Giữ như ${revision}`, p.trip.old, p.trip.oldPrice]] as const).map(([v, label, trip, price]) => (
             <label key={label} className={cn("flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2", keepTrip === v && "border-primary bg-accent")}>
               <input type="radio" name="keepTrip" className="mt-1 accent-primary" checked={keepTrip === v} onChange={() => onKeepTrip(v)} />

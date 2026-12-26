@@ -16,11 +16,11 @@ import { randomBytes } from "node:crypto";
 import { diffDays, followUpAfterQuote, todayISO } from "@/lib/domain/dates";
 import { stateAfter } from "@/lib/domain/request-list";
 import { lockRequest, saveState } from "@/lib/data/request-state";
-import { ITINERARY_SOURCES, QUOTE_ROUNDINGS, defaultMargins, quoteTotals, QUOTE_STATUS_LABEL, cleanRevName, type Quote } from "@/lib/domain/quote";
+import { ITINERARY_SOURCES, defaultMargins, quoteTotals, QUOTE_STATUS_LABEL, cleanRevName, type Quote } from "@/lib/domain/quote";
 import { cleanTiers, MAX_TIERS } from "@/lib/domain/quote-tiers";
 import { cleanSkips } from "@/lib/domain/tick-grid";
 import { toursData, tourDetail } from "@/lib/data/tours";
-import { draftFromOther, draftFromRev, draftFromTour, newQuoteInfo, tiersOf, tripNow } from "@/lib/data/quote-source";
+import { costerFor, draftFromOther, draftFromRev, draftFromTour, newQuoteInfo, tiersOf, tripNow } from "@/lib/data/quote-source";
 import { durationLabel, regionsLabel, tourDayCount } from "@/lib/domain/tour";
 import { foldText } from "@/lib/domain/catalog-grid";
 import { tripLabel, type QuoteSource, type QuoteSources, type SourceItem, type SourcePreview } from "@/lib/domain/quote-source";
@@ -79,7 +79,7 @@ const auditOwner = (userId: string, q: QuoteOwnerRef, action: string, detail: Re
  * các bản sau chép toàn bộ ngày + dịch vụ + bảng giá tay từ bản `fromId` (hoặc bản mới nhất).
  * `mode` (khi tạo mới, không chép): cách tính giá — từ danh mục hoặc giá tay.
  * `revName`: tên revision (không chép tên của bản cũ). `start`: "blank" = bản trống (không chép bản cũ, không lấy tour của request); { otherId } = chép từ báo giá của request khác.
- * Chép bản cũ mà request / booking đã đổi ngày đi / số khách → tính lại theo chuyến hiện tại, trừ khi `keepTrip`.
+ * Chép bản cũ mà request / booking đã đổi ngày đến / số khách → tính lại theo chuyến hiện tại, trừ khi `keepTrip`.
  */
 export async function createQuote(owner: { requestId: string } | { bookingId: string }, fromId?: string, mode?: PricingMode, tourId?: string, start?: "blank" | { otherId: string }, revName?: string, keepTrip?: boolean) {
   if (!(await quotesOn())) return { error: QUOTES_DISABLED };
@@ -112,7 +112,7 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
       const nid = await insertRow(q, "quote", {
         requestId: own.bookingId ? undefined : own.requestId, bookingId: own.bookingId ?? undefined, revision, revName: name, status: "DRAFT", title: c.title || info.ref || undefined,
         startDate: info.start, adults: info.adults, children: info.children, rooms: info.rooms,
-        ...c.margins, ...c.money, usdRate: d.settings.usdRate, createdById: user.id, rounding: "SHEET", pricingMode: "CATALOG", currency: other.quote.currency ?? "USD",
+        ...c.margins, ...c.money, usdRate: d.settings.usdRate, createdById: user.id, pricingMode: "CATALOG", currency: other.quote.currency ?? "USD",
         priceLines: "[]", introEn: c.introEn, coverImageUrl: other.quote.coverImageUrl, sourceTourProductId: other.quote.sourceTourProductId, singleSupplement: c.singleSupplement,
       });
       await insertMany(q, "quote_day", c.days.map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid })));
@@ -123,7 +123,7 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
     if (src) {
       const {
         id: _id, createdAt: _c, updatedAt: _u, sentAt: _s, status: _st, revision: _r, shareToken: _t, viewCount: _v, firstViewedAt: _f, lastViewedAt: _l, validUntil: _vu,
-        customerConfirmedAt: _cc, customerConfirmName: _cn, customerConfirmNote: _cnn, revName: _rn, ...rest
+        customerConfirmedAt: _cc, customerConfirmName: _cn, customerConfirmNote: _cnn, datesChangedAt: _dc, revName: _rn, ...rest
       } = src;
       // Bản mới chưa gửi → chưa có xác nhận của khách (xác nhận thuộc về bản cũ)
       // Mảng cho cột jsonb phải JSON.stringify
@@ -139,7 +139,7 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
       const paxTiers = toCatalog ? (rest.paxTiers ?? []).map((t) => ({ pax: t.pax, price: 0, auto: true })) : changed?.paxTiers ?? rest.paxTiers ?? [];
       const itinerary = catalogOnly ? { itinerarySource: "BUILDER", itineraryUrl: null } : {};
       // Giá tay → danh mục: tổng cũ là giá tay, tính lại theo dịch vụ (không thì gửi ngay sẽ gửi khách giá của bản cũ)
-      const totals = toCatalog ? quoteTotals({ ...rest, ...trip, singleSupplement: changed ? changed.singleSupplement : rest.singleSupplement, rounding: "SHEET" }, srcLines) : undefined;
+      const totals = toCatalog ? quoteTotals({ ...rest, ...trip, singleSupplement: changed ? changed.singleSupplement : rest.singleSupplement }, srcLines) : undefined;
       const money = totals ? { totalCost: totals.totalCost, totalPrice: totals.totalPrice, pricePerPax: totals.pricePerPax, pricePerPaxUsd: totals.pricePerPaxUsd } : changed?.money ?? {};
       const nid = await insertRow(q, "quote", { ...rest, ...trip, ...itinerary, ...money, pricingMode, priceLines: JSON.stringify(priceLines), paxTiers: JSON.stringify(paxTiers), coverageSkips: JSON.stringify(rest.coverageSkips ?? []), revision, revName: name, status: "DRAFT", createdById: user.id });
       await insertMany(q, "quote_block", d.quoteBlocks.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid })));
@@ -159,7 +159,7 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
     const nid = await insertRow(q, "quote", {
       requestId: own.bookingId ? undefined : own.requestId, bookingId: own.bookingId ?? undefined, revision, revName: name, status: "DRAFT", title: tour?.name || info.ref || undefined,
       startDate: info.start, adults: info.adults, children: info.children, rooms,
-      ...defaultMargins(pax, d.settings), usdRate: d.settings.usdRate, createdById: user.id, rounding: "SHEET",
+      ...defaultMargins(pax, d.settings), usdRate: d.settings.usdRate, createdById: user.id,
       pricingMode: mode === "MANUAL" ? "MANUAL" : "CATALOG", currency: "USD",
       priceLines: JSON.stringify(mode === "MANUAL" ? [{ category: "LAND_VN", label: "", price: 0, per: "PAX", quantity: pax }] : []),
       introEn: tour?.introEn, coverImageUrl: tour?.coverImageUrl, sourceTourProductId: tour?.id,
@@ -189,6 +189,8 @@ const LineSchema = z.object({
   name: z.string().trim().min(1).max(300),
   unit: z.enum(UNITS),
   unitCost: z.number().min(0).max(1e12),
+  /** Không gửi (kết nối AI): khác giá danh mục = giá sửa tay */
+  costManual: z.boolean().optional(),
   quantity: z.number().min(0).max(100_000),
   times: z.number().min(0).max(1_000),
   note: z.string().max(1000).optional(),
@@ -245,7 +247,6 @@ const SaveSchema = z.object({
   blocks: z.array(BlockSchema).max(100).optional(),
   pricingMode: z.enum(PRICING_MODES).optional(),
   currency: z.enum(QUOTE_CURRENCIES).optional(),
-  rounding: z.enum(QUOTE_ROUNDINGS).optional(),
   depositPercent: z.number().min(0).max(100).nullable().optional(),
   priceLines: z.array(PriceLineSchema).max(50).optional(),
   paxTiers: z.array(TierSchema).max(MAX_TIERS + 1).optional(),
@@ -269,9 +270,13 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
   const v = p.data;
   const dayNos = new Set(v.days.map((x) => x.dayNo));
   if (dayNos.size !== v.days.length) return { error: "Trùng số ngày" };
-  const lines = v.lines.map((l) => ({ ...l, dayNo: l.dayNo && dayNos.has(l.dayNo) ? l.dayNo : null }));
   const productIds = new Set(d.products.map((x) => x.id));
-  for (const l of lines) if (l.productId && !productIds.has(l.productId)) l.productId = null;
+  const pax = v.adults + v.children;
+  const costOf = costerFor(d, { startDate: v.startDate || undefined, usdRate: v.usdRate });
+  const lines = v.lines.map((x) => {
+    const l = { ...x, dayNo: x.dayNo && dayNos.has(x.dayNo) ? x.dayNo : null, productId: x.productId && productIds.has(x.productId) ? x.productId : null };
+    return { ...l, costManual: !!l.productId && (l.costManual ?? ![undefined, l.unitCost].includes(costOf(l, pax))) };
+  });
   const mode = v.pricingMode ?? q.pricingMode ?? "CATALOG";
   // Request: không đổi sang giá tay / link ngoài (bản cũ đang là giá tay / link thì giữ được)
   if (!allowedPricingModes(q, q.pricingMode).includes(mode)) return { error: REQUEST_CATALOG_ONLY };
@@ -281,15 +286,13 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
   // Không gửi (MCP bản cũ) → giữ số đang có; không quá số khách
   const singleGuests = Math.min(v.singleGuests ?? q.singleGuests ?? 0, v.adults + v.children);
   const single = { singleSupplement: v.singleSupplement ?? undefined, singleGuests };
-  // Mọi báo giá làm tròn như sheet (bỏ lựa chọn 12/2026)
-  const rounding = "SHEET" as const;
   // Tổng lưu vào quote (danh sách, báo cáo): bản giá tay lấy theo bảng giá, không có giá vốn
-  const t = mode === "MANUAL" ? { totalCost: 0, ...manualTotals({ ...v, ...single, currency }, priceLines) } : quoteTotals({ ...v, ...single, rounding }, lines as never);
+  const t = mode === "MANUAL" ? { totalCost: 0, ...manualTotals({ ...v, ...single, currency }, priceLines) } : quoteTotals({ ...v, ...single, currency }, lines);
   // Giá theo cỡ nhóm: bản từ danh mục tính lại các cỡ nhóm "tự tính" theo danh mục ngay lúc lưu (snapshot); giá tay giữ số sales nhập
   const tierIn = v.paxTiers ?? q.paxTiers ?? [];
   const paxTiers = mode === "MANUAL"
-    ? cleanTiers(tierIn, v.adults + v.children).map((x) => ({ pax: x.pax, price: x.price }))
-    : tiersOf(d, { ...v, startDate: v.startDate || undefined, singleGuests, rounding }, lines as never, tierIn);
+    ? cleanTiers(tierIn, pax).map((x) => ({ pax: x.pax, price: x.price }))
+    : tiersOf(d, { ...v, ...single, currency, startDate: v.startDate || undefined }, lines, tierIn);
   const cityById = new Map((await citiesData()).map((c) => [c.id, c]));
   const s = await sql();
   const now = new Date().toISOString();
@@ -304,7 +307,6 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
       introEn: v.introEn || null, coverImageUrl: v.coverImageUrl || null, showPrice: v.showPrice ?? true, validUntil: v.validUntil || null,
       totalCost: t.totalCost, totalPrice: t.totalPrice, pricePerPax: t.pricePerPax, pricePerPaxUsd: t.pricePerPaxUsd, updatedAt: now,
       pricingMode: mode, currency, priceLines: JSON.stringify(priceLines), paxTiers: JSON.stringify(paxTiers),
-      rounding,
       depositPercent: v.depositPercent === undefined ? q.depositPercent ?? null : v.depositPercent,
       itinerarySource: v.itinerarySource ?? q.itinerarySource ?? "BUILDER",
       itineraryUrl: v.itineraryUrl === undefined ? q.itineraryUrl ?? null : v.itineraryUrl || null,
