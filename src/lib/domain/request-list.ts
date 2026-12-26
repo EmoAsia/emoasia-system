@@ -46,6 +46,7 @@ export function nextAction(r: RequestDueInput, today: ISODate): NextAction | nul
   if (!isOpenRequest(r)) return null;
   const label =
     r.status === "NEW" ? "Liên hệ"
+    : r.quoteState === "ACCEPTED" ? "Tạo booking"
     : isQuoted(r) ? `Follow-up lần ${r.followUps + 1}`
     : r.quoteState === "HIDDEN" ? "Báo giá"
     : r.quoteState === "DRAFT" ? "Gửi báo giá" : "Soạn báo giá";

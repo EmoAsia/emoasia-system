@@ -19,9 +19,13 @@ export const TXN_SIGN: Record<TxnKind, 1 | -1 | 0> = {
 };
 
 /** Tiền khách (đọc bởi invoice, công nợ, hoa hồng…) */
-export function toPayments(txns: FinTxn[]): Payment[] {
+export const toPayments = (txns: FinTxn[]): Payment[] => asPayments(txns.filter(isLive));
+/** Tiền khách đã báo trả, chờ Kế toán xác nhận (không gồm khoản Kế toán báo Chưa thấy tiền) */
+export const waitingPayments = (txns: FinTxn[]): Payment[] => asPayments(txns.filter((t) => isAwaitingConfirm(t) && t.kind === "CUSTOMER_IN" && !t.flagNote));
+
+function asPayments(txns: FinTxn[]): Payment[] {
   return txns
-    .filter((t) => isLive(t) && t.bookingId && (t.kind === "CUSTOMER_IN" || t.kind === "CUSTOMER_REFUND"))
+    .filter((t) => t.bookingId && (t.kind === "CUSTOMER_IN" || t.kind === "CUSTOMER_REFUND"))
     .map((t): Payment => ({
       id: t.id, bookingId: t.bookingId!, date: t.date, amount: t.amount, currency: t.currency, originalAmount: t.originalAmount, fxRate: t.fxRate,
       method: t.method, kind: t.kind === "CUSTOMER_REFUND" ? "REFUND" : (t.payKind ?? "BALANCE"), note: t.note, invoiceId: t.invoiceId, accountId: t.accountId, createdAt: t.createdAt,

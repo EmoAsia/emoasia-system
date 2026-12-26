@@ -101,6 +101,17 @@ export function ActionDialog({
   );
 }
 
+/** Server thấy điều bất thường (trùng, số lạ) → hiện câu cảnh báo kèm ô xác nhận; tick rồi lưu lại là ghi. Action đọc `confirm=on` */
+export function ConfirmCheck({ text }: { text?: string }) {
+  if (!text) return null;
+  return (
+    <label className="col-span-full flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+      <input type="checkbox" name="confirm" className="mt-1" />
+      <span>{text} <b className="font-medium">Đã kiểm tra, vẫn ghi.</b></span>
+    </label>
+  );
+}
+
 /** Ô không lưu nháp: ẩn, file, mật khẩu, giấy tờ / tài khoản */
 const SKIP_TYPES = new Set(["hidden", "file", "password", "submit", "button"]);
 const SENSITIVE = /pass|cccd|idcard|account|bank|token|secret/i;

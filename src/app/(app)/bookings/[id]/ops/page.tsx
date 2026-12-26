@@ -21,6 +21,7 @@ import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { bookingView, db, getBooking, usersMap } from "@/lib/data/repo";
+import { docLinkUntil } from "@/lib/booking-docs";
 import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
 import { fundOptions } from "@/lib/data/funds";
@@ -146,6 +147,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const sortedServices = [...services].sort((x, y) => SERVICE_CATEGORIES.indexOf(x.category) - SERVICE_CATEGORIES.indexOf(y.category) || (x.date ?? "9999").localeCompare(y.date ?? "9999"));
   const liveServices = services.filter((s) => s.status !== "CANCELLED");
   // Bản xác nhận cuối không ghi tình trạng: khách đọc như đã chắc chắn hết
+  const expired = (kind: "voucher" | "guide") => ((kind === "voucher" ? b.voucherToken : b.guideToken) && docLinkUntil(kind, b) < today ? `Link đã hết hạn ${fmtDate(docLinkUntil(kind, b))}` : undefined);
   const unsure = liveServices.filter((s) => s.status !== "BOOKED" && !s.selfBooked && s.category !== "CANCELLATION").length;
   const liveTotal = liveServices.reduce((t, s) => t + serviceAmount(s), 0);
   // Vốn báo giá từng dòng (dòng của bản chính); dịch vụ thêm ngoài báo giá để trống
@@ -572,8 +574,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
               </div>
               <Button asChild size="sm" variant="outline"><Link href={`/bookings/${b.id}/rooming`}>Mở rooming list</Link></Button>
             </div>
-            <BookingLinkRow bookingId={b.id} kind="voucher" warn={unsure ? `Còn ${unsure} dịch vụ NCC chưa xác nhận — bản gửi khách vẫn hiện như đã chắc chắn` : undefined} token={b.voucherToken} title="Xác nhận cuối cho khách (tiếng Anh)" hint="Lịch từng ngày, khách sạn + mã đặt chỗ, guide / tài xế, liên hệ khẩn — gửi trước ngày đến rồi đánh dấu ở checklist" canEdit={ops || b.salesId === user.id} />
-            <BookingLinkRow bookingId={b.id} kind="guide" token={b.guideToken} title="Phiếu guide / tài xế" hint="Danh sách đoàn, chuyến bay, ăn uống, dịch vụ từng ngày + SĐT nhà cung cấp, mã đặt chỗ" canEdit={ops} />
+            <BookingLinkRow bookingId={b.id} kind="voucher" warn={expired("voucher") ?? (unsure ? `Còn ${unsure} dịch vụ NCC chưa xác nhận — bản gửi khách vẫn hiện như đã chắc chắn` : undefined)} token={b.voucherToken} title="Xác nhận cuối cho khách (tiếng Anh)" hint="Lịch từng ngày, khách sạn + mã đặt chỗ, guide / tài xế, liên hệ khẩn — gửi trước ngày đến rồi đánh dấu ở checklist. Link hết hạn 30 ngày sau ngày về." canEdit={ops || b.salesId === user.id} />
+            <BookingLinkRow bookingId={b.id} kind="guide" warn={expired("guide")} token={b.guideToken} title="Phiếu guide / tài xế" hint="Danh sách đoàn, chuyến bay, ăn uống, dịch vụ từng ngày + SĐT nhà cung cấp, mã đặt chỗ, số hộ chiếu khách. Link hết hạn 7 ngày sau ngày về." canEdit={ops} />
           </CardContent>
         </Card>
 

@@ -12,6 +12,7 @@ import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
 import { serviceAmount } from "@/lib/domain/finance";
 import { newShareToken } from "@/lib/domain/program";
+import type { Booking, User } from "@/lib/domain/types";
 import { canEditTravellers, canManageFinance, canOperateBooking } from "@/lib/rbac";
 import { notifyOps } from "@/lib/data/trip-notify";
 import { notifyUnverifiedPay, unverifiedBankSuppliers } from "@/lib/data/supplier-pay-guard";
@@ -115,12 +116,15 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
   return { ok: true, count: p.data.items.length, total };
 }
 
+/** Tạo / tắt link: phiếu guide do điều hành; xác nhận cuối thêm sales của booking (người gửi khách) */
+const canBookingLink = (user: User, b: Booking, kind: "voucher" | "guide") => canOperateBooking(user, b) || (kind === "voucher" && user.role === "SALES" && b.salesId === user.id);
+
 /** Bật link xác nhận cuối (khách) hoặc phiếu guide; trả về mã link */
 export async function createBookingLink(bookingId: string, kind: "voucher" | "guide") {
   const user = await requireUser();
   const b = await getBooking(bookingId);
   if (!b) return { error: "Không tìm thấy booking" };
-  if (!canOperateBooking(user, b) && !(kind === "voucher" && user.role === "SALES" && b.salesId === user.id)) return { error: "Bạn không có quyền" };
+  if (!canBookingLink(user, b, kind)) return { error: "Bạn không có quyền" };
   const existing = kind === "voucher" ? b.voucherToken : b.guideToken;
   if (existing) return { ok: true, token: existing };
   const token = newShareToken((n) => randomBytes(n));
@@ -133,8 +137,9 @@ export async function createBookingLink(bookingId: string, kind: "voucher" | "gu
 export async function revokeBookingLink(bookingId: string, kind: "voucher" | "guide") {
   const user = await requireUser();
   const b = await getBooking(bookingId);
-  if (!b || !canOperateBooking(user, b)) return { error: "Bạn không có quyền" };
+  if (!b || !canBookingLink(user, b, kind)) return { error: "Bạn không có quyền" };
   await updateRow((await sql()).query, "booking", bookingId, kind === "voucher" ? { voucherToken: null } : { guideToken: null });
+  await audit(user.id, "booking", bookingId, kind === "voucher" ? "voucher_link_off" : "guide_link_off", {});
   touch();
   return { ok: true };
 }

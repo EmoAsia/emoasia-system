@@ -75,7 +75,7 @@ export default async function HomePage() {
           // Việc của riêng mình (không phải việc cả đội khi là Sales Manager / Quản lý) → tính như vai trò Sales
           calls: salesCalls(todayTasks({
             user: { ...user, role: "SALES" }, today, requests: myReq, bookings: views.filter((v) => v.booking.salesId === user.id).map((v) => v.booking),
-            finance: new Map(views.map((v) => [v.booking.id, v.finance])), paymentDues: d.paymentDues, quotes, followUps: d.followUps,
+            finance: new Map(views.map((v) => [v.booking.id, v.finance])), quotes, followUps: d.followUps,
           }), today),
           notSent: views.filter((v) => v.booking.salesId === user.id && v.booking.status !== "CANCELLED" && v.booking.opsStatus === "NOT_SENT" && v.booking.endDate >= today).length,
         };
@@ -119,7 +119,7 @@ export default async function HomePage() {
           incoming: { n: inc.length, total: sum(inc) },
           order: { n: st("PENDING").length, total: sum(st("PENDING")), late: st("PENDING").filter((r) => r.dueDate && r.dueDate < today).length },
           bank: { n: st("ORDERED").length, total: sum(st("ORDERED")) },
-          overdue: overdueDues(views, d.paymentDues, today),
+          overdue: overdueDues(views),
         };
       })()
     : null;
@@ -152,16 +152,16 @@ export default async function HomePage() {
             <div className="space-y-3">
               <Figures f={mine.f} month={month} q={{ "f.salesId": user.id }} req={seeReq} />
               <MetricRow>
-                <Metric href={list("/requests", { quick: "new", "f.salesId": user.id })} label="Request mới chưa liên hệ" value={mine.newReq} tone={mine.newReq ? "warn" : undefined} />
-                <Metric href={list("/requests", { quick: "fu_due", "f.salesId": user.id })} label="Follow-up đến hạn" value={mine.fuDue} tone={mine.fuOverdue ? "bad" : undefined} hint={mine.fuOverdue ? `${mine.fuOverdue} quá hạn` : undefined} />
-                <Metric href={list("/requests", { quick: "quote_wait", "f.salesId": user.id })} label="Báo giá chờ khách" value={mine.quoteWait} />
+                <Metric href={list("/requests", { tab: "open", quick: "new", "f.salesId": user.id })} label="Request mới chưa liên hệ" value={mine.newReq} tone={mine.newReq ? "warn" : undefined} />
+                <Metric href={list("/requests", { tab: "open", quick: "fu_due", "f.salesId": user.id })} label="Follow-up đến hạn" value={mine.fuDue} tone={mine.fuOverdue ? "bad" : undefined} hint={mine.fuOverdue ? `${mine.fuOverdue} quá hạn` : undefined} />
+                <Metric href={list("/requests", { tab: "open", quick: "quote_wait", "f.salesId": user.id })} label="Báo giá chờ khách" value={mine.quoteWait} />
                 {mine.notSent > 0 && <Metric href={list("/bookings", { tab: "all", quick: "notsent", "f.salesId": user.id })} label="Booking chưa gửi điều hành" value={mine.notSent} tone="warn" />}
                 {mine.chats !== null && <Metric href="/leads" label="Chat Pancake mới" value={mine.chats} tone={mine.chats ? "warn" : undefined} />}
               </MetricRow>
               {mine.calls.length > 0 && (
                 <div className="space-y-2">
                   <h3 className="text-sm font-semibold">Khách cần liên hệ <span className="font-normal text-muted-foreground">{mine.calls.length}</span></h3>
-                  <SalesCallList tasks={mine.calls} today={today} moreHref={list("/requests", { quick: "fu_due", "f.salesId": user.id })} />
+                  <SalesCallList tasks={mine.calls} today={today} moreHref={list("/requests", { tab: "open", quick: "fu_due", "f.salesId": user.id })} />
                 </div>
               )}
             </div>
@@ -172,8 +172,8 @@ export default async function HomePage() {
           <Section title={`${mShort(month)} · request`} action={<Link href="/overview" className="text-sm text-primary hover:underline">Tổng quan</Link>}>
             <MetricRow>
               <Metric href={list("/requests", { tab: "all", per, pf: "receivedAt" })} label="Request nhận" value={marketing.received} hint={marketing.winRate === null ? undefined : `chốt ${pct(marketing.winRate)}`} />
-              <Metric href={list("/requests", { quick: "unassigned" })} label="Chưa chia sales" value={marketing.unassigned} tone={marketing.unassigned ? "warn" : undefined} />
-              <Metric href={list("/requests", { quick: "new" })} label="Chưa liên hệ" value={marketing.fresh} />
+              <Metric href={list("/requests", { tab: "open", quick: "unassigned" })} label="Chưa chia sales" value={marketing.unassigned} tone={marketing.unassigned ? "warn" : undefined} />
+              <Metric href={list("/requests", { tab: "open", quick: "new" })} label="Chưa liên hệ" value={marketing.fresh} />
             </MetricRow>
           </Section>
         )}

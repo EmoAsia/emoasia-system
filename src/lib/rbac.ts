@@ -1,3 +1,4 @@
+import type { TxnKind } from "./domain/finance/types";
 import type { Booking, Lead, Role, User } from "./domain/types";
 
 /**
@@ -180,10 +181,15 @@ export function canManageFunds(user: User): boolean {
   return user.active && (user.role === "ADMIN" || user.role === "MANAGER");
 }
 
-/** Huỷ giao dịch tiền: Quản lý / Quản trị huỷ mọi khoản (có nhật ký); người ghi huỷ khoản của mình */
-export function canVoidTxn(user: User, t: { createdById?: string }): boolean {
+/**
+ * Huỷ giao dịch tiền (có nhật ký): Quản lý / Quản trị huỷ mọi khoản; Kế toán huỷ tiền khách, khoản mình ghi hoặc mình xác nhận;
+ * sales / điều hành huỷ khoản mình ghi khi Kế toán chưa xác nhận.
+ */
+export function canVoidTxn(user: User, t: { kind: TxnKind; createdById?: string; confirmedById?: string; confirmedAt?: string; needsConfirm?: boolean }): boolean {
   if (canManageFunds(user)) return true;
-  return user.active && !!t.createdById && t.createdById === user.id;
+  const customer = t.kind === "CUSTOMER_IN" || t.kind === "CUSTOMER_REFUND";
+  if (canManageFinance(user)) return customer || t.createdById === user.id || t.confirmedById === user.id;
+  return user.active && !!t.createdById && t.createdById === user.id && (customer ? !!t.needsConfirm : !t.confirmedAt);
 }
 
 /** Xem được chuyến đi (request gốc và/hoặc booking) — dùng cho trang Chuyến đi và @nhắc tên */
@@ -259,6 +265,10 @@ export function canChangeSupplierCode(user: User): boolean {
 /** Tài khoản ngân hàng NCC: thêm / sửa / xác minh, xem đủ số — Kế toán + Quản lý / Quản trị */
 export function canManageSupplierBank(user: User): boolean {
   return can(user, "catalog.manage") || (user.active && user.role === "ACCOUNTANT");
+}
+/** Xác minh tài khoản NCC: người khác người vừa nhập (tránh một mình đổi số rồi tự duyệt); Quản lý / Quản trị thì được cả hai việc */
+export function canVerifySupplierBank(user: User, b: { enteredById?: string }): boolean {
+  return canManageSupplierBank(user) && (b.enteredById !== user.id || canManageFunds(user));
 }
 /** Thấy tài khoản ngân hàng NCC (đã che số): điều hành, kế toán, quản lý — không cho sales */
 export function canSeeSupplierBank(user: User): boolean {

@@ -2,7 +2,6 @@ import { isImportCostLine } from "./domain/suppliers";
 import { addDays, diffDays } from "./domain/dates";
 import { bookingUrl, quoteHref, requestUrl } from "./trip-nav";
 import type { BookingFinance } from "./domain/finance";
-import { scheduleStatus, type PaymentDue } from "./domain/schedule";
 import type { Booking, FollowUp, ISODate, Lead, OpsService, Traveller, User } from "./domain/types";
 import { followUpContext, noReplyStreak } from "./domain/follow-up";
 import { isOpenRequest } from "./domain/request-list";
@@ -95,7 +94,6 @@ export interface TodayInput {
   requests: Lead[];
   bookings: Booking[];
   finance: Map<string, BookingFinance>;
-  paymentDues: PaymentDue[];
   /** Báo giá (để nhắc chốt booking khi khách đã xác nhận chương trình) */
   quotes?: Pick<Quote, "id" | "requestId" | "bookingId" | "revision" | "status" | "customerConfirmedAt" | "customerConfirmName" | "viewCount" | "sentAt">[];
   /** Lịch sử follow-up (ngữ cảnh cho việc follow-up: lần thứ mấy, feedback gần nhất) */
@@ -114,7 +112,7 @@ const isManager = (u: User) => managesSales(u);
 const tripHref = (b: Booking) => `/bookings/${b.id}`;
 const label = (name: string, code?: string) => (code ? `${name} · ${code}` : name);
 
-export function todayTasks({ user, today, requests, bookings, finance, paymentDues, quotes = [], services = [], travellers = [], flights = [], followUps = [] }: TodayInput): Task[] {
+export function todayTasks({ user, today, requests, bookings, finance, quotes = [], services = [], travellers = [], flights = [], followUps = [] }: TodayInput): Task[] {
   const tasks: Task[] = [];
   const mgr = isManager(user);
   const isSales = user.role === "SALES";
@@ -125,7 +123,8 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
   const reqById = new Map(requests.map((r) => [r.id, r]));
   const bkById = new Map(bookings.map((b) => [b.id, b]));
 
-  // 0. Khách đã bấm xác nhận chương trình nhưng chưa chốt booking
+  // 0. Khách đã bấm xác nhận chương trình nhưng chưa chốt booking (không nhắc thêm lần nữa ở follow-up)
+  const confirmed = new Set<string>();
   for (const q of quotes) {
     if (!q.customerConfirmedAt || (q.bookingId ? q.status !== "SENT" : q.status !== "SENT" && q.status !== "ACCEPTED")) continue;
     // Chương trình của booking: khách xác nhận bản chưa phải revision chính → sales đặt làm revision chính
@@ -140,8 +139,9 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
       continue;
     }
     const r = requests.find((x) => x.id === q.requestId);
-    if (!r || r.bookingId || !canSeeRequest(user, r)) continue;
+    if (!r || r.bookingId || r.status === "LOST" || !canSeeRequest(user, r)) continue;
     if (isSales ? r.salesId !== user.id : !mgr) continue;
+    confirmed.add(r.id);
     tasks.push({
       key: `conf-${q.id}`, kind: "confirmed", urgency: 0, due: q.customerConfirmedAt.slice(0, 10), href: quoteHref(q),
       title: label(r.customerName, r.code), detail: `${q.customerConfirmName ?? "Khách"} đã xác nhận RV${q.revision} — liên hệ nhận cọc và chốt booking`,
@@ -164,7 +164,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
   // 2. Follow-up: sales → của mình đến hạn, hoặc đang làm dở mà chưa hẹn; quản lý → toàn đội, chỉ quá hạn
   if (isSales || mgr) {
     for (const r of requests) {
-      if (!isOpenRequest(r) || (!r.nextFollowUpAt && (r.status === "NEW" || !isSales)) || !canSeeRequest(user, r)) continue;
+      if (!isOpenRequest(r) || confirmed.has(r.id) || (!r.nextFollowUpAt && (r.status === "NEW" || !isSales)) || !canSeeRequest(user, r)) continue;
       if (isSales && r.salesId !== user.id) continue;
       const n = r.nextFollowUpAt ? days(r.nextFollowUpAt) : 0;
       if (isSales ? n > 0 : n >= 0) continue;
@@ -187,9 +187,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
     for (const b of live) {
       if (isSales && !mineB(b)) continue;
       const f = finance.get(b.id);
-      const dues = paymentDues.filter((x) => x.bookingId === b.id);
-      if (!f || dues.length === 0 || f.receivable <= 0) continue;
-      const open = scheduleStatus(dues, f.paid + f.awaiting, today, 3).filter((x) => x.state === "OVERDUE" || x.state === "DUE_SOON" || (x.state === "PARTIAL" && days(x.dueDate) <= 3));
+      const open = (f?.dues ?? []).filter((x) => x.state !== "PAID" && !x.waiting && days(x.dueDate) <= 3);
       if (open.length === 0 || (mgr && !isSales && !open.some((x) => x.state === "OVERDUE"))) continue;
       const first = open[0];
       const amount = open.reduce((t, x) => t + x.remaining, 0);

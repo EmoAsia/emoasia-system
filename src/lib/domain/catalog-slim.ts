@@ -12,7 +12,7 @@ const PRODUCT_KEYS = [
 ] as const satisfies readonly (keyof Product)[];
 
 const PRICE_KEYS = [
-  "id", "productId", "season", "validFrom", "validTo", "dayType", "minPax", "maxPax", "cost", "currency", "paxType", "vatIncluded", "supplierId",
+  "id", "productId", "season", "validFrom", "validTo", "dayType", "minPax", "maxPax", "cost", "currency", "paxType", "vatIncluded", "supplierId", "tariffId",
 ] as const satisfies readonly (keyof ProductPrice)[];
 
 function pick<T extends object, K extends keyof T>(x: T, keys: readonly K[]): Pick<T, K> {

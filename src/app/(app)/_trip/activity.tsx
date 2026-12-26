@@ -249,7 +249,7 @@ function auditText(a: AuditEntry, { currency: bookingCurrency, showPrice, users 
     }
     case "request.reschedule": {
       const d = (x: unknown) => { const v = (x as { nextFollowUpAt?: string } | undefined)?.nextFollowUpAt; return v ? fmtDate(v) : "chưa hẹn"; };
-      return <>Dời hẹn follow-up: {d(dt.before)} → <b>{d(dt.after)}</b></>;
+      return <>Dời hẹn follow-up: {d(dt.before)} → <b>{d(dt.after)}</b>{dt.auto ? " (tự động)" : ""}</>;
     }
     case "request.undo": return <>Hoàn tác: {dt.from === dt.to ? "về như trước" : <>{statusName(dt.from)} → <b>{statusName(dt.to)}</b></>}</>;
     case "request.change_customer": return <>Đổi khách: {String((dt.from as { name?: string } | undefined)?.name ?? "chưa có")} → <b>{String((dt.to as { name?: string } | undefined)?.name ?? "")}</b></>;

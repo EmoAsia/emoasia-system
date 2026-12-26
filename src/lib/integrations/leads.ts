@@ -1,5 +1,7 @@
 import "server-only";
 import { sql } from "../data/sql";
+import type { User } from "../domain/types";
+import { chatLeadScope } from "../rbac";
 import { realEmail } from "./pancake";
 import { pancakeStaffMap, resolveAssignees, type ChatAssignee } from "./staff";
 import { adInfoMap, adLabel } from "./ads";
@@ -114,7 +116,7 @@ export async function listChatLeads(f: { status?: ChatLeadStatus | "ALL" | "DONE
 }
 
 /** Điều kiện SQL: hội thoại (bí danh `c`) đang được gán trên Pancake cho người dùng app `param` (đã ghép nhân viên Pancake) */
-const assignedSql = (param: string) =>
+export const assignedSql = (param: string) =>
   `EXISTS (SELECT 1 FROM jsonb_array_elements_text(COALESCE(c.assignee_ids, '[]'::jsonb)) x JOIN app.pancake_staff p ON p.id = x WHERE p.user_id = ${param}::uuid)`;
 
 /** Hội thoại có đang gán cho người dùng này trên Pancake không */
@@ -125,6 +127,13 @@ export async function isChatAssignedTo(conversationId: string, userId: string): 
   } catch {
     return false;
   }
+}
+
+/** Được xử lý hội thoại này không: quản lý → mọi hội thoại; Sales → chỉ hội thoại Pancake gán cho mình; vai trò khác không */
+export async function mayHandleChat(user: User, conversationId: string): Promise<"ALL" | "MINE" | undefined> {
+  const scope = chatLeadScope(user);
+  if (scope === "MINE" && !(await isChatAssignedTo(conversationId, user.id))) return undefined;
+  return scope;
 }
 
 /** Số hội thoại theo trạng thái (tab lọc); `assignedTo` → chỉ hội thoại gán cho người đó */

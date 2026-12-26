@@ -23,7 +23,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { computeView, db } from "@/lib/data/repo";
 import { CANCEL_REASON_LABEL } from "@/lib/domain/booking-state";
 import { addDays, diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
-import { scheduleStatus } from "@/lib/domain/schedule";
 import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
 import { priceHint } from "@/lib/domain/finance";
 import { money, pct } from "@/lib/format";
@@ -109,9 +108,9 @@ export async function TripView({ id, section, scope, content, quoteId }: {
   const kind = customer ? customerKindOf(customer.id, d.requests, new Map(d.bookings.map((x) => [x.id, x]))) : customerKind(b ? [b] : []);
   const fus = d.followUps.filter((f) => f.requestId === r.id);
   const docs = b ? d.documents.filter((x) => x.bookingId === b.id) : d.documents.filter((x) => x.requestId === r.id && !x.bookingId);
-  const dues = b ? scheduleStatus(d.paymentDues.filter((x) => x.bookingId === b.id), view!.finance.paid + view!.finance.awaiting, today) : [];
+  const dues = view?.finance.dues ?? [];
   const nextDue = dues.find((x) => x.state !== "PAID");
-  const overdue = dues.find((x) => x.state === "OVERDUE");
+  const overdue = dues.find((x) => x.state === "OVERDUE" && !x.waiting);
   const msgVars = messageVars({
     customer: b?.customerName ?? r.customerName,
     sales: users.get(b?.salesId ?? r.salesId ?? "")?.name,
@@ -180,11 +179,11 @@ export async function TripView({ id, section, scope, content, quoteId }: {
           title={<span className="flex items-center gap-2">Khách {otherTrips.length ? <Pill tone="violet">Khách quay lại · {otherTrips.length} chuyến khác</Pill> : <Pill>Khách mới</Pill>}</span>}
           action={
             <>
-              {editReq && (
+              {editReq && (!bk || canEditBookingSales(user, bk)) && (
                 <ChangeCustomerDialog
                   requestId={r.id}
                   current={customer ? { id: customer.id, name: customer.name, otherTrips: otherTrips.length } : undefined}
-                  hasBooking={false}
+                  hasBooking={!!bk}
                 />
               )}
               {customer && canViewCustomers(user) && <Button asChild variant="ghost" size="sm"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button>}
@@ -389,7 +388,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
             {b && view && (
               <>
                 <TabsContent value="payments">
-                  <PaymentsPanel d={d} b={b} finance={view.finance} today={today} canPay={payOk} />
+                  <PaymentsPanel d={d} user={user} b={b} finance={view.finance} today={today} canPay={payOk} />
                 </TabsContent>
                 {activeTab === "costs" && (
                   <TabsContent value="costs">
@@ -522,7 +521,8 @@ export async function TripView({ id, section, scope, content, quoteId }: {
               {!bk && (stage === "LEAD" || stage === "QUOTE") && editReq && user.role !== "MARKETING" && (
                 <ConvertDialog
                   usdRate={d.settings.usdRate}
-                  key={bookable.map((x) => x.id + (x.agreed ?? "")).join() || "manual"}
+                  // Sửa request / gửi RV mới → hộp thoại điền lại theo số liệu mới
+                  key={JSON.stringify([bookable.map((x) => [x.id, x.agreed]), r.customerName, r.travelStart, r.days, r.pax, r.code, r.salesId, rCus.nationality])}
                   r={rCus}
                   label="Tạo booking"
                   variant="outline"

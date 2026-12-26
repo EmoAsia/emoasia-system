@@ -19,6 +19,10 @@ import { requestedByService } from "@/lib/domain/payment-request";
 import { audit, computeView, db, dbWithCatalog, getBooking } from "@/lib/data/repo";
 import { fromRow, insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { recordTxn, voidTxns } from "@/lib/data/fin-txn";
+import { claimForOnlyInvoice } from "@/lib/data/customer-pay";
+import { fundError } from "@/lib/data/funds";
+import { customerPayWarning, txnMoney } from "@/lib/domain/pay-check";
+import { rowsOf } from "@/lib/data/core-cache";
 import { assertPayable, PayError, servicesWithMoney, txOrError } from "@/lib/data/pay-guard";
 import { sql } from "@/lib/data/sql";
 import { contactConflictNotice, tripProfilePatch } from "@/lib/domain/customer";
@@ -169,6 +173,10 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
     if (locked.length) return { fieldErrors: Object.fromEntries(locked.map((k) => [k, "Đã khoá sau khi gửi điều hành — nhờ Quản lý sửa"])) };
   }
   if (badDate) return { fieldErrors: { closedAt: badDate } };
+  // Đổi tiền tệ mà con số giữ nguyên (1.000 USD thành 1.000 đồng): form tự quy đổi, tới đây là nhập sai
+  const PRICES = ["landTourVN", "landTourIntl", "airfare"] as const;
+  const kept = PRICES.find((k) => b[k] > 0);
+  if (kept && v.currency !== cur.currency && PRICES.every((k) => sameVal(v[k], cur[k]))) return { fieldErrors: { [kept]: `Đổi sang ${v.currency} nhưng giá vẫn là số cũ — nhập lại giá` } };
   if (v.code !== b.code) {
     if (!canChangeCode(user, b)) return { fieldErrors: { code: "Code đã khoá sau khi gửi điều hành" } };
     // Sau khi gửi điều hành chỉ đổi qua "Đổi code" ở Phiếu điều tour (có báo sales / nhắc NCC)
@@ -276,6 +284,8 @@ const PaymentSchema = z.object({
   note: opt,
   invoiceId: z.string().uuid().optional().or(z.literal("")).transform((v) => v || undefined),
   accountId: z.string().uuid().optional().or(z.literal("")).transform((v) => v || undefined),
+  /** Đã xem cảnh báo trùng / số lạ, vẫn ghi */
+  confirm: z.string().optional(),
 });
 
 const fundId = z.string().uuid().optional().or(z.literal("")).transform((v) => v || undefined);
@@ -290,44 +300,42 @@ export async function addPayment(id: string, _: FormState, form: FormData): Prom
   const d = await db();
   const fx = v.currency === "USD" ? v.fxRate || (b.currency === "USD" ? b.fxRate : undefined) || d.settings.usdRate : 1;
   const confirmNeeded = !canManageFinance(user);
-  if (v.invoiceId && !d.customerInvoices.some((x) => x.id === v.invoiceId && x.bookingId === b.id)) return { error: "Invoice không thuộc booking này" };
-  if (v.accountId && !d.finAccounts.some((x) => x.id === v.accountId && x.active)) return { error: "Quỹ không hợp lệ" };
+  if (v.date > todayISO()) return { fieldErrors: { date: "Ngày trả không sau hôm nay" } };
+  if (v.invoiceId && !d.customerInvoices.some((x) => x.id === v.invoiceId && x.bookingId === b.id && x.status !== "VOID")) return { error: "Invoice không còn hiệu lực — tải lại trang" };
+  // Sales biết phương thức, không biết tiền vào quỹ nào: Kế toán chọn quỹ lúc xác nhận
+  const accountId = confirmNeeded ? undefined : v.accountId;
+  const noFund = confirmNeeded ? undefined : fundError(d, accountId);
+  if (noFund) return { fieldErrors: { accountId: noFund } };
+  const txn = {
+    kind: v.kind === "REFUND" ? ("CUSTOMER_REFUND" as const) : ("CUSTOMER_IN" as const),
+    date: v.date,
+    amount: Math.round(v.originalAmount * fx),
+    currency: v.currency,
+    originalAmount: v.currency === "USD" ? v.originalAmount : undefined,
+    fxRate: v.currency === "USD" ? fx : undefined,
+  };
+  const odd = customerPayWarning(txn, rowsOf(d.finTxns, "bookingId", b.id).filter((x) => !x.voidedAt), computeView(d, b).finance);
+  if (odd && v.confirm !== "on") return { fieldErrors: { confirm: odd } };
   const s = await sql();
   await s.tx(async (t) => {
     await recordTxn(t, {
-      kind: v.kind === "REFUND" ? "CUSTOMER_REFUND" : "CUSTOMER_IN",
+      ...txn,
       bookingId: b.id,
-      date: v.date,
-      amount: Math.round(v.originalAmount * fx),
-      currency: v.currency,
-      originalAmount: v.currency === "USD" ? v.originalAmount : undefined,
-      fxRate: v.currency === "USD" ? fx : undefined,
       method: v.method,
       payKind: v.kind === "REFUND" ? undefined : v.kind,
       note: v.note,
       invoiceId: v.invoiceId,
-      accountId: v.accountId,
+      accountId,
       createdById: user.id,
       // D26: sales ghi tiền khách → chờ Kế toán xác nhận tiền về; Kế toán / Quản lý ghi → tính ngay
       ...(confirmNeeded ? { needsConfirm: true } : { confirmedAt: new Date().toISOString(), confirmedById: user.id }),
     });
-    if (confirmNeeded) await notifyFinance(t, b, user, `${user.name} báo khách trả ${v.originalAmount.toLocaleString("vi-VN")} ${v.currency} (${b.bookingNo}) — chờ xác nhận tiền về`);
+    await claimForOnlyInvoice(t, b.id);
+    if (confirmNeeded) await notifyFinance(t, b, user, `${user.name} báo khách trả ${txnMoney(txn)} (${b.bookingNo}) — chờ xác nhận tiền về`);
   });
   await audit(user.id, "payment", b.id, "create", { amount: v.originalAmount, currency: v.currency, kind: v.kind });
   touch(b.id);
   return { ok: true };
-}
-
-export async function deletePayment(bookingId: string, paymentId: string) {
-  const { user, b } = await load(bookingId);
-  if (!b || !canRecordPayment(user, b)) return;
-  const p = (await db()).finTxns.find((x) => x.id === paymentId && x.bookingId === b.id && !x.voidedAt && (x.kind === "CUSTOMER_IN" || x.kind === "CUSTOMER_REFUND"));
-  if (!p) return;
-  // D26: khoản đã xác nhận tiền về chỉ Kế toán / Quản lý huỷ; sales huỷ được khoản mình báo còn chờ xác nhận
-  if (!p.needsConfirm && !canManageFinance(user)) return;
-  await voidTxns(await q(), [p.id], user.id, "Xoá khoản thanh toán");
-  await audit(user.id, "payment", b.id, "delete", { paymentId, amount: p.amount, date: p.date });
-  touch(b.id);
 }
 
 // ---------------- Phiếu điều tour ----------------

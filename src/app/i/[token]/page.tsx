@@ -4,7 +4,7 @@ import { recordInvoiceView } from "@/app/actions/invoice";
 import { InvoiceDocument } from "@/components/invoice-document";
 import { PrintButton } from "@/components/program/program-client";
 import { isOutsideVisitor } from "@/lib/data/program-views";
-import { db } from "@/lib/data/repo";
+import { computeView, db } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import { bookingInvoiceCalcs, invoiceDocData } from "@/lib/invoice-view";
 
@@ -39,7 +39,7 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
         <PrintButton className="inline-flex items-center gap-2 rounded-full bg-[#11656d] px-4 py-2 text-sm font-medium text-white" />
       </div>
       <div className="px-2 sm:px-4 print:px-0">
-        <InvoiceDocument data={invoiceDocData(view, b, today)} settings={d.settings} />
+        <InvoiceDocument data={invoiceDocData(view, b, today, undefined, computeView(d, b, today).finance.dues)} settings={d.settings} />
       </div>
     </main>
   );

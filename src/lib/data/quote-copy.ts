@@ -15,9 +15,10 @@ import type { Query } from "./sql";
  */
 export async function copyQuoteTo(
   tx: Query,
-  d: Pick<DB, "quoteDays" | "quoteLines" | "quoteBlocks">,
+  d: Pick<DB, "quoteDays" | "quoteBlocks">,
   src: Quote,
   owner: { bookingId: string },
+  srcLines: QuoteLine[],
 ): Promise<{ id: string; lines: QuoteLine[] }> {
   const {
     id: _id, requestId: _r, bookingId: _b, createdAt: _c, updatedAt: _u, ...rest
@@ -31,7 +32,7 @@ export async function copyQuoteTo(
   });
   await insertMany(tx, "quote_day", d.quoteDays.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: id })));
   await insertMany(tx, "quote_block", d.quoteBlocks.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: id })));
-  const lines = d.quoteLines.filter((x) => x.quoteId === src.id).map((x) => ({ ...x, id: randomUUID(), quoteId: id }));
+  const lines = srcLines.map((x) => ({ ...x, id: randomUUID(), quoteId: id }));
   await insertMany(tx, "quote_line", lines.map((x) => ({ ...x, dayNo: x.dayNo ?? null, perPax: x.perPax ?? null, km: x.km ?? null })));
   return { id, lines };
 }

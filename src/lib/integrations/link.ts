@@ -1,7 +1,9 @@
 import "server-only";
 import { sql } from "../data/sql";
 import { phoneKey, samePhone } from "../domain/customer";
+import { assignedSql } from "./leads";
 import { realEmail } from "./pancake";
+import { pancakeStaffMap, resolveAssignees } from "./staff";
 
 /** 1 hội thoại trong ô chọn "Gắn chat Pancake" */
 export interface LinkableChat {
@@ -24,6 +26,10 @@ export interface LinkableChat {
   requestStatus?: string;
   /** Trùng SĐT / email với khách đang xét */
   matched: boolean;
+  /** Người đang được gán trên Pancake */
+  assignees?: string[];
+  /** Hội thoại của sales khác (chỉ hiện khi trùng SĐT / email khách đang xét): bỏ SĐT, email, nội dung; không gắn được */
+  locked?: boolean;
 }
 
 const ts = (c: string) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
@@ -32,16 +38,21 @@ const str = (v: unknown) => (v == null || v === "" ? undefined : String(v));
 /**
  * Tìm hội thoại để gắn vào request: trùng SĐT / email lên đầu, rồi chưa xử lý, rồi mới nhất.
  * q: tìm trong tên / SĐT / email / nội dung tin (không phân biệt hoa thường).
- * onlyFree: chỉ hội thoại chưa gắn request (Mới / Đã bỏ qua).
+ * mine: Sales — chỉ hội thoại Pancake gán cho người này hoặc đang gắn chuyến của họ; ngoài ra chỉ còn hội thoại trùng SĐT / email
+ * khách đang xét, đã che (`locked`) để vẫn tránh được tạo trùng.
  */
-export async function findLinkableChats(f: { q?: string; phones?: (string | undefined | null)[]; emails?: (string | undefined | null)[]; excludeRequestId?: string; onlyFree?: boolean; limit?: number }): Promise<LinkableChat[]> {
+export async function findLinkableChats(f: { q?: string; phones?: (string | undefined | null)[]; emails?: (string | undefined | null)[]; excludeRequestId?: string; mine?: string; limit?: number }): Promise<LinkableChat[]> {
   const keys = [...new Set(f.phones?.map((p) => phoneKey(p)).filter((k): k is string => !!k))];
   const emails = [...new Set(f.emails?.map((e) => e?.trim().toLowerCase()).filter((e): e is string => !!e))];
   const q = (f.q ?? "").trim();
   const args: unknown[] = [keys, emails];
   const where = ["c.customer_message_count > 0"];
   if (f.excludeRequestId) where.push(`c.request_id IS DISTINCT FROM $${args.push(f.excludeRequestId)}::uuid`);
-  if (f.onlyFree) where.push("c.status IN ('NEW','IGNORED')");
+  const matched = `COALESCE((cardinality($1::text[]) > 0 AND right(regexp_replace(coalesce(c.phone, ''), '\\D', '', 'g'), 9) = ANY($1::text[]))
+                OR (cardinality($2::text[]) > 0 AND lower(coalesce(c.email, '')) = ANY($2::text[])), false)`;
+  const me = f.mine && args.push(f.mine);
+  const own = me ? `(${assignedSql(`$${me}`)} OR r.sales_id = $${me}::uuid OR EXISTS (SELECT 1 FROM app.booking b WHERE b.id = r.booking_id AND $${me}::uuid IN (b.sales_id, b.support_sales_id)))` : "true";
+  if (me) where.push(`(${own} OR ${matched})`);
   if (q) {
     const i = args.push(`%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`);
     where.push(`(c.customer_name ILIKE $${i} OR c.phone ILIKE $${i} OR c.email ILIKE $${i} OR c.snippet ILIKE $${i} OR r.code ILIKE $${i}
@@ -53,8 +64,7 @@ export async function findLinkableChats(f: { q?: string; phones?: (string | unde
     rows = await (await sql()).query(
       `SELECT c.id, ch.name AS channel_name, ch.platform, c.type, c.customer_name, c.phone, c.email, c.snippet,
               ${ts("c.last_customer_message_at")} AS last_cust, c.status, c.request_id, r.code AS request_code, r.customer_name AS request_name,
-              COALESCE((cardinality($1::text[]) > 0 AND right(regexp_replace(coalesce(c.phone, ''), '\\D', '', 'g'), 9) = ANY($1::text[]))
-                OR (cardinality($2::text[]) > 0 AND lower(coalesce(c.email, '')) = ANY($2::text[])), false) AS matched
+              ${matched} AS matched, ${own} AS own, c.assignee_ids
          FROM app.chat_conversation c
          JOIN app.integration_channel ch ON ch.id = c.channel_id
          LEFT JOIN app.request r ON r.id = c.request_id
@@ -66,7 +76,8 @@ export async function findLinkableChats(f: { q?: string; phones?: (string | unde
   } catch {
     return [];
   }
-  return rows.map((r) => ({
+  const staff = await pancakeStaffMap();
+  const all = rows.map((r) => ({
     id: String(r.id),
     channelName: String(r.channel_name),
     platform: str(r.platform),
@@ -82,7 +93,11 @@ export async function findLinkableChats(f: { q?: string; phones?: (string | unde
     requestName: str(r.request_name),
     // SQL so 9 số cuối; bỏ số khác mã nước (samePhone)
     matched: !!r.matched && (emails.includes(String(r.email ?? "").toLowerCase()) || !!f.phones?.some((p) => samePhone(p, str(r.phone)))),
+    assignees: resolveAssignees(r.assignee_ids, staff).map((a) => a.name),
+    locked: !r.own,
   }));
+  // SQL so 9 số cuối có thể trùng số nước khác: hội thoại của người khác chỉ hiện khi trùng thật
+  return all.filter((c) => !c.locked || c.matched).map((c) => (c.locked ? { ...c, phone: undefined, email: undefined, snippet: undefined } : c));
 }
 
 /** Dữ liệu điền sẵn form tạo request từ 1 hội thoại */

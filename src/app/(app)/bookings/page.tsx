@@ -3,7 +3,6 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { bookingUrl } from "@/lib/trip-nav";
 import { allBookingViews, db, usersMap } from "@/lib/data/repo";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
-import { scheduleStatus, type PaymentDue } from "@/lib/domain/schedule";
 import { can, canSeeBooking, canSeeProfit, isOpsTeam, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { BOOKING_COLUMNS, bookingColumn, payPart } from "@/lib/domain/booking-list";
@@ -33,8 +32,6 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
   // Dịch vụ của phiếu điều tour (không tính dòng huỷ) — cột Giai đoạn "Đang điều · đã xác nhận / tổng"
   const svcTotal = new Map<string, number>();
   for (const sv of d0.services) if (sv.status !== "CANCELLED") svcTotal.set(sv.bookingId, (svcTotal.get(sv.bookingId) ?? 0) + 1);
-  const duesBy = new Map<string, PaymentDue[]>();
-  for (const x of d0.paymentDues) duesBy.set(x.bookingId, [...(duesBy.get(x.bookingId) ?? []), x]);
   const paysBy = new Map<string, typeof d0.payments>();
   for (const x of d0.payments) paysBy.set(x.bookingId, [...(paysBy.get(x.bookingId) ?? []), x]);
   const rows: BookingRow[] = (await allBookingViews(today))
@@ -43,8 +40,6 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
       const showProfit = canSeeProfit(user, b);
       // Ops thấy giá bán (người dùng chốt 12/2026); tiền thu / đợt cọc không có cột cho Ops nên không gửi xuống
       const money = <T,>(v: T, none: T): T => (showProfit ? v : none);
-      // Đợt thanh toán đã quá hạn mà chưa thu đủ (theo invoice); khoản sales đã báo, chờ Kế toán xác nhận thì không giục khách nữa
-      const late = b.status === "CANCELLED" ? [] : scheduleStatus(duesBy.get(b.id) ?? [], f.paid + f.awaiting, today).filter((x) => x.state === "OVERDUE");
       return {
         id: b.id,
         href: bookingUrl(b),
@@ -85,10 +80,10 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         marginFlag: showProfit && f.cost > 0 ? f.marginFlag : null,
         paid: money(f.paid, 0),
         receivable: money(f.receivable, 0),
-        overdue: money(late.reduce((t, x) => t + x.remaining, 0), 0),
-        overdueSince: late[0]?.dueDate ?? "",
+        overdue: money(f.overdue, 0),
+        overdueSince: f.overdueSince ?? "",
         // Đợt sớm nhất của invoice = đợt cọc (orderedInstallments) — hạn cọc khi chưa cọc
-        depositDue: [...(duesBy.get(b.id) ?? [])].sort((x, y) => x.dueDate.localeCompare(y.dueDate))[0]?.dueDate ?? "",
+        depositDue: f.dues[0]?.dueDate ?? "",
         servicesTotal: svcTotal.get(b.id) ?? 0,
         servicesPending: f.pendingServices,
         supplierDue: f.supplierDue,
