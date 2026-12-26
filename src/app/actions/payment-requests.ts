@@ -173,8 +173,7 @@ export async function markPaid(ids: string[], input: z.input<typeof PaidSchema>,
   const { user, picked, lines, d } = r;
   const accountId = p.data.accountId || undefined;
   const account = d.finAccounts.find((a) => a.id === accountId && a.active);
-  if (account?.supplierId && picked.some((x) => x.supplierId !== account.supplierId)) return { error: "Quỹ trả trước chỉ dùng cho đề nghị của đúng NCC đó" };
-  const noFund = fundError(d, accountId, account?.supplierId);
+  const noFund = fundError(d, accountId, picked.every((x) => x.supplierId === picked[0].supplierId) ? picked[0].supplierId : undefined);
   if (noFund) return { error: noFund };
   // Đã lập lệnh = đã hỏi ở bước trước; trả bằng tiền trả trước thì không chuyển khoản
   const un = account?.supplierId ? { reqs: [], names: [] } : await unverifiedOf(d, picked.filter((x) => x.status === "PENDING"));

@@ -48,6 +48,6 @@ export async function ensurePrepaidFund(q: Query, supplierId: string): Promise<s
  */
 export function fundError(d: Pick<DB, "settings" | "finAccounts">, accountId: string | undefined, supplierId?: string | null): string | undefined {
   const funds = d.finAccounts.filter((a) => a.active && (!isPrepaid(a) || a.supplierId === supplierId));
-  if (accountId) return funds.some((a) => a.id === accountId) ? undefined : "Quỹ không hợp lệ";
+  if (accountId) return funds.some((a) => a.id === accountId) ? undefined : d.finAccounts.some((a) => a.id === accountId && isPrepaid(a)) ? "Quỹ trả trước chỉ dùng để trả đúng nhà cung cấp đó" : "Quỹ không hợp lệ";
   return financeEnabled(d.settings) && funds.some((a) => !isPrepaid(a)) ? "Chọn quỹ" : undefined;
 }

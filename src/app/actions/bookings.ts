@@ -654,14 +654,14 @@ export async function paySupplier(bookingId: string, serviceId: string, _: FormS
   if (!sv) return { error: "Không tìm thấy dịch vụ" };
   if (missingPayee(sv)) return { error: "Gắn dịch vụ vào NCC / guide trong danh sách trước khi trả (sửa dịch vụ → chọn NCC)" };
   const parsed = z
-    .object({ date, amount: z.preprocess(stripThousands, z.coerce.number().positive("Nhập số tiền")), note: opt, method: opt, accountId: fundId })
+    .object({ date: date.refine((v) => v <= todayISO(), "Ngày trả không sau hôm nay"), amount: z.preprocess(stripThousands, z.coerce.number().positive("Nhập số tiền")), note: opt, method: opt, accountId: fundId })
     .safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
   const d = await db();
   // Trả bằng tiền trả trước ở NCC thì không chuyển khoản, khỏi hỏi TK
   const unverified = d.finAccounts.find((x) => x.id === parsed.data.accountId)?.supplierId ? [] : await unverifiedBankSuppliers([sv.supplierId]);
   if (unverified.length && form.get("confirmUnverified") !== "on") return { error: "Tài khoản ngân hàng của NCC chưa được xác minh — tick xác nhận để vẫn ghi" };
-  const noFund = fundError(d, parsed.data.accountId);
+  const noFund = fundError(d, parsed.data.accountId, sv.supplierId);
   if (noFund) return { fieldErrors: { accountId: noFund } };
   const res = await txOrError(await sql(), async (t) => {
     // Không ghi quá phần còn phải trả

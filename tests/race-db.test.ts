@@ -128,8 +128,8 @@ describe("cùng lúc", () => {
     for (let i = 0; i < 8; i++) {
       const b = await booking(), s = await service(b, { category: "MEAL", supplierId: null, resourceId: guide });
       const [adv] = await actAs(U.acc.id, () => Promise.all([
-        run(GS.advanceGuide(b, {}, fd({ resourceId: guide, amount: 1_000_000, date: "2026-12-20", accountId: "" }))),
-        run(OD.paySupplierBatch({ date: "2026-12-20", items: [{ serviceId: s, amount: 1_000_000 }] })),
+        run(GS.advanceGuide(b, {}, fd({ resourceId: guide, amount: 1_000_000, date: "2026-12-20", accountId: fund }))),
+        run(OD.paySupplierBatch({ date: "2026-12-20", items: [{ serviceId: s, amount: 1_000_000 }], accountId: fund })),
       ]));
       const settled = await actAs(U.acc.id, () => Promise.all([1, 2].map(() => run(GS.settleGuide(b, guide, { date: "2026-12-20", held: 1_000_000, items: [{ serviceId: s, due: 1_000_000, actual: 1_000_000 }], extras: [] })))));
       const [t] = await q<{ n: number }>("SELECT coalesce(sum(amount), 0) n FROM app.fin_txn WHERE ops_service_id = $1 AND voided_at IS NULL", [s]);

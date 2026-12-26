@@ -61,7 +61,7 @@ export async function setInvoice(bookingId: string, serviceId: string, invoiceNo
 }
 
 const BatchSchema = z.object({
-  date: z.string().regex(date, "Chọn ngày"),
+  date: z.string().regex(date, "Chọn ngày").refine((v) => v <= todayISO(), "Ngày trả không sau hôm nay"),
   method: z.string().trim().max(100).optional(),
   note: z.string().trim().max(500).optional(),
   items: z.array(z.object({ serviceId: z.string().uuid(), amount: z.number().positive() })).min(1, "Chọn ít nhất 1 khoản").max(200),
@@ -83,7 +83,7 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
   if (!p.success) return { error: p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ" };
   const d = await db();
   const method = p.data.method;
-  const noFund = fundError(d, p.data.accountId || undefined);
+  const noFund = fundError(d, p.data.accountId || undefined, d.services.find((x) => x.id === p.data.items[0].serviceId)?.supplierId);
   if (noFund) return { error: noFund };
   const paid = new Map<string, number>();
   for (const x of d.supplierPayments) paid.set(x.opsServiceId, (paid.get(x.opsServiceId) ?? 0) + x.amount);

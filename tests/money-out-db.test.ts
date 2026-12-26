@@ -117,7 +117,7 @@ describe("trả trước NCC", () => {
     // Trả bằng tiền trả trước không hỏi TK ngân hàng
     expect(await OD.paySupplierBatch({ date: D, items: [{ serviceId: sv, amount: 8 * M }], accountId: acc })).toMatchObject({ ok: true });
     expect((await pre()).balance).toBe(2 * M);
-    expect((await pay(b, other, 3 * M, { accountId: acc })).fieldErrors?.amount).toContain("đúng nhà cung cấp");
+    expect((await pay(b, other, 3 * M, { accountId: acc })).fieldErrors?.accountId).toContain("đúng nhà cung cấp");
     expect((await pay(b, more, 5 * M, { accountId: acc })).fieldErrors?.amount).toContain("chỉ còn 2.000.000đ");
     expect((await FI.saveTxn({}, fd({ kind: "EXPENSE", date: D, amount: M, accountId: acc, categoryId: (await db()).finCategories.find((c) => c.direction === "OUT")!.id }))).fieldErrors).toBeTruthy();
     const topUp = (await db()).finTxns.find((t) => t.toAccountId === acc)!;
