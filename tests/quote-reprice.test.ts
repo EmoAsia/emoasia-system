@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Product, ProductPrice } from "@/lib/domain/catalog";
 import { quoteTotals, type QuoteLine } from "@/lib/domain/quote";
 import { autoCtx, autoQty, costCabins, groupProducts, shiftRooms, swapVehicles, syncAuto } from "@/lib/domain/quote-auto";
@@ -49,7 +49,7 @@ describe("đổi ngày đến / số khách / tỉ giá → giá vốn theo chuy
     expect(out.map((l) => l.unitCost)).toEqual([2_600_000, 1_200_000]);
   });
   it("chuyến mới chưa có giá → giữ giá cũ và báo", () => {
-    const none = cost(undefined);
+    const none = cost("2026-06-01");
     expect(repriceTrip([room], (l) => cost("2027-03-10")(l), (l) => none(l))[0]).toBe(room);
     expect(costDiffs([room], (l) => none(l)).noPrice).toEqual([room]);
   });
@@ -63,6 +63,17 @@ describe("đổi ngày đến / số khách / tỉ giá → giá vốn theo chuy
     const of = cost("2027-03-10");
     const d = costDiffs([room, { ...room, unitCost: 1_000_000, costManual: true }, { ...room, unitCost: 1_100_000 }, L({ unitCost: 5 })], (l) => of(l));
     expect([d.stale.length, d.manual.length, d.noPrice.length]).toEqual([1, 1, 0]);
+  });
+});
+
+describe("chuyến chưa có ngày đến", () => {
+  afterEach(() => { vi.useRealTimers(); });
+  it("giá tạm theo hôm nay; chọn ngày thì tính lại, giá sửa tay giữ nguyên", () => {
+    vi.useFakeTimers({ now: new Date("2027-03-10T05:00:00Z") });
+    const today = cost(undefined), tet = cost("2027-02-04");
+    expect(today(room)).toBe(1_350_000);
+    const out = repriceTrip([room, { ...room, unitCost: 1_000_000, costManual: true }], (l) => today(l), (l) => tet(l));
+    expect(out.map((l) => l.unitCost)).toEqual([2_100_000, 1_000_000]);
   });
 });
 
