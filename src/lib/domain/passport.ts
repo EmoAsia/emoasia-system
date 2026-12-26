@@ -10,6 +10,8 @@ import { normalizeNationality } from "./countries";
 export interface RawPassport {
   surname: string | null;
   givenNames: string | null;
+  /** Ô Middle name in riêng (hộ chiếu Philippines); hộ chiếu không có ô này → null */
+  middleName: string | null;
   sex: "M" | "F" | "X" | null;
   dob: string | null;
   passportNo: string | null;
@@ -100,12 +102,17 @@ const NO_MRZ = "Không đọc được mã MRZ";
 /** Kiểm bản AI chép: lấy số đã qua chữ số kiểm tra, đánh dấu ô cần xem lại. Không có tên lẫn số hộ chiếu → undefined */
 export function reviewPassport(raw: RawPassport, today: string): ScannedPassport | undefined {
   const m = parseMrz(raw.mrzLine1, raw.mrzLine2, today);
-  const printed = [raw.surname, raw.givenNames].map((s) => s?.replace(/\s+/g, " ").trim()).filter(Boolean).join(" ").toUpperCase();
+  const tidy = (s: string | null) => s?.replace(/\s+/g, " ").trim().toUpperCase() ?? "";
+  const given = tidy(raw.givenNames), middle = tidy(raw.middleName);
+  const base = [tidy(raw.surname), given].filter(Boolean).join(" ");
+  // AI chép middle name vào cả hai ô thì không ghi hai lần
+  const printed = !middle || given === middle || given.endsWith(` ${middle}`) ? base : `${base} ${middle}`.trim();
   const issues: ScannedPassport["issues"] = {};
   const name = printed || m?.name || "";
   if (!name) issues.name = "Không đọc được";
   else if (!m) issues.name = NO_MRZ;
-  else if (!printed || !sameName(printed, m)) issues.name = `Mã MRZ ghi ${m.name || "trống"}`;
+  // Middle name in riêng có thể không nằm trong MRZ: khớp khi có hoặc không có nó đều được
+  else if (!printed || !(sameName(printed, m) || sameName(base, m))) issues.name = `Mã MRZ ghi ${m.name || "trống"}`;
 
   /** Ô có chữ số kiểm tra: MRZ đúng thì lấy MRZ, chữ in khác thì báo */
   const checked = (k: "passportNo" | "dob" | "passportExpiry", print: string | undefined): string | undefined => {
