@@ -169,7 +169,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
         {missing.length > 0 && <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">Còn thiếu: {missing.join(", ")}</p>}
         {status === "BLOCKED" && <p className="rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-900 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200">NCC đang bị chặn — không chọn được ở phiếu điều tour.</p>}
 
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
           {seeDebt && <><StatCard label="Còn phải trả" value={moneyShort(owed?.total ?? 0)} hint={<>{items.length} khoản{prepaid && prepaid.balance > 0.5 && <> · trả trước còn {moneyShort(prepaid.balance)}</>}{over.length > 0 && <> · phải hoàn {moneyShort(over.reduce((t, x) => t + x.over, 0))}</>}</>} />
           <StatCard label="Quá hạn" value={moneyShort(aging.d1_30 + aging.d31_60 + aging.d60)} tone={aging.d1_30 + aging.d31_60 + aging.d60 ? "bad" : "good"} /></>}
           <StatCard label="Booking" value={new Set(services.map((x) => x.bookingId)).size} hint={`${services.length} dịch vụ`} />

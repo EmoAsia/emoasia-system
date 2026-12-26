@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -238,8 +239,8 @@ export function FollowUpEntryActions({ f }: { f: { id: string; date: string; fee
         className="size-6 text-muted-foreground hover:text-destructive"
         aria-label="Xoá lần follow-up"
         disabled={pending}
-        onClick={() => {
-          if (!confirm("Xoá lần follow-up này? Trạng thái và ngày hẹn về như trước lần đó.")) return;
+        onClick={async () => {
+          if (!(await confirmDialog("Xoá lần follow-up này? Trạng thái và ngày hẹn về như trước lần đó.", "Xoá"))) return;
           start(async () => {
             const r = await deleteFollowUp(f.id);
             if (r.error) toast.error(r.error);

@@ -93,7 +93,7 @@ export default async function PayablesPage({ searchParams }: { searchParams: Pro
             <Link href={view(pick, true)} aria-current={mine ? undefined : "page"} className={chipCls(!mine)}>Tất cả</Link>
           </nav>
         )}
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
           <StatCard label="Còn phải trả" value={moneyShort(sum(all))} hint={<>{raw.length} nhà cung cấp · {all.length} khoản{unsure.length > 0 && <> · chưa xác nhận {moneyShort(sum(unsure))}</>}</>} info="Gồm cả dịch vụ NCC chưa xác nhận (dự trù tiền ra), không gồm dịch vụ NCC từ chối và chi phí chuẩn của booking import." />
           <StatCard href={view("late")} label="Quá hạn" value={moneyShort(sum(overdue))} tone={overdue.length ? "bad" : "good"} hint={`${overdue.length} khoản`} />
           <StatCard href={view("week")} label="Đến hạn 7 ngày tới" value={moneyShort(sum(week))} tone={week.length ? "warn" : undefined} hint={`${week.length} khoản`} />

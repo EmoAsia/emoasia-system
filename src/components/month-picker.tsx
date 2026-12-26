@@ -33,7 +33,7 @@ export function MonthPicker({ value, current, from, to }: { value: string; curre
     <div className="flex items-center">
       {step(-1, "Tháng trước", <ChevronLeft />)}
       <Select value={value} onValueChange={go}>
-        <SelectTrigger size="sm" aria-label="Chọn tháng" className="w-36">
+        <SelectTrigger size="sm" aria-label="Chọn tháng" className="w-40">
           <SelectValue>{label(value)}</SelectValue>
         </SelectTrigger>
         <SelectContent>

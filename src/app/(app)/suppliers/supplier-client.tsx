@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -31,6 +32,7 @@ import {
   type SupplierContact, type SupplierContract, type SupplierStatus, type SupplierType,
 } from "@/lib/domain/suppliers";
 import { money } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { OtherTabs, type TabNames } from "../catalog/rate-tables";
 
 export type CityOpt = { id: string; label: string };
@@ -69,6 +71,29 @@ const TAB_TYPES = new Map(SUPPLIER_TABS.map((t) => [t.key, t.types]));
 /** "Xem giá": khách sạn / tàu → danh mục giá lọc theo tên; nhà xe → biểu giá xe; còn lại → tab dịch vụ của hồ sơ */
 const priceHref = (tab: string, r: SupplierRow) =>
   tab === "transport" ? `/suppliers/${r.id}?tab=transport` : tab === "hotels" || tab === "cruises" ? `/catalog?tab=${tab}&q=${encodeURIComponent(r.name)}` : `/suppliers/${r.id}?tab=services`;
+
+/** Điện thoại: 1 NCC 1 thẻ */
+function SupplierCard({ r, showDebt }: { r: SupplierRow; showDebt: boolean }) {
+  return (
+    <div className="space-y-2">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <Link href={`/suppliers/${r.id}`} className="block truncate font-medium hover:underline">{r.name}</Link>
+          <div className="truncate text-xs text-muted-foreground">{[r.city, r.star && `${r.star} sao`, r.code].filter(Boolean).join(" · ")}</div>
+        </div>
+        {r.status !== "ACTIVE" && <span className="shrink-0"><StatusBadge s={r.status} /></span>}
+      </div>
+      {r.contact && <div className="truncate text-muted-foreground">{[r.contact, r.contactSub].filter(Boolean).join(" · ")}</div>}
+      {r.missing && <div className="text-xs text-amber-700">Thiếu {r.missing}</div>}
+      {showDebt && r.due > 0 && (
+        <div className="flex justify-between gap-3 border-t pt-2 tabular-nums">
+          <span className={cn(r.overdue > 0 && "font-medium text-rose-700")}>Còn phải trả {money(r.due)}</span>
+          {r.unverified && <span className="shrink-0 text-xs text-amber-700">TK chưa xác minh</span>}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function SuppliersTable({ rows, cities, tab, others, initialQ, showDebt = true }: { showDebt?: boolean; rows: SupplierRow[]; cities: string[]; tab: string; others: TabNames[]; initialQ?: string }) {
   const types = TAB_TYPES.get(tab) ?? [];
@@ -140,6 +165,7 @@ export function SuppliersTable({ rows, cities, tab, others, initialQ, showDebt =
       columns={showDebt ? columns : columns.filter((c) => (c as { accessorKey?: string }).accessorKey !== "due")}
       data={rows}
       rowHref={(r) => `/suppliers/${r.id}`}
+      mobileCard={(r) => <SupplierCard r={r} showDebt={showDebt} />}
       searchText={(r) => `${r.name} ${r.code} ${r.contact} ${r.contactSub} ${r.city} ${r.types.map((t) => SUPPLIER_TYPE_LABEL[t]).join(" ")}`}
       searchPlaceholder="Tìm tên, mã, SĐT…"
       initialHidden={{ type: false, status: false, star: false }}
@@ -299,7 +325,7 @@ export function ContactRow({ supplierId, c, canEdit }: { supplierId: string; c: 
       {c.email && <Button asChild variant="outline" size="sm"><a href={`mailto:${c.email}`}><Mail /> Email</a></Button>}
       {canEdit && <ContactDialog supplierId={supplierId} c={c} />}
       {canEdit && (
-        <Button variant="ghost" size="icon" aria-label={`Xoá ${c.name}`} onClick={async () => { if (confirm(`Xoá liên hệ ${c.name}?`)) { await deleteContact(supplierId, c.id); router.refresh(); } }}>
+        <Button variant="ghost" size="icon" aria-label={`Xoá ${c.name}`} onClick={async () => { if (await confirmDialog(`Xoá liên hệ ${c.name}?`, "Xoá")) { await deleteContact(supplierId, c.id); router.refresh(); } }}>
           <Trash2 />
         </Button>
       )}
@@ -391,7 +417,7 @@ export function BankActions({ supplierId, b }: { supplierId: string; b: BankView
         </Button>
       )}
       <BankDialog supplierId={supplierId} b={b} />
-      <Button variant="ghost" size="icon" aria-label="Xoá tài khoản" onClick={async () => { if (confirm("Xoá tài khoản ngân hàng này?")) { await deleteBank(supplierId, b.id); router.refresh(); } }}><Trash2 /></Button>
+      <Button variant="ghost" size="icon" aria-label="Xoá tài khoản" onClick={async () => { if (await confirmDialog("Xoá tài khoản ngân hàng này?", "Xoá")) { await deleteBank(supplierId, b.id); router.refresh(); } }}><Trash2 /></Button>
     </>
   );
 }
@@ -427,7 +453,7 @@ export function ContractDialog({ supplierId, c }: { supplierId: string; c?: Supp
 export function DeleteContractButton({ supplierId, c }: { supplierId: string; c: SupplierContract }) {
   const router = useRouter();
   return (
-    <Button variant="ghost" size="icon" aria-label={`Xoá hợp đồng ${c.code}`} onClick={async () => { if (confirm(`Xoá hợp đồng ${c.code}?`)) { await deleteContract(supplierId, c.id); router.refresh(); } }}>
+    <Button variant="ghost" size="icon" aria-label={`Xoá hợp đồng ${c.code}`} onClick={async () => { if (await confirmDialog(`Xoá hợp đồng ${c.code}?`, "Xoá")) { await deleteContract(supplierId, c.id); router.refresh(); } }}>
       <Trash2 />
     </Button>
   );

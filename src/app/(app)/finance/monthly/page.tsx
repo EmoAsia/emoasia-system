@@ -61,7 +61,7 @@ export default async function MonthlyPage({ searchParams }: { searchParams: Prom
       <PageHeader title="Tài chính" actions={<MonthPicker value={month} current={thisMonth} />} />
       <PageBody>
         <FinanceNav tabs={tabs} active="monthly" />
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
           <StatCard label="Lãi gộp tour" value={moneyShort(r.gross)} hint={`${r.tours} tour kết thúc${r.estimated ? ` · ${r.estimated} tạm tính` : ""}`} tone={r.estimated ? "warn" : undefined} />
           <StatCard label="Chi công ty + lương" value={moneyShort(r.expenseTotal + r.payroll)} hint={<>Lương: {PAYROLL_STATUS[r.payrollStatus ?? "MISSING"]}</>} tone={r.payrollStatus === "MISSING" || r.payrollStatus === "DRAFT" ? "warn" : undefined} />
           <StatCard label="Lãi ròng" value={moneyShort(r.net)} tone={r.net < 0 ? "bad" : "good"} info="Lãi gộp tour − chi công ty − lương (bảng lương) + thu khác ± chênh tỷ giá. Chưa trừ thuế TNDN." />

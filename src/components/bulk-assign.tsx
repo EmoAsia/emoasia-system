@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -38,8 +39,8 @@ export function BulkAssign({ ids, label, options, run, consequence, onDone }: {
         type="button"
         disabled={!who || pending}
         className="h-8 rounded-md bg-white px-3 text-sm font-medium text-inverse disabled:opacity-50"
-        onClick={() => {
-          if (!confirm(`${label} ${ids.length} dòng cho ${name}?${consequence ? `\n${consequence}` : ""}`)) return;
+        onClick={async () => {
+          if (!(await confirmDialog(`${label} ${ids.length} dòng cho ${name}?${consequence ? `\n${consequence}` : ""}`, "Giao"))) return;
           start(async () => {
             let ok = 0;
             const errs: string[] = [];

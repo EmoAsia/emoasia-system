@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { useMemo, useState } from "react";
 import { Copy, Link2, Mail, MessageCircle, MessageSquareText } from "lucide-react";
 import { toast } from "sonner";
@@ -98,7 +99,7 @@ export function MessageComposer({
 
   const send = async (channel: "WHATSAPP" | "EMAIL" | "COPY") => {
     if (!body.trim()) return toast.error("Tin trống");
-    if (missing.length && !confirm(`Tin còn chỗ trống: ${missing.join(", ")}. Vẫn tiếp tục?`)) return;
+    if (missing.length && !(await confirmDialog(`Tin còn chỗ trống: ${missing.join(", ")}. Vẫn tiếp tục?`, "Tiếp tục"))) return;
     if (channel === "WHATSAPP") window.open(whatsappLink(phone, body), "_blank", "noopener");
     if (channel === "EMAIL") window.location.href = mailtoLink(email, subject, body);
     if (channel === "COPY") {
@@ -224,7 +225,7 @@ export function SendMessageDialog({
       {openProp === undefined && <DialogTrigger asChild>
         {trigger ?? (
           <Button variant="outline" size="sm">
-            <MessageSquareText /> Tin nhắn mẫu
+            <MessageSquareText /> <span>Tin nhắn<span className="max-sm:hidden"> mẫu</span></span>
           </Button>
         )}
       </DialogTrigger>}

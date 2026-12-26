@@ -10,8 +10,8 @@ import { paySupplierBatch } from "@/app/actions/ops-docs";
 import { createPaymentRequest } from "@/app/actions/payment-requests";
 import { Button } from "@/components/ui/button";
 import { ListBox } from "@/components/lean";
+import { Field, NativeSelect } from "@/components/form-field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { UnverifiedBankConfirm } from "@/app/(app)/bookings/[id]/ops/ops-actions";
 import { FundSelect, type FundOption } from "@/components/fund-select";
 import { usePayFund } from "@/components/use-pay-fund";
@@ -213,16 +213,16 @@ function GroupPay({ g, today, canPay, funds, methods}: { g: PayGroup; today: str
       <UnsureNote p={p} />
       {canPay && payable.length > 1 && (
         <div className="flex flex-wrap items-end gap-2 px-4">
-          <div className="grid gap-1"><Label htmlFor={`t-${g.key}`}>Tổng tiền đã chuyển</Label><Input id={`t-${g.key}`} inputMode="numeric" value={lump} onChange={(e) => setLump(e.target.value.replace(/\D/g, "") ? money(Number(e.target.value.replace(/\D/g, ""))) : "")} className="h-8 w-40 text-right tabular-nums" /></div>
+          <Field label="Tổng tiền đã chuyển" htmlFor={`t-${g.key}`}><Input id={`t-${g.key}`} inputMode="numeric" value={lump} onChange={(e) => setLump(e.target.value.replace(/\D/g, "") ? money(Number(e.target.value.replace(/\D/g, ""))) : "")} className="w-40 text-right tabular-nums" /></Field>
           <Button type="button" size="sm" variant="secondary" disabled={!lump} onClick={split}>Chia vào các khoản (hạn sớm trước)</Button>
         </div>
       )}
       {canPay && (
         <div className="flex flex-wrap items-end gap-3 px-4">
           <FundSelect funds={g.prepaid ? [g.prepaid, ...(funds ?? [])] : funds} id={`f-${g.key}`} label="Trả từ quỹ" value={accountId} onChange={(v) => { setPicked(v === g.prepaid?.id); if (v !== g.prepaid?.id) setAccountId(v); }} required currency="VND" spend={total} className="w-56" />
-          <div className="grid gap-1"><Label htmlFor={`d-${g.key}`}>Ngày trả</Label><Input id={`d-${g.key}`} type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} className="h-8" /></div>
-          <div className="grid gap-1"><Label htmlFor={`m-${g.key}`}>Phương thức</Label><MethodSelect id={`m-${g.key}`} name="" methods={methods} value={method} onChange={setMethod} className="h-8 w-48" /></div>
-          <div className="grid flex-1 gap-1"><Label htmlFor={`n-${g.key}`}>Nội dung / số UNC</Label><Input id={`n-${g.key}`} value={note} onChange={(e) => setNote(e.target.value)} className="h-8" /></div>
+          <Field label="Ngày trả" htmlFor={`d-${g.key}`}><Input id={`d-${g.key}`} type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field label="Phương thức" htmlFor={`m-${g.key}`}><MethodSelect id={`m-${g.key}`} name="" methods={methods} value={method} onChange={setMethod} className="w-48" /></Field>
+          <Field label="Nội dung / số UNC" htmlFor={`n-${g.key}`} className="flex-1"><Input id={`n-${g.key}`} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
           {askBank && <div className="basis-full"><UnverifiedBankConfirm checked={confirmBank} onChange={setConfirmBank} /></div>}
           <Button
             disabled={pending || total <= 0 || (!!funds?.length && !accountId) || (askBank && !confirmBank)}
@@ -289,16 +289,15 @@ function GroupRequest({ g, today, canPay }: { g: PayGroup; today: string; canPay
       <UnsureNote p={p} />
       {canPay && usable.length > 0 && (
         <div className="flex flex-wrap items-end gap-3 px-4">
-          <div className="grid gap-1">
-            <Label htmlFor={`k-${g.key}`}>Loại</Label>
-            <select id={`k-${g.key}`} value={kind} onChange={(e) => ask(e.target.value as "DEPOSIT" | "FULL", pct)} className="h-8 rounded-md border bg-card px-2 text-sm">
+          <Field label="Loại" htmlFor={`k-${g.key}`}>
+            <NativeSelect id={`k-${g.key}`} value={kind} onChange={(e) => ask(e.target.value as "DEPOSIT" | "FULL", pct)}>
               <option value="FULL">Trả đủ</option><option value="DEPOSIT">Cọc</option>
-            </select>
-          </div>
-          {kind === "DEPOSIT" && <div className="grid gap-1"><Label htmlFor={`c-${g.key}`}>% cọc</Label><Input id={`c-${g.key}`} type="number" min={1} max={100} value={pct || ""} onChange={(e) => ask("DEPOSIT", Math.min(100, Number(e.target.value) || 0))} className="h-8 w-20" /></div>}
-          <div className="grid gap-1"><Label htmlFor={`h-${g.key}`}>Hạn thanh toán</Label><Input id={`h-${g.key}`} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="h-8" /></div>
-          <div className="grid min-w-56 flex-1 gap-1"><Label htmlFor={`a-${g.key}`}>Link chứng từ</Label><Input id={`a-${g.key}`} value={attachment} onChange={(e) => setAttachment(e.target.value)} placeholder="https://…" className="h-8" /></div>
-          <div className="grid min-w-56 flex-1 gap-1"><Label htmlFor={`n-${g.key}`}>Ghi chú cho kế toán</Label><Input id={`n-${g.key}`} value={note} onChange={(e) => setNote(e.target.value)} className="h-8" /></div>
+            </NativeSelect>
+          </Field>
+          {kind === "DEPOSIT" && <Field label="% cọc" htmlFor={`c-${g.key}`}><Input id={`c-${g.key}`} type="number" min={1} max={100} value={pct || ""} onChange={(e) => ask("DEPOSIT", Math.min(100, Number(e.target.value) || 0))} className="w-20" /></Field>}
+          <Field label="Hạn thanh toán" htmlFor={`h-${g.key}`}><Input id={`h-${g.key}`} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>
+          <Field label="Link chứng từ" htmlFor={`a-${g.key}`} className="min-w-56 flex-1"><Input id={`a-${g.key}`} value={attachment} onChange={(e) => setAttachment(e.target.value)} placeholder="https://…" /></Field>
+          <Field label="Ghi chú cho kế toán" htmlFor={`n-${g.key}`} className="min-w-56 flex-1"><Input id={`n-${g.key}`} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
           <Button
             disabled={pending || total <= 0}
             onClick={() => start(async () => {

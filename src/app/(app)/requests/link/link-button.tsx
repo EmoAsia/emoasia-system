@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Link2 } from "lucide-react";
@@ -16,13 +17,12 @@ export function LinkButton({ requestId, bookingId, label }: { requestId: string;
       variant="outline"
       disabled={pending}
       onClick={() =>
-        confirm(`Nối ${label}? Request sẽ chuyển sang Đã chốt.`) &&
-        start(async () => {
+        confirmDialog(`Nối ${label}? Request sẽ chuyển sang Đã chốt.`, "Nối booking").then((ok) => { if (ok) start(async () => {
           const r = await linkRequestBooking(requestId, bookingId);
           if (r.error) return void toast.error(r.error);
           toast.success("Đã nối");
           router.refresh();
-        })
+        }); })
       }
     >
       <Link2 /> Nối

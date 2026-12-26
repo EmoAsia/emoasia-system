@@ -349,7 +349,7 @@ export function RequestsTable({
   const columns: ColumnDef<RequestRow, unknown>[] = [
     {
       accessorKey: "customerName",
-      header: "Code · Khách · Nhu cầu",
+      header: "Khách hàng",
       meta: { label: "Khách" },
       enableHiding: false,
       cell: ({ row }) => {

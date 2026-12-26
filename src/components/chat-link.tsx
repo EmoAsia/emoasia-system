@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { InfoTip } from "@/components/info-tip";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -87,7 +88,7 @@ export function ChatLinkDialog({ requestId, variant = "outline" }: { requestId: 
   };
   const link = (c: LinkableChat) =>
     start(async () => {
-      if (c.requestId && !confirm(`Hội thoại đang gắn với ${c.requestCode || c.requestName}. Chuyển sang chuyến đi này?`)) return;
+      if (c.requestId && !(await confirmDialog(`Hội thoại đang gắn với ${c.requestCode || c.requestName}. Chuyển sang chuyến đi này?`, "Chuyển"))) return;
       const r = await linkChat(c.id, requestId);
       if (r.error) toast.error(r.error);
       else done(`Đã gắn chat của ${c.customerName ?? "khách"}`);
@@ -148,7 +149,7 @@ export function ChatThreadMenu({ conversationId, name }: { conversationId: strin
   const [ref, setRef] = useState("");
   const unlink = () =>
     start(async () => {
-      if (!confirm(`Gỡ chat của ${name ?? "khách"} khỏi chuyến đi? Hội thoại quay về Mới ở Pancake Leads.`)) return;
+      if (!(await confirmDialog(`Gỡ chat của ${name ?? "khách"} khỏi chuyến đi? Hội thoại quay về Mới ở Pancake Leads.`, "Gỡ chat"))) return;
       const r = await unlinkChat(conversationId);
       if (r.error) toast.error(r.error);
       else {

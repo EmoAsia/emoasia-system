@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { useMemo, useState } from "react";
 import { Link2, Link2Off, Star } from "lucide-react";
 import { toast } from "sonner";
@@ -110,8 +111,8 @@ export function LinkActions({ linkId, preferred, label }: { linkId: string; pref
       </Button>
       <Button
         variant="ghost" size="icon" disabled={pending} aria-label={`Bỏ gắn ${label}`} title="Bỏ gắn (giữ lịch sử giá)"
-        onClick={() => {
-          if (!confirm(`Bỏ gắn ${label}? Các dòng giá cũ vẫn giữ.`)) return;
+        onClick={async () => {
+          if (!(await confirmDialog(`Bỏ gắn ${label}? Các dòng giá cũ vẫn giữ.`, "Bỏ gắn"))) return;
           start(async () => { const r = await unlinkSupplierProduct(linkId); if (r.error) toast.error(r.error); else toast.success("Đã bỏ gắn"); });
         }}
       >

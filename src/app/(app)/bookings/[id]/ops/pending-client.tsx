@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { useState } from "react";
 import { toast } from "sonner";
 import { resolveCancel, resolveCancels, resolveChange } from "@/app/actions/ops-pending";
@@ -133,8 +134,8 @@ export function ResolveCancelButton({ bookingId, serviceId, description, paid }:
 export function ResolveAllCancelButton({ bookingId, serviceIds }: { bookingId: string; serviceIds: string[] }) {
   const [pending, start] = useRun();
   return (
-    <Button size="sm" variant="outline" disabled={pending} onClick={() => {
-      if (!confirm(`Đã huỷ cả ${serviceIds.length} dịch vụ với NCC, không mất phí huỷ?`)) return;
+    <Button size="sm" variant="outline" disabled={pending} onClick={async () => {
+      if (!(await confirmDialog(`Đã huỷ cả ${serviceIds.length} dịch vụ với NCC, không mất phí huỷ?`, "Đã huỷ hết"))) return;
       start(async () => {
         const r = await resolveCancels(bookingId, serviceIds);
         if (r.error) toast.error(r.error); else toast.success(`Đã huỷ ${r.count} dịch vụ`);
@@ -150,7 +151,7 @@ export function WithdrawRequestButton({ id, label }: { id: string; label: string
   const [pending, start] = useRun();
   return (
     <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={pending} aria-label={`Rút đề nghị ${label}`}
-      onClick={() => { if (confirm(`Rút đề nghị ${label}?`)) start(async () => { const r = await withdrawRequest(id); if (r.error) toast.error(r.error); else toast.success("Đã rút đề nghị"); }); }}>
+      onClick={async () => { if (await confirmDialog(`Rút đề nghị ${label}?`, "Rút đề nghị")) start(async () => { const r = await withdrawRequest(id); if (r.error) toast.error(r.error); else toast.success("Đã rút đề nghị"); }); }}>
       Rút
     </Button>
   );

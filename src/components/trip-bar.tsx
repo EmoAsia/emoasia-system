@@ -49,7 +49,7 @@ export function TripBar({
             </div>
             <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground tabular-nums">
               {sub.map((x, i) => (
-                <span key={i} className={cn(i === 1 && code && "font-mono text-xs")} title={i === 0 ? "Số booking" : i === 1 && code ? "Code tour" : undefined}>
+                <span key={i} className={cn(i === 1 && code && "font-mono text-xs max-sm:hidden")} title={i === 0 ? "Số booking" : i === 1 && code ? "Code tour" : undefined}>
                   {x}{i < sub.length - 1 || link ? " ·" : ""}
                 </span>
               ))}

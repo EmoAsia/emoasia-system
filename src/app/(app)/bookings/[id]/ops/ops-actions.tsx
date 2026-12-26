@@ -1,4 +1,5 @@
 "use client";
+import { confirmDialog } from "@/components/confirm-dialog";
 import { MethodSelect } from "@/components/method-select";
 import { MoneyInput } from "@/components/money-input";
 import { useState } from "react";
@@ -18,10 +19,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { useRun } from "@/components/use-run";
 import { type Booking } from "@/lib/domain/types";
 
-export function DeleteServiceButton({ bookingId, serviceId }: { bookingId: string; serviceId: string }) {
+export function DeleteServiceButton({ bookingId, serviceId, name }: { bookingId: string; serviceId: string; name: string }) {
   const [pending, start] = useRun();
   return (
-    <Button variant="ghost" size="icon" className="size-7" aria-label="Xoá" disabled={pending} onClick={() => confirm("Xoá dịch vụ này?") && start(async () => { const r = await deleteService(bookingId, serviceId); if (r?.error) toast.error(r.error); })}>
+    <Button variant="ghost" size="icon" className="size-7" aria-label={`Xoá ${name}`} disabled={pending} onClick={() => confirmDialog(`Xoá “${name}”?`, "Xoá").then((ok) => { if (ok) start(async () => { const r = await deleteService(bookingId, serviceId); if (r?.error) toast.error(r.error); }); })}>
       <Trash2 className="size-3.5" />
     </Button>
   );
