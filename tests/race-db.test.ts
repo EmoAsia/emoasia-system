@@ -20,6 +20,7 @@ import * as PG from "@/app/actions/program";
 import * as QT from "@/app/actions/quotes";
 import * as RW from "@/app/actions/request-work";
 import * as RQ from "@/app/actions/requests";
+import * as TS from "@/app/actions/tour-settle";
 import { insertRow } from "@/lib/data/rows";
 import { db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
@@ -82,6 +83,24 @@ describe("cùng lúc", () => {
         `SELECT close_snapshot AS snap, (SELECT sum(unit_price * quantity) FROM app.ops_service WHERE booking_id = b.id AND status <> 'CANCELLED')
            + coalesce((SELECT sum(amount) FROM app.fin_txn WHERE booking_id = b.id AND kind = 'EXPENSE' AND voided_at IS NULL), 0) AS cost FROM app.booking b WHERE id = $1`, [b]);
       if (r.snap) expect(r.snap.cost).toBe(Number(r.cost));
+    }
+  });
+
+  it("quyết toán đúng lúc tiền khách về, tour được mở lại, người khác cũng quyết toán: không quyết toán tour chưa hoàn tất, lãi và hoa hồng cùng một lần chụp", async () => {
+    for (let i = 0; i < 6; i++) {
+      const b = await booking({ startDate: "2026-12-01", endDate: "2026-12-05", currency: "USD", fxRate: 25_000, landTourVN: 1000 });
+      await service(b);
+      expect((await actAs(U.admin.id, () => run(BK.completeOps(b)))).error).toBeUndefined();
+      const pay = (amount: number) => run(BK.addPayment(b, {}, fd({ date: "2026-12-20", currency: "USD", originalAmount: amount, fxRate: 25_400, kind: "BALANCE", confirm: "on", accountId: fund })));
+      const rs = await actAs(U.acc.id, () => Promise.all([
+        run(TS.settleTours([b])), pay(400), run(TS.settleTours([b])),
+        ...(i % 2 ? [actAs(U.admin.id, () => run(BK.reopenOps(b, {}, fd({ reason: "x" }))))] : [pay(300)]), run(TS.unsettleTour(b)),
+      ]));
+      expect(JSON.stringify(rs)).not.toContain("deadlock");
+      const [r] = await q<{ ops: string; settled: boolean; close: { profit: number } | null; com: { profit: number } | null }>("SELECT ops_status AS ops, settled_at IS NOT NULL AS settled, close_snapshot AS close, commission_snapshot AS com FROM app.booking WHERE id = $1", [b]);
+      if (r.settled) expect(r.ops).toBe("COMPLETED");
+      expect(!!r.close).toBe(r.ops === "COMPLETED");
+      expect(r.com?.profit).toBe(r.close?.profit);
     }
   });
 
