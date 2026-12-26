@@ -125,7 +125,7 @@ export function QuoteEditor({
 }: {
   /** Booking: so với bản đã gửi điều hành / khách đã xác nhận */
   bookingCtx?: BookingCtx;
-  /** Ngày đi, số khách đang ghi ở request / booking — bản này khác thì nhắc + nút Áp dụng */
+  /** Ngày đến, số khách đang ghi ở request / booking — bản này khác thì nhắc + nút Áp dụng */
   trip?: TripNow;
   quote: Quote;
   initialDays: QuoteDay[];
@@ -422,11 +422,11 @@ export function QuoteEditor({
       setLines,
     );
 
-  // Request / booking đã đổi ngày đi hoặc số khách so với bản này
+  // Request / booking đã đổi ngày đến hoặc số khách so với bản này
   const tripOff = !!trip && !tourMode && tripDiffers({ startDate: h.startDate, adults: h.adults, children: h.children }, trip);
   const tripName = quote.bookingId ? "Booking" : "Request";
   const tripNowText = trip ? tripLabel({ startDate: trip.startDate ?? h.startDate, pax: trip.pax ?? pax }) : "";
-  /** Lấy ngày đi + số khách theo request / booking; dòng đang đúng giá danh mục lấy lại giá theo chuyến mới, giá sửa tay giữ nguyên */
+  /** Lấy ngày đến + số khách theo request / booking; dòng đang đúng giá danh mục lấy lại giá theo chuyến mới, giá sửa tay giữ nguyên */
   const applyTrip = () => {
     if (!trip) return;
     const start = trip.startDate ?? h.startDate;
@@ -930,8 +930,8 @@ export function QuoteEditor({
     <div className="space-y-3">
       {/* Hàng 1: chuyến đi + ghi chú nội bộ */}
       <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
-        <SetFld label="Ngày đi" hint={h.startDate ? `${days.length} ngày · về ${dayLabel(dayDate(h.startDate, days.length))}` : `${days.length} ngày`}>
-          <Input type="date" aria-label="Ngày đi" value={h.startDate ?? ""} disabled={!editable} onChange={(e) => setHeader({ startDate: e.target.value || undefined })} className="h-9 w-36" />
+        <SetFld label="Ngày đến" hint={h.startDate ? `${days.length} ngày · về ${dayLabel(dayDate(h.startDate, days.length))}` : `${days.length} ngày`}>
+          <Input type="date" aria-label="Ngày đến" value={h.startDate ?? ""} disabled={!editable} onChange={(e) => setHeader({ startDate: e.target.value || undefined })} className="h-9 w-36" />
         </SetFld>
         <SetFld label="Số ngày" className="w-14">
           <DaysInput value={days.length} disabled={!editable} onCommit={changeDayCount} />
@@ -2391,7 +2391,7 @@ function ReplaceTourDialog({ open, onOpenChange, tours, current, onReplace }: {
         <DialogHeader>
           <DialogTitle className="flex items-center">
             {sel ? sel.tour.name : "Thay bằng tour mẫu"}
-            <InfoTip>Thay toàn bộ ngày và dịch vụ của bản này bằng tour mẫu; đoạn nội dung (Bao gồm / Không bao gồm…) thay bằng của tour nếu tour có. Số lượng dịch vụ tính lại theo số khách, giá theo ngày đi của bản này. Bảng giá tay, số khách, ngày đi giữ nguyên.</InfoTip>
+            <InfoTip>Thay toàn bộ ngày và dịch vụ của bản này bằng tour mẫu; đoạn nội dung (Bao gồm / Không bao gồm…) thay bằng của tour nếu tour có. Số lượng dịch vụ tính lại theo số khách, giá theo ngày đến của bản này. Bảng giá tay, số khách, ngày đến giữ nguyên.</InfoTip>
           </DialogTitle>
           <DialogDescription className="sr-only">Chọn tour mẫu để thay chương trình</DialogDescription>
         </DialogHeader>
@@ -2456,7 +2456,7 @@ function TourDaysDialog({ dayNo, tours, onInsert }: { dayNo: number; tours: DayT
         <DialogHeader>
           <DialogTitle className="flex items-center">
             {sel ? sel.tour.name : `Chèn từ tour mẫu vào ngày ${dayNo}`}
-            <InfoTip>Chép tiêu đề, bữa, điểm đến, tuyến, mô tả và dịch vụ của các ngày đã chọn. Số lượng dịch vụ tính lại theo số khách, giá theo ngày đi của báo giá này. Không chép Bao gồm / Không bao gồm.</InfoTip>
+            <InfoTip>Chép tiêu đề, bữa, điểm đến, tuyến, mô tả và dịch vụ của các ngày đã chọn. Số lượng dịch vụ tính lại theo số khách, giá theo ngày đến của báo giá này. Không chép Bao gồm / Không bao gồm.</InfoTip>
           </DialogTitle>
           <DialogDescription className="sr-only">Chọn tour mẫu và các ngày để chèn</DialogDescription>
         </DialogHeader>

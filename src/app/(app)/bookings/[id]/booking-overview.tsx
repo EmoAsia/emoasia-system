@@ -1,3 +1,4 @@
+import { Contact } from "@/components/contact";
 import Link from "next/link";
 import { ArrowRight, Banknote, Calculator, FileText, Folder, Map as MapIcon, Receipt } from "lucide-react";
 import { Meter, Pill, Section } from "@/components/lean";
@@ -270,18 +271,5 @@ function Dl({ rows }: { rows: Row[] }) {
         <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="min-w-0 break-words">{v}</dd></div>
       ))}
     </dl>
-  );
-}
-
-/** Phone / email bấm được: gọi, WhatsApp, gửi email */
-function Contact({ kind, value }: { kind: "phone" | "email"; value?: string | null }) {
-  if (!value) return <>—</>;
-  if (kind === "email") return <a href={`mailto:${value}`} className="break-all hover:underline">{value}</a>;
-  const digits = value.replace(/[^\d]/g, "");
-  return (
-    <span className="inline-flex flex-wrap items-center gap-x-2">
-      <a href={`tel:${value.replace(/[^\d+]/g, "")}`} className="hover:underline">{value}</a>
-      {digits.length >= 8 && <a href={`https://wa.me/${digits}`} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">WhatsApp</a>}
-    </span>
   );
 }

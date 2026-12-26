@@ -122,7 +122,7 @@ function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today, cust
           </div>
           <TourCodeField code={code} id="nb-code" label="Code tour *" error={e.code} noSalesHint="Chọn sales phụ trách để có tag sales trong code" />
           <BookingCurrencyFields idPrefix="nb-" currency={currency} onCurrency={setCurrency} fxRate={fx} onFxRate={setFx} companyRate={usdRate} errors={e} />
-          <Field label={`Land tour VN (${currency})`} htmlFor="nb-vn"><MoneyInput id="nb-vn" name="landTourVN" value={vn} onChange={setVn} /></Field>
+          <Field label={`Land tour VN (${currency})`} htmlFor="nb-vn" error={e.landTourVN}><MoneyInput id="nb-vn" name="landTourVN" value={vn} onChange={setVn} /></Field>
           <Field label={`Land tour nước ngoài (${currency})`} htmlFor="nb-intl"><MoneyInput id="nb-intl" name="landTourIntl" value={intl} onChange={setIntl} /></Field>
           <Field label={`Vé máy bay — giá bán (${currency})`} htmlFor="nb-air"><MoneyInput id="nb-air" name="airfare" value={air} onChange={setAir} /></Field>
           <Field label="Sales hỗ trợ" htmlFor="nb-support" error={e.supportSalesId} info="Có sales hỗ trợ → hoa hồng 5% + 3%">

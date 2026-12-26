@@ -572,7 +572,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
               </div>
               <Button asChild size="sm" variant="outline"><Link href={`/bookings/${b.id}/rooming`}>Mở rooming list</Link></Button>
             </div>
-            <BookingLinkRow bookingId={b.id} kind="voucher" warn={unsure ? `Còn ${unsure} dịch vụ NCC chưa xác nhận — bản gửi khách vẫn hiện như đã chắc chắn` : undefined} token={b.voucherToken} title="Xác nhận cuối cho khách (tiếng Anh)" hint="Lịch từng ngày, khách sạn + mã đặt chỗ, guide / tài xế, liên hệ khẩn — gửi trước ngày đi rồi đánh dấu ở checklist" canEdit={ops || b.salesId === user.id} />
+            <BookingLinkRow bookingId={b.id} kind="voucher" warn={unsure ? `Còn ${unsure} dịch vụ NCC chưa xác nhận — bản gửi khách vẫn hiện như đã chắc chắn` : undefined} token={b.voucherToken} title="Xác nhận cuối cho khách (tiếng Anh)" hint="Lịch từng ngày, khách sạn + mã đặt chỗ, guide / tài xế, liên hệ khẩn — gửi trước ngày đến rồi đánh dấu ở checklist" canEdit={ops || b.salesId === user.id} />
             <BookingLinkRow bookingId={b.id} kind="guide" token={b.guideToken} title="Phiếu guide / tài xế" hint="Danh sách đoàn, chuyến bay, ăn uống, dịch vụ từng ngày + SĐT nhà cung cấp, mã đặt chỗ" canEdit={ops} />
           </CardContent>
         </Card>

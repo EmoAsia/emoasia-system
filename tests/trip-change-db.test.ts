@@ -231,7 +231,7 @@ describe("request ↔ booking", () => {
   });
   it("request đã chốt: Sửa request không đổi được sales", async () => {
     const t = await trip({ send: false });
-    expect(await actAs(admin, async () => QR.updateRequest(t.requestId, {}, reqForm(await req(t.requestId), { salesId: sales2 })))).toMatchObject({ ok: true });
+    expect(await actAs(admin, async () => QR.updateRequest(t.requestId, {}, reqForm(await req(t.requestId), { salesId: sales2 })))).toMatchObject({ fieldErrors: { salesId: expect.any(String) } });
     expect((await req(t.requestId)).salesId).toBe(sales);
   });
   it("chuyển sales: code app sinh đổi theo tag sales mới, code sửa tay giữ nguyên", async () => {

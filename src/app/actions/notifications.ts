@@ -21,7 +21,7 @@ export interface PanelItem {
   head: string;
   body?: string;
   at: string;
-  href: string;
+  href?: string;
   /** Nhóm theo chuyến đi */
   groupKey: string;
   groupLabel: string;

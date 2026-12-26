@@ -111,7 +111,7 @@ export function departureChecklist(input: {
 
 /**
  * Dịch vụ nằm ngoài ngày tour. Bỏ qua: dòng chờ huỷ với NCC, visa (làm trước tour), chuyến bay lệch 1 ngày (bay đêm), đêm liền trước ngày đến
- * và đêm liền sau ngày đi (khách ở thêm).
+ * và đêm liền sau ngày về (khách ở thêm).
  */
 export function outOfTour(s: { date?: ISODate | null; checkOut?: ISODate | null; category: string; status?: string; pendingAction?: string | null }, b: Pick<Booking, "startDate" | "endDate">): boolean {
   if (!s.date || s.status === "CANCELLED" || s.pendingAction === "CANCEL" || s.category === "VISA" || s.category === "CANCELLATION") return false;

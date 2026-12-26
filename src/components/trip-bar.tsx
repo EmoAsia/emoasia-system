@@ -23,7 +23,7 @@ export function TripBar({
   customerName: string;
   startDate?: string;
   endDate?: string;
-  pax?: number;
+  pax?: number | string;
   badges?: React.ReactNode;
   people?: string;
   items: TripNavItem[];

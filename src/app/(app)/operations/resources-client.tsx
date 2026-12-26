@@ -4,7 +4,7 @@ import { useActionState, useEffect, useState, useTransition } from "react";
 import { CalendarClock, Pencil, Plus, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { assignResource, previewShift, removeAssignment, saveResource, shiftTour } from "@/app/actions/resources";
-import { ActionDialog } from "@/components/action-dialog";
+import { ActionDialog, keepValues } from "@/components/action-dialog";
 import { ChangeImpact } from "@/components/change-impact";
 import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
@@ -90,7 +90,7 @@ function AssignForm({ bookingId, start, end, resources, assignments, codes, guid
   const busyWhere = (rid: string) =>
     [...new Set(assignments.filter((a) => a.resourceId === rid && a.bookingId !== bookingId && a.dateFrom <= to && from <= a.dateTo).map((a) => codes[a.bookingId] ?? "?"))].join(", ");
   return (
-    <form action={action} className="grid gap-4 sm:grid-cols-2">
+    <form onSubmit={keepValues(action)} className="grid gap-4 sm:grid-cols-2">
       <Field label="Loại" htmlFor="resourceKind">
         <NativeSelect id="resourceKind" value={kind} onChange={(ev) => { setKind(ev.target.value as (typeof RESOURCE_KINDS)[number]); setWho(""); }}>
           {RESOURCE_KINDS.map((k) => <option key={k} value={k}>{RESOURCE_KIND_LABEL[k]}</option>)}

@@ -18,7 +18,7 @@ const YEARS_BACK = 2, YEARS_AHEAD = 3;
 
 /** Ngày tour vô lý (gõ nhầm năm, tour quá dài). `was`: ngày đang có — không đổi thì không bắt lỗi (booking cũ import) */
 export function tripDatesError(v: { startDate: ISODate; endDate: ISODate }, today: ISODate, was?: { startDate: ISODate; endDate: ISODate }): Partial<Record<"startDate" | "endDate", string>> | undefined {
-  if (v.endDate < v.startDate) return { endDate: "Ngày đi phải sau ngày đến" };
+  if (v.endDate < v.startDate) return { endDate: "Ngày về phải sau ngày đến" };
   if (was && was.startDate === v.startDate && was.endDate === v.endDate) return undefined;
   if (v.startDate < addDays(today, -365 * YEARS_BACK) || v.startDate > addDays(today, 365 * YEARS_AHEAD)) return { startDate: `Kiểm tra lại năm: ngày đến ${fmtDate(v.startDate)}` };
   const days = diffDays(v.startDate, v.endDate) + 1;
@@ -117,7 +117,7 @@ export interface TripPlan {
 }
 
 /**
- * Đổi ngày đến mà giữ ngày đi = khách đến sớm / muộn hơn, các ngày sau đã đặt giữ nguyên → không dời.
+ * Đổi ngày đến mà giữ ngày về = khách đến sớm / muộn hơn, các ngày sau đã đặt giữ nguyên → không dời.
  * Còn lại (đổi cả hai) = dời cả tour. `shift` = người dùng chọn trong hộp thoại.
  */
 export function shiftDelta(was: TripDates, next: TripDates, shift?: boolean): number {

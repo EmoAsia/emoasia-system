@@ -26,7 +26,7 @@ export function DateInput({ className, value, defaultValue, onChange, onBlur, id
     return () => form.removeEventListener("reset", reset)
   }, [])
 
-  // Đổi ngày ở ô khác (vd. ngày đến kéo ngày đi) → bỏ báo lỗi khoảng ngày cũ, không thì form kẹt
+  // Đổi ngày ở ô khác (vd. ngày đến kéo ngày về) → bỏ báo lỗi khoảng ngày cũ, không thì form kẹt
   React.useEffect(() => { if (!bad) native.current?.setCustomValidity("") }, [shown, min, max, bad])
 
   const committing = React.useRef(false)

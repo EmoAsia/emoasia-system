@@ -110,7 +110,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await insertMany(q, "product", seed.products.map(remap));
     await insertMany(q, "product_price", seed.productPrices.map(remap));
     await insertMany(q, "supplier_product", seed.supplierProducts.map(remap));
-    await insertMany(q, "request", seed.requests.map((r) => ({ ...remap(r), bookingId: undefined })));
+    await insertMany(q, "request", seed.requests.map((r) => ({ ...remap(r), priority: !!r.priority, bookingId: undefined })));
     await insertMany(q, "booking", seed.bookings.map((b) => ({ ...remap(b), currency: b.currency ?? "VND", fxRate: b.fxRate ?? 1, acceptedQuoteId: undefined, closeSnapshot: b.closeSnapshot ? JSON.stringify(b.closeSnapshot) : undefined })));
     await insertMany(q, "supplier_request", seed.supplierRequests.map(remap));
     for (const r of seed.requests.filter((x) => x.bookingId)) {
@@ -144,7 +144,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
                 WHERE d.city_id IS NULL AND d.overnight IS NOT NULL
                   AND (lower(trim(d.overnight)) IN (lower(c.name_en), lower(c.name_vi)) OR EXISTS (SELECT 1 FROM unnest(c.aliases) a WHERE lower(a) = lower(trim(d.overnight))))`);
     }
-    await insertMany(q, "follow_up", seed.followUps.map(remap));
+    await insertMany(q, "follow_up", seed.followUps.map((f) => ({ ...remap(f), noReply: !!f.noReply })));
     await insertMany(q, "document_link", seed.documents.map(remap));
     await insertMany(q, "customer_invoice", seed.customerInvoices.map((x) => ({
       ...remap(x), billTo: x.billTo ?? undefined, lines: JSON.stringify(x.lines), installments: JSON.stringify(x.installments), adjustments: JSON.stringify(x.adjustments), versions: JSON.stringify(x.versions),
