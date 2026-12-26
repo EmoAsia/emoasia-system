@@ -25,13 +25,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { useRun } from "@/components/use-run";
 import { fmtDate } from "@/lib/domain/dates";
 import {
-  DOC_MODES, DOC_MODE_LABEL, INSTALLMENT_PART_LABEL, INVOICE_CURRENCIES, INVOICE_GROUPS, INVOICE_GROUP_LABEL,
-  changedSinceSent, computeInvoice, fmtInv, invoiceInCurrency, lineTotal, newInstallmentId, priceGap,
-  type CustomerInvoice, type DocMode, type Installment, type InstallmentPart, type InvoiceAdjustment, type InvoiceDocData, type InvoiceLine,
+  DOC_MODES, DOC_MODE_LABEL, FEE_PARTS, FEE_PART_LABEL, INSTALLMENT_PART_LABEL, INVOICE_CURRENCIES, INVOICE_GROUPS, INVOICE_GROUP_LABEL,
+  changedSinceSent, computeInvoice, feeLabel, feeLine, fmtInv, goodsTotal, invoiceInCurrency, lineTotal, newInstallmentId, priceGap,
+  type CustomerInvoice, type DocMode, type FeePart, type Installment, type InstallmentPart, type InvoiceAdjustment, type InvoiceDocData, type InvoiceFee, type InvoiceLine,
 } from "@/lib/domain/invoice";
 import { DUE_TONE, installmentBadge } from "@/lib/invoice-labels";
 import { vndPerUnit } from "@/lib/domain/receivable";
-import type { Booking, ISODate, Payment, Settings } from "@/lib/domain/types";
+import type { Booking, ISODate, Payment, PaymentFee, Settings } from "@/lib/domain/types";
 import { invoiceDocData } from "@/lib/invoice-view";
 import { cn } from "@/lib/utils";
 
@@ -95,7 +95,7 @@ export interface InvoiceEditorProps {
   waiting: string[];
   /** Chưa gửi, chưa có tiền → xoá được; còn lại chỉ huỷ */
   deletable: boolean;
-  settings: Pick<Settings, "companyName" | "companyAddress" | "companyBranch" | "companyPhone" | "companyEmail" | "companyWebsite" | "invoicePaymentInfo">;
+  settings: Pick<Settings, "companyName" | "companyAddress" | "companyBranch" | "companyPhone" | "companyEmail" | "companyWebsite" | "invoicePaymentInfo" | "paymentFees">;
   today: ISODate;
   firstName: string;
   sales: string;
@@ -137,7 +137,7 @@ export function InvoiceEditor({
   useLeaveGuard(dirty);
   useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
 
-  const editable = canEdit && inv.status !== "VOID";
+  const editable = canEdit && inv.status !== "VOID", fees = settings.paymentFees ?? [];
   const calc = useMemo(() => computeInvoice(d, { payments, arrival: booking.startDate, today }), [d, payments, booking.startDate, today]);
   const byId = new Map(calc.installments.map((x) => [x.id, x]));
   const f = (n: number) => fmtInv(d.currency, n);
@@ -175,7 +175,7 @@ export function InvoiceEditor({
   );
   const last = inv.versions.at(-1);
   const updated = !!last && changedSinceSent(last.data, docData);
-  const thisVnd = inv.status === "VOID" ? 0 : calc.total * vndPerUnit(booking, d);
+  const thisVnd = inv.status === "VOID" ? 0 : goodsTotal(calc) * vndPerUnit(booking, d);
   const gap = priceGap(otherInvoicesVnd + thisVnd, booking.price);
   const schedGap = Math.abs(calc.scheduled - calc.total) > 0.5;
 
@@ -321,10 +321,15 @@ export function InvoiceEditor({
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-1 text-sm font-medium">Giảm trừ / phụ thu<InfoTip>Tính sau Remaining balance.</InfoTip></span>
+                  <span className="flex items-center gap-1 text-sm font-medium">Giảm trừ / phụ thu<InfoTip>Tính sau Remaining balance. Phí thanh toán: khách trả thêm khi dùng phương thức mất phí (mức ở Thông số kinh doanh), tự tính lại khi giá đổi; phí của phần cọc thu cùng đợt cọc.</InfoTip></span>
+                  {editable && !d.adjustments.some((a) => a.fee) && !!fees.length && <Button type="button" variant="ghost" size="sm" className="ml-auto" onClick={() => set({ adjustments: [...d.adjustments, feeLine(fees, fees[0].method)!] })}><Plus /> Phí thanh toán</Button>}
                   {editable && <Button type="button" variant="ghost" size="sm" onClick={() => set({ adjustments: [...d.adjustments, { label: "", amount: 0 }] })}><Plus /> Thêm</Button>}
                 </div>
-                {d.adjustments.map((a, i) => (
+                {d.adjustments.map((a, i) => a.fee ? (
+                  <FeeRow key={i} fee={a.fee} amount={calc.fee} fees={fees} currency={d.currency} editable={editable}
+                    onChange={(x) => set({ adjustments: d.adjustments.map((y, j) => (j === i ? x : y)) })}
+                    onRemove={() => set({ adjustments: d.adjustments.filter((_, j) => j !== i) })} />
+                ) : (
                   <AdjustmentRow key={i} a={a} currency={d.currency} editable={editable}
                     onChange={(patch) => set({ adjustments: d.adjustments.map((x, j) => (j === i ? { ...x, ...patch } : x)) })}
                     onRemove={() => set({ adjustments: d.adjustments.filter((_, j) => j !== i) })} />
@@ -455,6 +460,36 @@ export function InvoiceEditor({
 /** Ô số của 1 dòng dịch vụ: khung hẹp thì có nhãn riêng (hàng tiêu đề cột ẩn) */
 function LineCell({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="grid min-w-0 gap-0.5"><span aria-hidden className="text-[11px] text-muted-foreground @lg:hidden">{label}</span>{children}</div>;
+}
+
+/** Phí thanh toán theo phương thức: % sửa được, ghi thẳng số tiền thì thôi tính theo % */
+function FeeRow({ fee, amount, fees, currency, editable, onChange, onRemove }: {
+  fee: InvoiceFee; amount: number; fees: PaymentFee[]; currency: Draft["currency"]; editable: boolean;
+  onChange: (a: InvoiceAdjustment) => void; onRemove: () => void;
+}) {
+  const put = (patch: Partial<InvoiceFee>, n = amount) => { const next = { ...fee, ...patch }; onChange({ label: feeLabel(next), amount: n, fee: next }); };
+  const methods = [...new Set([...fees.map((x) => x.method), fee.method])];
+  return (
+    <div className="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-end gap-2 rounded-lg border p-2 @md:grid-cols-[minmax(0,1fr)_4.5rem_7.5rem_7rem_auto]">
+      <label className="col-span-2 grid min-w-0 gap-0.5 text-[11px] text-muted-foreground @md:col-span-1">Phí thanh toán
+        <NativeSelect className="h-8 px-2" value={fee.method} disabled={!editable} onChange={(e) => onChange(feeLine(fees, e.target.value, fee.on) ?? { label: feeLabel({ method: e.target.value }), amount, fee: { method: e.target.value, on: fee.on } })}>
+          {methods.map((m) => <option key={m}>{m}</option>)}
+        </NativeSelect>
+      </label>
+      <label className="grid gap-0.5 text-[11px] text-muted-foreground">%
+        <AmountInput className="px-2" currency="USD" value={fee.pct ?? undefined} placeholder="—" disabled={!editable} onValue={(n) => put(n == null ? { pct: null } : { pct: Math.min(20, n) })} />
+      </label>
+      {editable && <Button type="button" variant="ghost" size="icon" className="size-8 @max-md:col-start-3 @max-md:row-start-1 @md:order-last" aria-label="Bỏ phí thanh toán" onClick={onRemove}><Trash2 className="size-3.5" /></Button>}
+      <label className="col-span-2 grid gap-0.5 text-[11px] text-muted-foreground @md:col-span-1">Tính trên
+        <NativeSelect className="h-8 px-2" value={fee.on} disabled={!editable} onChange={(e) => put({ on: e.target.value as FeePart })}>
+          {FEE_PARTS.map((k) => <option key={k} value={k}>{FEE_PART_LABEL[k]}</option>)}
+        </NativeSelect>
+      </label>
+      <label className="col-span-3 grid gap-0.5 text-[11px] text-muted-foreground @md:col-span-1">Số tiền ({currency})
+        <AmountInput className="px-2" currency={currency} value={amount} disabled={!editable} onValue={(n) => { if ((n ?? 0) !== amount) put({ pct: null, fixed: undefined }, n ?? 0); }} />
+      </label>
+    </div>
+  );
 }
 
 /** 1 khoản sau Remaining balance: chọn Giảm trừ / Phụ thu rồi ghi số dương (bàn phím số trên điện thoại không có dấu trừ) */

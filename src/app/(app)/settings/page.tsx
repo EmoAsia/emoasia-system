@@ -14,6 +14,7 @@ import { CityList } from "./city-list";
 import { HolidayList } from "./holiday-list";
 import { HrRulesForm } from "./hr-settings";
 import { CompanySettingsForm, ListSettingsForm, PricingSettingsForm } from "./settings-forms";
+import { PaymentFeesForm } from "./payment-fees-form";
 import { VehicleRulesForm } from "./vehicle-rules-form";
 
 export const metadata = { title: "Thông số kinh doanh" };
@@ -55,7 +56,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <CardContent className="max-w-xl"><VehicleRulesForm rules={d.settings.vehicleRules} /></CardContent>
             </Card>
           </TabsContent>
-          <TabsContent value="company">
+          <TabsContent value="company" className="space-y-4">
+            <Card>
+              <CardHeader><CardTitle>Phí thanh toán<InfoTip>Khách trả thêm để bù phí cổng thanh toán, hiện thành dòng Payment fee trên invoice. Để trống = không thu. Khoản này không tính vào giá bán và KPI; phí ngân hàng vẫn ghi vào chi phí tour.</InfoTip></CardTitle></CardHeader>
+              <CardContent className="max-w-xl"><PaymentFeesForm s={{ paymentMethods: d.settings.paymentMethods, paymentFees: d.settings.paymentFees, invoiceFeeMethod: d.settings.invoiceFeeMethod }} /></CardContent>
+            </Card>
             <Card>
               <CardHeader><CardTitle>Thông tin công ty & invoice<InfoTip>Hiện trên chương trình gửi khách và invoice</InfoTip></CardTitle></CardHeader>
               <CardContent><CompanySettingsForm s={d.settings} /></CardContent>

@@ -84,7 +84,7 @@ export async function CostsPanel({ d, b, user, finance, today }: { d: DB; b: Boo
       {settle && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card px-4 py-3 text-sm sm:px-5">
           <Pill tone={settle.settled ? "green" : "blue"}>{settle.settled ? "Đã quyết toán" : "Chờ quyết toán"}</Pill>
-          <span className="min-w-0 flex-1 text-muted-foreground">
+          <span className="min-w-0 flex-1 text-muted-foreground max-sm:order-last max-sm:basis-full">
             {settle.settled ? [fmtDate(vnDay(b.settledAt!)), d.users.find((u) => u.id === b.settledById)?.name].filter(Boolean).join(" · ") : settle.issues.join(" · ") || "Đủ tiền, đủ hoá đơn"}
             {moved && <span className="block text-amber-700">Lãi tính lại {money(settle.profit)}, đang chốt {money(settle.wasProfit)}</span>}
           </span>

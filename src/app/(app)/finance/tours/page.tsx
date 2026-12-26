@@ -73,7 +73,7 @@ export default async function ToursProfitPage({ searchParams }: { searchParams: 
                   <TableHead className="pl-4">Booking</TableHead>
                   <TableHead>Kết thúc</TableHead>
                   <TableHead>Sales</TableHead>
-                  <TableHead className="text-right">Doanh thu<InfoTip>{d.settings.profitRate === "BOOKING" ? "Giá bán theo tỷ giá booking." : "Giá bán theo tỷ giá booking, cộng chênh tỷ giá của phần tiền khách đã về (dòng nhỏ)."} Cách tính chọn ở Thông số kinh doanh.</InfoTip></TableHead>
+                  <TableHead className="text-right">Doanh thu<InfoTip>{d.settings.profitRate === "BOOKING" ? "Giá bán theo tỷ giá booking." : "Giá bán theo tỷ giá booking, cộng chênh tỷ giá của phần tiền khách đã về (dòng nhỏ)."} Phí thanh toán thu của khách cũng cộng vào, bù cho phí ngân hàng ở chi phí. Cách tính chọn ở Thông số kinh doanh.</InfoTip></TableHead>
                   <TableHead className="text-right">Chi phí</TableHead>
                   <TableHead className="text-right">Lãi</TableHead>
                   <TableHead className="text-right">Margin</TableHead>
@@ -91,7 +91,7 @@ export default async function ToursProfitPage({ searchParams }: { searchParams: 
                       </TableCell>
                       <TableCell className="whitespace-nowrap">{r.booking.status === "CANCELLED" && r.booking.cancelledAt ? `Huỷ ${fmtDate(r.booking.cancelledAt)}` : fmtDate(r.booking.endDate)}</TableCell>
                       <TableCell>{users.get(r.booking.salesId)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{money(r.revenue)}{Math.abs(r.fxProfit) > 0.5 && <div className="text-xs text-muted-foreground">tỷ giá {r.fxProfit > 0 ? "+" : "−"}{money(Math.abs(r.fxProfit))}</div>}</TableCell>
+                      <TableCell className="text-right tabular-nums">{money(r.revenue)}{Math.abs(r.fxProfit) > 0.5 && <div className="text-xs text-muted-foreground">tỷ giá {r.fxProfit > 0 ? "+" : "−"}{money(Math.abs(r.fxProfit))}</div>}{r.feeProfit > 0.5 && <div className="text-xs text-muted-foreground">phí thu khách +{money(r.feeProfit)}</div>}</TableCell>
                       <TableCell className="text-right tabular-nums">{money(r.cost)}</TableCell>
                       <TableCell className={cn("text-right font-medium tabular-nums", r.profit < 0 && "text-rose-700")}>{money(r.profit)}</TableCell>
                       <TableCell className="text-right tabular-nums">{r.marginPct === null ? "—" : pct(r.marginPct)}</TableCell>

@@ -13,7 +13,7 @@ import { addDays, diffDays } from "./dates";
 import { bookingToVnd, sellingPrice } from "./finance/price";
 import { CHILD_AGE_EN } from "./guests";
 import { guestSplit, hasChildRate, type GuestSplit } from "./quote";
-import type { Booking, ID, ISODate, Payment } from "./types";
+import type { Booking, ID, ISODate, Payment, PaymentFee } from "./types";
 import { isSmallRest, type DueState } from "./schedule";
 
 export const INVOICE_GROUPS = ["PACKAGE", "OTHER"] as const;
@@ -42,6 +42,21 @@ export interface InvoiceAdjustment {
   label: string;
   /** Âm = giảm trừ, dương = phụ thu */
   amount: number;
+  /** Phí thanh toán theo phương thức (mỗi invoice tối đa 1 dòng): khoản thu bù phí cổng, không thuộc giá bán, không tính KPI */
+  fee?: InvoiceFee;
+}
+
+export const FEE_PARTS = ["ALL", "DEPOSIT", "BALANCE"] as const;
+export type FeePart = (typeof FEE_PARTS)[number];
+export const FEE_PART_LABEL: Record<FeePart, string> = { ALL: "Cả invoice", DEPOSIT: "Phần cọc", BALANCE: "Phần còn lại" };
+export interface InvoiceFee {
+  method: string;
+  /** Trống = sales tự ghi số tiền (`amount` của dòng) */
+  pct?: number | null;
+  /** Cộng thêm số cố định, VND */
+  fixed?: number;
+  /** Phần tiền khách trả bằng phương thức này */
+  on: FeePart;
 }
 
 export type InstallmentPart = "DEPOSIT" | "BALANCE";
@@ -141,13 +156,36 @@ export interface InvoiceTotals {
   /** subtotal − cọc */
   remaining: number;
   adjustments: number;
+  /** Phí thanh toán (đã nằm trong adjustments, total); phần thu cùng đợt cọc (đã nằm trong totalDeposit) */
+  fee: number;
+  depositFee: number;
   /** Tổng phải trả = subtotal + giảm trừ / phụ thu */
   total: number;
   /** total − cọc */
   totalRemaining: number;
 }
 
-export function invoiceTotals(inv: Pick<CustomerInvoice, "currency" | "lines" | "depositLandPct" | "depositOtherPct"> & { adjustments?: InvoiceAdjustment[] }): InvoiceTotals {
+/** Phí thanh toán của invoice và phần thu cùng đợt cọc. `deposit` = tiền cọc chưa kể phí */
+function feeOf(inv: { currency: InvoiceCurrency; fxRate?: number; adjustments?: InvoiceAdjustment[] }, goods: number, deposit: number): { fee: number; depositFee: number } {
+  const a = inv.adjustments?.find((x) => x.fee), r = (n: number) => roundInv(inv.currency, n);
+  if (!a?.fee || goods <= 0) return { fee: 0, depositFee: 0 };
+  const { pct, fixed, on } = a.fee, dep = Math.min(deposit, goods);
+  const base = on === "DEPOSIT" ? dep : on === "BALANCE" ? goods - dep : goods;
+  const fee = r(pct == null ? a.amount : (base * pct) / 100 + (base > 0 ? (fixed ?? 0) / (inv.currency === "USD" ? inv.fxRate || 1 : 1) : 0));
+  return { fee, depositFee: on === "BALANCE" ? 0 : on === "DEPOSIT" ? fee : r((fee * dep) / goods) };
+}
+export const feeLabel = (f: Pick<InvoiceFee, "method" | "pct">) => `Payment fee – ${f.method}${f.pct ? ` ${f.pct}%` : ""}`;
+/** Giảm trừ / phụ thu với dòng phí đã tính ra tiền — để lưu và in */
+export const resolvedAdjustments = (inv: Pick<CustomerInvoice, "currency" | "adjustments">, t: Pick<InvoiceTotals, "fee">): InvoiceAdjustment[] =>
+  inv.adjustments.map((a) => (a.fee ? { ...a, label: feeLabel(a.fee), amount: t.fee } : a));
+/** Dòng phí thanh toán theo cấu hình của phương thức; phương thức không thu phí = undefined */
+export function feeLine(fees: PaymentFee[] | undefined, method: string | undefined, on: FeePart = "ALL"): InvoiceAdjustment | undefined {
+  const f = method ? fees?.find((x) => x.method === method && (x.pct > 0 || x.fixed > 0)) : undefined;
+  return f && { label: feeLabel(f), amount: 0, fee: { method: f.method, pct: f.pct, ...(f.fixed ? { fixed: f.fixed } : {}), on } };
+}
+
+/** `typedDeposit`: sales tự ghi số tiền mọi đợt cọc → khối tổng theo số đó, phí nằm ở phần còn lại */
+export function invoiceTotals(inv: Pick<CustomerInvoice, "currency" | "lines" | "depositLandPct" | "depositOtherPct"> & { adjustments?: InvoiceAdjustment[]; fxRate?: number }, typedDeposit?: number): InvoiceTotals {
   const r = (n: number) => roundInv(inv.currency, n);
   const sum = (g: InvoiceGroup) => r(inv.lines.filter((l) => l.group === g).reduce((t, l) => t + lineTotal(l, inv.currency), 0));
   const pkg = sum("PACKAGE");
@@ -157,12 +195,17 @@ export function invoiceTotals(inv: Pick<CustomerInvoice, "currency" | "lines" | 
   const depositLand = deposit(pkg, inv.depositLandPct);
   const depositOther = deposit(other, inv.depositOtherPct);
   const subtotal = r(pkg + other);
-  const totalDeposit = r(depositLand + depositOther);
-  const adjustments = r((inv.adjustments ?? []).reduce((t, a) => t + (a.amount || 0), 0));
+  const others = r((inv.adjustments ?? []).reduce((t, a) => t + (a.fee ? 0 : a.amount || 0), 0));
+  const byPct = r(depositLand + depositOther), typed = typedDeposit !== undefined && Math.abs(typedDeposit - byPct) > 0.5;
+  const f = feeOf(inv, r(subtotal + others), typed ? typedDeposit : byPct);
+  // Số cọc sales tự ghi là đúng số sẽ thu ở đợt cọc
+  const depositFee = typedDeposit !== undefined ? 0 : f.depositFee;
+  const totalDeposit = r((typed ? typedDeposit : byPct) + depositFee);
+  const adjustments = r(others + f.fee);
   return {
     package: pkg, other, subtotal, depositLand, depositOther, totalDeposit,
     remaining: r(subtotal - totalDeposit),
-    adjustments,
+    adjustments, fee: f.fee, depositFee,
     total: r(subtotal + adjustments),
     totalRemaining: r(subtotal + adjustments - totalDeposit),
   };
@@ -234,13 +277,9 @@ export function computeInvoice(
   const small = (amount: number, rest: number) => isSmallRest(amount, rest, inv.currency === "USD" ? 1 : inv.fxRate || undefined);
   const fixed = (x: Installment) => x.amount !== null && x.amount !== undefined && !Number.isNaN(x.amount);
   const list = orderedInstallments(inv.installments.length ? inv.installments : defaultInstallments(inv.issuedDate, ctx.arrival));
-  const t = invoiceTotals(inv);
   const deposits = list.filter((x) => x.part === "DEPOSIT");
-  if (deposits.every(fixed)) {
-    // Sales tự ghi số tiền cọc: khối tổng theo số đó, không theo % (chứng từ không in hai số cọc khác nhau)
-    const dep = r(deposits.reduce((s, x) => s + x.amount!, 0));
-    if (Math.abs(dep - t.totalDeposit) > 0.5) Object.assign(t, { totalDeposit: dep, remaining: r(t.subtotal - dep), totalRemaining: r(t.total - dep) });
-  }
+  // Sales tự ghi số tiền cọc: khối tổng theo số đó, không theo % (chứng từ không in hai số cọc khác nhau)
+  const t = invoiceTotals(inv, deposits.every(fixed) ? r(deposits.reduce((s, x) => s + x.amount!, 0)) : undefined);
   const soon = ctx.soonDays ?? 7;
   const pays = [...ctx.payments]
     .map((p) => ({ date: p.date ?? ctx.today, amount: paymentInCurrency(p, inv.currency, inv.fxRate), refund: p.kind === "REFUND" }))
@@ -421,9 +460,9 @@ export const linesFromBooking = (inv: Pick<CustomerInvoice, "lines" | "currency"
 const lineKey = (l: InvoiceLine) => [l.group, l.description, l.pax, l.foc || 0, l.unitPrice].join("|");
 export const sameInvoiceLines = (a: InvoiceLine[], b: InvoiceLine[]) => a.length === b.length && a.every((l, i) => lineKey(l) === lineKey(b[i]));
 
-/** Invoice còn đúng bản app tự sinh từ booking (chưa ai sửa dòng, giảm trừ) → đổi giá booking thì tính lại được */
+/** Invoice còn đúng bản app tự sinh từ booking (chưa ai sửa dòng, thêm giảm trừ; phí thanh toán tự tính theo giá mới) → đổi giá booking thì tính lại được */
 export const invoiceFollowsBooking = (inv: Pick<CustomerInvoice, "lines" | "currency" | "fxRate" | "adjustments">, b: InvoiceBasis, split?: InvoiceSplit) =>
-  !inv.adjustments?.length && sameInvoiceLines(inv.lines, defaultInvoiceLines(b, inv.fxRate, inv.currency, split));
+  !inv.adjustments?.some((a) => !a.fee) && sameInvoiceLines(inv.lines, defaultInvoiceLines(b, inv.fxRate, inv.currency, split));
 
 /** Số invoice: <code booking>-INV<n> */
 export const invoiceNumber = (code: string, n: number) => `${code}-INV${n}`;
@@ -483,6 +522,9 @@ export function changedSinceSent(last: InvoiceDocData, now: InvoiceDocData): boo
 
 /** Lệch dưới mức này (VND) giữa invoice và giá bán chỉ là làm tròn */
 export const priceTolerance = (bookingPrice: number) => Math.max(100_000, bookingPrice * 0.005);
+
+/** Phần của invoice để so với giá bán: phí thanh toán là thu thêm, không phải lệch giá */
+export const goodsTotal = (c: Pick<InvoiceTotals, "total" | "fee">) => c.total - c.fee;
 
 /** So tổng các invoice (quy VND) với giá bán booking; trả về chênh lệch nếu đáng kể */
 export function priceGap(invoicesVnd: number, bookingPrice: number): number | undefined {

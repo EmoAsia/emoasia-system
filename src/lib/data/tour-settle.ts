@@ -1,6 +1,7 @@
 import "server-only";
 import { guideAdvances, isUnsettled } from "../domain/finance/guide";
 import { closeSnapshotOf, isSettled, settledCommission, settleIssues } from "../domain/finance/settle";
+import { isLive } from "../domain/finance/txn";
 import { missingInvoice } from "../domain/supplier-ledger";
 import type { Booking } from "../domain/types";
 import { rowsOf } from "./core-cache";
@@ -13,7 +14,9 @@ export function settleView(d: CoreDB, b: Booking, today: string) {
   const v = computeView(d, { ...b, closeSnapshot: undefined }, today), f = v.finance;
   const guideOpen = guideAdvances(rowsOf(d.finTxns, "bookingId", b.id)).filter(isUnsettled).length;
   const noInvoice = rowsOf(d.services, "bookingId", b.id).filter((s) => missingInvoice(s, b, today)).length;
-  return { finance: f, issues: settleIssues(b, f, { guideOpen, noInvoice }), close: closeSnapshotOf(f, new Date().toISOString()), commission: settledCommission(b, f.profit, v.commission, today) };
+  const feeCats = new Set(d.finCategories.filter((c) => c.systemKey === "BANK_FEE").map((c) => c.id));
+  const bankFee = rowsOf(d.finTxns, "bookingId", b.id).filter((t) => isLive(t) && t.kind === "EXPENSE" && feeCats.has(t.categoryId ?? "")).reduce((t, x) => t + x.amount, 0);
+  return { finance: f, issues: settleIssues(b, f, { guideOpen, noInvoice, bankFee }), close: closeSnapshotOf(f, new Date().toISOString()), commission: settledCommission(b, f.profit, v.commission, today) };
 }
 
 /** Trong transaction, sau khi khoá booking: chi phí và tiền khách đọc thẳng từ DB phải đúng bằng số sắp chụp, không thì người khác vừa ghi thêm */

@@ -307,6 +307,7 @@ function auditText(a: AuditEntry, { currency: bookingCurrency, showPrice, users 
     case "booking.invoice.sent": return <>Gửi khách {dt.mode === "RECEIPT" ? "receipt" : "invoice"} <b className="font-mono">{String(dt.invoiceNo)}</b>{dt.n ? ` (v${String(dt.n)})` : ""}</>;
     case "booking.invoice.void": return <>Huỷ invoice <span className="font-mono">{String(dt.invoiceNo)}</span></>;
     case "booking.invoice.restore": return <>Khôi phục invoice <span className="font-mono">{String(dt.invoiceNo)}</span></>;
+    case "booking.invoice.drop_fee": return <>Bỏ phí thanh toán {moneyCur(Number(dt.amount ?? 0), dt.currency === "USD" ? "USD" : "VND")} khỏi invoice <span className="font-mono">{String(dt.invoiceNo)}</span></>;
     case "booking.invoice.delete": return <>Xoá invoice nháp <span className="font-mono">{String(dt.invoiceNo)}</span></>;
     case "payment.delete": return "Xoá một khoản thanh toán";
     case "ops_service.create": return <>Thêm dịch vụ: {String(dt.description)} ({money(Number(dt.amount))})</>;

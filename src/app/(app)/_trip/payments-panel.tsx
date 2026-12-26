@@ -12,7 +12,7 @@ import { paymentForm } from "@/lib/data/customer-pay";
 import { bookingMoney, gapMoney } from "@/lib/booking-money";
 import { fmtDate } from "@/lib/domain/dates";
 import type { BookingFinance } from "@/lib/domain/finance";
-import { changedSinceSent, fmtInv, invoiceRate, invoiceTotals, linesFromBooking, priceGap, sameInvoiceLines } from "@/lib/domain/invoice";
+import { changedSinceSent, fmtInv, goodsTotal, invoiceRate, invoiceTotals, linesFromBooking, priceGap, sameInvoiceLines } from "@/lib/domain/invoice";
 import { vndPerUnit } from "@/lib/domain/receivable";
 import { invoiceDefaults } from "@/lib/invoice-create";
 import { PAYMENT_KIND_LABEL } from "@/lib/domain/labels";
@@ -30,6 +30,7 @@ import { AssignInvoiceSelect } from "../bookings/[id]/assign-invoice";
 import { NewInvoiceButton } from "../bookings/[id]/invoices/invoice-client";
 import { VoidTxnButton } from "../finance/_lib/finance-client";
 import { RefundAction } from "./refund-action";
+import { DropFeeButton } from "./drop-fee";
 import { SyncInvoiceButton } from "./sync-invoice";
 import { DUE_TONE, installmentBadge, invoiceBadge } from "@/lib/invoice-labels";
 
@@ -55,7 +56,7 @@ export async function PaymentsPanel({
   const txns = d.finTxns.filter((t) => t.bookingId === b.id && !t.voidedAt && (t.kind === "CUSTOMER_IN" || t.kind === "CUSTOMER_REFUND"));
   // Phí ngân hàng công ty chịu của từng khoản (ghi lúc xác nhận tiền về): quỹ nhận ít hơn số khách trả
   const feeOf = new Map(d.finTxns.filter((t) => t.kind === "EXPENSE" && t.batchId && !t.voidedAt).map((t) => [t.batchId!, t]));
-  const gap = active.length && !off ? priceGap(active.reduce((t, x) => t + x.calc.total * vndPerUnit(b, x.inv), 0), finance.price) : undefined;
+  const gap = active.length && !off ? priceGap(active.reduce((t, x) => t + goodsTotal(x.calc) * vndPerUnit(b, x.inv), 0), finance.price) : undefined;
   // Booking đổi giá / số khách sau khi lập invoice: 1 invoice thì dựng lại theo booking được, nhiều invoice phải tự chia
   const only = gap !== undefined && canPay && active.length === 1 ? active[0] : undefined;
   const synced = only && { ...only.inv, fxRate: invoiceRate(only.inv, b), lines: linesFromBooking(only.inv, b, invoiceDefaults(d.settings, d.quotes.find((q) => q.id === b.acceptedQuoteId)).split) };
@@ -175,7 +176,10 @@ export async function PaymentsPanel({
                     <p className="text-xs tabular-nums text-muted-foreground">
                       Tổng <b className="text-foreground">{f(calc.total)}</b> · đã nhận {f(calc.received)} {!off && <> · còn <b className={cn(calc.paidInFull ? "text-foreground" : "text-amber-700")}>{f(calc.paidInFull ? 0 : calc.balanceDue)}</b></>}
                       {calc.overpaid > 0.5 && <span className="text-amber-700"> · trả thừa {f(calc.overpaid)}</span>}
+                      {calc.fee > 0 && <> · gồm phí thanh toán {f(calc.fee)}</>}
                     </p>
+                    {/* Khách chuyển đúng giá tour bằng cách không mất phí: phần thiếu chỉ là phí, để đó thì booking nợ mãi */}
+                    {!off && canPay && inv.status !== "VOID" && calc.fee > 0 && !calc.paidInFull && calc.received > 0 && calc.balanceDue <= calc.fee + 0.5 && <DropFeeButton id={inv.id} text={f(calc.balanceDue)} />}
                   </div>
                   <Button asChild size="sm" variant="ghost"><Link href={href}>{canPay ? "Sửa / gửi" : "Xem"} →</Link></Button>
                 </header>
