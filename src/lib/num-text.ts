@@ -35,8 +35,8 @@ export function readNumber(text: string): number | null | undefined {
   return n === undefined || tailK ? undefined : Math.round(n * mul);
 }
 
-export type NumKind = "VND" | "USD" | "KM" | "PCT" | "INT";
-const DIGITS: Record<NumKind, number> = { VND: 0, USD: 2, KM: 1, PCT: 2, INT: 0 };
+export type NumKind = "VND" | "USD" | "KM" | "PCT" | "NUM" | "INT";
+const DIGITS: Record<NumKind, number> = { VND: 0, USD: 2, KM: 1, PCT: 2, NUM: 2, INT: 0 };
 /** Đọc số theo loại ô: VND / số đếm phải nguyên ("97,5" đồng là gõ nhầm tiền tệ → undefined), USD 2 số lẻ, km 1 số lẻ */
 export function readNum(text: string, kind: NumKind): number | null | undefined {
   const n = readNumber(text);
@@ -46,7 +46,7 @@ export function readNum(text: string, kind: NumKind): number | null | undefined 
 }
 export const NUM_ERROR: Record<NumKind, string> = {
   VND: "Không đọc được số tiền. Gõ 1.250.000, 950k hoặc 1,2tr", USD: "Không đọc được số tiền. Gõ 97,5 hoặc 1.250", KM: "Không đọc được số km. Gõ 80,5 hoặc 1.250",
-  PCT: "Không đọc được số %", INT: "Nhập số nguyên",
+  PCT: "Không đọc được số %", NUM: "Không đọc được số", INT: "Nhập số nguyên",
 };
 /** Hiện số trong ô: VND, km kiểu Việt "1.250.000" · "80,5"; USD kiểu Mỹ như trên invoice "1,250.50" */
 export const showNum = (n: number | null | undefined, kind: NumKind): string =>

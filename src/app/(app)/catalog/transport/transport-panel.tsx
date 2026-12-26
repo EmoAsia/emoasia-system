@@ -1,56 +1,31 @@
 import { InfoTip } from "@/components/info-tip";
 import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UrlTabs } from "@/components/url-tabs";
-import { citiesData } from "@/lib/data/cities";
 import { db } from "@/lib/data/repo";
 import { tariffDetail, transportData, transportStd } from "@/lib/data/transport";
 import { todayISO } from "@/lib/domain/dates";
 import { supplierStatus, supplierTypes } from "@/lib/domain/suppliers";
-import { HOLIDAY_KIND_LABEL, quoteHow, routeTolls, standardTariff, stdIndex, tariffIndex, tollClassOf } from "@/lib/domain/transport";
+import { HOLIDAY_KIND_LABEL, quoteHow, routeTolls, stdIndex, tariffIndex, tollClassOf } from "@/lib/domain/transport";
 import { money } from "@/lib/format";
 import { REGION_LABEL } from "@/lib/domain/catalog";
-import { canEditSupplierRates, canManageCatalog } from "@/lib/rbac";
+import { canEditSupplierRates } from "@/lib/rbac";
 import type { User } from "@/lib/domain/types";
 import { pickTab } from "@/lib/tabs";
-import { CompareView, HolidayDialog, ResyncButton, RouteDialog, RoutesTable, SegmentDialog, TariffDialog, TariffsTable, type CompareData, type RouteRow, type SegmentOpt, type TariffRow } from "./transport-client";
+import { CompareView, HolidayDialog, SegmentDialog, TariffDialog, TariffsTable, type CompareData, type TariffRow } from "./transport-client";
 
-export const TRANSPORT_TABS = ["tariffs", "compare", "routes", "tolls", "holidays", "vehicles"] as const;
-const TABS = TRANSPORT_TABS;
+const TABS = ["tariffs", "compare", "tolls", "holidays", "vehicles"] as const;
 const dmy = (d: string) => d.split("-").reverse().join("/");
 
-/** Nhà cung cấp › Nhà xe (docs/TRANSPORT.md): biểu giá từng nhà xe, so với định mức, cài đặt (tuyến, cao tốc, ngày lễ, loại xe) — điều hành dùng khi đặt xe */
+/** Nhà cung cấp › Nhà xe (docs/TRANSPORT.md): biểu giá từng nhà xe, so với định mức, cao tốc, ngày lễ, loại xe — điều hành dùng khi đặt xe. Tuyến sửa ở Dịch vụ & giá › Xe */
 export async function TransportPanel({ user, sub }: { user: User; sub?: string }) {
   const tab = pickTab(sub, TABS);
-  const [{ vehicles, routes, tariffs, segments, routeTolls: rtolls, holidays }, detail, cities, d, std] = await Promise.all([transportData(), tariffDetail(), citiesData(), db(), transportStd()]);
+  const [{ vehicles, routes, tariffs, segments, routeTolls: rtolls, holidays }, detail, d, std] = await Promise.all([transportData(), tariffDetail(), db(), transportStd()]);
   const today = todayISO();
   const tollOf = routeTolls(segments, rtolls);
   const quoteOf = tariffIndex(detail.rates, detail.kms, detail.prices, tollOf);
-  const segOpts: SegmentOpt[] = segments.filter((x) => x.active).map((x) => ({ id: x.id, label: `${x.name} (${x.code})` }));
-  const tollsByRoute = new Map<string, Record<string, number>>();
-  for (const t of rtolls) tollsByRoute.set(t.routeId, { ...(tollsByRoute.get(t.routeId) ?? {}), [t.segmentId]: t.passes });
-  const live = tariffs.filter((t) => t.active);
+  const live = tariffs.filter((t) => t.active && t.validTo >= today);
   const activeVehicles = vehicles.filter((v) => v.active);
-  const cityOpts = cities.filter((c) => c.active).map((c) => ({ id: c.id, label: c.nameEn }));
-  const editRoutes = canManageCatalog(user);
   const editTariffs = canEditSupplierRates(user);
-
-  const routeRows: RouteRow[] = routes.map((r) => {
-    let std: RouteRow["std"] = null;
-    const sups = new Set<string>();
-    for (const v of activeVehicles) {
-      const qs = live.map((t) => ({ tariff: t, q: quoteOf(t, r, v) })).filter((x) => x.q).map((x) => ({ tariff: x.tariff, price: x.q!.price, how: quoteHow(x.q!) }));
-      qs.forEach((x) => sups.add(x.tariff.supplierId));
-      if (!std || (v.code === "V16" && std.vehicle !== "16 chỗ")) {
-        const s = standardTariff(r, qs);
-        if (s) std = { price: s.price, vehicle: v.name, supplier: s.tariff.supplierName, preferred: s.preferred, how: s.how };
-      }
-    }
-    return {
-      id: r.id, code: r.code, name: r.name, aliases: r.aliases.join(", "), region: r.region ?? "", kind: r.kind, km: r.km ?? null,
-      suppliers: r.active ? sups.size : 0, std: r.active ? std : null, active: r.active, route: r, tolls: tollsByRoute.get(r.id) ?? {},
-      toll16: tollOf(r.id, 16), mountain: !!r.mountain,
-    };
-  });
 
   const rateCount = new Map<string, number>(), kmCount = new Map<string, number>(), fixedCount = new Map<string, number>();
   for (const x of detail.rates) rateCount.set(x.tariffId, (rateCount.get(x.tariffId) ?? 0) + 1);
@@ -72,7 +47,7 @@ export async function TransportPanel({ user, sub }: { user: User; sub?: string }
 
   const compare: CompareData = {
     routes: routes.filter((r) => r.active).map((r) => ({ id: r.id, name: r.name, code: r.code, region: r.region ?? "", km: r.km ?? null })),
-    tariffs: live.map((t) => ({ id: t.id, supplierId: t.supplierId, supplier: `${t.supplierName}${tariffs.filter((x) => x.active && x.supplierId === t.supplierId).length > 1 ? ` · ${t.name}` : ""}`, region: t.region ?? "", preferred: t.preferred })),
+    tariffs: live.map((t) => ({ id: t.id, supplierId: t.supplierId, supplier: `${t.supplierName}${live.filter((x) => x.supplierId === t.supplierId).length > 1 ? ` · ${t.name}` : ""}`, region: t.region ?? "", preferred: t.preferred })),
     vehicles: activeVehicles.map((v) => ({ id: v.id, label: v.name })),
     prices: {},
     std: {},
@@ -89,18 +64,16 @@ export async function TransportPanel({ user, sub }: { user: User; sub?: string }
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">Giá nhà xe để điều hành đặt xe<InfoTip>Biểu giá của từng nhà xe (đơn giá/km, km riêng, giá trọn). Bảng tính giá của sales dùng định mức ở Dịch vụ & giá › Xe; loại xe nào chưa có định mức mới lấy theo nhà xe ưu tiên / rẻ nhất. Giá nhà xe theo km cộng sẵn miền núi, cao tốc (nếu nhà xe chưa gồm), lưu đêm; ngày lễ có giá riêng.</InfoTip></p>
-        <div className="flex flex-wrap gap-2"><>{editTariffs && <ResyncButton />}{editRoutes && <RouteDialog cities={cityOpts} segments={segOpts} />}{editTariffs && <TariffDialog suppliers={supplierOpts} />}</></div>
+        {editTariffs && <TariffDialog suppliers={supplierOpts} />}
       </div>
         <UrlTabs value={tab} first={TABS[0]} param="sub" className="mt-3">
           <TabsList className="max-w-full overflow-x-auto">
             <TabsTrigger value="tariffs">Biểu giá nhà xe ({live.length})</TabsTrigger>
             <TabsTrigger value="compare">So với định mức</TabsTrigger>
-            <TabsTrigger value="routes">Tuyến ({routes.filter((r) => r.active).length})</TabsTrigger>
             <TabsTrigger value="tolls">Cao tốc ({segments.filter((x) => x.active).length})</TabsTrigger>
             <TabsTrigger value="holidays">Ngày lễ</TabsTrigger>
             <TabsTrigger value="vehicles">Loại xe</TabsTrigger>
           </TabsList>
-          <TabsContent value="routes" className="mt-4"><RoutesTable rows={routeRows} cities={cityOpts} segments={segOpts} edit={editRoutes} /></TabsContent>
           <TabsContent value="tariffs" className="mt-4"><TariffsTable rows={tariffRows} /></TabsContent>
           <TabsContent value="compare" className="mt-4"><CompareView data={compare} /></TabsContent>
           <TabsContent value="tolls" className="mt-4 space-y-3">
