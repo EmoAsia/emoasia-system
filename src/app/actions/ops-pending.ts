@@ -1,13 +1,18 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { moveGuideAssignment, type GuideRow } from "@/lib/data/guide-assign";
+import { cancelServiceTx } from "@/lib/data/ops-cancel";
+import { PayError, guardedServiceUpdate, lockServices, txOrError } from "@/lib/data/pay-guard";
 import { audit, db, getBooking } from "@/lib/data/repo";
-import { fromRow, insertRow, updateRow } from "@/lib/data/rows";
+import { resolvePayee, samePayee, stillOperating } from "@/lib/data/ops-sheet";
 import { sql, type Query } from "@/lib/data/sql";
 import { notifySales } from "@/lib/data/trip-notify";
-import { FORM_FIELDS, type PendingDetail } from "@/lib/domain/booking-form";
-import { guideSpan } from "@/lib/domain/resources";
-import type { OpsService } from "@/lib/domain/types";
+import { CLEARED_PAYEE, FORM_FIELDS, otherService, type PendingDetail } from "@/lib/domain/booking-form";
+import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
+import { needsSupplier } from "@/lib/domain/suppliers";
+import { SERVICE_STATUSES } from "@/lib/domain/types";
 import { canOperateBooking, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
@@ -28,61 +33,93 @@ async function load(bookingId: string, serviceId: string) {
 
 /** Khoá dòng rồi xem còn đang chờ `action` không — bấm đúp / hai người cùng bấm thì chỉ lần đầu có hiệu lực */
 async function stillPending(q: Query, serviceId: string, action: "CHANGE" | "CANCEL", detail?: unknown): Promise<boolean> {
-  const [r] = await q<{ a: string | null; d: unknown }>("SELECT pending_action a, pending_detail d FROM app.ops_service WHERE id = $1 FOR UPDATE", [serviceId]);
+  await lockServices(q, [serviceId]);
+  const [r] = await q<{ a: string | null; d: unknown }>("SELECT pending_action a, pending_detail d FROM app.ops_service WHERE id = $1", [serviceId]);
   // Sales vừa gửi bản mới hơn → nội dung cần đổi đã khác bản đang hiện, không áp bản cũ
   return r?.a === action && (detail === undefined || JSON.stringify(r.d ?? null) === JSON.stringify(detail ?? null));
 }
 const DONE_ALREADY = "Dòng này vừa được người khác xử lý — tải lại trang";
 
-export async function resolveChange(bookingId: string, serviceId: string): Promise<{ error?: string }> {
+const ChangeSchema = z.object({
+  /** id hồ sơ NCC hoặc guide:<id danh bạ> */
+  payee: z.string().max(100).optional(),
+  unitPrice: z.number().min(0, "Đơn giá không hợp lệ").max(1e12).optional(),
+  bookingRef: z.string().trim().max(200).optional(),
+  status: z.enum(SERVICE_STATUSES).exclude(["CANCELLED"]).optional(),
+});
+
+/**
+ * "Đã đổi": áp giá trị mới của Booking form + NCC, giá, mã đặt chỗ, tình trạng sau khi làm việc với NCC.
+ * Đổi hẳn sang dịch vụ khác (loại / tên) thì không giữ gì của NCC cũ: không nhập thì để trống, về Chưa đặt.
+ */
+export async function resolveChange(bookingId: string, serviceId: string, input: z.input<typeof ChangeSchema> = {}): Promise<{ error?: string; notice?: string }> {
   const r = await load(bookingId, serviceId);
   if ("error" in r) return { error: r.error };
   const { user, b, s } = r;
   if (s.pendingAction !== "CHANGE") return { error: "Dòng này không cần đổi" };
+  const p = ChangeSchema.safeParse(input);
+  if (!p.success) return { error: p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ" };
   const detail = (s.pendingDetail ?? {}) as PendingDetail;
-  const patch = Object.fromEntries(FORM_FIELDS.filter((k) => k in detail).map((k) => [k, detail[k] ?? null]));
-  const ok = await (await sql()).tx(async (q) => {
-    if (!(await stillPending(q, s.id, "CHANGE", s.pendingDetail ?? null))) return false;
-    await updateRow(q, "ops_service", s.id, { ...patch, pendingAction: null, pendingDetail: null });
-    await notifySales(q, b, user, `${user.name} đã đổi với NCC: ${s.description}`);
-    return true;
+  const form = Object.fromEntries(FORM_FIELDS.filter((k) => k in detail).map((k) => [k, detail[k] ?? null]));
+  const other = otherService(s, detail);
+  const category = detail.category ?? s.category;
+  const payee = p.data.payee ? resolvePayee(await db(), p.data.payee, category, other ? undefined : s) : undefined;
+  if (p.data.payee && !payee) return { error: "Không tìm thấy nhà cung cấp" };
+  if (payee && "error" in payee) return payee;
+  const who = payee ?? (other ? { supplierId: null, resourceId: null } : { supplierId: s.supplierId ?? null, resourceId: s.resourceId ?? null });
+  const moved = !samePayee(s, who);
+  const status = p.data.status ?? (other || moved ? "PENDING" : s.status);
+  if (!who.supplierId && needsSupplier({ category, status, description: detail.description ?? s.description, resourceId: who.resourceId, selfBooked: s.selfBooked })) return { error: "Chọn NCC / guide trước khi chuyển sang tình trạng này" };
+  const patch = {
+    ...(other || moved ? CLEARED_PAYEE : {}),
+    // Đổi NCC cho đúng dịch vụ đó: dịch vụ danh mục + giá đang có vẫn dùng làm giá tạm
+    ...(moved && !other ? { productId: s.productId ?? null, unitPrice: s.unitPrice } : {}),
+    ...form,
+    ...(payee ? { supplierId: payee.supplierId, resourceId: payee.resourceId, supplierName: payee.supplierName, ...(moved || other ? { contactInfo: payee.contact ?? null } : {}) } : {}),
+    ...(p.data.unitPrice !== undefined && !s.selfBooked ? { unitPrice: p.data.unitPrice } : {}),
+    ...(p.data.bookingRef !== undefined ? { bookingRef: p.data.bookingRef || null } : {}),
+    status, reconfirmedAt: null, pendingAction: null, pendingDetail: null,
+    ...(status === "BOOKED" ? { confirmedAt: new Date() } : {}),
+    ...(status === "REQUESTED" && (moved || !s.requestedAt) ? { requestedAt: new Date() } : {}),
+  };
+  const name = detail.description ?? s.description;
+  const res = await txOrError(await sql(), async (q) => {
+    await stillOperating(q, b.id);
+    if (!(await stillPending(q, s.id, "CHANGE", s.pendingDetail ?? null))) throw new PayError(DONE_ALREADY);
+    await guardedServiceUpdate(q, s.id, patch);
+    const notice = await moveGuideAssignment(q, { bookingId: b.id, userId: user.id }, s.id, s, { ...s, ...(patch as Partial<GuideRow>) });
+    await notifySales(q, b, user, `${user.name} đã đổi với NCC: ${other ? `${s.description} → ${name}` : name}${status === "BOOKED" ? "" : ` · ${SERVICE_STATUS_LABEL[status].toLowerCase()}`}`);
+    return notice;
   });
-  if (!ok) return { error: DONE_ALREADY };
-  await audit(user.id, "ops_service", b.id, "pending_changed", { serviceId: s.id, ...patch });
+  if ("error" in res) return { error: res.error };
+  await audit(user.id, "ops_service", b.id, "pending_changed", { serviceId: s.id, ...form, ...p.data });
   revalidatePath("/", "layout");
-  return {};
+  return { notice: res.value };
 }
 
-export async function resolveCancel(bookingId: string, serviceId: string, fee: number): Promise<{ error?: string }> {
+/** Huỷ booking: NCC đã huỷ hết → bấm một lần thay vì từng dòng, mỗi dòng kèm phí huỷ đã xem ở hộp xác nhận */
+export async function resolveCancels(bookingId: string, items: { id: string; fee: number }[]): Promise<{ error?: string; count?: number }> {
+  await requireUser();
+  let count = 0;
+  for (const { id, fee } of items.slice(0, 200)) {
+    const r = await resolveCancel(bookingId, id, fee);
+    if (r.error && r.error !== DONE_ALREADY) return count ? { error: `Đã huỷ ${count} dịch vụ, dừng lại: ${r.error}` } : r;
+    if (!r.error) count++;
+  }
+  return { count };
+}
+
+/** `refund`: đã trả nhiều hơn phí huỷ → số NCC phải hoàn (ghi ở mục NCC phải hoàn của Chi) */
+export async function resolveCancel(bookingId: string, serviceId: string, fee: number): Promise<{ error?: string; refund?: number }> {
   const r = await load(bookingId, serviceId);
   if ("error" in r) return { error: r.error };
   const { user, b, s } = r;
   if (s.pendingAction !== "CANCEL") return { error: "Dòng này không cần huỷ" };
-  const amount = Math.max(0, Math.round(Number(fee) || 0));
-  const s2 = await sql();
-  const ok = await s2.tx(async (q) => {
-    if (!(await stillPending(q, s.id, "CANCEL"))) return false;
-    await updateRow(q, "ops_service", s.id, { status: "CANCELLED", pendingAction: null, pendingDetail: null });
-    if (amount > 0) {
-      const feeId = await insertRow(q, "ops_service", {
-        bookingId: b.id, category: "CANCELLATION", supplierId: s.supplierId, resourceId: s.resourceId, supplierName: s.supplierName, date: s.date,
-        description: `Phí huỷ — ${s.description}`, status: "BOOKED", unitPrice: amount, quantity: 1,
-      });
-      // Tiền đã trả cho dịch vụ này NCC giữ làm phí huỷ → chuyển sang dòng phí (không thì Trả NCC đòi trả phí lần nữa).
-      // Trả nhiều hơn phí: dòng phí hiện trả thừa = phần NCC phải hoàn
-      await q("UPDATE app.fin_txn SET ops_service_id = $2, updated_at = now() WHERE ops_service_id = $1 AND voided_at IS NULL", [s.id, feeId]);
-    }
-    // Dòng Guide huỷ → guide rảnh lại những ngày đó
-    const span = guideSpan(s);
-    // Đọc bằng kết nối của transaction: gọi db() ở đây xin thêm kết nối, nhiều người cùng bấm là cạn pool và treo
-    const others = span ? (await q("SELECT * FROM app.ops_service WHERE booking_id = $1 AND id <> $2", [b.id, s.id])).map((x) => fromRow<OpsService>(x)) : [];
-    const needed = span && others.some((x) => { const y = guideSpan(x); return !!y && y.resourceId === span.resourceId && y.dateFrom === span.dateFrom && y.dateTo === span.dateTo; });
-    if (span && !needed) await q("DELETE FROM app.resource_assignment WHERE booking_id = $1 AND resource_id = $2 AND date_from = $3 AND date_to = $4", [b.id, span.resourceId, span.dateFrom, span.dateTo]);
-    await notifySales(q, b, user, `${user.name} đã huỷ với NCC: ${s.description}${amount ? ` (phí huỷ ${amount.toLocaleString("vi-VN")}đ)` : ""}`);
-    return true;
-  });
-  if (!ok) return { error: DONE_ALREADY };
-  await audit(user.id, "ops_service", b.id, "pending_cancelled", { serviceId: s.id, fee: amount });
+  const res = await txOrError(await sql(), async (q) => ((await stillPending(q, s.id, "CANCEL")) ? cancelServiceTx(q, b, user, s, Number(fee)) : undefined));
+  if ("error" in res) return { error: res.error };
+  const refund = res.value;
+  if (refund === undefined) return { error: DONE_ALREADY };
+  await audit(user.id, "ops_service", b.id, "pending_cancelled", { serviceId: s.id, fee, refund });
   revalidatePath("/", "layout");
-  return {};
+  return { refund };
 }

@@ -1,3 +1,4 @@
+import { isHolding, isReleased } from "./booking-state";
 import { diffDays } from "./dates";
 import type { Booking, ISODate, Lead } from "./types";
 
@@ -6,11 +7,12 @@ import type { Booking, ISODate, Lead } from "./types";
  * Giai đoạn suy ra từ trạng thái request / booking / điều hành và ngày đi.
  */
 export const TRIP_STAGES = ["LEAD", "QUOTE", "WON", "OPS", "TRAVELING", "DONE"] as const;
-export type TripStage = (typeof TRIP_STAGES)[number] | "LOST" | "CANCELLED";
+export type TripStage = (typeof TRIP_STAGES)[number] | "HOLD" | "LOST" | "CANCELLED";
 
 export const TRIP_STAGE_LABEL: Record<TripStage, string> = {
   LEAD: "Lead",
   QUOTE: "Itinerary & Pricing",
+  HOLD: "Giữ chỗ",
   WON: "Đã chốt",
   OPS: "Điều hành",
   TRAVELING: "Đang đi",
@@ -19,9 +21,10 @@ export const TRIP_STAGE_LABEL: Record<TripStage, string> = {
   CANCELLED: "Đã huỷ",
 };
 
-/** Giai đoạn của booking (đã chốt) */
+/** Giai đoạn của booking (đang giữ chỗ / đã chốt) */
 export function bookingStage(b: Booking, today: ISODate): TripStage {
   if (b.status === "CANCELLED") return "CANCELLED";
+  if (isHolding(b)) return "HOLD";
   if (diffDays(b.endDate, today) > 0) return "DONE";
   if (b.startDate <= today) return "TRAVELING";
   if (b.opsStatus !== "NOT_SENT") return "OPS";
@@ -29,7 +32,7 @@ export function bookingStage(b: Booking, today: ISODate): TripStage {
 }
 
 export function tripStage(r: Lead, b: Booking | undefined, today: ISODate): TripStage {
-  if (b) return bookingStage(b, today);
+  if (b && !isReleased(b)) return bookingStage(b, today);
   if (r.status === "LOST") return "LOST";
   if (r.status === "NEW" || r.status === "CONTACTED") return "LEAD";
   return "QUOTE";
@@ -49,6 +52,8 @@ export function nextStep(stage: TripStage, opts: { receivable?: number; quoteSen
       return { label: "Ghi liên hệ / follow-up", hint: "Liên hệ khách trong 1–2 giờ, gửi báo giá trong ngày (≤ 15 giờ)", kind: "follow_up" };
     case "QUOTE":
       return { label: "Chốt booking", hint: opts.quoteSent ? "Follow-up đến khi khách xác nhận" : "Gửi báo giá & chương trình cho khách", kind: "convert" };
+    case "HOLD":
+      return { label: "Gửi điều hành", hint: "Điều hành giữ phòng / tàu tới hạn giữ; khách cọc thì booking tự thành đã chốt", kind: "send_to_ops" };
     case "WON":
       return { label: "Gửi điều hành", hint: "Nhận cọc, điền Booking form (dịch vụ, danh sách khách, phòng) rồi gửi điều hành", kind: "send_to_ops" };
     case "OPS":

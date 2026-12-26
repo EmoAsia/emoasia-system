@@ -1,18 +1,20 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { confirmDialog } from "@/components/confirm-dialog";
+import { useState } from "react";
 import { toast } from "sonner";
 import { KeyRound, LogIn, Pencil, Plus } from "lucide-react";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
-import { saveUser, setTempPassword } from "@/app/actions/settings";
+import { saveUser, setTempPassword, signOutEverywhere } from "@/app/actions/settings";
 import { startImpersonation } from "@/app/actions/impersonate";
 import { ActionDialog } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useRun } from "@/components/use-run";
 import { ROLE_LABEL, TEAM_LABEL } from "@/lib/domain/labels";
 import { ROLES, TEAMS, type User } from "@/lib/domain/types";
 
@@ -71,11 +73,12 @@ export function UserDialog({ u }: { u?: User }) {
   );
 }
 
-export function TempPasswordButton({ userId, name }: { userId: string; name: string }) {
+/** Mất máy / quên mật khẩu / nghi lộ tài khoản: đặt mật khẩu tạm, hoặc chỉ đăng xuất mọi thiết bị */
+export function SignInDialog({ userId, name }: { userId: string; name: string }) {
   const [open, setOpen] = useState(false);
   const [temp, setTemp] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Dialog
       open={open}
@@ -88,15 +91,15 @@ export function TempPasswordButton({ userId, name }: { userId: string; name: str
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="ghost" size="icon" className="size-8" aria-label="Đặt mật khẩu tạm" title="Đặt mật khẩu tạm">
+        <Button variant="ghost" size="icon" className="size-8" aria-label={`Mật khẩu & thiết bị của ${name}`} title="Mật khẩu & thiết bị">
           <KeyRound className="size-4" />
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Đặt mật khẩu tạm cho {name}</DialogTitle>
+          <DialogTitle>Mật khẩu & thiết bị · {name}</DialogTitle>
           <DialogDescription>
-            Mật khẩu cũ và mọi phiên đăng nhập của người này sẽ bị huỷ. Họ phải đổi mật khẩu ở lần đăng nhập đầu.
+            Cả hai cách đều đăng xuất người này khỏi mọi thiết bị và ngắt kết nối AI. Mật khẩu tạm: mật khẩu cũ hết dùng, phải đổi ở lần đăng nhập đầu.
           </DialogDescription>
         </DialogHeader>
         {temp ? (
@@ -122,6 +125,22 @@ export function TempPasswordButton({ userId, name }: { userId: string; name: str
         <DialogFooter>
           {!temp && (
             <Button
+              variant="outline"
+              disabled={pending}
+              onClick={() =>
+                start(async () => {
+                  const r = await signOutEverywhere(userId);
+                  if (r.error) return setError(r.error);
+                  toast.success(`Đã đăng xuất ${name} khỏi mọi thiết bị`);
+                  setOpen(false);
+                })
+              }
+            >
+              Đăng xuất mọi thiết bị
+            </Button>
+          )}
+          {!temp && (
+            <Button
               disabled={pending}
               onClick={() =>
                 start(async () => {
@@ -142,7 +161,7 @@ export function TempPasswordButton({ userId, name }: { userId: string; name: str
 
 /** Quản trị đăng nhập thay người dùng (không cần mật khẩu, hết hạn 1 giờ, ghi nhật ký) */
 export function ImpersonateButton({ userId, name }: { userId: string; name: string }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Button
       variant="ghost"
@@ -152,11 +171,10 @@ export function ImpersonateButton({ userId, name }: { userId: string; name: stri
       title="Đăng nhập thay"
       disabled={pending}
       onClick={() =>
-        confirm(`Đăng nhập thay ${name}? Bạn sẽ thấy và thao tác như người này trong 1 giờ; mọi thao tác được ghi nhật ký.`) &&
-        start(async () => {
+        confirmDialog(`Đăng nhập thay ${name}? Bạn sẽ thấy và thao tác như người này trong 1 giờ; mọi thao tác được ghi nhật ký.`, "Đăng nhập thay").then((ok) => { if (ok) start(async () => {
           const r = await startImpersonation(userId);
           if (r?.error) toast.error(r.error);
-        })
+        }); })
       }
     >
       <LogIn className="size-4" />

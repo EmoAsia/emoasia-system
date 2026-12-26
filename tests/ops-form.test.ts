@@ -19,7 +19,7 @@ describe("số phòng × số đêm", () => {
     }
     expect(serviceQtyText(svc({ quantity: 3, date: "2026-07-01", checkOut: "2026-07-03" }))).toBe("SL 3 (phòng × đêm, ở 2 đêm)");
     expect(serviceQtyText(svc({ quantity: 3 }))).toBe("SL 3 (phòng × đêm)");
-    expect(serviceQtyText(svc({ category: "TRANSPORT", quantity: 2 }))).toBe("SL 2");
+    expect(serviceQtyText(svc({ category: "TRANSPORT", quantity: 2 }))).toBe("2 xe");
   });
 });
 
@@ -72,12 +72,31 @@ describe("việc cần làm của điều hành", () => {
     expect(run({ startDate: "2026-08-01", endDate: "2026-08-05" }, [svc({})])).toEqual([]);
     expect(run({ startDate: "2026-06-01", endDate: "2026-06-10" }, [svc({})])).toEqual(["COMPLETE"]);
   });
+  it("tour còn xa: nhận booking 2 ngày chưa gửi NCC, NCC im 2 ngày thì nhắc; vừa nhận thì chưa", () => {
+    const far = { startDate: "2026-08-01", endDate: "2026-08-05", sentToOpsAt: "2026-06-13" };
+    const xs = [svc({}), svc({ status: "REQUESTED", requestedAt: "2026-06-13T02:00:00Z" })];
+    expect(run(far, xs).sort()).toEqual(["NO_REPLY", "UNSENT"]);
+    expect(run({ ...far, sentToOpsAt: "2026-06-14" }, [svc({}), svc({ status: "REQUESTED", requestedAt: "2026-06-14T02:00:00Z" })])).toEqual([]);
+    // Khách tự đặt không phải gửi ai; dòng gửi NCC lúc 23h UTC là sáng hôm sau giờ Việt Nam
+    expect(run(far, [svc({ selfBooked: true, status: "BOOKED" }), svc({ status: "REQUESTED", requestedAt: "2026-06-13T18:00:00Z" })])).toEqual([]);
+  });
+  it("ngày về hôm nay vẫn còn việc của hôm nay; hôm sau mới nhắc hoàn tất", () => {
+    expect(run({ startDate: "2026-06-12", endDate: "2026-06-15" }, [svc({ category: "TRANSPORT", date: "2026-06-15" })])).toEqual(["UNCONFIRMED"]);
+    expect(run({ startDate: "2026-06-12", endDate: "2026-06-14" }, [svc({})])).toEqual(["COMPLETE"]);
+  });
+  it("sắp đi: thiếu chỗ nghỉ, chưa gọi lại NCC; đề nghị thanh toán bị từ chối", () => {
+    const stay = svc({ category: "HOTEL", status: "BOOKED", date: "2026-06-17", checkOut: "2026-06-18" });
+    expect(run({ startDate: "2026-06-17", endDate: "2026-06-19" }, [stay]).sort()).toEqual(["NIGHT", "RECONFIRM"]);
+    expect(run({ startDate: "2026-06-17", endDate: "2026-06-18" }, [{ ...stay, reconfirmedAt: "2026-06-15T01:00:00Z" }])).toEqual([]);
+    expect(opsTasks([{ booking: b({ startDate: "2026-08-01", endDate: "2026-08-05" }), services: [], deadlines: [], rejected: ["KS A"] }], "2026-06-15").map((t) => [t.kind, t.detail])).toEqual([["REJECTED", "KS A"]]);
+  });
   it("hạn NCC trong 3 ngày", () => {
     const dl = [{ kind: "HOLD", date: "2026-06-17", label: "KS" }, { kind: "DEPOSIT", date: "2026-06-30", label: "Xe" }] as never[];
     expect(run({ startDate: "2026-08-01", endDate: "2026-08-05" }, [], dl)).toEqual(["HOLD"]);
   });
-  it("đã huỷ / đã hoàn tất → không có việc", () => {
-    expect(run({ status: "CANCELLED" }, [svc({})])).toEqual([]);
+  it("đã hoàn tất → không có việc; booking huỷ → chỉ còn huỷ với NCC, xong thì hoàn tất", () => {
+    expect(run({ status: "CANCELLED" }, [svc({ pendingAction: "CANCEL" }), svc({})])).toEqual(["CANCEL"]);
+    expect(run({ status: "CANCELLED" }, [svc({ status: "CANCELLED" })])).toEqual(["COMPLETE"]);
     expect(run({ opsStatus: "COMPLETED" }, [svc({})])).toEqual([]);
   });
 });

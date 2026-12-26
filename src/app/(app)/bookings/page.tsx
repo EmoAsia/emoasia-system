@@ -1,12 +1,15 @@
 import { notFound } from "next/navigation";
+import { agesOf } from "@/lib/domain/guests";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { bookingUrl } from "@/lib/trip-nav";
+import { rowsOf } from "@/lib/data/core-cache";
 import { allBookingViews, db, usersMap } from "@/lib/data/repo";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
-import { scheduleStatus, type PaymentDue } from "@/lib/domain/schedule";
 import { can, canSeeBooking, canSeeProfit, isOpsTeam, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { BOOKING_COLUMNS, bookingColumn, payPart } from "@/lib/domain/booking-list";
+import { depositState, holdLate, holdText, isHolding } from "@/lib/domain/booking-state";
+import { visibleCommission } from "@/lib/domain/commission";
 import { bookingToVnd, sellingPriceRaw } from "@/lib/domain/finance";
 import { BookingsTable, type BookingRow } from "./bookings-table";
 import { NewBookingDialog } from "./new-booking-dialog";
@@ -32,34 +35,37 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
   // Dịch vụ của phiếu điều tour (không tính dòng huỷ) — cột Giai đoạn "Đang điều · đã xác nhận / tổng"
   const svcTotal = new Map<string, number>();
   for (const sv of d0.services) if (sv.status !== "CANCELLED") svcTotal.set(sv.bookingId, (svcTotal.get(sv.bookingId) ?? 0) + 1);
-  const duesBy = new Map<string, PaymentDue[]>();
-  for (const x of d0.paymentDues) duesBy.set(x.bookingId, [...(duesBy.get(x.bookingId) ?? []), x]);
   const paysBy = new Map<string, typeof d0.payments>();
   for (const x of d0.payments) paysBy.set(x.bookingId, [...(paysBy.get(x.bookingId) ?? []), x]);
+  const allCommission = can(user, "commission.view_all");
   const rows: BookingRow[] = (await allBookingViews(today))
     .filter((v) => canSeeBooking(user, v.booking))
     .map(({ booking: b, finance: f, commission: c }) => {
       const showProfit = canSeeProfit(user, b);
       // Ops thấy giá bán (người dùng chốt 12/2026); tiền thu / đợt cọc không có cột cho Ops nên không gửi xuống
       const money = <T,>(v: T, none: T): T => (showProfit ? v : none);
-      // Đợt thanh toán đã quá hạn mà chưa thu đủ (theo invoice)
-      const late = b.status === "CANCELLED" ? [] : scheduleStatus(duesBy.get(b.id) ?? [], f.paid, today).filter((x) => x.state === "OVERDUE");
       return {
         id: b.id,
         href: bookingUrl(b),
         bookingNo: b.bookingNo,
         code: b.code,
         customerName: b.customerName,
+        find: [...rowsOf(d0.customerInvoices, "bookingId", b.id).map((x) => x.invoiceNo), b.phone, b.email].filter(Boolean).join(" "),
         salesId: b.salesId,
         salesName: users.get(b.salesId)?.name ?? "",
         supportSalesId: b.supportSalesId ?? "",
         supportName: b.supportSalesId ? users.get(b.supportSalesId)?.name ?? "" : "",
-        closedAt: b.closedAt,
+        // Đang giữ chỗ chưa có ngày chốt: không lọt vào lọc theo Ngày chốt
+        closedAt: isHolding(b) ? "" : b.closedAt,
+        holdUntil: isHolding(b) ? b.holdUntil! : "",
         startDate: b.startDate,
         endDate: b.endDate,
         pax: b.adults + b.children,
         nationality: b.nationality ?? "",
         status: b.status,
+        depositState: depositState(f),
+        awaiting: money(f.awaiting, 0),
+        refundDue: money(f.refundDue + f.overpaid, 0),
         opsStatus: b.opsStatus,
         price: f.price,
         // Các cột tiền quy VND (cộng tổng được); tiền tệ gốc + tỷ giá ở cột riêng
@@ -75,23 +81,22 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         otherNotes: b.otherNotes ?? "",
         opsOwnerName: b.opsOwnerId ? users.get(b.opsOwnerId)?.name ?? "" : "",
         cost: f.cost,
-        profit: showProfit ? f.profit : null,
-        // Chưa có chi phí → chưa tính được margin (tránh hiện 100%)
+        // Chưa có chi phí → chưa tính được lãi, margin, hoa hồng (tránh hiện cả giá bán là lãi)
+        profit: showProfit && !c.noCost ? f.profit : null,
         margin: showProfit && f.cost > 0 ? f.marginPct : null,
-        marginFlag: showProfit && f.cost > 0 ? f.marginFlag : null,
+        marginFlag: showProfit ? f.marginFlag : null,
         paid: money(f.paid, 0),
         receivable: money(f.receivable, 0),
-        overdue: money(late.reduce((t, x) => t + x.remaining, 0), 0),
-        overdueSince: late[0]?.dueDate ?? "",
+        overdue: money(f.overdue, 0),
+        overdueSince: f.overdueSince ?? "",
         // Đợt sớm nhất của invoice = đợt cọc (orderedInstallments) — hạn cọc khi chưa cọc
-        depositDue: [...(duesBy.get(b.id) ?? [])].sort((x, y) => x.dueDate.localeCompare(y.dueDate))[0]?.dueDate ?? "",
+        depositDue: f.dues[0]?.dueDate ?? "",
         servicesTotal: svcTotal.get(b.id) ?? 0,
         servicesPending: f.pendingServices,
-        supplierDue: f.supplierDue,
         deposit: payPart(showProfit ? paysBy.get(b.id) ?? [] : [], "DEPOSIT"),
         balance: payPart(showProfit ? paysBy.get(b.id) ?? [] : [], "BALANCE"),
-        // Hoa hồng = sales chính + sales hỗ trợ (ẩn khi không được xem lợi nhuận)
-        commission: showProfit && c.state !== "NONE" ? c.main.amount + (c.support?.amount ?? 0) : null,
+        // Hoa hồng: người xem được tất cả thấy cả sales chính + hỗ trợ, sales chỉ thấy phần của mình
+        commission: showProfit && c.state !== "NONE" && !c.noCost ? visibleCommission(c, user.id, allCommission)?.total ?? null : null,
         commissionMonth: c.month,
         commissionState: c.state,
       };
@@ -128,6 +133,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
           {can(user, "request.create") && user.role !== "MARKETING" ? (
             <NewBookingDialog
               usdRate={(await db()).settings.usdRate}
+              ages={agesOf((await db()).settings)}
               sources={(await db()).settings.requestSources}
               sales={(await db()).users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }))}
               me={user.id}
@@ -152,6 +158,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
           today={today}
           showSales={showSales}
           showFinance={showFinance}
+          showCommission={allCommission || user.role === "SALES"}
           assignOps={can(user, "ops.edit_all") ? (await db()).users.filter((u) => u.active && isOpsTeam(u)).map((u) => ({ value: u.id, label: u.name })) : undefined}
         />}
       </PageBody>
@@ -172,6 +179,7 @@ function BoardView({ rows, today, filters, showFinance, showSales, listQuery }: 
   const card = (r: BookingRow): BoardCard => {
     const flags: BoardCard["flags"] = [];
     const open = r.opsStatus !== "COMPLETED";
+    if (r.holdUntil) flags.push({ icon: "warn", text: holdText(r.holdUntil, today), tone: holdLate(r.holdUntil, today) ? "red" : "amber" });
     if (showFinance && r.overdue > 0) flags.push({ icon: "pay", text: "Quá hạn thu", tone: "red" });
     if (open && r.opsStatus === "IN_PROGRESS" && r.servicesPending > 0)
       flags.push({ icon: "ops", text: `${r.servicesPending}/${r.servicesTotal} DV chưa XN`, tone: r.cutOffDate && r.cutOffDate < today ? "red" : "amber" });

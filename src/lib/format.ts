@@ -1,4 +1,5 @@
 const vnd = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 });
+const usd = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const dec = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 
 /** 12.345.678 */
@@ -22,7 +23,7 @@ export function pct(v: number | null | undefined): string {
   return `${dec.format(v)}%`;
 }
 
-/** Số tiền kèm đơn vị theo tiền tệ booking: "1.250 USD" / "25.400.000đ" (thiếu = VND) */
+/** Số tiền kèm đơn vị theo tiền tệ booking: "1,250.5 USD" (USD luôn viết kiểu Mỹ, như trên invoice) / "25.400.000đ" (thiếu = VND) */
 export function moneyCur(v: number | null | undefined, currency?: "VND" | "USD"): string {
-  return currency === "USD" ? `${money(v)} USD` : `${money(v)}đ`;
+  return currency === "USD" ? `${v == null || Number.isNaN(v) ? "–" : usd.format(v)} USD` : `${money(v)}đ`;
 }

@@ -24,8 +24,8 @@ beforeAll(async () => {
   const dir = path.join(__dirname, "..", "db");
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".sql")).sort()) await db.exec(fs.readFileSync(path.join(dir, f), "utf8"));
   for (const r of (await db.query<{ id: string; code: string }>("SELECT id, code FROM app.vehicle_type")).rows) veh[r.code] = r.id;
-  await db.query("UPDATE app.transport_holiday SET active = false");
-  await db.query("INSERT INTO app.transport_holiday (name, date_from, date_to, kind) VALUES ('Tết', '2027-02-04', '2027-02-11', 'TET')");
+  await db.query("DELETE FROM app.holiday");
+  await db.query("INSERT INTO app.holiday (name, date_from, date_to, surcharge) VALUES ('Tết', '2027-02-04', '2027-02-11', 'TET')");
   sup = await id("INSERT INTO app.supplier (name, code) VALUES ('Nhà xe K', 'NX-K')");
   rSapa = await id("INSERT INTO app.transport_route (code, name, region, km, kind, days, mountain) VALUES ('HN-SP-HN-3D', 'HN - Sapa - HN 3 ngày', 'NORTH', 1000, 'MULTI_DAY', 3, true)");
   rApt = await id("INSERT INTO app.transport_route (code, name, region, km, kind) VALUES ('HN-APT', 'Đón sân bay', 'NORTH', 100, 'TRANSFER')");

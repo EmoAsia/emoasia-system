@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from "@/components/ui/input";
 
 /** Chọn 1 hội thoại Pancake chưa gắn request (form "Request mới") — trùng SĐT / email ở trên cùng */
-export function ChatPickerDialog({ phone, email, onPick }: { phone: string; email: string; onPick: (id: string) => void }) {
+export function ChatPickerDialog({ phone, email, canAssign, onPick }: { phone: string; email: string; /** Quản lý: thấy mọi hội thoại */ canAssign: boolean; onPick: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const { q, setQ, items } = useChatSearch((s) => searchChatsForNewRequest(s, phone, email), open);
   return (
@@ -31,14 +31,14 @@ export function ChatPickerDialog({ phone, email, onPick }: { phone: string; emai
         {items === null ? (
           <p className="py-6 text-center text-sm text-muted-foreground">Đang tải…</p>
         ) : items.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">Không có hội thoại nào{q && " khớp"}.</p>
+          <p className="py-6 text-center text-sm text-muted-foreground">Không có hội thoại nào{q && " khớp"}{canAssign ? "." : " đang gán cho bạn trên Pancake."}</p>
         ) : (
           <ul className="max-h-[55svh] divide-y overflow-y-auto rounded-lg border text-sm">
             {items.map((c) => (
               <ChatRow
                 key={c.id}
                 c={c}
-                muted={!!c.requestId}
+                muted={!!c.requestId || c.locked}
                 action={
                   c.requestId ? (
                     c.requestHref ? (
@@ -46,7 +46,7 @@ export function ChatPickerDialog({ phone, email, onPick }: { phone: string; emai
                         <a href={c.requestHref} target="_blank" rel="noreferrer"><ExternalLink /> Mở request</a>
                       </Button>
                     ) : null
-                  ) : (
+                  ) : c.locked ? null : (
                     <Button type="button" size="sm" variant={c.matched ? "default" : "outline"} onClick={() => { onPick(c.id); setOpen(false); }}>Chọn</Button>
                   )
                 }

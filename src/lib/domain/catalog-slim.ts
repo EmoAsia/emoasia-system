@@ -8,11 +8,11 @@ import { minus } from "./price-expiry";
  */
 const PRODUCT_KEYS = [
   "id", "code", "serviceCode", "optionLabel", "nameEn", "vehicleSeats", "category", "region", "name", "unit", "vehicle", "km",
-  "supplierId", "ruleNote", "descriptionEn", "cityIds", "needsReview", "quoteSort", "perPax", "transportRouteId", "vehicleTypeId", "transportFee", "active",
+  "supplierId", "ruleNote", "descriptionEn", "cityIds", "quoteSort", "perPax", "transportRouteId", "vehicleTypeId", "transportFee", "active",
 ] as const satisfies readonly (keyof Product)[];
 
 const PRICE_KEYS = [
-  "id", "productId", "season", "validFrom", "validTo", "dayType", "minPax", "maxPax", "cost", "currency", "paxType", "vatIncluded", "supplierId",
+  "id", "productId", "season", "validFrom", "validTo", "dayType", "minPax", "maxPax", "cost", "currency", "paxType", "vatIncluded", "supplierId", "tariffId",
 ] as const satisfies readonly (keyof ProductPrice)[];
 
 function pick<T extends object, K extends keyof T>(x: T, keys: readonly K[]): Pick<T, K> {

@@ -4,6 +4,10 @@
  * Ngày lưu dạng chuỗi ISO `YYYY-MM-DD` (không giờ) để tránh lệch múi giờ.
  */
 
+import type { HrSettings } from "../hr/calendar";
+import type { ContractSettings } from "../hr/contract";
+import type { LostCode } from "./lost";
+
 export type ISODate = string;
 export type ID = string;
 
@@ -56,12 +60,14 @@ export interface Lead {
   refPackage?: string;
   /** Tour / chương trình mẫu khách quan tâm (ô Ref package) */
   tourProductId?: string;
-  /** Ngày đi khách ghi tự do: "dec", "April 19 to 25" */
+  /** Thời gian đi khách ghi tự do: "dec", "April 19 to 25" */
   travelDateText?: string;
   travelStart?: ISODate;
   customerType?: string;
   receivedAt: ISODate;
+  /** Số khách; khách nói một khoảng "4–6" thì đây là số ít nhất, `paxMax` là số nhiều nhất */
   pax?: number;
+  paxMax?: number;
   days?: number;
   star?: string;
   customerNotes?: string;
@@ -71,7 +77,12 @@ export interface Lead {
   quoteSentAt?: ISODate;
   status: RequestStatus;
   nextFollowUpAt?: ISODate;
+  /** Nhóm lý do không chốt (domain/lost.ts), kèm ghi chú và ngày đóng */
+  lostCode?: LostCode;
   lostReason?: string;
+  lostAt?: ISODate;
+  /** Sao: sales tự đánh dấu khách ưu tiên */
+  priority?: boolean;
   bookingId?: ID;
   customerId?: ID;
   legacySource?: "OLD" | "2026";
@@ -111,8 +122,14 @@ export interface DocumentLink {
 export const BOOKING_CURRENCIES = ["USD", "VND"] as const;
 export type BookingCurrency = (typeof BOOKING_CURRENCIES)[number];
 
-export const BOOKING_STATUSES = ["PENDING", "RECEIVED", "DONE", "CANCELLED"] as const;
+/** Chỉ lưu còn chạy hay đã huỷ; đã cọc / chưa cọc suy ra từ tiền (`depositState`), chặng theo ngày + opsStatus (`bookingColumn`) */
+export const BOOKING_STATUSES = ["ACTIVE", "CANCELLED"] as const;
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
+
+export const CANCEL_REASONS = ["PLAN", "HEALTH", "OTHER_AGENT", "PRICE", "VISA_FLIGHT", "FORCE_MAJEURE", "NO_PAYMENT", "NO_SERVICE", "MISTAKE", "OTHER"] as const;
+export type CancelReason = (typeof CANCEL_REASONS)[number];
+/** Tình trạng 1 dịch vụ ngay trước khi huỷ booking (Khôi phục trả lại). `dropped` = huỷ luôn vì chưa đụng tới NCC */
+export interface CancelUndo { id: ID; status: ServiceStatus; pendingAction?: "CHANGE" | "CANCEL" | null; pendingDetail?: unknown; dropped?: boolean }
 
 /** Trạng thái điều hành (D11) */
 export const OPS_STATUSES = ["NOT_SENT", "IN_PROGRESS", "COMPLETED"] as const;
@@ -142,7 +159,15 @@ export interface Booking {
   nationality?: string;
   adults: number;
   children: number;
+  /** Mốc tuổi lúc tạo booking (db/0194, guests.ts) */
+  childFrom?: number;
+  adultFrom?: number;
+  /** Em bé: không tính vào số khách, có trong danh sách khách (guests.ts) */
+  infants?: number;
+  /** Ngày chốt (tháng tính KPI); đang giữ chỗ thì là ngày bắt đầu giữ, chốt xong ghi lại */
   closedAt: ISODate;
+  /** Đang giữ chỗ tới ngày này (chưa phải booking chốt) — hỏi qua `isHolding` / `isSale` (booking-state.ts); chốt xong = trống */
+  holdUntil?: ISODate;
   startDate: ISODate;
   endDate: ISODate;
   status: BookingStatus;
@@ -155,6 +180,14 @@ export interface Booking {
   /** Số VND / 1 USD, cố định theo booking (VND: 1) — quy VND cho lợi nhuận / hoa hồng / báo cáo */
   fxRate?: number;
   note?: string;
+  // --- Huỷ (status = CANCELLED) ---
+  cancelReason?: CancelReason;
+  cancelNote?: string;
+  /** Phí huỷ khách chịu, theo tiền tệ booking; thiếu (huỷ từ trước / import) = giữ hết số đã thu */
+  cancelFee?: number;
+  cancelledAt?: ISODate;
+  cancelledById?: ID;
+  cancelUndo?: CancelUndo[];
   // --- Điều hành ---
   opsStatus: OpsStatus;
   sentToOpsAt?: ISODate;
@@ -184,7 +217,10 @@ export interface Booking {
   /** Chương trình chính là file ngoài: link ở Tài liệu (document_link) */
   programDocId?: ID;
   // --- Hoàn tất tour ---
-  /** Số liệu chụp lúc Hoàn tất tour (opsStatus = COMPLETED) */
+  /** Kế toán đã quyết toán (chỉ khi opsStatus = COMPLETED — hỏi qua `isSettled`) */
+  settledAt?: string;
+  settledById?: ID;
+  /** Số liệu chụp lúc Hoàn tất tour (opsStatus = COMPLETED), chụp lại lúc Quyết toán */
   closeSnapshot?: CloseSnapshot;
   /** Số hoá đơn VAT đầu ra (chỉ ghi số, không tính thuế) */
   vatInvoiceNo?: string;
@@ -197,12 +233,15 @@ export interface Booking {
   invoiceEmail?: string;
 }
 
-/** Số liệu chụp lúc Hoàn tất tour */
+/** Số liệu chụp lúc Hoàn tất tour / Quyết toán */
 export interface CloseSnapshot {
   closedAt: string;
   revenue: number;
   cost: number;
   profit: number;
+  /** Chênh tỷ giá, phí thanh toán đã thu nằm trong `revenue` */
+  fx?: number;
+  fee?: number;
   /** Tiền khách đã trả / đã trả NCC lúc chốt (để so) */
   paid: number;
   supplierPaid: number;
@@ -273,6 +312,8 @@ export interface OpsService {
   /** Ngày / check-in */
   date?: ISODate;
   checkOut?: ISODate;
+  /** Giờ đón / bắt đầu, "HH:MM" */
+  startTime?: string;
   region?: string;
   description: string;
   /** SL + hạng phòng / loại xe */
@@ -280,6 +321,8 @@ export interface OpsService {
   status: ServiceStatus;
   bookingRef?: string;
   contactInfo?: string;
+  /** Lái xe của dòng xe: tên · SĐT · biển số (khách và guide thấy) */
+  driverInfo?: string;
   unitPrice: number;
   quantity: number;
   /** Hoá đơn VAT của NCC cho dịch vụ này; trống = chưa rõ */
@@ -298,6 +341,8 @@ export interface OpsService {
   /** Ghi chú NCC gửi lại khi trả lời */
   supplierNote?: string;
   supplierRequestId?: ID;
+  /** Đã gọi lại NCC chốt lịch trước ngày đi */
+  reconfirmedAt?: string;
   /** Hoá đơn NCC (O3) */
   invoiceNo?: string;
   invoiceReceivedAt?: ISODate;
@@ -316,6 +361,7 @@ export interface SupplierPayment {
   id: ID;
   opsServiceId: ID;
   date: ISODate;
+  /** Âm = NCC hoàn lại */
   amount: number;
   note?: string;
   method?: string;
@@ -333,6 +379,9 @@ export interface OpsLog {
   date: ISODate;
   content: string;
   byId?: ID;
+  /** Người viết (Operation notes); còn lại là app tự ghi → Activity log (db/0191) */
+  manual?: boolean;
+  createdAt?: string;
 }
 
 /** Khách hàng (gộp trùng theo SĐT 9 số cuối / email) */
@@ -347,14 +396,14 @@ export interface Customer {
   createdAt?: string;
 }
 
-export type { PaymentDue } from "./schedule";
 
 /** Trao đổi nội bộ (dạng chat) trên request / booking — không sửa, không xoá */
 export interface InternalNote {
   id: ID;
   requestId?: ID;
   bookingId?: ID;
-  authorId: ID;
+  /** Trống = khách nhắn qua link chương trình */
+  authorId?: ID;
   body: string;
   /** ISO timestamp (có giờ) */
   createdAt: string;
@@ -368,6 +417,18 @@ export interface KpiTier {
   bonusPercent: number;
 }
 
+export const PROFIT_RATES = ["RECEIVED", "BOOKING"] as const;
+export type ProfitRate = (typeof PROFIT_RATES)[number];
+
+/** Phí thanh toán thu thêm khách khi trả bằng phương thức này (bù phí cổng thanh toán); phương thức không có trong danh sách = không thu */
+export interface PaymentFee {
+  method: string;
+  /** % số tiền phải trả */
+  pct: number;
+  /** Số cố định, VND */
+  fixed: number;
+}
+
 export interface Settings {
   usdRate: number;
   /** Ngưỡng cảnh báo margin cao khi chưa điều xong (%) */
@@ -379,10 +440,21 @@ export interface Settings {
   oldPricePct?: number;
   requestSources: string[];
   paymentMethods: string[];
+  paymentFees?: PaymentFee[];
+  /** Phương thức có phí tự thêm vào invoice mới; trống = không tự thêm */
+  invoiceFeeMethod?: string;
   /** Người giữ quỹ chọn được ở form quỹ (Danh mục chọn) */
   fundHolders?: string[];
   /** % land tour gợi ý cho đợt cọc khi tạo lịch thanh toán (mặc định 30) */
   depositPercent?: number;
+  /** Lãi tour + hoa hồng: RECEIVED (mặc định) = theo VND thực nhận, gồm chênh tỷ giá đã thực hiện; BOOKING = cả tour theo tỷ giá booking */
+  profitRate?: ProfitRate;
+  /** Trẻ em trả bao nhiêu % giá land người lớn ở báo giá mới (mặc định 50) */
+  childPct?: number;
+  /** Mốc tuổi trẻ em / người lớn và % vé máy bay trẻ em cho báo giá, booking mới (mặc định 4 / 10 / 100) */
+  childFrom?: number;
+  adultFrom?: number;
+  childAirPct?: number;
   /** Thông tin công ty hiện trên chương trình gửi khách */
   companyWhatsapp?: string;
   companyEmail?: string;
@@ -396,10 +468,14 @@ export interface Settings {
   invoicePaymentInfo?: string;
   /** Quy tắc chọn loại xe / số xe theo số khách khi báo giá (quote-auto.ts); không có = mặc định như sheet */
   vehicleRules?: { maxPax: number | null; seats: number; count: number }[];
-  /** Không dùng nữa (12/2026: mọi báo giá làm tròn như sheet) — còn trong setting cũ */
-  quoteRounding?: "UP" | "SHEET";
   /** Báo giá có hiệu lực bao nhiêu ngày kể từ lúc gửi (mặc định 14) */
   quoteValidDays?: number;
+  /** Hạn chốt dịch vụ với NCC: số ngày trước ngày đến (mặc định 7) */
+  serviceCutoffDays?: number;
+  /** Lịch làm việc, phép năm (src/lib/hr/calendar.ts) */
+  hr?: HrSettings;
+  /** Thông tin công ty, giờ làm, mức nhắc cho hợp đồng nhân viên (src/lib/hr/contract.ts) */
+  contract?: ContractSettings;
   /** Feature flags bật/tắt ở Quản trị › Tính năng (không cần deploy) */
   features?: { quotes?: boolean; chatReply?: boolean; mcp?: boolean; finance?: boolean; releaseMenu?: boolean; emailSend?: boolean };
   /** AI (MCP) theo vai trò: Đọc / Ghi — src/lib/mcp/access.ts */

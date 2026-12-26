@@ -1,9 +1,13 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { recordTxn } from "../data/fin-txn";
-import { db } from "../data/repo";
-import { insertMany, insertRow, updateRow } from "../data/rows";
+import { db, dbWithCatalog } from "../data/repo";
+import { guardedServiceUpdate } from "../data/pay-guard";
+import { fromRow, insertMany, insertRow, updateRow } from "../data/rows";
 import { sql, type Query } from "../data/sql";
+import { applyTripChange } from "../data/trip-change";
+import { saleLock } from "../domain/booking-state";
+import type { Booking } from "../domain/types";
 import { isAwaitingConfirm, toPayments } from "../domain/finance/txn";
 import type { FinTxn } from "../domain/finance/types";
 import type { ExportCell, TabSummary } from "./catalog-template";
@@ -52,11 +56,13 @@ export function tripBatchSummary(plan: TripPlan): TripBatchSummary {
   return out;
 }
 
+const TRIP_FIELDS = ["startDate", "endDate", "adults", "children", "landTourVN", "landTourIntl", "airfare", "currency", "fxRate"] as const;
 const USER_FIELDS = ["salesId", "supportSalesId", "opsOwnerId", "byId"];
 
 export async function writeTripPlan(plan: TripPlan, opts: { userId: string; fileName?: string; /** Số lần nhập lúc lập kế hoạch (`TripExisting.batches`) */ batches?: number }): Promise<{ batchId: string }> {
   const audits: Record<string, unknown>[] = [];
   let batchId = "";
+  const cat = await dbWithCatalog();
   await (await sql()).tx(async (q) => {
     // Bấm Nhập 2 lần / 2 người nhập cùng lúc: kế hoạch thứ hai lập trên dữ liệu cũ → tiền, booking mới bị ghi đôi
     await q("SELECT pg_advisory_xact_lock(hashtext('import_trips'))");
@@ -130,6 +136,11 @@ export async function writeTripPlan(plan: TripPlan, opts: { userId: string; file
       const v = resolve(b.values);
       let id = b.id;
       if (id) {
+        // Đổi ngày / số khách / giá lan sang dịch vụ, chương trình, invoice nháp như Sửa booking
+        if (TRIP_FIELDS.some((f) => v[f] !== undefined)) {
+          const now = fromRow<Booking>((await q("SELECT * FROM app.booking WHERE id = $1 FOR UPDATE", [id]))[0]);
+          if (!saleLock(now)) await applyTripChange(q, now, Object.fromEntries(TRIP_FIELDS.filter((f) => v[f] !== undefined).map((f) => [f, v[f]])), { cat });
+        }
         await updateRow(q, "booking", id, v);
         log("booking", id, "import_update", { code: b.code, fields: Object.keys(v) });
       } else {
@@ -142,7 +153,7 @@ export async function writeTripPlan(plan: TripPlan, opts: { userId: string; file
         const rid = reqId.get(b.linkRequestKey)!;
         await q("UPDATE app.booking SET request_id = $2 WHERE id = $1", [id, rid]);
         await q(
-          `UPDATE app.request SET booking_id = $1, status = CASE WHEN (SELECT status FROM app.booking WHERE id = $1) <> 'CANCELLED' THEN 'WON' ELSE status END WHERE id = $2`,
+          `UPDATE app.request SET booking_id = $1, status = CASE WHEN (SELECT status <> 'CANCELLED' AND hold_until IS NULL FROM app.booking WHERE id = $1) THEN 'WON' ELSE status END WHERE id = $2`,
           [id, rid],
         );
         log("request", rid, "link_booking", { bookingId: id, code: b.code });
@@ -162,7 +173,7 @@ export async function writeTripPlan(plan: TripPlan, opts: { userId: string; file
     for (const c of plan.ops.costs) {
       const bookingId = bkId.get(c.bookingKey)!;
       if (c.id) {
-        await updateRow(q, "ops_service", c.id, c.values);
+        await guardedServiceUpdate(q, c.id, c.values);
         log("booking", bookingId, "import_cost_update", { serviceId: c.id, fields: Object.keys(c.values) });
       } else {
         const id = await insertRow(q, "ops_service", { ...c.values, bookingId });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Save } from "lucide-react";
 import { toast } from "sonner";
@@ -10,17 +10,19 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useRun } from "@/components/use-run";
 import { REGIONS, REGION_LABEL, type Region } from "@/lib/domain/catalog";
 import { quoteHow, tariffQuote, tollClassOf, type RouteKind, type TariffKm, type TariffPrice, type TariffRate } from "@/lib/domain/transport";
+import { lowPrice } from "@/lib/domain/price-edit";
 import { money } from "@/lib/format";
+import { readNum, showNum } from "@/lib/num-text";
 import { cn } from "@/lib/utils";
 
 interface RouteOpt { id: string; code: string; name: string; region: string | null; km: number | null; mountain: boolean; kind: RouteKind; days: number | null; toll: [number, number, number] }
 
-/** "1.200.000" / "1,200,000" / "1200000" → 1200000; trống → undefined; sai → NaN */
-const parseMoney = (s: string) => (s.trim() === "" ? undefined : /^[\d.,\s]+$/.test(s) ? Number(s.replace(/[.,\s]/g, "")) : NaN);
-const parseKm = (s: string) => (s.trim() === "" ? undefined : Number(s.replace(",", ".")));
-const fmt = (n: number | undefined) => (n === undefined ? "" : n.toLocaleString("vi-VN"));
+/** Trống → undefined; không đọc được → NaN (báo lúc Lưu) */
+const parse = (s: string, kind: "VND" | "KM") => { const n = readNum(s, kind); return n === null ? undefined : n ?? NaN; };
+const parseMoney = (s: string) => parse(s, "VND"), parseKm = (s: string) => parse(s, "KM");
 
 export function TariffGrid({ tariff, vehicles, routes, rates, kms, prices, edit }: {
   tariff: { id: string; region: string | null; updatedAt: string; tollIncluded?: boolean; overnightIncluded?: boolean; overnightFee?: number; mountainPct?: number };
@@ -32,11 +34,11 @@ export function TariffGrid({ tariff, vehicles, routes, rates, kms, prices, edit 
   edit: boolean;
 }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const [updatedAt, setUpdatedAt] = useState(tariff.updatedAt);
-  const [rate, setRate] = useState<Record<string, string>>(() => Object.fromEntries(rates.map((r) => [r.vehicleTypeId, fmt(r.perKm)])));
-  const [km, setKm] = useState<Record<string, string>>(() => Object.fromEntries(kms.map((k) => [k.routeId, String(k.km)])));
-  const [fixed, setFixed] = useState<Record<string, string>>(() => Object.fromEntries(prices.map((p) => [`${p.routeId}|${p.vehicleTypeId}`, fmt(p.price)])));
+  const [rate, setRate] = useState<Record<string, string>>(() => Object.fromEntries(rates.map((r) => [r.vehicleTypeId, showNum(r.perKm, "VND")])));
+  const [km, setKm] = useState<Record<string, string>>(() => Object.fromEntries(kms.map((k) => [k.routeId, showNum(k.km, "KM")])));
+  const [fixed, setFixed] = useState<Record<string, string>>(() => Object.fromEntries(prices.map((p) => [`${p.routeId}|${p.vehicleTypeId}`, showNum(p.price, "VND")])));
   const [dirty, setDirty] = useState(false);
   const [region, setRegion] = useState<string>(tariff.region ?? "");
   const [onlyPriced, setOnlyPriced] = useState(kms.length + prices.length > 0 || rates.length > 0);
@@ -68,7 +70,7 @@ export function TariffGrid({ tariff, vehicles, routes, rates, kms, prices, edit 
   const save = () => start(async () => {
     const bad: string[] = [];
     const ratesIn = Object.entries(rate).flatMap(([vehicleTypeId, s]) => {
-      const v = parseMoney(s); if (v === undefined) return []; if (Number.isNaN(v) || v <= 0) { bad.push(`đơn giá/km "${s}"`); return []; }
+      const v = parseMoney(s); if (v === undefined) return []; if (Number.isNaN(v) || v <= 0 || lowPrice(v)) { bad.push(`đơn giá/km "${s}"`); return []; }
       return [{ vehicleTypeId, perKm: v }];
     });
     const kmsIn = Object.entries(km).flatMap(([routeId, s]) => {
@@ -76,7 +78,7 @@ export function TariffGrid({ tariff, vehicles, routes, rates, kms, prices, edit 
       return [{ routeId, km: v }];
     });
     const pricesIn = Object.entries(fixed).flatMap(([k, s]) => {
-      const v = parseMoney(s); if (v === undefined) return []; if (Number.isNaN(v)) { bad.push(`giá "${s}"`); return []; }
+      const v = parseMoney(s); if (v === undefined) return []; if (Number.isNaN(v) || lowPrice(v)) { bad.push(`giá "${s}"`); return []; }
       const [routeId, vehicleTypeId] = k.split("|");
       return [{ routeId, vehicleTypeId, price: v }];
     });
@@ -98,7 +100,7 @@ export function TariffGrid({ tariff, vehicles, routes, rates, kms, prices, edit 
             <Field key={v.id} label={v.name} htmlFor={`rate-${v.id}`}>
               <Input id={`rate-${v.id}`} inputMode="numeric" disabled={!edit} value={rate[v.id] ?? ""} placeholder="—"
                 onChange={(e) => set((s) => ({ ...s, [v.id]: e.target.value }), setRate)} className="text-right tabular-nums"
-                onBlur={() => { const n = parseMoney(rate[v.id] ?? ""); if (n !== undefined && !Number.isNaN(n)) setRate((s) => ({ ...s, [v.id]: fmt(n) })); }} />
+                onBlur={() => { const n = parseMoney(rate[v.id] ?? ""); if (n !== undefined && !Number.isNaN(n)) setRate((s) => ({ ...s, [v.id]: showNum(n, "VND") })); }} />
             </Field>
           ))}
         </div>
@@ -144,10 +146,10 @@ export function TariffGrid({ tariff, vehicles, routes, rates, kms, prices, edit 
                   <div className="min-w-56 font-medium">{r.name}</div>
                   <div className="text-xs text-muted-foreground"><span className="font-mono">{r.code}</span>{r.region ? ` · ${REGION_LABEL[r.region as Region]}` : ""}</div>
                 </td>
-                <td className="px-2 py-1.5 text-right tabular-nums text-muted-foreground">{r.km ?? "—"}</td>
+                <td className="px-2 py-1.5 text-right tabular-nums text-muted-foreground">{showNum(r.km, "KM") || "—"}</td>
                 <td className="px-2 py-1.5">
-                  <Input aria-label={`Km riêng ${r.name}`} inputMode="decimal" disabled={!edit} value={km[r.id] ?? ""} placeholder={r.km ? String(r.km) : "—"}
-                    onChange={(e) => set((s) => ({ ...s, [r.id]: e.target.value }), setKm)} className="h-8 w-20 text-right tabular-nums placeholder:italic placeholder:text-muted-foreground/60" />
+                  <Input aria-label={`Km riêng ${r.name}`} inputMode="decimal" disabled={!edit} value={km[r.id] ?? ""} placeholder={showNum(r.km, "KM") || "—"}
+                    onChange={(e) => set((s) => ({ ...s, [r.id]: e.target.value }), setKm)} onBlur={() => { const n = parseKm(km[r.id] ?? ""); if (n !== undefined && !Number.isNaN(n)) setKm((s) => ({ ...s, [r.id]: showNum(n, "KM") })); }} className="h-8 w-20 text-right tabular-nums placeholder:italic placeholder:text-muted-foreground/60" />
                 </td>
                 {shownVehicles.map((v) => {
                   const key = `${r.id}|${v.id}`;
@@ -159,7 +161,7 @@ export function TariffGrid({ tariff, vehicles, routes, rates, kms, prices, edit 
                         placeholder={qv && qv.source === "KM" ? money(qv.price) : "—"} title={qv?.source === "KM" ? quoteHow(qv) : undefined}
                         onChange={(e) => set((s) => ({ ...s, [key]: e.target.value }), setFixed)}
                         className={cn("h-8 w-28 text-right tabular-nums placeholder:italic placeholder:text-muted-foreground/60", own && "font-medium")}
-                        onBlur={() => { const n = parseMoney(fixed[key] ?? ""); if (n !== undefined && !Number.isNaN(n)) setFixed((s) => ({ ...s, [key]: fmt(n) })); }} />
+                        onBlur={() => { const n = parseMoney(fixed[key] ?? ""); if (n !== undefined && !Number.isNaN(n)) setFixed((s) => ({ ...s, [key]: showNum(n, "VND") })); }} />
                     </td>
                   );
                 })}

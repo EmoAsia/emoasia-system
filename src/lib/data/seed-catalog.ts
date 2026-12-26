@@ -7,19 +7,21 @@ type Def = [ProductCategory, Region, string, Unit, number, { vehicle?: string; k
   /** Năm có giá, so với năm nay (mặc định [-1, 1]) — [-1, 0] = chưa có giá năm sau, [-1, -1] = đã hết giá */
   span?: [number, number]; usd?: boolean; note?: string;
   /** Dòng giá thứ hai cùng kỳ, khác tiền (nhập trùng, cần rà) */
-  clash?: number }?];
+  clash?: number;
+  /** Giá NCC báo chưa gồm VAT */
+  noVat?: boolean }?];
 
 const SUPPLIERS: Omit<Supplier, "id">[] = [
   { code: "TRN-HANOI-MINHPHAT", types: ["TRANSPORT"], paymentMethod: "MONTHLY", paymentDays: 10, name: "Xe Minh Phát", category: "TRANSPORT", region: "NORTH", contactName: "Anh Tuấn", phone: "0900 000 123", paymentTerms: "Thanh toán sau tour 7 ngày", active: true },
   { code: "TRN-DA_NANG-SONGHAN", types: ["TRANSPORT"], paymentMethod: "PREPAY", depositPct: 30, name: "Vận tải Sông Hàn", category: "TRANSPORT", region: "CENTRAL", contactName: "Chị Lan", phone: "0900 000 456", paymentTerms: "Cọc 30% khi đặt", active: true },
-  { code: "HTL-HANOI-HOASEN", types: ["HOTEL", "RESTAURANT"], paymentMethod: "AFTER_SERVICE", paymentDays: 15, depositPct: 30, star: 4, address: "1 Phố Ví Dụ, Hoàn Kiếm", name: "Khách sạn Hoa Sen Hà Nội", category: "HOTEL", region: "NORTH", contactName: "Sales Desk", email: "sales@hoasen.example", paymentTerms: "Trả trước 3 ngày", active: true },
+  { code: "HTL-HANOI-HOASEN", types: ["HOTEL", "RESTAURANT"], paymentMethod: "AFTER_SERVICE", paymentDays: 15, depositPct: 30, cancelPolicy: [{ under: 7, pct: 50 }, { under: 3, pct: 100 }], star: 4, address: "1 Phố Ví Dụ, Hoàn Kiếm", name: "Khách sạn Hoa Sen Hà Nội", category: "HOTEL", region: "NORTH", contactName: "Sales Desk", email: "sales@hoasen.example", paymentTerms: "Trả trước 3 ngày", active: true },
   { code: "HTL-SAPA-MAYNUI", types: ["HOTEL"], paymentMethod: "ON_SERVICE", star: 3, name: "Mây Núi Sapa Lodge", category: "HOTEL", region: "NORTH", phone: "0900 000 789", paymentTerms: "Trả khi check-in", active: true },
   { code: "CRU-LAN_HA-NGOCTRAI", types: ["CRUISE"], paymentMethod: "PREPAY", depositPct: 50, name: "Du thuyền Ngọc Trai", category: "CRUISE", region: "NORTH", email: "booking@ngoctrai.example", paymentTerms: "Cọc 50%, còn lại trước 7 ngày", active: true },
   { code: "HTL-HOI_AN-RIVERSIDE", types: ["HOTEL"], paymentMethod: "PREPAY", star: 4, name: "Hội An Riverside Retreat", category: "HOTEL", region: "CENTRAL", paymentTerms: "Trả trước 3 ngày", active: true },
   { code: "TRN-HANOI-BACHA", types: ["TRANSPORT"], paymentMethod: "AFTER_SERVICE", paymentDays: 7, name: "Xe Bắc Hà", category: "TRANSPORT", region: "NORTH", contactName: "Anh Dũng", phone: "0900 000 124", active: true },
   { code: "HTL-HANOI-PHOCO", types: ["HOTEL"], paymentMethod: "PREPAY", star: 3, name: "Phố Cổ Boutique", category: "HOTEL", region: "NORTH", email: "res@phoco.example", paymentTerms: "Trả trước 3 ngày", active: true },
   { code: "HTL-HO_CHI_MINH-BENTHUYEN", types: ["HOTEL"], paymentMethod: "PREPAY", star: 5, name: "Bến Thuyền Saigon Hotel", category: "HOTEL", region: "SOUTH", email: "sales@benthuyen.example", active: true },
-  { code: "CRU-HA_LONG-HAIAU", types: ["CRUISE"], paymentMethod: "PREPAY", depositPct: 50, name: "Du thuyền Hải Âu", category: "CRUISE", region: "NORTH", email: "sales@haiau.example", paymentTerms: "Cọc 50%", active: true },
+  { code: "CRU-HA_LONG-HAIAU", types: ["CRUISE"], paymentMethod: "PREPAY", depositPct: 50, cancelPolicy: [{ under: 30, pct: 30 }, { under: 14, pct: 50 }, { under: 7, pct: 100 }], name: "Du thuyền Hải Âu", category: "CRUISE", region: "NORTH", email: "sales@haiau.example", paymentTerms: "Cọc 50%", active: true },
   { code: "GDE-NORTH-TUDO", types: ["GUIDE"], paymentMethod: "ON_SERVICE", name: "Guide tự do", category: "GUIDE", note: "Danh sách guide cộng tác", active: true },
   { code: "ATT-ALL-TAICHO", types: ["ATTRACTION"], paymentMethod: "ON_SERVICE", name: "Vé thắng cảnh (mua tại chỗ)", category: "TICKET", active: true },
 ];
@@ -40,7 +42,7 @@ const PRODUCTS: Def[] = [
   ["HOTEL", "CENTRAL", "Hội An Riverside Retreat – Superior", "ROOM_NIGHT", 1_250_000, { peak: 1_450_000 }],
   ["GUIDE", "NORTH", "Guide tiếng Anh cả ngày", "DAY", 800_000, { tet: 1_200_000 }],
   ["GUIDE", "CENTRAL", "Guide tiếng Anh cả ngày", "DAY", 750_000],
-  ["MEAL", "NORTH", "Bữa trưa nhà hàng địa phương", "MEAL", 250_000],
+  ["MEAL", "NORTH", "Bữa trưa nhà hàng địa phương", "MEAL", 250_000, { noVat: true }],
   ["TICKET", "NORTH", "Vé cáp treo Fansipan", "TICKET", 800_000],
   ["TICKET", "NORTH", "Vé thuyền Tràng An", "TICKET", 250_000],
   ["TICKET", "NORTH", "Thuyền Tam Cốc", "ITEM", 500_000, { perPax: 2 }],
@@ -96,7 +98,7 @@ export function seedCatalog(id: (p: string) => string, year: number): { supplier
       }
     }
     const add = (season: Season, from: string, to: string, c: number, dayType: DayType = "ALL", pax?: [number, number]) =>
-      productPrices.push({ id: id("prc"), productId: p.id, season, validFrom: from, validTo: to, dayType, cost: c, minPax: pax?.[0], maxPax: pax?.[1], currency: o.usd ? "USD" : "VND", ...(o.note ? { note: o.note } : {}) });
+      productPrices.push({ id: id("prc"), productId: p.id, season, validFrom: from, validTo: to, dayType, cost: c, minPax: pax?.[0], maxPax: pax?.[1], currency: o.usd ? "USD" : "VND", ...(o.note ? { note: o.note } : {}), ...(o.noVat ? { vatIncluded: false } : {}) });
     for (const y of years) {
       add("NORMAL", `${y}-01-01`, `${y}-12-31`, cost);
       if (o.weekend) add("NORMAL", `${y}-01-01`, `${y}-12-31`, o.weekend, "WEEKEND");

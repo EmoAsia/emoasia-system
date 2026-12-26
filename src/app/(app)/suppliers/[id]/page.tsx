@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { policyLabel } from "@/lib/domain/cancel-policy";
 import { notFound } from "next/navigation";
-import { Pencil } from "lucide-react";
+import { Download, Pencil } from "lucide-react";
 import { InfoTip } from "@/components/info-tip";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
@@ -15,34 +16,44 @@ import { auditFor, dbWithCatalog } from "@/lib/data/repo";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { transportData } from "@/lib/data/transport";
 import { SupplierTariffsPanel } from "../../catalog/transport/tariff-panel";
-import { PRODUCT_CATEGORY_LABEL, REGION_LABEL, UNIT_LABEL, priceFor } from "@/lib/domain/catalog";
-import { todayISO } from "@/lib/domain/dates";
-import { serviceAmount } from "@/lib/domain/finance";
+import { PRODUCT_CATEGORY_LABEL, REGION_LABEL, UNIT_LABEL, isAutoPriced, supplierPriceFor } from "@/lib/domain/catalog";
+import { todayISO, fmtDateTime } from "@/lib/domain/dates";
+import { monthEnd } from "@/lib/domain/finance/reports";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
-import { outstandingBySupplier } from "@/lib/domain/supplier-ledger";
+import { isLive } from "@/lib/domain/finance/txn";
+import { parseMonth } from "@/lib/domain/period";
+import { outstandingBySupplier, statementPeriod, supplierOverpaid, supplierStatement } from "@/lib/domain/supplier-ledger";
+import { chipCls, ListBox, Metric, MetricRow, Section } from "@/components/lean";
+import { MonthPicker } from "@/components/month-picker";
+import { fundOptionsOf, prepaidFunds } from "@/lib/data/funds";
+import { SupplierRefundList } from "../../_trip/supplier-refunds";
 import {
   CONTACT_ROLE_LABEL, SUPPLIER_STATUS_LABEL, SUPPLIER_TYPE_LABEL, agingBuckets, contractState, maskAccount, missingInfo, paymentTermsLabel, supplierStatus, supplierTypes,
   type ContactRole, type SupplierStatus,
 } from "@/lib/domain/suppliers";
-import { money, moneyShort } from "@/lib/format";
+import { defaultPriceYear, otherPrices, yearPrice, yearWindow } from "@/lib/domain/price-edit";
+import { tariffHref } from "@/lib/domain/transport";
+import { money, moneyCur, moneyShort } from "@/lib/format";
+import { showNum } from "@/lib/num-text";
+import { cn } from "@/lib/utils";
 import {
-  canChangeSupplierCode, canEditSupplierRates, canEditSuppliers, canManageSupplierBank, canManageSupplierStatus, canReviewOptions, canSeeBooking, canSeeSupplierBank, canViewCatalog, canViewSuppliers, canViewTransport,
+  can, canChangeSupplierCode, canEditOps, canManageFinance, canEditSupplierRates, canEditSuppliers, canManageSupplierBank, canManageSupplierStatus, canSeeBooking, canSeeSupplierBank, canVerifySupplierBank, canViewCatalog, canViewSuppliers, canViewTransport,
 } from "@/lib/rbac";
 import { optionLabelOf, priceGrid, serviceBaseName } from "@/lib/domain/catalog-grid";
 import { OptionsGrid } from "../../catalog/[id]/options-grid";
 import { currentUser, requireUser } from "@/lib/session";
 import { pickTab } from "@/lib/tabs";
 import { bookingUrl } from "@/lib/trip-nav";
-import { CostCell, LinkActions, LinkSupplierDialog, type ProductOption } from "@/components/supplier-rates";
+import { YearPills, YearPriceCell } from "@/components/year-price";
+import { LinkActions, LinkSupplierDialog, type ProductOption } from "@/components/supplier-rates";
 import {
-  BankActions, BankDialog, ContactDialog, ContactRow, ContractDialog, DeleteContractButton, StatusBadge, StatusMenu, SupplierDialog, type BankView,
+  BankActions, BankDialog, PrepaidDialog, ContactDialog, ContactRow, ContractDialog, DeleteContractButton, StatusBadge, StatusMenu, SupplierDialog, type BankView,
 } from "../supplier-client";
 
 export const dynamic = "force-dynamic";
 
-const TABS = ["info", "services", "transport", "contracts", "bookings", "payables", "log"] as const;
+const TABS = ["info", "services", "transport", "contracts", "payables", "log"] as const;
 const dmy = (d?: string) => (d ? d.split("-").reverse().join("/") : "—");
-const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const CONTRACT_TONE = { FUTURE: "blue", ACTIVE: "green", EXPIRING: "amber", EXPIRED: "red", INACTIVE: "gray" } as const;
 const CONTRACT_LABEL = { FUTURE: "Chưa hiệu lực", ACTIVE: "Đang hiệu lực", EXPIRING: "Sắp hết hạn", EXPIRED: "Hết hạn", INACTIVE: "Ngưng" } as const;
 
@@ -53,7 +64,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: s ? s.name : "Nhà cung cấp" };
 }
 
-export default async function SupplierPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; tariff?: string; year?: string }> }) {
+export default async function SupplierPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; tariff?: string; year?: string; m?: string; half?: string }> }) {
   const user = await requireUser();
   if (!canViewSuppliers(user)) notFound();
   const { id } = await params;
@@ -63,8 +74,9 @@ export default async function SupplierPage({ params, searchParams }: { params: P
   const sp = await searchParams;
   // Biểu giá xe (docs/TRANSPORT.md): nhà xe (loại Xe) hoặc NCC đã có biểu giá
   const showTransport = canViewTransport(user) && (supplierTypes(s).includes("TRANSPORT") || (await transportData()).tariffs.some((t) => t.supplierId === s.id));
+  const seeDebt = canEditOps(user) || can(user, "finance.view_all");
   const picked = pickTab(sp.tab, TABS);
-  const tab = picked === "transport" && !showTransport ? "info" : picked;
+  const tab = (picked === "transport" && !showTransport) || (picked === "payables" && !seeDebt) ? "info" : picked;
   const today = todayISO();
   const edit = canEditSuppliers(user);
   const canStatus = canManageSupplierStatus(user);
@@ -86,29 +98,30 @@ export default async function SupplierPage({ params, searchParams }: { params: P
   const products = d.products
     .filter((p) => p.supplierId === s.id || linkOf.has(p.id))
     .sort((a, b) => Number(b.active) - Number(a.active) || (a.serviceCode ?? "").localeCompare(b.serviceCode ?? "") || a.name.localeCompare(b.name));
-  // Khách sạn / tàu: mỗi hạng phòng / cabin là một dịch vụ — lưới giá theo khung mùa của năm
+  // Khách sạn / tàu: mỗi hạng phòng / cabin là một dịch vụ — lưới giá theo khung mùa của năm. Cả trang dùng chung một năm (`?year=`)
+  const isRoom = (p: (typeof products)[number]) => p.supplierId === s.id && (p.category === "HOTEL" || p.category === "CRUISE");
+  const roomYears = priceGrid(products.filter(isRoom).map((p) => p.id), d.productPrices).years;
+  const thisYear = Number(today.slice(0, 4)), nextUp = defaultPriceYear(today), req = Number(sp.year);
+  const year = Number.isInteger(req) && req >= 2000 && req <= 2100 ? req : roomYears.length && !roomYears.includes(nextUp) ? (roomYears.includes(thisYear) ? thisYear : roomYears.filter((y) => y <= thisYear).at(-1) ?? roomYears[0]) : nextUp;
+  const pillYears = [...new Set([...roomYears, thisYear, thisYear + 1])].sort();
   const roomGrids = (["HOTEL", "CRUISE"] as const).filter((c) => types.includes(c) || products.some((p) => p.category === c)).map((category) => {
     const rooms = products.filter((p) => p.category === category && p.supplierId === s.id).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "vi"));
-    const ids = rooms.map((r) => r.id);
-    const thisYear = Number(today.slice(0, 4)), req = Number(sp.year);
-    const years = priceGrid(ids, d.productPrices).years;
-    const year = Number.isInteger(req) && req >= 2000 && req <= 2100 ? req : years.includes(thisYear) || !years.length ? thisYear : years.filter((y) => y <= thisYear + 1).at(-1) ?? years[0];
-    const g = priceGrid(ids, d.productPrices, year);
+    const g = priceGrid(rooms.map((r) => r.id), d.productPrices, year);
     return {
-      category, noun: category === "HOTEL" ? "hạng phòng" : "loại cabin", years, year, slots: g.slots,
-      options: rooms.map((o) => ({ id: o.id, label: optionLabelOf(o, serviceBaseName(o.name, o.optionLabel)) || o.name, active: o.active, needsReview: o.needsReview })),
+      category, noun: category === "HOTEL" ? "hạng phòng" : "loại cabin", slots: g.slots,
+      options: rooms.map((o) => ({ id: o.id, label: optionLabelOf(o, serviceBaseName(o.name, o.optionLabel)) || o.name, active: o.active })),
       cells: Object.fromEntries([...g.cells].map(([pid, m]) => [pid, Object.fromEntries([...m].map(([k, x]) => [k, x.cost]))])),
+      dups: Object.fromEntries([...g.dups].map(([pid, m]) => [pid, Object.fromEntries(m)])),
     };
   });
-  const priceRows = products.filter((p) => !(p.supplierId === s.id && (p.category === "HOTEL" || p.category === "CRUISE"))).map((p) => {
-    const own = p.supplierId === s.id;
-    const ps = d.productPrices.filter((x) => x.productId === p.id && (own ? !x.supplierId : x.supplierId === s.id));
-    const general = ps.filter((x) => x.minPax === undefined && x.maxPax === undefined && x.dayType !== "WEEKEND");
-    const pool = general.length ? general : ps;
-    const cur = own ? priceFor(pool, p.unit, today) : priceFor(pool, p.unit, today, undefined, { supplierId: s.id });
-    const std = own ? undefined : priceFor(d.productPrices.filter((x) => x.productId === p.id), p.unit, today);
-    const lastTo = ps.map((x) => x.validTo).sort().at(-1);
-    return { p, own, link: linkOf.get(p.id), cur, std, lastTo, count: ps.length };
+  // Dịch vụ xe tính từ biểu giá: xem / sửa ở tab Biểu giá xe, không lặp lại ở đây (sửa tay sẽ mất ở lần tính sau)
+  const autoCount = products.filter((p) => p.active && isAutoPriced(p)).length;
+  const rateYear = Math.max(year, thisYear);
+  const priceRows = products.filter((p) => !isRoom(p) && !isAutoPriced(p)).map((p) => {
+    const own = p.supplierId === s.id, sid = own ? undefined : s.id, ps = d.productPrices.filter((x) => x.productId === p.id);
+    const cur = yearPrice(ps, rateYear, today, sid), others = otherPrices(ps, rateYear, today, cur, sid);
+    const old = cur ? undefined : supplierPriceFor(ps, p, s.id, yearWindow(rateYear, today)[0], undefined, d.settings.oldPricePct);
+    return { p, own, link: linkOf.get(p.id), cur, old, others, std: own ? undefined : yearPrice(ps, rateYear, today) };
   });
   const linkable: ProductOption[] = rates
     ? d.products.filter((p) => p.active && !p.supplierId && !linkOf.has(p.id)).map((p) => ({ id: p.id, code: p.code, name: p.optionLabel && !p.name.includes(p.optionLabel) ? `${p.name} — ${p.optionLabel}` : p.name, category: PRODUCT_CATEGORY_LABEL[p.category] }))
@@ -117,22 +130,20 @@ export default async function SupplierPage({ params, searchParams }: { params: P
   // Booking dùng NCC này (chỉ booking người xem được thấy)
   const visible = new Map(d.bookings.filter((b) => canSeeBooking(user, b)).map((b) => [b.id, b]));
   const services = d.services.filter((x) => x.supplierId === s.id && visible.has(x.bookingId)).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
-  const byBooking = new Map<string, typeof services>();
-  for (const x of services) byBooking.set(x.bookingId, [...(byBooking.get(x.bookingId) ?? []), x]);
-  const bookingRows = [...byBooking.entries()].map(([bid, xs]) => {
-    const b = visible.get(bid)!;
-    return { b, services: xs, amount: xs.filter((x) => x.status !== "CANCELLED").reduce((t, x) => t + serviceAmount(x), 0), first: xs.map((x) => x.date).filter(Boolean).sort()[0] };
-  }).sort((a, b) => (b.first ?? "").localeCompare(a.first ?? ""));
-
   // Công nợ
   const owed = outstandingBySupplier(services, d.supplierPayments, [...visible.values()], () => s).find((g) => g.supplierId === s.id);
   const items = owed?.items ?? [];
   const aging = agingBuckets(items, today);
-  const paidRows = d.supplierPayments.filter((p) => services.some((x) => x.id === p.opsServiceId)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 20);
+  const prepaid = seeDebt ? prepaidFunds(d).get(s.id) : undefined;
+  const prepaidMoves = prepaid ? d.finTxns.filter((t) => isLive(t) && (t.accountId === prepaid.id || t.toAccountId === prepaid.id)).sort((a, c) => c.date.localeCompare(a.date)).slice(0, 20) : [];
+  const over = seeDebt ? supplierOverpaid(services, d.supplierPayments, [...visible.values()]) : [];
+  // Đối chiếu theo kỳ: mặc định tháng này
+  const month = parseMonth(sp.m, today.slice(0, 7)), period = statementPeriod(month, sp.half);
+  const stmt = supplierStatement(services, d.supplierPayments, [...visible.values()], period.from, period.to, () => s);
 
   const history = (await auditFor([s.id])).reverse().slice(0, 50);
   const cityOpts = cities.filter((c) => c.active || c.id === s.cityId).map((c) => ({ id: c.id, label: `${c.nameEn} (${c.code})` }));
-  const bankViews: BankView[] = banks.map((b) => ({ id: b.id, bankName: b.bankName, accountNo: b.accountNo, accountName: b.accountName, branch: b.branch, currency: b.currency, isDefault: b.isDefault, note: b.note, verified: b.verifiedAt }));
+  const bankViews: BankView[] = banks.map((b) => ({ id: b.id, bankName: b.bankName, accountNo: b.accountNo, accountName: b.accountName, branch: b.branch, currency: b.currency, isDefault: b.isDefault, note: b.note, verified: b.verifiedAt, canVerify: canVerifySupplierBank(user, b) }));
 
   return (
     <>
@@ -158,21 +169,20 @@ export default async function SupplierPage({ params, searchParams }: { params: P
         {missing.length > 0 && <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">Còn thiếu: {missing.join(", ")}</p>}
         {status === "BLOCKED" && <p className="rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-900 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200">NCC đang bị chặn — không chọn được ở phiếu điều tour.</p>}
 
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard label="Còn phải trả" value={moneyShort(owed?.total ?? 0)} hint={`${items.length} khoản`} />
-          <StatCard label="Quá hạn" value={moneyShort(aging.d1_30 + aging.d31_60 + aging.d60)} tone={aging.d1_30 + aging.d31_60 + aging.d60 ? "bad" : "good"} />
-          <StatCard label="Booking" value={bookingRows.length} hint={`${services.length} dịch vụ`} />
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
+          {seeDebt && <><StatCard label="Còn phải trả" value={moneyShort(owed?.total ?? 0)} hint={<>{items.length} khoản{prepaid && prepaid.balance > 0.5 && <> · trả trước còn {moneyShort(prepaid.balance)}</>}{over.length > 0 && <> · phải hoàn {moneyShort(over.reduce((t, x) => t + x.over, 0))}</>}</>} />
+          <StatCard label="Quá hạn" value={moneyShort(aging.d1_30 + aging.d31_60 + aging.d60)} tone={aging.d1_30 + aging.d31_60 + aging.d60 ? "bad" : "good"} /></>}
+          <StatCard label="Booking" value={new Set(services.map((x) => x.bookingId)).size} hint={`${services.length} dịch vụ`} />
           <StatCard label="Dịch vụ trong danh mục" value={products.filter((p) => p.active).length} />
         </div>
 
         <UrlTabs value={tab} first={TABS[0]}>
           <TabsList className="max-w-full overflow-x-auto">
             <TabsTrigger value="info">Thông tin</TabsTrigger>
-            <TabsTrigger value="services">Dịch vụ & giá ({products.length})</TabsTrigger>
+            <TabsTrigger value="services">Dịch vụ & giá ({products.length - products.filter(isAutoPriced).length})</TabsTrigger>
             {showTransport && <TabsTrigger value="transport">Biểu giá xe</TabsTrigger>}
             <TabsTrigger value="contracts">Hợp đồng ({contracts.length})</TabsTrigger>
-            <TabsTrigger value="bookings">Booking ({bookingRows.length})</TabsTrigger>
-            <TabsTrigger value="payables">Công nợ</TabsTrigger>
+            {seeDebt && <TabsTrigger value="payables">Công nợ</TabsTrigger>}
             <TabsTrigger value="log">Nhật ký</TabsTrigger>
           </TabsList>
 
@@ -192,6 +202,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
                   <dt className="text-muted-foreground">Website</dt><dd className="truncate">{s.website ? <a href={s.website.startsWith("http") ? s.website : `https://${s.website}`} target="_blank" rel="noreferrer" className="text-primary hover:underline">{s.website}</a> : "—"}</dd>
                   <dt className="text-muted-foreground">Tiền tệ</dt><dd>{s.currency ?? "VND"}</dd>
                   <dt className="text-muted-foreground">Thanh toán</dt><dd>{paymentTermsLabel(s) ?? "—"}</dd>
+                  <dt className="text-muted-foreground">Chính sách huỷ</dt><dd>{policyLabel(s.cancelPolicy) ?? "—"}</dd>
                   {s.note && <><dt className="text-muted-foreground">Ghi chú</dt><dd className="whitespace-pre-line">{s.note}</dd></>}
                 </dl>
               </CardContent>
@@ -209,7 +220,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
             {seeBank && (
               <Card className="lg:col-span-2">
                 <CardHeader className="flex flex-row items-center justify-between gap-2">
-                  <CardTitle className="text-base">Tài khoản ngân hàng<InfoTip>Chỉ Kế toán / Quản lý thêm, sửa và xác minh. Đổi số tài khoản thì phải xác minh lại (gọi lại NCC qua số đã biết) — chống giả mạo đổi tài khoản.</InfoTip></CardTitle>
+                  <CardTitle className="text-base">Tài khoản ngân hàng<InfoTip>Chỉ Kế toán / Quản lý thêm, sửa và xác minh. Đổi số tài khoản thì phải xác minh lại: gọi NCC qua số đã có trong hồ sơ. Người vừa nhập không tự xác minh, trừ Quản lý; mỗi lần thêm, đổi đều báo Kế toán và Quản lý.</InfoTip></CardTitle>
                   {manageBank && <BankDialog supplierId={s.id} />}
                 </CardHeader>
                 <CardContent className="divide-y">
@@ -219,7 +230,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
                         <div className="font-medium">{b.bankName} · <span className="font-mono">{manageBank ? b.accountNo : maskAccount(b.accountNo)}</span> {b.isDefault && <ToneBadge t="blue">Mặc định</ToneBadge>}</div>
                         <div className="text-xs text-muted-foreground">{[b.accountName, b.branch, b.currency].filter(Boolean).join(" · ")}</div>
                       </div>
-                      {b.verified ? <ToneBadge t="green">Đã xác minh {timeFmt.format(new Date(b.verified)).split(" ")[0]}</ToneBadge> : <ToneBadge t="amber">Chưa xác minh</ToneBadge>}
+                      {b.verified ? <ToneBadge t="green">Đã xác minh {fmtDateTime(b.verified).split(" ")[0]}</ToneBadge> : <ToneBadge t="amber">Chưa xác minh</ToneBadge>}
                       {manageBank && <BankActions supplierId={s.id} b={b} />}
                     </div>
                   ))}
@@ -233,34 +244,37 @@ export default async function SupplierPage({ params, searchParams }: { params: P
             {roomGrids.map((g) => (
               <Card key={g.category} className="gap-3 pt-4 pb-0">
                 <CardHeader><CardTitle>{g.category === "HOTEL" ? "Hạng phòng" : "Loại cabin"} và giá ({g.options.filter((o) => o.active).length})<InfoTip>Mỗi dòng là một dịch vụ. Gõ giá vào ô rồi Enter; xoá trắng ô = bỏ giá. Dán được cả khối từ Excel. Cột là khung giá: mùa, khoảng ngày, ngày thường / cuối tuần.</InfoTip></CardTitle></CardHeader>
-                <CardContent className="px-0"><OptionsGrid supplierId={s.id} category={g.category} noun={g.noun} options={g.options} slots={g.slots} cells={g.cells} years={g.years} year={g.year} canEdit={rates} canReview={canReviewOptions(user)} allowUsd /></CardContent>
+                <CardContent className="px-0"><OptionsGrid supplierId={s.id} category={g.category} noun={g.noun} options={g.options} slots={g.slots} cells={g.cells} dups={g.dups} years={pillYears} year={year} canEdit={rates} allowUsd /></CardContent>
               </Card>
             ))}
-            {(priceRows.length > 0 || roomGrids.length === 0) && <>
-            {rates && <div className="flex justify-end"><LinkSupplierDialog supplierId={s.id} products={linkable} /></div>}
+            {autoCount > 0 && <p className="text-sm text-muted-foreground">{autoCount} dịch vụ xe theo tuyến tính từ biểu giá. {showTransport && <Link href={tariffHref(s.id)} className="font-medium text-primary hover:underline">Mở biểu giá xe</Link>}</p>}
+            {(priceRows.length > 0 || (roomGrids.length === 0 && !autoCount)) && <>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <YearPills years={[thisYear, thisYear + 1]} year={rateYear} query="tab=services" />
+              {rates && <LinkSupplierDialog supplierId={s.id} products={linkable} />}
+            </div>
             <Card className="py-0">
               <CardContent className="overflow-x-auto p-0">
-                <Table className="min-w-[52rem]">
+                <Table className="min-w-[46rem]">
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="pl-4">Mã</TableHead>
-                      <TableHead>Dịch vụ</TableHead>
+                      <TableHead className="pl-4">Dịch vụ</TableHead>
                       <TableHead>Đơn vị</TableHead>
-                      <TableHead className="text-right">Giá NCC hiện tại<InfoTip>Giá Thường, mọi ngày, mọi số khách đang áp dụng hôm nay. Sửa ô giá: có dòng giá đang áp dụng thì sửa dòng đó, chưa có thì tạo dòng Thường từ hôm nay đến hết năm. Giá theo mùa / số khách sửa ở trang dịch vụ.</InfoTip></TableHead>
-                      <TableHead className="text-right">Giá chuẩn</TableHead>
-                      <TableHead>Giá có đến</TableHead>
+                      <TableHead className="text-right">Giá NCC {rateYear}<InfoTip>Giá Thường, mọi ngày, mọi số khách. Năm này chưa có giá thì gõ vào ô là tạo dòng giá mới; số mờ là giá cũ báo giá đang tạm lấy. Giá theo mùa, theo số khách sửa ở trang dịch vụ.</InfoTip></TableHead>
+                      <TableHead>Kỳ giá</TableHead>
+                      <TableHead className="text-right">Giá chuẩn {rateYear}</TableHead>
                       {rates && <TableHead className="w-20 pr-4" />}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {priceRows.map(({ p, own, link, cur, std, lastTo, count }) => {
-                      const label = [p.name, p.optionLabel && !p.name.includes(p.optionLabel) ? p.optionLabel : p.vehicle].filter(Boolean).join(" · ");
+                    {priceRows.map(({ p, own, link, cur, old, others, std }) => {
+                      const extra = p.optionLabel && !p.name.includes(p.optionLabel) ? p.optionLabel : p.vehicle;
+                      const label = [p.name, extra].filter(Boolean).join(" · "), currency = (cur ?? old)?.currency ?? "VND";
                       return (
                         <TableRow key={p.id} className={p.active ? "" : "opacity-50"}>
-                          <TableCell className="pl-4 font-mono text-xs text-muted-foreground">{p.code}</TableCell>
-                          <TableCell>
+                          <TableCell className="pl-4">
                             {canViewCatalog(user) ? <Link href={`/catalog/${p.id}`} className="font-medium hover:underline">{p.name}</Link> : <span className="font-medium">{p.name}</span>}
-                            {(p.optionLabel && !p.name.includes(p.optionLabel) ? p.optionLabel : p.vehicle) && <span className="text-muted-foreground"> · {p.optionLabel && !p.name.includes(p.optionLabel) ? p.optionLabel : p.vehicle}</span>}
+                            {extra && <span className="text-muted-foreground"> · {extra}</span>}
                             <div className="text-xs text-muted-foreground">
                               {PRODUCT_CATEGORY_LABEL[p.category]}{p.region && <> · {REGION_LABEL[p.region]}</>} · {own ? "dịch vụ riêng" : "dịch vụ chung"}
                               {link?.preferred && <> · <span className="text-amber-700">★ ưu tiên</span></>}
@@ -270,16 +284,17 @@ export default async function SupplierPage({ params, searchParams }: { params: P
                           <TableCell className="text-sm text-muted-foreground">{UNIT_LABEL[p.unit]}</TableCell>
                           <TableCell className="text-right tabular-nums">
                             {rates
-                              ? <CostCell key={`${cur?.id}:${cur?.cost}`} supplierId={s.id} productId={p.id} priceId={cur?.id} cost={cur?.cost} currency={cur?.currency} label={label} />
-                              : cur ? <>{money(cur.cost)}{cur.currency === "USD" && " USD"}</> : <span className="text-muted-foreground">{count ? "ngoài kỳ giá" : "chưa có giá"}</span>}
+                              ? <YearPriceCell key={`${rateYear}:${cur?.id}:${cur?.cost}`} supplierId={s.id} productId={p.id} year={rateYear} cost={cur?.cost} old={old?.cost} currency={currency} label={label} />
+                              : cur ? moneyCur(cur.cost, cur.currency) : <span className="text-muted-foreground">{old ? moneyCur(old.cost, old.currency) : "—"}</span>}
+                            {others.length > 0 && <div className="text-xs text-muted-foreground">{others.slice(0, 2).map((x) => `${x.label}: ${showNum(x.cost, x.currency ?? "VND")}`).join(" · ")}{others.length > 2 && ` · còn ${others.length - 2} mức`}</div>}
                           </TableCell>
+                          <TableCell className={cn("text-xs", cur ? "text-muted-foreground" : "text-amber-700 dark:text-amber-300")}>{cur ? `${dmy(cur.validFrom)} – ${dmy(cur.validTo)}` : old?.oldYear ? `Chưa có giá ${rateYear}, đang lấy giá ${old.oldYear}` : `Chưa có giá ${rateYear}`}</TableCell>
                           <TableCell className="text-right text-sm text-muted-foreground tabular-nums">{own ? "—" : std ? money(std.cost) : "—"}</TableCell>
-                          <TableCell className={lastTo && lastTo < today ? "text-rose-700" : ""}>{dmy(lastTo)}</TableCell>
                           {rates && <TableCell className="pr-4 text-right">{link && <LinkActions linkId={link.id} preferred={link.preferred} label={label} />}</TableCell>}
                         </TableRow>
                       );
                     })}
-                    {priceRows.length === 0 && <TableRow><TableCell colSpan={7} className="py-8 text-center text-muted-foreground">Chưa có dịch vụ nào gắn NCC này</TableCell></TableRow>}
+                    {priceRows.length === 0 && <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">Chưa có dịch vụ nào gắn NCC này</TableCell></TableRow>}
                   </TableBody>
                 </Table>
               </CardContent>
@@ -311,82 +326,88 @@ export default async function SupplierPage({ params, searchParams }: { params: P
             </Card>
           </TabsContent>
 
-          <TabsContent value="bookings">
-            <Card className="py-0">
-              <CardContent className="overflow-x-auto p-0">
-                <Table className="min-w-[40rem]">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="pl-4">Booking</TableHead>
-                      <TableHead>Ngày</TableHead>
-                      <TableHead>Dịch vụ</TableHead>
-                      <TableHead className="pr-4 text-right">Giá trị</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {bookingRows.map(({ b, services: xs, amount, first }) => (
-                      <TableRow key={b.id} className={b.status === "CANCELLED" ? "opacity-50" : ""}>
-                        <TableCell className="pl-4"><Link href={bookingUrl(b, "ops")} className="font-medium hover:underline">{b.code}</Link><div className="text-xs text-muted-foreground">{b.customerName}</div></TableCell>
-                        <TableCell className="whitespace-nowrap">{dmy(first)}</TableCell>
-                        <TableCell className="text-sm">{xs.map((x) => <div key={x.id}>{x.description} <span className="text-xs text-muted-foreground">· {SERVICE_STATUS_LABEL[x.status]}</span></div>)}</TableCell>
-                        <TableCell className="pr-4 text-right tabular-nums">{money(amount)}</TableCell>
-                      </TableRow>
-                    ))}
-                    {bookingRows.length === 0 && <TableRow><TableCell colSpan={4} className="py-8 text-center text-muted-foreground">Chưa có booking dùng NCC này</TableCell></TableRow>}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          <TabsContent value="payables" className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <StatCard label="Chưa đến hạn" value={moneyShort(aging.notDue)} />
-              <StatCard label="Quá hạn 1–30 ngày" value={moneyShort(aging.d1_30)} tone={aging.d1_30 ? "warn" : undefined} />
-              <StatCard label="Quá hạn 31–60 ngày" value={moneyShort(aging.d31_60)} tone={aging.d31_60 ? "bad" : undefined} />
-              <StatCard label="Quá hạn trên 60 ngày" value={moneyShort(aging.d60)} tone={aging.d60 ? "bad" : undefined} />
-            </div>
-            <Card className="py-0">
-              <CardHeader className="pt-4"><CardTitle className="text-base">Khoản còn phải trả<InfoTip>Hạn tính theo điều khoản thanh toán của NCC; hạn cọc nhập tay ở dịch vụ được ưu tiên. Ghi trả ở mục Trả nhà cung cấp.</InfoTip></CardTitle></CardHeader>
-              <CardContent className="overflow-x-auto p-0">
-                <Table className="min-w-[40rem]">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="pl-4">Booking · dịch vụ</TableHead>
-                      <TableHead>Hạn</TableHead>
-                      <TableHead className="text-right">Giá trị</TableHead>
-                      <TableHead className="pr-4 text-right">Còn nợ</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {items.map((i) => (
-                      <TableRow key={i.service.id}>
-                        <TableCell className="pl-4"><Link href={bookingUrl(i.booking, "ops")} className="font-medium hover:underline">{i.booking.code}</Link> · {i.service.description}</TableCell>
-                        <TableCell className={i.dueDate && i.dueDate < today ? "whitespace-nowrap font-medium text-rose-700" : "whitespace-nowrap"}>{dmy(i.dueDate)}</TableCell>
-                        <TableCell className="text-right tabular-nums">{money(i.amount)}</TableCell>
-                        <TableCell className="pr-4 text-right font-medium tabular-nums">{money(i.due)}</TableCell>
-                      </TableRow>
-                    ))}
-                    {items.length === 0 && <TableRow><TableCell colSpan={4} className="py-8 text-center text-muted-foreground">Không còn khoản phải trả</TableCell></TableRow>}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-            {paidRows.length > 0 && (
-              <Card>
-                <CardHeader><CardTitle className="text-base">Đã trả gần đây</CardTitle></CardHeader>
-                <CardContent>
-                  <ul className="space-y-1 text-sm">
-                    {paidRows.map((p) => {
-                      const sv = services.find((x) => x.id === p.opsServiceId);
-                      const b = sv ? visible.get(sv.bookingId) : undefined;
-                      return <li key={p.id} className="flex justify-between gap-2"><span>{dmy(p.date)} · {b?.code} · {sv?.description}</span><span className="tabular-nums">{money(p.amount)}</span></li>;
+          {seeDebt && <TabsContent value="payables" className="space-y-6">
+            {(prepaid || canManageFinance(user)) && fundOptionsOf(d) && (
+              <Section title="Trả trước" count={`còn ${money(prepaid?.balance ?? 0)}đ`} info="Tiền công ty đang để ở NCC: đặt trước, hoặc NCC giữ lại sau khi huỷ dịch vụ. Khi trả NCC này, chọn quỹ Trả trước để trừ dần."
+                action={canManageFinance(user) && <PrepaidDialog supplierId={s.id} name={s.name} balance={prepaid?.balance ?? 0} funds={fundOptionsOf(d)} methods={d.settings.paymentMethods} today={today} />}>
+                {prepaidMoves.length > 0 && (
+                  <ListBox>
+                    {prepaidMoves.map((t) => {
+                      const into = t.toAccountId === prepaid!.id || t.kind === "SUPPLIER_REFUND", sv = t.opsServiceId ? services.find((x) => x.id === t.opsServiceId) : undefined;
+                      return (
+                        <div key={t.id} className="flex justify-between gap-3 border-t px-4 py-2 text-sm first:border-t-0">
+                          <span className="min-w-0">{dmy(t.date)} · {t.kind === "TRANSFER" ? (into ? "Nạp trả trước" : "NCC trả lại") : t.kind === "SUPPLIER_REFUND" ? "Giữ lại từ" : "Trừ vào"} {sv && `${visible.get(sv.bookingId)?.code ?? ""} · ${sv.description}`}{t.note && <span className="text-muted-foreground"> · {t.note}</span>}</span>
+                          <span className={into ? "text-emerald-700 tabular-nums" : "tabular-nums"}>{into ? "+" : "−"}{money(t.amount)}</span>
+                        </div>
+                      );
                     })}
-                  </ul>
-                </CardContent>
-              </Card>
+                  </ListBox>
+                )}
+              </Section>
             )}
-          </TabsContent>
+            <SupplierRefundList d={d} user={user} rows={over} funds={fundOptionsOf(d)} today={today} showBooking />
+            <Section title="Còn phải trả" count={<>{money(owed?.total ?? 0)}đ · {items.length} khoản{items[0]?.dueDate && ` · hạn sớm nhất ${dmy(items[0].dueDate)}`}</>} info="Hạn theo điều khoản thanh toán của NCC; hạn cọc nhập ở dịch vụ được ưu tiên tới khi đã trả đủ cọc. Xem từng khoản ở Trả nhà cung cấp."
+              action={items.length > 0 && <Button asChild size="sm" variant="outline"><Link href={`/operations/payables?open=${s.id}${canManageFinance(user) ? "" : "&all=1"}`}>{canManageFinance(user) ? "Trả NCC" : "Đề nghị thanh toán"}</Link></Button>} />
+            <Section title="Đối chiếu" info="Phát sinh theo ngày dùng dịch vụ (không gồm dịch vụ huỷ, NCC từ chối); đã trả gồm cọc, tiền guide trả hộ và trừ vào trả trước, trừ tiền NCC hoàn. Nợ âm: NCC đang giữ tiền của công ty."
+              action={
+                <>
+                  <MonthPicker value={month} current={today.slice(0, 7)} />
+                  <nav aria-label="Kỳ" className="flex gap-1.5">
+                    {([["", "Cả tháng"], ["1", "1–15"], ["2", `16–${period.half === "1" ? monthEnd(month).slice(8) : period.to.slice(8)}`]] as const).map(([k, label]) => <Link key={k} scroll={false} href={`/suppliers/${s.id}?tab=payables&m=${month}${k ? `&half=${k}` : ""}`} aria-current={period.half === k ? "page" : undefined} className={chipCls(period.half === k)}>{label}</Link>)}
+                  </nav>
+                  <Button asChild size="sm" variant="outline"><a href={`/api/suppliers/${s.id}/statement?m=${month}&half=${period.half}`}><Download /> Excel</a></Button>
+                </>
+              }>
+              <MetricRow className="mb-3">
+                <Metric label="Nợ đầu kỳ" value={money(stmt.opening)} />
+                <Metric label="Phát sinh" value={money(stmt.incurred)} />
+                <Metric label="Đã trả" value={money(stmt.paid)} />
+                <Metric label="Nợ cuối kỳ" value={money(stmt.closing)} tone={stmt.closing < -0.5 ? "good" : undefined} />
+              </MetricRow>
+              <ListBox className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="pl-4">Ngày</TableHead>
+                      <TableHead>Booking · dịch vụ</TableHead>
+                      <TableHead className="hidden sm:table-cell">Mã đặt</TableHead>
+                      <TableHead className="text-right">Thành tiền</TableHead>
+                      <TableHead className="hidden text-right sm:table-cell">Đã trả</TableHead>
+                      <TableHead className="hidden text-right sm:table-cell">Còn nợ</TableHead>
+                      <TableHead className="hidden pr-4 sm:table-cell">Hoá đơn</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {stmt.lines.map((l) => (
+                      <TableRow key={l.service.id}>
+                        <TableCell className="pl-4 whitespace-nowrap">{dmy(l.service.date ?? l.booking.endDate).slice(0, 5)}</TableCell>
+                        <TableCell className="whitespace-normal"><Link href={bookingUrl(l.booking, "ops")} className="font-mono text-xs hover:underline">{l.booking.bookingNo}</Link> <span className="text-xs text-muted-foreground">{l.booking.customerName} · {l.booking.adults + l.booking.children} khách</span><div>{l.service.description}{l.service.status !== "BOOKED" && <span className="text-xs text-amber-700"> · {SERVICE_STATUS_LABEL[l.service.status]}</span>}</div></TableCell>
+                        <TableCell className="hidden font-mono text-xs sm:table-cell">{l.service.bookingRef}</TableCell>
+                        <TableCell className="pr-4 text-right tabular-nums sm:pr-2">{money(l.amount)}</TableCell>
+                        <TableCell className="hidden text-right tabular-nums sm:table-cell">{money(l.paid)}</TableCell>
+                        <TableCell className="hidden text-right tabular-nums sm:table-cell">{l.amount - l.paid > 0.5 ? money(l.amount - l.paid) : "—"}</TableCell>
+                        <TableCell className="hidden pr-4 text-xs sm:table-cell">{l.service.invoiceReceivedAt ? l.service.invoiceNo || "đã nhận" : <span className="text-muted-foreground">chưa</span>}</TableCell>
+                      </TableRow>
+                    ))}
+                    {stmt.lines.length === 0 && <TableRow><TableCell colSpan={7} className="py-8 text-center text-muted-foreground">Không có dịch vụ trong kỳ</TableCell></TableRow>}
+                  </TableBody>
+                </Table>
+              </ListBox>
+              {stmt.payments.length > 0 && (
+                <>
+                  <h4 className="mt-4 mb-2 text-sm font-semibold">Đã trả trong kỳ</h4>
+                  <ListBox>
+                    {stmt.payments.map(({ payment: p, service, booking }) => (
+                      <div key={p.id} className="flex justify-between gap-3 border-t px-4 py-2 text-sm first:border-t-0">
+                        <span className="min-w-0">{dmy(p.date)} · <span className="font-mono text-xs">{booking.bookingNo}</span> {service.description}{p.method && <span className="text-muted-foreground"> · {p.method}</span>}</span>
+                        <span className={cn("tabular-nums", p.amount < 0 && "text-emerald-700")}>{p.amount < 0 ? "−" : ""}{money(Math.abs(p.amount))}</span>
+                      </div>
+                    ))}
+                  </ListBox>
+                </>
+              )}
+            </Section>
+          </TabsContent>}
 
           <TabsContent value="log">
             <Card>
@@ -415,7 +436,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
                     return (
                       <li key={h.id}>
                         <div>{label}</div>
-                        <div className="text-xs text-muted-foreground">{timeFmt.format(new Date(h.createdAt))} · {users.get(h.userId ?? "") ?? "Hệ thống"}</div>
+                        <div className="text-xs text-muted-foreground">{fmtDateTime(h.createdAt)} · {users.get(h.userId ?? "") ?? "Hệ thống"}</div>
                       </li>
                     );
                   })}

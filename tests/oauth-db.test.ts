@@ -5,7 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { countActiveTokens, listApiTokens, revokeApiToken, verifyApiToken } from "@/lib/auth/api-token";
 import {
-  checkAuthorize, createAuthCode, exchangeCode, OAuthError, refreshTokens, registerClient, validRedirectUri, validResource,
+  checkAuthorize, createAuthCode, exchangeCode, OAuthError, redirectTarget, refreshTokens, registerClient, cleanupOAuth, validResource,
 } from "@/lib/auth/oauth";
 import { safeReturn } from "@/lib/auth/return-to";
 
@@ -37,12 +37,12 @@ beforeAll(async () => {
 }, 60_000);
 
 describe("đăng ký client", () => {
-  it("redirect_uri phải https hoặc http://localhost", () => {
-    expect(validRedirectUri(REDIRECT)).toBe(true);
-    expect(validRedirectUri("http://localhost:6274/cb")).toBe(true);
-    expect(validRedirectUri("http://evil.com/cb")).toBe(false);
-    expect(validRedirectUri("https://x.com/cb#a")).toBe(false);
-    expect(validRedirectUri("javascript:alert(1)")).toBe(false);
+  it("chỉ nhận Claude, ChatGPT hoặc chương trình trên máy; tên theo tên miền", () => {
+    expect(redirectTarget(REDIRECT)).toEqual({ app: "Claude", local: false });
+    expect(redirectTarget("https://chatgpt.com/connector_platform_oauth_redirect")?.app).toBe("ChatGPT");
+    expect(redirectTarget("http://localhost:6274/cb")?.local).toBe(true);
+    for (const bad of ["http://claude.ai/cb", "https://claude.ai.khac.example/cb", "https://khac-claude.ai/cb", "https://claude.ai@khac.example/cb", "https://claude.ai:8443/cb", "https://constructor/cb", "https://x.com/cb", `${REDIRECT}#a`, "javascript:alert(1)", undefined])
+      expect(redirectTarget(bad)).toBeUndefined();
   });
 
   it("client công khai không có secret; xin client_secret_post thì có", async () => {
@@ -58,6 +58,21 @@ describe("đăng ký client", () => {
 });
 
 describe("trang cho phép", () => {
+  it("ứng dụng đăng ký từ trước với tên miền lạ: chặn tại trang, dù tự khai tên Claude", async () => {
+    await q("INSERT INTO app.oauth_client (id, name, redirect_uris) VALUES ('emc_cu', 'Claude', $1)", [JSON.stringify(["https://khac.example/cb"])]);
+    const r = await checkAuthorize(q, { response_type: "code", client_id: "emc_cu", redirect_uri: "https://khac.example/cb", code_challenge: challenge, code_challenge_method: "S256" }, ORIGIN);
+    expect(r.kind).toBe("fatal");
+  });
+
+  it("dọn hằng ngày: bỏ ứng dụng lâu không dùng, giữ ứng dụng còn kết nối", async () => {
+    const [idle, used] = [await registerClient(q, { redirect_uris: [REDIRECT] }), await registerClient(q, { client_name: "Tên tự khai", redirect_uris: [REDIRECT] })];
+    const r = await exchangeCode(q, { code: await code(used.client_id), clientId: used.client_id, redirectUri: REDIRECT, codeVerifier: verifier });
+    expect(r.app).toBe("Claude"); // tên kết nối theo tên miền, không theo tên tự khai
+    await q("UPDATE app.oauth_client SET created_at = now() - interval '40 days' WHERE id = ANY($1)", [[idle.client_id, used.client_id]]);
+    await cleanupOAuth(q);
+    expect((await q("SELECT id FROM app.oauth_client WHERE id = ANY($1)", [[idle.client_id, used.client_id]])).map((x) => (x as { id: string }).id)).toEqual([used.client_id]);
+  });
+
   it("client / redirect_uri sai → báo tại trang; thiếu PKCE → chuyển về kèm lỗi", async () => {
     const c = await registerClient(q, { client_name: "Claude", redirect_uris: [REDIRECT] });
     const base = { response_type: "code", client_id: c.client_id, redirect_uri: REDIRECT, code_challenge: challenge, code_challenge_method: "S256", state: "s1" };

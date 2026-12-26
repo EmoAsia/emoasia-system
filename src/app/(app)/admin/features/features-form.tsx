@@ -33,7 +33,7 @@ export function FeaturesForm({ s }: { s: Settings }) {
             <span>
               <b>Menu gọn theo phạm vi release</b> (feature flag)
               <span className="block text-xs text-muted-foreground">
-                Bật: người không phải Quản trị chỉ thấy Hôm nay · Thông báo · Leads · Requests · Bookings, thêm Thu chi (Kế toán / Quản lý), Trả nhà cung cấp (điều hành) và Nhân sự. Màn khác vẫn mở được bằng địa chỉ. Quản trị luôn thấy đủ menu.
+                Bật: người không phải Quản trị chỉ thấy Dashboard · Pancake Leads · Requests · Bookings, thêm Thu chi (Kế toán / Quản lý), Trả nhà cung cấp (điều hành) và Nhân sự. Màn khác vẫn mở được bằng địa chỉ. Quản trị luôn thấy đủ menu.
               </span>
             </span>
           </label>
@@ -42,7 +42,7 @@ export function FeaturesForm({ s }: { s: Settings }) {
             <span>
               <b>Gửi tin trả lời khách qua Pancake từ app</b> (feature flag)
               <span className="block text-xs text-muted-foreground">
-                Bật: sales / quản lý trả lời khách ngay trong app (Pancake chat, mục Chat của chuyến đi). Tắt: nút gửi bị khoá — trả lời trên Pancake; xem chat, tạo request, gắn, bỏ qua vẫn dùng được.
+                Bật: sales / quản lý trả lời khách ngay trong app (Pancake Leads, mục Chat của chuyến đi). Tắt: nút gửi bị khoá — trả lời trên Pancake; xem chat, tạo request, gắn, bỏ qua vẫn dùng được.
               </span>
             </span>
           </label>

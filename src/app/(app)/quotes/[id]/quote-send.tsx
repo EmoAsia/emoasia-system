@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, CircleX, Copy, Link2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { shareQuote } from "@/app/actions/quotes";
@@ -8,7 +8,9 @@ import { MessageComposer } from "@/components/send-message-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useRun } from "@/components/use-run";
 import type { MessageTemplate } from "@/lib/domain/message";
+import { WarnBody, warnText, type QuoteWarn } from "./quote-warn";
 
 /** Dữ liệu soạn tin gửi khách (server dựng sẵn ở trang báo giá) */
 export interface QuoteMessaging {
@@ -24,28 +26,35 @@ export interface QuoteMessaging {
  * Xong thì trang tải lại ở trạng thái Đã gửi và tự mở bước 2 (soạn tin có link) — xem QuoteMessageDialog.
  */
 export function SendQuoteDialog({
-  open, onOpenChange, revision, errors, warnings, onConfirm,
+  open, onOpenChange, revision, errors, warnings, summary, previewHref, onConfirm,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   revision: number;
   errors: string[];
-  warnings: string[];
+  warnings: QuoteWarn[];
+  /** Giá / khách · tổng · số khách · số ngày · ngày đến của bản sắp khoá */
+  summary: string;
+  previewHref: string;
   onConfirm: () => Promise<boolean>;
 }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Dialog open={open} onOpenChange={(o) => !pending && onOpenChange(o)}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Gửi RV{revision} cho khách</DialogTitle>
         </DialogHeader>
+        <p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-md bg-muted px-3 py-2 text-sm">
+          <span className="font-medium">{summary}</span>
+          <a href={previewHref} target="_blank" rel="noreferrer" className="shrink-0 font-medium text-primary underline-offset-2 hover:underline">Preview</a>
+        </p>
         <ul className="space-y-1.5 text-sm">
           {errors.map((e) => (
             <li key={e} className="flex gap-2 text-destructive"><CircleX className="mt-0.5 size-4 shrink-0" />{e}</li>
           ))}
           {warnings.map((w) => (
-            <li key={w} className="flex gap-2 text-amber-800 dark:text-amber-200"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{w}</li>
+            <li key={warnText(w)} className="flex gap-2 text-amber-800 dark:text-amber-200"><AlertTriangle className="mt-0.5 size-4 shrink-0" /><WarnBody w={w} /></li>
           ))}
           {errors.length === 0 && warnings.length === 0 && (
             <li className="flex gap-2 text-emerald-700 dark:text-emerald-300"><Check className="mt-0.5 size-4 shrink-0" />Đủ thông tin để gửi</li>

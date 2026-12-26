@@ -1,20 +1,22 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
+import { undoRequestWork } from "@/app/actions/request-work";
 import { setRequestStatus } from "@/app/actions/requests";
 import { Board, type BoardCard } from "@/components/board";
+import { LostReasonFields, useLostReason } from "@/components/lost-reason";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { useRun } from "@/components/use-run";
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import type { RequestBoardColumn } from "@/lib/domain/request-list";
 import type { RequestStatus } from "@/lib/domain/types";
 
 export interface RequestCardData extends BoardCard {
-  /** Kéo được: request chưa chốt, người xem sửa được — trạng thái hiện tại + hạn follow-up để hoàn tác */
-  drag?: { status: RequestStatus; fu?: string };
+  /** Kéo được: request chưa chốt, người xem sửa được */
+  drag?: { status: RequestStatus };
 }
 
 const COLUMNS: { id: RequestBoardColumn; label: string; accent: string }[] = [
@@ -42,29 +44,28 @@ export function RequestsBoard({ cols, totals, listQuery }: { /** Bộ lọc đan
   /** Thẻ vừa thả: hiện ngay ở chỗ mới; bỏ khi server gửi dữ liệu mới (`cols` đổi) */
   const [moved, setMoved] = useState<Record<string, RequestStatus>>({});
   const [seen, setSeen] = useState(cols);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   if (seen !== cols) {
     setSeen(cols);
     setMoved({});
   }
 
   const change = (c: RequestCardData, to: RequestStatus, extra?: Record<string, string>) => {
-    const prev = c.drag;
-    if (!prev) return;
+    if (!c.drag) return;
     const back = () => setMoved((m) => { const n = { ...m }; delete n[c.id]; return n; });
     setMoved((m) => ({ ...m, [c.id]: to }));
     start(async () => {
       const r = await setStatus(c.id, to, extra);
       if (r.error || r.fieldErrors) {
         back();
-        return void toast.error(r.error ?? r.fieldErrors?.lostReason ?? "Không đổi được trạng thái");
+        return void toast.error(r.error ?? Object.values(r.fieldErrors ?? {})[0] ?? "Không đổi được trạng thái");
       }
       router.refresh();
       toast.success(`${c.name} → ${REQUEST_STATUS_LABEL[to]}`, {
         action: {
           label: "Hoàn tác",
-          onClick: () => void setStatus(c.id, prev.status, prev.fu ? { nextFollowUpAt: prev.fu } : {}).then((u) => {
-            if (u.error || u.fieldErrors) return void toast.error(u.error ?? "Không hoàn tác được");
+          onClick: () => void undoRequestWork(r.batch ?? "").then((u) => {
+            if (u.error) return void toast.error(u.error);
             back();
             router.refresh();
           }),
@@ -99,27 +100,31 @@ export function RequestsBoard({ cols, totals, listQuery }: { /** Bộ lọc đan
           trash: { label: REQUEST_STATUS_LABEL.LOST, onDrop: setLost },
         }}
       />
-      <LostDialog card={lost} pending={pending} onClose={() => setLost(null)} onSubmit={(reason) => { if (lost) change(lost, "LOST", { lostReason: reason }); setLost(null); }} />
+      <LostDialog card={lost} pending={pending} onClose={() => setLost(null)} onSubmit={(v) => { if (lost) change(lost, "LOST", v); setLost(null); }} />
     </>
   );
 }
 
-function LostDialog({ card, pending, onClose, onSubmit }: { card: RequestCardData | null; pending: boolean; onClose: () => void; onSubmit: (reason: string) => void }) {
-  const [reason, setReason] = useState("");
-  const close = () => { setReason(""); onClose(); };
+function LostDialog({ card, pending, onClose, onSubmit }: { card: RequestCardData | null; pending: boolean; onClose: () => void; onSubmit: (v: { lostCode: string; lostReason: string }) => void }) {
   return (
-    <Dialog open={!!card} onOpenChange={(o) => { if (!o) close(); }}>
+    <Dialog open={!!card} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>Không chốt — {card?.name}</DialogTitle></DialogHeader>
-        <label className="space-y-1.5 text-sm">
-          <span className="font-medium">Lý do</span>
-          <Textarea autoFocus rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Khách chọn công ty khác, đổi kế hoạch…" />
-        </label>
-        <DialogFooter>
-          <Button variant="ghost" onClick={close}>Huỷ</Button>
-          <Button variant="destructive" disabled={pending || reason.trim().length < 2} onClick={() => { onSubmit(reason.trim()); setReason(""); }}>Không chốt</Button>
-        </DialogFooter>
+        {card && <LostForm key={card.id} pending={pending} onClose={onClose} onSubmit={onSubmit} />}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function LostForm({ pending, onClose, onSubmit }: { pending: boolean; onClose: () => void; onSubmit: (v: { lostCode: string; lostReason: string }) => void }) {
+  const lost = useLostReason();
+  return (
+    <>
+      <div className="grid gap-4"><LostReasonFields {...lost} id="board-lost" /></div>
+      <DialogFooter>
+        <Button variant="ghost" onClick={onClose}>Huỷ</Button>
+        <Button variant="destructive" disabled={pending || !lost.ready} onClick={() => onSubmit({ lostCode: lost.code, lostReason: lost.note.trim() })}>Không chốt</Button>
+      </DialogFooter>
+    </>
   );
 }

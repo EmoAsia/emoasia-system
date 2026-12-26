@@ -1,5 +1,6 @@
+import { confirmHold, extendHold } from "@/app/actions/booking-hold";
 import "server-only";
-import { addServiceOption, markOptionReviewed } from "@/app/actions/catalog-grid";
+import { addServiceOption } from "@/app/actions/catalog-grid";
 import { saveCity, saveContentBlock, savePrice, saveProduct } from "@/app/actions/catalog";
 import { importChatToRequest, linkChat, moveChat } from "@/app/actions/chat-link";
 import { syncChatHistory } from "@/app/actions/chat";
@@ -9,7 +10,7 @@ import { markAllNotificationsRead } from "@/app/actions/notifications";
 import { createBookingLink, saveRooms } from "@/app/actions/ops-docs";
 import { createSupplierRequest, setFinalConfirmation, setOpsOwner } from "@/app/actions/ops";
 import { createQuote, declineQuote, saveQuote, sendQuote, shareQuote, type SaveQuoteInput } from "@/app/actions/quotes";
-import { linkSupplierProduct, setPreferredSupplier, setSupplierCost } from "@/app/actions/rates";
+import { linkSupplierProduct, setPreferredSupplier, setYearCost } from "@/app/actions/rates";
 import { addDocument, convertToBooking, createDirectBooking, linkRequestBooking, setRequestStatus, updateRequest } from "@/app/actions/requests";
 import { assignResource, saveResource, shiftTour } from "@/app/actions/resources";
 import { linkFreeTextSupplier, quickCreateSupplier, saveContact, saveContract, saveSupplier, setSupplierStatus } from "@/app/actions/suppliers";
@@ -17,16 +18,18 @@ import { createTour, duplicateTour, saveQuoteAsTour, saveTour, type SaveTourInpu
 import { saveFlight } from "@/app/actions/trip-info";
 import { saveFormItem } from "@/app/actions/booking-form";
 import {
-  addOpsLog, addTraveller, changeBookingCode, completeOps, reopenOps, saveService, sendToOps, setBookingStatus, updateBooking, updateGuestInfo,
+  addOpsLog, addTraveller, changeBookingCode, completeOps, reopenOps, saveService, sendToOps, updateBooking, updateGuestInfo,
   updateOpsInfo, updateTraveller,
 } from "@/app/actions/bookings";
-import type { DB } from "@/lib/data/seed";
+import type { CatalogDB } from "@/lib/data/repo";
 import type { PricingMode } from "@/lib/domain/quote-price";
 import type { SupplierStatus, SupplierType } from "@/lib/domain/suppliers";
 import { chatPrefill, defaultChatSource } from "@/lib/integrations/link";
+import type { IgnoreReason } from "@/lib/inbox";
 import { adsSource } from "@/lib/integrations/pancake";
 import { actAs } from "@/lib/session";
 import { ACTION_SPECS, buildForm, checkArgs, type ActionName, type ActionSpec, type Args } from "./action-specs";
+import { hasHidden } from "./mask";
 import { ToolError } from "./tools";
 
 /**
@@ -45,10 +48,11 @@ const RUN: Record<ActionName, Run> = {
   add_document: (a, f) => addDocument({ requestId: O(a.requestId), bookingId: O(a.bookingId) }, st, f),
   convert_to_booking: (a, f) => convertToBooking(S(a.requestId), st, f),
   create_direct_booking: (_, f) => createDirectBooking(st, f),
+  confirm_booking_hold: (a) => confirmHold(S(a.bookingId)),
+  extend_booking_hold: (a, f) => extendHold(S(a.bookingId), st, f),
   link_request_booking: (a) => linkRequestBooking(S(a.requestId), S(a.bookingId)),
 
   update_booking: (a, f) => updateBooking(S(a.bookingId), st, f),
-  set_booking_status: (a, f) => setBookingStatus(S(a.bookingId), st, f),
   change_booking_code: (a, f) => changeBookingCode(S(a.bookingId), st, f),
   send_to_ops: (a) => sendToOps(S(a.bookingId), S(a.ownerId)),
   update_guest_info: (a, f) => updateGuestInfo(S(a.bookingId), st, f),
@@ -62,7 +66,7 @@ const RUN: Record<ActionName, Run> = {
   update_ops_info: (a, f) => updateOpsInfo(S(a.bookingId), st, f),
   add_ops_log: (a, f) => addOpsLog(S(a.bookingId), st, f),
   set_ops_owner: (a) => setOpsOwner(S(a.bookingId), S(a.ownerId)),
-  complete_ops: (a) => completeOps(S(a.bookingId)),
+  complete_ops: (a) => completeOps(S(a.bookingId), { zeroOk: a.zeroOk === true }),
   reopen_ops: (a, f) => reopenOps(S(a.bookingId), st, f),
   set_final_confirmation: (a) => setFinalConfirmation(S(a.bookingId), a.sent === true),
   create_supplier_request: (a) => createSupplierRequest(S(a.bookingId), S(a.supplierKey)),
@@ -83,12 +87,11 @@ const RUN: Record<ActionName, Run> = {
   save_product: (a, f) => saveProduct(O(a.productId), st, f),
   save_price: (a, f) => savePrice(S(a.productId), O(a.priceId), st, f),
   add_service_option: (a) => addServiceOption(S(a.fromId), S(a.label), a.copyPrices === true),
-  mark_option_reviewed: (a) => markOptionReviewed(S(a.productId)),
   save_content_block: (a, f) => saveContentBlock(O(a.blockId), st, f),
   create_city: (_, f) => saveCity(undefined, st, f),
   link_supplier_product: (a) => linkSupplierProduct({ supplierId: S(a.supplierId), productId: S(a.productId), preferred: a.preferred === true, supplierRef: O(a.supplierRef) }),
   set_preferred_supplier: (a) => setPreferredSupplier(S(a.linkId), a.preferred === true),
-  set_supplier_cost: (a) => setSupplierCost({ supplierId: S(a.supplierId), productId: S(a.productId), priceId: O(a.priceId), cost: Number(a.cost) }),
+  set_supplier_cost: (a) => setYearCost({ supplierId: S(a.supplierId), productId: S(a.productId), year: a.year ? Number(a.year) : undefined, cost: Number(a.cost) }),
 
   save_supplier: (a, f) => saveSupplier(O(a.supplierId), st, f),
   quick_create_supplier: (a) => quickCreateSupplier({ name: S(a.name), type: S(a.type), cityId: O(a.cityId), phone: O(a.phone), force: a.force === true }),
@@ -102,7 +105,7 @@ const RUN: Record<ActionName, Run> = {
   link_chat: (a) => linkChat(S(a.conversationId), S(a.requestId)),
   move_chat: (a) => moveChat(S(a.conversationId), S(a.requestRef)),
   import_chat_to_request: (a) => importChatToRequest(S(a.requestId), S(a.input)),
-  set_chat_ignored: (a) => setChatIgnored(S(a.conversationId), a.ignored === true),
+  set_chat_ignored: (a) => setChatIgnored(S(a.conversationId), a.ignored === true, O(a.reason) as IgnoreReason | undefined),
   sync_chat_history: (a) => syncChatHistory(S(a.conversationId)),
   save_template: (a, f) => saveTemplate(O(a.templateId), st, f),
   log_message: (a) =>
@@ -120,10 +123,10 @@ function navigation(e: unknown): { redirectTo?: string; notFound?: boolean } | n
 }
 
 /**
- * Form tạo request ở Pancake chat điền sẵn từ hội thoại; AI không thấy SĐT / email (bị che) nên phải lấy ở đây,
+ * Form tạo request ở Pancake Leads điền sẵn từ hội thoại; AI không thấy SĐT / email (bị che) nên phải lấy ở đây,
  * không thì request thiếu liên hệ và tạo trùng khách. Quyền trên hội thoại do action kiểm.
  */
-async function leadPrefill(d: DB, conversationId: string): Promise<Record<string, unknown> | undefined> {
+async function leadPrefill(d: CatalogDB, conversationId: string): Promise<Record<string, unknown> | undefined> {
   const c = /^[0-9a-f-]{36}$/i.test(conversationId) ? await chatPrefill(conversationId) : null;
   if (!c) return undefined;
   const sources = d.settings.requestSources;
@@ -140,7 +143,7 @@ export interface RunActionInput {
 }
 
 /** Chạy 1 action thay người dùng `userId`; lỗi nghiệp vụ / quyền → ToolError (câu báo như giao diện) */
-export async function runAction(userId: string, d: DB, baseUrl: string, input: RunActionInput) {
+export async function runAction(userId: string, d: CatalogDB, baseUrl: string, input: RunActionInput) {
   const name = input.action as ActionName;
   const spec = ACTION_SPECS[name];
   if (!spec) throw new ToolError(`Không có action "${input.action}" — xem list_actions`);
@@ -148,6 +151,7 @@ export async function runAction(userId: string, d: DB, baseUrl: string, input: R
   const fields = input.fields ?? {};
   const bad = checkArgs(spec, a, fields);
   if (bad) throw new ToolError(bad);
+  if (hasHidden(a) || hasHidden(fields)) throw new ToolError("Nội dung gửi lên có chỗ đã ẩn ([SĐT ẩn], [email ẩn], [hộ chiếu ẩn]), ghi lại sẽ mất số thật: bỏ ô đó ra, hoặc để người dùng sửa trong app");
   const prefill = name === "create_lead_from_chat" ? await leadPrefill(d, S(a.conversationId)) : (spec as ActionSpec).prefill?.(d, a, fields);
   const form = buildForm(spec, prefill, fields);
 
@@ -158,7 +162,9 @@ export async function runAction(userId: string, d: DB, baseUrl: string, input: R
     const nav = navigation(e);
     if (!nav) throw e;
     if (nav.notFound) throw new ToolError("Không tìm thấy (hoặc bạn không có quyền)");
-    out = { ok: true, url: nav.redirectTo ? baseUrl.replace(/\/$/, "") + nav.redirectTo : undefined };
+    // Chuyển tới trang vừa tạo là đã ghi; về trang đăng nhập / đổi mật khẩu (requireUser) là chưa làm gì
+    if (!nav.redirectTo || /^\/(login|change-password)\b/.test(nav.redirectTo)) throw new ToolError("Chưa làm được: người dùng cần đăng nhập lại (hoặc đổi mật khẩu tạm) trong app trước");
+    out = { ok: true, url: baseUrl.replace(/\/$/, "") + nav.redirectTo };
   }
   const r = (out ?? { ok: true }) as { error?: string; fieldErrors?: Record<string, string> } & Record<string, unknown>;
   if (r.fieldErrors && Object.keys(r.fieldErrors).length) {

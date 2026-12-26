@@ -1,3 +1,4 @@
+import type { TxnKind } from "./domain/finance/types";
 import type { Booking, Lead, Role, User } from "./domain/types";
 
 /**
@@ -92,14 +93,21 @@ export function canViewCustomers(user: User): boolean {
   return canViewRequests(user) && user.role !== "MARKETING";
 }
 
+/** Sửa hồ sơ khách: sales (khách của mình — kiểm thêm canSeeCustomer), người quản lý bán hàng */
+export const canEditCustomer = (user: User): boolean => user.active && (user.role === "SALES" || managesSales(user));
+/** Gộp / xoá hồ sơ khách, thấy cả hồ sơ chưa có chuyến: người chia sales (Sales Manager, Quản lý, Quản trị) */
+export const canMergeCustomers = (user: User): boolean => managesSales(user);
+
+/** Vai trò Sales: request của mình. Người đã đổi sang vai trò khác không còn quyền trên request cũ dù tên vẫn ở ô sales */
 export function canSeeRequest(user: User, r: Lead): boolean {
-  return can(user, "request.view_all") || r.salesId === user.id;
+  return can(user, "request.view_all") || (user.active && user.role === "SALES" && r.salesId === user.id);
 }
 
 export function canEditRequest(user: User, r: Lead): boolean {
+  if (!user.active) return false;
   if (user.role === "ADMIN" || isManagerRole(user.role) || user.role === "SALES_MANAGER") return true;
   if (user.role === "MARKETING") return r.status === "NEW";
-  return r.salesId === user.id;
+  return user.role === "SALES" && r.salesId === user.id;
 }
 
 /** Booking "của mình": sales chính / hỗ trợ hoặc điều hành phụ trách */
@@ -115,22 +123,22 @@ export function canOperateBooking(user: User, b: Booking): boolean {
 
 /**
  * Sửa thông tin booking (khách, ngày, số khách, liên hệ, ghi chú). Sales: booking của mình, kể cả sau khi gửi điều hành
- * (điều hành phụ trách được báo phần thay đổi). Giá bán và code thì khoá sau khi gửi — xem canEditBookingPrice / canChangeCode.
+ * (điều hành phụ trách được báo phần thay đổi), gồm cả giá bán. Tour đã hoàn tất / booking huỷ thì khoá — `saleLock`.
+ * Sau khi gửi chỉ còn ngày chốt (`canEditClosedAt`) và code (`canChangeCode`) khoá với sales.
  */
 export function canEditBookingSales(user: User, b: Booking): boolean {
   if (can(user, "booking.edit_any")) return true;
   return user.role === "SALES" && b.salesId === user.id;
 }
 
-/** Sửa giá bán / ngày chốt: sales chỉ trước khi gửi điều hành (D11, mục 5.1); quản lý luôn được */
-export function canEditBookingPrice(user: User, b: Booking): boolean {
-  if (can(user, "booking.edit_any")) return true;
-  return user.role === "SALES" && b.salesId === user.id && b.opsStatus === "NOT_SENT";
+/** Sửa ngày chốt (tháng tính KPI): sales chỉ trước khi gửi điều hành; quản lý luôn được */
+export function canEditClosedAt(user: User, b: Booking): boolean {
+  return can(user, "booking.edit_any") || (canEditBookingSales(user, b) && b.opsStatus === "NOT_SENT");
 }
 
 /** Đổi code sau khi đã gửi điều hành: chỉ Quản lý / Điều hành (mục 5.1). */
 export function canChangeCode(user: User, b: Booking): boolean {
-  if (b.opsStatus === "NOT_SENT") return canEditBookingPrice(user, b);
+  if (b.opsStatus === "NOT_SENT") return canEditBookingSales(user, b);
   return user.role === "ADMIN" || isManagerRole(user.role) || canOperateBooking(user, b);
 }
 
@@ -149,9 +157,9 @@ export function canEditTravellers(user: User, b: Booking): boolean {
   return canOperateBooking(user, b) || can(user, "booking.edit_any") || (user.role === "SALES" && (b.salesId === user.id || b.supportSalesId === user.id));
 }
 
-/** Ghi yêu cầu dịch vụ cho điều hành (cần đặt gì): sales của booking, quản lý, điều hành */
+/** Soạn + gửi Booking form: sales của booking, quản lý. Điều hành chỉ xem bản đã gửi (D24), thêm dịch vụ thì thêm ở phiếu điều tour */
 export function canRequestServices(user: User, b: Booking): boolean {
-  return canEditTravellers(user, b);
+  return canMarkFinalConfirmation(user, b);
 }
 
 /** Gửi xác nhận cuối cho khách là việc của sales (điều hành không liên hệ khách) — quản lý cũng đánh dấu được */
@@ -168,6 +176,9 @@ export function canRecordPayment(user: User, b: Booking): boolean {
   return can(user, "booking.edit_any") || can(user, "finance.manage") || (user.role === "SALES" && b.salesId === user.id);
 }
 
+/** Trang Tổng quan (số tháng cả công ty / đội sales, request theo nguồn). Sales, điều hành xem số của mình ở Dashboard */
+export const canViewOverview = (user: User): boolean => can(user, "dashboard.company") || can(user, "dashboard.sales_team") || (user.active && user.role === "MARKETING");
+
 /** Quản lý tài chính (Kế toán / Quản lý / Quản trị): ghi thu chi, thấy và ghi mọi quỹ (quyết định 8.1) */
 export function canManageFinance(user: User): boolean {
   return can(user, "finance.manage");
@@ -178,10 +189,24 @@ export function canManageFunds(user: User): boolean {
   return user.active && (user.role === "ADMIN" || user.role === "MANAGER");
 }
 
-/** Huỷ giao dịch tiền: Quản lý / Quản trị huỷ mọi khoản (có nhật ký); người ghi huỷ khoản của mình */
-export function canVoidTxn(user: User, t: { createdById?: string }): boolean {
+/**
+ * Huỷ giao dịch tiền (có nhật ký): Quản lý / Quản trị huỷ mọi khoản; Kế toán huỷ tiền khách, khoản mình ghi hoặc mình xác nhận;
+ * sales / điều hành huỷ khoản mình ghi khi Kế toán chưa xác nhận; `b`: sales của booking huỷ được cả khoản chờ xác nhận người trước ghi (nhận bàn giao).
+ */
+export function canVoidTxn(user: User, t: { kind: TxnKind; createdById?: string; confirmedById?: string; confirmedAt?: string; needsConfirm?: boolean }, b?: Booking): boolean {
   if (canManageFunds(user)) return true;
-  return user.active && !!t.createdById && t.createdById === user.id;
+  const customer = t.kind === "CUSTOMER_IN" || t.kind === "CUSTOMER_REFUND";
+  if (canManageFinance(user)) return customer || t.createdById === user.id || t.confirmedById === user.id;
+  if (t.kind === "CUSTOMER_IN" && t.needsConfirm && b && canRecordPayment(user, b)) return true;
+  return user.active && !!t.createdById && t.createdById === user.id && (customer ? !!t.needsConfirm : !t.confirmedAt);
+}
+
+/** Rút đề nghị còn Chờ lập lệnh: người gửi, Kế toán, hoặc người phụ trách mọi booking trong đó (nhận bàn giao vẫn rút được) */
+export function canWithdrawRequest(user: User, r: { id: string; kind: string; requestedById?: string }, lines: { requestId: string; bookingId: string }[], bookings: Booking[]): boolean {
+  if (r.requestedById === user.id || canManageFinance(user)) return true;
+  const ids = new Set(lines.filter((l) => l.requestId === r.id).map((l) => l.bookingId));
+  const bs = bookings.filter((b) => ids.has(b.id));
+  return bs.length > 0 && bs.length === ids.size && bs.every((b) => (r.kind === "REFUND" ? canRecordPayment(user, b) : canOperateBooking(user, b)));
 }
 
 /** Xem được chuyến đi (request gốc và/hoặc booking) — dùng cho trang Chuyến đi và @nhắc tên */
@@ -190,12 +215,15 @@ export function canSeeTrip(user: User, r: Lead | undefined, b: Booking | undefin
   return (!!r && canSeeRequest(user, r)) || (!!b && canSeeBooking(user, b));
 }
 
+/** Mở được nơi đang ghi (ghi chú, tin nhắn): ghi vào booking thì theo quyền booking (Marketing không có), ghi vào request thì theo chuyến đi; `won` = booking đã chốt của request */
+export const canOpenTrip = (user: User, r: Lead | undefined, b: Booking | undefined, won?: Booking): boolean => (b ? canSeeBooking(user, b) : canSeeTrip(user, r, won));
+
 /** Nhóm Quản trị (người dùng & phân quyền, tính năng, tích hợp, import): chỉ Quản trị */
 export function isAdmin(user: User): boolean {
   return user.active && user.role === "ADMIN";
 }
 
-/** Thông số kinh doanh (tỉ giá, margin, cọc, thông tin công ty / invoice, nguồn request) + sửa bậc KPI (ở Hoa hồng & KPI): Quản trị + Quản lý */
+/** Thông số kinh doanh (tỷ giá, margin, cọc, thông tin công ty / invoice, nguồn request) + sửa bậc KPI (ở Hoa hồng & KPI): Quản trị + Quản lý */
 export function canManageBusinessSettings(user: User): boolean {
   return user.active && (user.role === "ADMIN" || user.role === "MANAGER");
 }
@@ -231,14 +259,6 @@ export function canEditSupplierRates(user: User): boolean {
 export function canEditServiceOptions(user: User, product: { supplierId?: string }): boolean {
   return canManageCatalog(user) || (!!product.supplierId && canEditSupplierRates(user));
 }
-/** Tạo nhanh lựa chọn khi soạn báo giá (CATALOG.md §8b): người soạn báo giá / tour + Ops Manager; lựa chọn mới gắn cờ "cần rà" */
-export function canQuickCreateOption(user: User): boolean {
-  return canEditSupplierRates(user) || (user.active && (user.role === "SALES" || user.role === "SALES_MANAGER"));
-}
-/** Rà lựa chọn tạo nhanh (bỏ cờ cần rà, gộp / ngưng): Quản lý / Quản trị + Ops Manager */
-export function canReviewOptions(user: User): boolean {
-  return canEditSupplierRates(user);
-}
 /** Xe & tuyến (biểu giá nhà xe, so giá): như trang NCC — không cho Sales */
 export function canViewTransport(user: User): boolean {
   return canViewSuppliers(user) && user.role !== "SALES" && user.role !== "SALES_MANAGER";
@@ -258,6 +278,10 @@ export function canChangeSupplierCode(user: User): boolean {
 /** Tài khoản ngân hàng NCC: thêm / sửa / xác minh, xem đủ số — Kế toán + Quản lý / Quản trị */
 export function canManageSupplierBank(user: User): boolean {
   return can(user, "catalog.manage") || (user.active && user.role === "ACCOUNTANT");
+}
+/** Xác minh tài khoản NCC: người khác người vừa nhập (tránh một mình đổi số rồi tự duyệt); Quản lý / Quản trị thì được cả hai việc */
+export function canVerifySupplierBank(user: User, b: { enteredById?: string }): boolean {
+  return canManageSupplierBank(user) && (b.enteredById !== user.id || canManageFunds(user));
 }
 /** Thấy tài khoản ngân hàng NCC (đã che số): điều hành, kế toán, quản lý — không cho sales */
 export function canSeeSupplierBank(user: User): boolean {

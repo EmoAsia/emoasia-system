@@ -1,11 +1,13 @@
 "use client";
 
+import { ConfirmHost, confirmDialog } from "@/components/confirm-dialog";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Bot, CircleHelp, KeyRound, LogOut, Menu, RotateCcw, Settings } from "lucide-react";
 import { ICONS, type NavItem } from "@/components/nav-icons";
 import { CommandPalette } from "@/components/command-palette";
+import { useCounts } from "@/components/live";
 import { NotificationBell } from "@/components/notification-bell";
 import { EntityHover } from "@/components/entity-hover";
 import { InvoiceSheetHost } from "@/components/invoice-sheet";
@@ -76,12 +78,14 @@ export function ShellB4({ sections, gear, personal, user, quick, children }: {
   return (
     <QuickActionsProvider perms={quick}>
       <div className="min-h-svh w-full">
+        <a href="#main" className="sr-only rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground focus:not-sr-only focus:fixed focus:top-1.5 focus:left-2 focus:z-50">Tới nội dung</a>
         <TopBar sections={sections} gear={gear} personal={personal} user={user} nav={nav} active={active} />
         <Rail sections={sections} active={active} open={railOpen} onNavigate={() => setRailOpen(false)} />
-        <div className="flex min-h-[calc(100svh-3rem)] min-w-0 flex-col md:pl-14 print:pl-0">{children}</div>
+        <main id="main" tabIndex={-1} className="flex min-h-[calc(100svh-3rem)] min-w-0 flex-col outline-none md:pl-14 print:pl-0">{children}</main>
       </div>
       <EntityHover />
       <InvoiceSheetHost />
+      <ConfirmHost />
     </QuickActionsProvider>
   );
 }
@@ -92,6 +96,8 @@ function TopBar({ sections, gear, personal, user, nav, active }: {
   const { actions } = useQuickActions();
   const initials = user.name.split(" ").slice(-2).map((w) => w[0]).join("").toUpperCase();
   const gearItems = gear.flatMap((g) => g.items);
+  const inGear = gearItems.some((it) => it.href === active);
+  const badges = useCounts()?.badges, waiting = gearItems.reduce((n, it) => n + (badges?.[it.href] ?? 0), 0);
   return (
     <header className="sticky top-0 z-40 grid h-12 print:hidden grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b bg-card px-2 md:grid-cols-[1fr_minmax(0,40rem)_1fr] md:px-4 print:hidden">
       <div className="flex items-center gap-1">
@@ -110,7 +116,7 @@ function TopBar({ sections, gear, personal, user, nav, active }: {
         {gearItems.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" aria-label="Cài đặt"><Settings className="size-[18px]" /></Button>
+              <Button variant="ghost" size="icon" className={cn("relative size-8 text-muted-foreground", inGear && "bg-accent text-primary")} aria-label={waiting ? `Cài đặt, ${waiting} việc chờ` : "Cài đặt"}><Settings className="size-[18px]" />{waiting > 0 && <span className="absolute top-1 right-1 size-2 rounded-full bg-rose-600" />}</Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-60">
               {gear.map((g, gi) => (
@@ -121,7 +127,7 @@ function TopBar({ sections, gear, personal, user, nav, active }: {
                     const Icon = ICONS[it.icon];
                     return (
                       <DropdownMenuItem key={it.href} asChild className={cn(active === it.href && "bg-accent")}>
-                        <Link href={it.href}><Icon /> <span className="flex-1">{it.label}</span>{!!it.badge && <Badge n={it.badge} />}</Link>
+                        <Link href={it.href}><Icon /> <span className="flex-1">{it.label}</span><Badge href={it.href} /></Link>
                       </DropdownMenuItem>
                     );
                   })}
@@ -148,9 +154,9 @@ function TopBar({ sections, gear, personal, user, nav, active }: {
             })}
             {user.aiConnect && <DropdownMenuItem asChild><Link href="/ai-connect"><Bot /> Kết nối AI</Link></DropdownMenuItem>}
             <DropdownMenuItem asChild><Link href="/help"><CircleHelp /> Hướng dẫn nhanh</Link></DropdownMenuItem>
-            {!user.impersonating && <DropdownMenuItem asChild><Link href="/change-password"><KeyRound /> Đổi mật khẩu</Link></DropdownMenuItem>}
+            {!user.impersonating && <DropdownMenuItem asChild><Link href="/account"><KeyRound /> Mật khẩu & thiết bị</Link></DropdownMenuItem>}
             {user.canReset && (
-              <DropdownMenuItem onSelect={() => confirm("Xoá toàn bộ dữ liệu và nạp lại dữ liệu mẫu?") && resetDemoData()}>
+              <DropdownMenuItem onSelect={() => confirmDialog("Xoá toàn bộ dữ liệu và nạp lại dữ liệu mẫu?", "Xoá và nạp lại").then((ok) => { if (ok) resetDemoData(); })}>
                 <RotateCcw /> Reset dữ liệu mẫu
               </DropdownMenuItem>
             )}
@@ -163,8 +169,10 @@ function TopBar({ sections, gear, personal, user, nav, active }: {
   );
 }
 
-function Badge({ n }: { n: number }) {
-  return <span className="min-w-4 rounded-full bg-rose-600 px-1 text-center text-[10px] leading-4 font-semibold text-white tabular-nums">{n > 99 ? "99+" : n}</span>;
+/** Số chờ xử lý của mục menu, tự cập nhật (`components/live.tsx`) */
+function Badge({ href, className }: { href: string; className?: string }) {
+  const n = useCounts()?.badges[href] ?? 0;
+  return n > 0 ? <span className={cn("min-w-4 rounded-full bg-rose-600 px-1 text-center text-[10px] leading-4 font-semibold text-white tabular-nums", className)}>{n > 99 ? "99+" : n}</span> : null;
 }
 
 /** Menu dọc: thu gọn 56px, rê chuột / focus giãn 240px đè lên nội dung — các dòng giữ nguyên vị trí */
@@ -217,7 +225,7 @@ function Rail({ sections, active, open, onNavigate }: { sections: ShellSection[]
               >
                 <span className="relative grid size-8 shrink-0 place-items-center">
                   <Icon className="size-[18px]" />
-                  {!!it.badge && <span className="absolute -top-0.5 -right-0.5 min-w-3.5 rounded-full bg-rose-600 px-1 text-center text-[9px] leading-3.5 font-semibold text-white tabular-nums">{it.badge > 99 ? "99+" : it.badge}</span>}
+                  <Badge href={it.href} className="absolute -top-0.5 -right-0.5 min-w-3.5 text-[9px] leading-3.5" />
                 </span>
                 <span className="truncate opacity-0 transition-opacity group-hover/rail:opacity-100 group-hover/rail:delay-200 group-focus-within/rail:opacity-100 group-data-[open]/rail:opacity-100 group-data-[closed]/rail:opacity-0! group-data-[closed]/rail:delay-0!">{it.label}</span>
               </Link>
@@ -247,7 +255,7 @@ function MobileMenu({ sections, gear, active }: { sections: ShellSection[]; gear
                 return (
                   <SheetClose key={it.href} asChild>
                     <Link href={it.href} className={cn("flex h-9 items-center gap-3 rounded-md px-2 text-sm hover:bg-muted", active === it.href && "bg-accent font-semibold text-primary")}>
-                      <Icon className="size-4" /> <span className="flex-1">{it.label}</span>{!!it.badge && <Badge n={it.badge} />}
+                      <Icon className="size-4" /> <span className="flex-1">{it.label}</span><Badge href={it.href} />
                     </Link>
                   </SheetClose>
                 );

@@ -5,6 +5,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { db, getBooking, usersMap } from "@/lib/data/repo";
 import { markTripRead } from "@/lib/data/notifications";
+import { headCount } from "@/lib/domain/guests";
 import { addMonths, PASSPORT_MIN_MONTHS, passportExpiring } from "@/lib/domain/ops";
 import { fmtDate } from "@/lib/domain/dates";
 import { canEditTravellers, canSeeBooking } from "@/lib/rbac";
@@ -14,6 +15,7 @@ import { VISA_STATUS_LABEL } from "@/lib/domain/types";
 import { FlightsCard } from "./flights-card";
 import { DeleteTravellerButton, GuestInfoDialog, PasteTravellersDialog, TravellerDialog } from "./travellers-client";
 
+export const metadata = { title: "Danh sách khách" };
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +33,7 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
   const users = await usersMap();
   await markTripRead(user.id, { requestId: b.requestId, bookingId: b.id });
   const travellers = d.travellers.filter((t) => t.bookingId === b.id);
-  const pax = b.adults + b.children;
+  const pax = headCount(b);
   const edit = canEditTravellers(user, b);
   const expiring = new Set(passportExpiring(travellers, b.startDate).map((t) => t.id));
   const noPassport = travellers.filter((t) => !t.passportNo?.trim()).length;
@@ -46,7 +48,7 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
         )}
 
         <Card className="gap-3">
-          <CardHeader>
+          <CardHeader className="max-sm:flex max-sm:flex-col">
             <CardTitle>Danh sách đoàn ({travellers.length}/{pax})<InfoTip>Xin thông tin đoàn ngay khi khách cọc, nhập ở đây trước khi gửi điều hành (thiếu thì bổ sung sau). Họ tên đúng như hộ chiếu — dùng cho vé, tàu, du thuyền, khách sạn.</InfoTip></CardTitle>
             <CardDescription className="space-x-2 empty:hidden">
               {travellers.length < pax && <span className="text-amber-700 dark:text-amber-300">Còn thiếu {pax - travellers.length} khách.</span>}

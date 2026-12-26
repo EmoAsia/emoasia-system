@@ -8,7 +8,7 @@ vi.mock("next/navigation", () => ({ redirect: () => {}, notFound: () => { throw 
 import { confirmProgram } from "@/app/actions/program";
 import { supplierRespond } from "@/app/actions/ops";
 import { bookingDocData } from "@/lib/booking-docs";
-import { db } from "@/lib/data/repo";
+import { db, withQuotes } from "@/lib/data/repo";
 import { DEMO_TOKENS } from "@/lib/data/seed";
 import { sql } from "@/lib/data/sql";
 
@@ -22,7 +22,7 @@ beforeAll(async () => {
   const d = await db();
   const x = d.quotes.find((y) => y.shareToken === token)!;
   qid = x.id;
-  bid = d.requests.find((r) => r.id === x.requestId)!.bookingId!;
+  bid = x.bookingId!;
 }, 120_000);
 beforeEach(async () => {
   await q("UPDATE app.quote SET customer_confirmed_at = NULL, status = 'SENT', valid_until = '2099-01-01' WHERE id = $1", [qid]);
@@ -55,7 +55,7 @@ describe("xác nhận cuối / phiếu guide", () => {
     await add("CANCELLATION", "Phi huy");
     await add("HOTEL", "Second Hotel");
     const d = await db();
-    const day1 = bookingDocData(d, d.bookings.find((b) => b.id === bid)!).days[0];
+    const day1 = bookingDocData(await withQuotes(d, []), d.bookings.find((b) => b.id === bid)!).days[0];
     expect(day1.entry?.services.map((s) => s.category)).not.toContain("CANCELLATION");
     expect(day1.stays.map((s) => s.supplierName)).toContain("Second Hotel");
     expect(day1.stays).toHaveLength(2);

@@ -1,14 +1,21 @@
 "use client";
 
+import { parsePolicy, policyLabel, type CancelTier } from "@/lib/domain/cancel-policy";
+import { InfoTip } from "@/components/info-tip";
+import { confirmDialog } from "@/components/confirm-dialog";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { BadgeCheck, Link2, Mail, MessageCircle, Pencil, Phone, Plus, Trash2 } from "lucide-react";
+import { BadgeCheck, Link2, Mail, MessageCircle, Pencil, Phone, Plus, Trash2, Wallet } from "lucide-react";
 import { toast } from "sonner";
+import { movePrepaid } from "@/app/actions/finance";
 import { ActionDialog } from "@/components/action-dialog";
 import { DataTable } from "@/components/data-table";
 import { Field, NativeSelect } from "@/components/form-field";
+import { FundSelect, type FundOption } from "@/components/fund-select";
+import { MethodSelect } from "@/components/method-select";
+import { MoneyInput } from "@/components/money-input";
 import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -16,6 +23,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useRun } from "@/components/use-run";
 import {
   deleteBank, deleteContact, deleteContract, linkFreeTextSupplier, saveBank, saveContact, saveContract, saveSupplier, setSupplierStatus, verifyBank,
 } from "@/app/actions/suppliers";
@@ -26,6 +34,7 @@ import {
   type SupplierContact, type SupplierContract, type SupplierStatus, type SupplierType,
 } from "@/lib/domain/suppliers";
 import { money } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { OtherTabs, type TabNames } from "../catalog/rate-tables";
 
 export type CityOpt = { id: string; label: string };
@@ -64,6 +73,29 @@ const TAB_TYPES = new Map(SUPPLIER_TABS.map((t) => [t.key, t.types]));
 /** "Xem giá": khách sạn / tàu → danh mục giá lọc theo tên; nhà xe → biểu giá xe; còn lại → tab dịch vụ của hồ sơ */
 const priceHref = (tab: string, r: SupplierRow) =>
   tab === "transport" ? `/suppliers/${r.id}?tab=transport` : tab === "hotels" || tab === "cruises" ? `/catalog?tab=${tab}&q=${encodeURIComponent(r.name)}` : `/suppliers/${r.id}?tab=services`;
+
+/** Điện thoại: 1 NCC 1 thẻ */
+function SupplierCard({ r, showDebt }: { r: SupplierRow; showDebt: boolean }) {
+  return (
+    <div className="space-y-2">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <Link href={`/suppliers/${r.id}`} className="block truncate font-medium hover:underline">{r.name}</Link>
+          <div className="truncate text-xs text-muted-foreground">{[r.city, r.star && `${r.star} sao`, r.code].filter(Boolean).join(" · ")}</div>
+        </div>
+        {r.status !== "ACTIVE" && <span className="shrink-0"><StatusBadge s={r.status} /></span>}
+      </div>
+      {r.contact && <div className="truncate text-muted-foreground">{[r.contact, r.contactSub].filter(Boolean).join(" · ")}</div>}
+      {r.missing && <div className="text-xs text-amber-700">Thiếu {r.missing}</div>}
+      {showDebt && r.due > 0 && (
+        <div className="flex justify-between gap-3 border-t pt-2 tabular-nums">
+          <span className={cn(r.overdue > 0 && "font-medium text-rose-700")}>Còn phải trả {money(r.due)}</span>
+          {r.unverified && <span className="shrink-0 text-xs text-amber-700">TK chưa xác minh</span>}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function SuppliersTable({ rows, cities, tab, others, initialQ, showDebt = true }: { showDebt?: boolean; rows: SupplierRow[]; cities: string[]; tab: string; others: TabNames[]; initialQ?: string }) {
   const types = TAB_TYPES.get(tab) ?? [];
@@ -135,6 +167,7 @@ export function SuppliersTable({ rows, cities, tab, others, initialQ, showDebt =
       columns={showDebt ? columns : columns.filter((c) => (c as { accessorKey?: string }).accessorKey !== "due")}
       data={rows}
       rowHref={(r) => `/suppliers/${r.id}`}
+      mobileCard={(r) => <SupplierCard r={r} showDebt={showDebt} />}
       searchText={(r) => `${r.name} ${r.code} ${r.contact} ${r.contactSub} ${r.city} ${r.types.map((t) => SUPPLIER_TYPE_LABEL[t]).join(" ")}`}
       searchPlaceholder="Tìm tên, mã, SĐT…"
       initialHidden={{ type: false, status: false, star: false }}
@@ -217,13 +250,14 @@ export function SupplierDialog({ s, cities, canStatus, canCode, trigger }: { s?:
             </NativeSelect>
           </Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Số ngày" htmlFor="paymentDays" error={e.paymentDays} info="Trả sau dịch vụ: sau ngày dùng. Cuối tháng: sau ngày cuối tháng.">
+            <Field label="Số ngày" htmlFor="paymentDays" error={e.paymentDays} info="Trả trước: trước ngày dùng. Trả sau dịch vụ: sau ngày dùng xong (khách sạn: ngày trả phòng). Cuối tháng: sau ngày cuối tháng dùng xong.">
               <Input id="paymentDays" name="paymentDays" type="number" min={0} defaultValue={s?.paymentDays} />
             </Field>
             <Field label="Cọc %" htmlFor="depositPct" error={e.depositPct}>
               <Input id="depositPct" name="depositPct" type="number" min={0} max={100} step="any" defaultValue={s?.depositPct} />
             </Field>
           </div>
+          <CancelPolicyField tiers={s?.cancelPolicy} error={e.cancelPolicy} />
           <Field label="Ghi chú thanh toán" htmlFor="paymentTerms" className="sm:col-span-2"><Input id="paymentTerms" name="paymentTerms" defaultValue={s?.paymentTerms} /></Field>
           <Field label="Ghi chú" htmlFor="note" className="sm:col-span-2"><Textarea id="note" name="note" rows={2} defaultValue={s?.note} /></Field>
         </>
@@ -232,9 +266,38 @@ export function SupplierDialog({ s, cities, canStatus, canCode, trigger }: { s?:
   );
 }
 
+/** Mốc huỷ: còn dưới N ngày tới ngày dùng → mất % thành tiền */
+function CancelPolicyField({ tiers, error }: { tiers?: CancelTier[] | null; error?: string }) {
+  const [rows, setRows] = useState(() => (tiers ?? []).map((t) => ({ under: String(t.under), pct: String(t.pct) })));
+  const set = (i: number, patch: Partial<(typeof rows)[number]>) => setRows((rs) => rs.map((r, k) => (k === i ? { ...r, ...patch } : r)));
+  const value = rows.filter((r) => r.under.trim() || r.pct.trim()).map((r) => `${r.under.trim()}:${r.pct.trim().replace(",", ".")}`).join(",");
+  const parsed = parsePolicy(value);
+  return (
+    <fieldset className="space-y-2 sm:col-span-2">
+      <legend className="flex items-center gap-1 text-sm font-medium">Chính sách huỷ<InfoTip>Hộp huỷ dịch vụ tự tính phí theo mốc này: đếm ngày từ hôm huỷ tới ngày dùng, nhân % với thành tiền, sửa lại được. Để trống thì hộp huỷ điền số đã trả.</InfoTip></legend>
+      <input type="hidden" name="cancelPolicy" value={value} />
+      {rows.map((r, i) => (
+        <div key={i} className="flex items-center gap-1.5 text-sm whitespace-nowrap">
+          <span>Còn dưới</span>
+          <Input aria-label={`Số ngày, mốc ${i + 1}`} inputMode="numeric" className="h-8 w-14 px-2" value={r.under} onChange={(e) => set(i, { under: e.target.value })} />
+          <span>ngày, phí</span>
+          <Input aria-label={`Phí %, mốc ${i + 1}`} inputMode="decimal" className="h-8 w-14 px-2" value={r.pct} onChange={(e) => set(i, { pct: e.target.value })} />
+          <span>%</span>
+          <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Xoá mốc ${i + 1}`} onClick={() => setRows((rs) => rs.filter((_, k) => k !== i))}><Trash2 className="size-3.5" /></Button>
+        </div>
+      ))}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Button type="button" variant="outline" size="sm" onClick={() => setRows((rs) => [...rs, { under: "", pct: "" }])}><Plus /> Thêm mốc</Button>
+        {rows.length > 0 && <span className={cn("text-xs", "error" in parsed ? "text-amber-700" : "text-muted-foreground")}>{"error" in parsed ? parsed.error : policyLabel(parsed.tiers)}</span>}
+      </div>
+      {error && <p className="text-xs text-destructive">{error}</p>}
+    </fieldset>
+  );
+}
+
 export function StatusMenu({ id, status }: { id: string; status: SupplierStatus }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const set = (st: SupplierStatus) =>
     start(async () => {
       const r = await setSupplierStatus(id, st);
@@ -294,11 +357,43 @@ export function ContactRow({ supplierId, c, canEdit }: { supplierId: string; c: 
       {c.email && <Button asChild variant="outline" size="sm"><a href={`mailto:${c.email}`}><Mail /> Email</a></Button>}
       {canEdit && <ContactDialog supplierId={supplierId} c={c} />}
       {canEdit && (
-        <Button variant="ghost" size="icon" aria-label={`Xoá ${c.name}`} onClick={async () => { if (confirm(`Xoá liên hệ ${c.name}?`)) { await deleteContact(supplierId, c.id); router.refresh(); } }}>
+        <Button variant="ghost" size="icon" aria-label={`Xoá ${c.name}`} onClick={async () => { if (await confirmDialog(`Xoá liên hệ ${c.name}?`, "Xoá")) { await deleteContact(supplierId, c.id); router.refresh(); } }}>
           <Trash2 />
         </Button>
       )}
     </div>
+  );
+}
+
+// ---------------- Trả trước ----------------
+
+/** Nạp tiền trả trước cho NCC, hoặc ghi NCC chuyển trả lại phần chưa dùng */
+export function PrepaidDialog({ supplierId, name, balance, funds, methods, today }: { supplierId: string; name: string; balance: number; funds?: FundOption[]; methods: string[]; today: string }) {
+  const [dir, setDir] = useState<"IN" | "OUT">("IN");
+  return (
+    <ActionDialog
+      trigger={<Button size="sm" variant="outline"><Wallet /> Trả trước</Button>}
+      title="Trả trước NCC"
+      description={`${name} · đang còn ${money(balance)}đ`}
+      info="Chuyển từ quỹ công ty sang tiền để ở NCC — chưa phải chi phí. Chi phí tính ở dịch vụ khi trả bằng quỹ Trả trước."
+      action={movePrepaid.bind(null, supplierId)}
+      successMessage="Đã ghi"
+      formClassName="sm:grid-cols-2"
+    >
+      {(e) => (
+        <>
+          <Field label="Loại" htmlFor="direction">
+            <NativeSelect id="direction" name="direction" value={dir} onChange={(ev) => setDir(ev.target.value as "IN" | "OUT")}><option value="IN">Nạp trả trước</option>{balance > 0.5 && <option value="OUT">NCC trả lại</option>}</NativeSelect>
+          </Field>
+          <Field label="Số tiền (VND)" htmlFor="amount" error={e.amount}><MoneyInput id="amount" name="amount" /></Field>
+          <Field label="Ngày" htmlFor="date" error={e.date}><Input id="date" name="date" type="date" defaultValue={today} max={today} /></Field>
+          <FundSelect funds={funds} label={dir === "IN" ? "Từ quỹ" : "Vào quỹ"} required />
+          {e.accountId && <p className="text-sm text-destructive sm:col-span-2">{e.accountId}</p>}
+          <Field label="Phương thức" htmlFor="method"><MethodSelect methods={methods} /></Field>
+          <Field label="Nội dung" htmlFor="note"><Input id="note" name="note" /></Field>
+        </>
+      )}
+    </ActionDialog>
   );
 }
 
@@ -314,6 +409,8 @@ export interface BankView {
   isDefault: boolean;
   note?: string;
   verified?: string;
+  /** Người đang xem xác minh được (không phải người vừa nhập) */
+  canVerify: boolean;
 }
 
 export function BankDialog({ supplierId, b }: { supplierId: string; b?: BankView }) {
@@ -342,16 +439,17 @@ export function BankDialog({ supplierId, b }: { supplierId: string; b?: BankView
 
 export function BankActions({ supplierId, b }: { supplierId: string; b: BankView }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <>
-      {!b.verified && (
-        <Button size="sm" variant="outline" disabled={pending} onClick={() => start(async () => { const r = await verifyBank(supplierId, b.id); if (r.error) toast.error(r.error); else { toast.success("Đã xác minh"); router.refresh(); } })}>
+      {!b.verified && !b.canVerify && <span className="text-xs text-muted-foreground">Chờ người khác xác minh</span>}
+      {!b.verified && b.canVerify && (
+        <Button size="sm" variant="outline" disabled={pending} onClick={() => start(async () => { const r = await verifyBank(supplierId, b.id, b.accountNo); if (r.error) toast.error(r.error); else { toast.success("Đã xác minh"); router.refresh(); } })}>
           <BadgeCheck /> Xác minh
         </Button>
       )}
       <BankDialog supplierId={supplierId} b={b} />
-      <Button variant="ghost" size="icon" aria-label="Xoá tài khoản" onClick={async () => { if (confirm("Xoá tài khoản ngân hàng này?")) { await deleteBank(supplierId, b.id); router.refresh(); } }}><Trash2 /></Button>
+      <Button variant="ghost" size="icon" aria-label="Xoá tài khoản" onClick={async () => { if (await confirmDialog("Xoá tài khoản ngân hàng này?", "Xoá")) { await deleteBank(supplierId, b.id); router.refresh(); } }}><Trash2 /></Button>
     </>
   );
 }
@@ -387,7 +485,7 @@ export function ContractDialog({ supplierId, c }: { supplierId: string; c?: Supp
 export function DeleteContractButton({ supplierId, c }: { supplierId: string; c: SupplierContract }) {
   const router = useRouter();
   return (
-    <Button variant="ghost" size="icon" aria-label={`Xoá hợp đồng ${c.code}`} onClick={async () => { if (confirm(`Xoá hợp đồng ${c.code}?`)) { await deleteContract(supplierId, c.id); router.refresh(); } }}>
+    <Button variant="ghost" size="icon" aria-label={`Xoá hợp đồng ${c.code}`} onClick={async () => { if (await confirmDialog(`Xoá hợp đồng ${c.code}?`, "Xoá")) { await deleteContract(supplierId, c.id); router.refresh(); } }}>
       <Trash2 />
     </Button>
   );
@@ -399,7 +497,7 @@ export interface FreeTextRow { name: string; services: number; bookings: number;
 
 export function FreeTextLinker({ rows, suppliers }: { rows: FreeTextRow[]; suppliers: { id: string; label: string }[] }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const [pick, setPick] = useState<Record<string, string>>(() => Object.fromEntries(rows.map((r) => [r.name, r.suggestId ?? ""])));
   const run = (r: FreeTextRow) =>
     start(async () => {

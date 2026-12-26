@@ -1,7 +1,8 @@
 import {
-  BOOKING_STATUS_LABEL, OPS_STATUS_LABEL, REQUEST_STATUS_LABEL, SERVICE_STATUS_LABEL,
+  OPS_STATUS_LABEL, REQUEST_STATUS_LABEL, SERVICE_STATUS_LABEL,
 } from "@/lib/domain/labels";
-import type { BookingStatus, OpsStatus, RequestStatus, ServiceStatus } from "@/lib/domain/types";
+import { HOLD_REQUEST_LABEL } from "@/lib/domain/booking-state";
+import type { OpsStatus, RequestStatus, ServiceStatus } from "@/lib/domain/types";
 import { Pill, type PillTone } from "@/components/lean";
 
 // UI-REDESIGN: trạng thái = Pill (chấm + chữ trên nền nhạt)
@@ -12,12 +13,11 @@ export function ToneBadge({ t, children, className }: { t: Tone; children: React
 }
 
 const REQ: Record<RequestStatus, Tone> = { NEW: "blue", CONTACTED: "violet", QUOTED: "amber", FOLLOW_UP: "amber", WON: "green", LOST: "gray" };
-const BKG: Record<BookingStatus, Tone> = { PENDING: "amber", RECEIVED: "blue", DONE: "green", CANCELLED: "gray" };
 const OPS: Record<OpsStatus, Tone> = { NOT_SENT: "gray", IN_PROGRESS: "amber", COMPLETED: "green" };
 const SVC: Record<ServiceStatus, Tone> = { PENDING: "amber", REQUESTED: "blue", ON_HOLD: "violet", WAITLIST: "amber", BOOKED: "green", DECLINED: "red", CANCELLED: "gray" };
 
-export const RequestStatusBadge = ({ s }: { s: RequestStatus }) => <ToneBadge t={REQ[s]}>{REQUEST_STATUS_LABEL[s]}</ToneBadge>;
-export const BookingStatusBadge = ({ s }: { s: BookingStatus }) => <ToneBadge t={BKG[s]}>{BOOKING_STATUS_LABEL[s]}</ToneBadge>;
+/** `hold`: request có booking đang giữ chỗ */
+export const RequestStatusBadge = ({ s, hold }: { s: RequestStatus; hold?: boolean }) => <ToneBadge t={hold ? "amber" : REQ[s]}>{hold ? HOLD_REQUEST_LABEL : REQUEST_STATUS_LABEL[s]}</ToneBadge>;
 export const OpsStatusBadge = ({ s }: { s: OpsStatus }) => <ToneBadge t={OPS[s]}>{OPS_STATUS_LABEL[s]}</ToneBadge>;
 export const ServiceStatusBadge = ({ s }: { s: ServiceStatus }) => <ToneBadge t={SVC[s]}>{SERVICE_STATUS_LABEL[s]}</ToneBadge>;
 

@@ -15,11 +15,12 @@ import { configSnippets } from "@/lib/mcp/config";
 import { isAdmin } from "@/lib/rbac";
 import { impersonation, requireUser } from "@/lib/session";
 import { ClaimTokenButton, CopyBlock, IssueTokenForm, RevokeButton } from "./token-ui";
+import { fmtDateTime } from "@/lib/domain/dates";
 
 export const metadata = { title: "Kết nối AI" };
 export const dynamic = "force-dynamic";
 
-const fmtTs = (iso: string | null) => (iso ? new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short" }) : "—");
+const fmtTs = (iso: string | null) => (iso ? fmtDateTime(iso) : "—");
 
 /** Kết nối AI (MCP): kết nối OAuth (Claude / ChatGPT) + token Quản trị cấp — docs/MCP.md */
 export default async function AiConnectPage() {

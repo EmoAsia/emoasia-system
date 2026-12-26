@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffForm, diffSummary, formItemFromService, planFormFromQuote, planOpsSync, snapshotOf, type FormItem, type FormSnap } from "@/lib/domain/booking-form";
+import { diffForm, diffQuoteVsSent, diffSummary, formItemFromService, otherService, planFormFromQuote, planOpsSync, snapshotOf, type FormItem, type FormSnap } from "@/lib/domain/booking-form";
 import type { OpsService } from "@/lib/domain/types";
 
 const item = (id: string, x: Partial<FormItem> = {}): FormItem => ({
@@ -62,8 +62,8 @@ describe("Booking form — áp lên Phiếu điều tour", () => {
     expect(p.remove).toEqual([]);
   });
 
-  it("gửi lần đầu: so với dòng phiếu sinh lúc chốt, bỏ qua ghi chú giá NCC tự thêm", () => {
-    const p = planOpsSync([snap("a", { note: "view biển" })], undefined, [svc("s1", "a", { note: "view biển · Giá NCC 50 USD" })], 1);
+  it("gửi lần đầu: so với dòng phiếu sinh lúc chốt", () => {
+    const p = planOpsSync([snap("a", { note: "view biển" })], undefined, [svc("s1", "a", { note: "view biển" })], 1);
     expect(p.update).toEqual([]);
     const p2 = planOpsSync([snap("a", { quantity: 6 })], undefined, [svc("s1", "a")], 1);
     expect(p2.update).toEqual([{ id: "s1", patch: { quantity: 6 } }]);
@@ -92,8 +92,28 @@ describe("Booking form — đổi revision chính", () => {
     expect(p.remove).toEqual(["b"]);
   });
 
-  it("dòng từ phiếu → dòng Booking form không có ghi chú giá", () => {
-    expect(formItemFromService({ ...svc("s", "a"), note: "Giá NCC 1,200 USD" }, 3)).toMatchObject({ note: undefined, sort: 3 });
+  it("thêm 1 ngày giữa tour: các dòng phía sau đổi ngày, không bỏ hết rồi thêm lại", () => {
+    const row = (d: string, name = "KS A") => ({ category: "HOTEL" as const, description: name, quantity: 1, date: d, checkOut: undefined });
+    const cur = [item("a", { ...row("2027-03-01"), quoteLineId: "q1" }), item("b", { ...row("2027-03-03", "KS B"), quoteLineId: "q2" }), item("c", { ...row("2027-03-05"), quoteLineId: "q3" })];
+    const p = planFormFromQuote(cur, [row("2027-03-01"), row("2027-03-02", "KS mới"), row("2027-03-04", "KS B"), row("2027-03-06")].map((x, i) => ({ ...x, quoteLineId: `n${i}` })));
+    expect(p.update).toEqual([
+      { id: "a", patch: { quoteLineId: "n0" } }, { id: "b", patch: { date: "2027-03-04", quoteLineId: "n2" } }, { id: "c", patch: { date: "2027-03-06", quoteLineId: "n3" } },
+    ]);
+    expect(p.add.map((x) => x.description)).toEqual(["KS mới"]);
+    expect(p.remove).toEqual([]);
+  });
+
+  it("giờ sales ghi thêm không bị báo giá xoá, cũng không tính là khác bản đã gửi", () => {
+    const { sort: _s, ...row } = formItemFromService({ ...svc("s", "a"), quoteLineId: "n1" }, 0);
+    expect(planFormFromQuote([item("a", { quoteLineId: "l1", startTime: "08:30" })], [row]).update).toEqual([{ id: "a", patch: { quoteLineId: "n1" } }]);
+    expect(diffQuoteVsSent([snap("a", { startTime: "08:30" })], [row])!.kinds).toEqual(["SAME"]);
+  });
+  it("đổi hẳn dịch vụ khác: khác loại / tên; sửa hoa thường, dấu, khoảng trắng thì không", () => {
+    const old = { category: "HOTEL" as const, description: "Khách sạn  Hoa Sen" };
+    expect(otherService(old, { description: "khach san hoa sen" })).toBe(false);
+    expect(otherService(old, { date: "2027-03-02", quantity: 3 })).toBe(false);
+    expect(otherService(old, { description: "Khách sạn Hoa Sen 2" })).toBe(true);
+    expect(otherService(old, { category: "TRANSPORT" })).toBe(true);
   });
 });
 

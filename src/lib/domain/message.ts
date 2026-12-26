@@ -1,3 +1,5 @@
+import { fmtInv } from "./invoice";
+
 /** Ngày kiểu tiếng Anh cho tin gửi khách: "20 Jan 2027" */
 const enDate = (iso: string) =>
   new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
@@ -33,9 +35,8 @@ export const MESSAGE_VARS: { key: string; label: string }[] = [
   { key: "customer", label: "Tên khách đầy đủ" },
   { key: "sales", label: "Tên sales phụ trách" },
   { key: "booking_no", label: "Số booking (gửi khách)" },
-  { key: "code", label: "Code tour (nội bộ)" },
   { key: "start_date", label: "Ngày bắt đầu" },
-  { key: "end_date", label: "Ngày kết thúc" },
+  { key: "end_date", label: "Ngày về" },
   { key: "pax", label: "Số khách" },
   { key: "days", label: "Số ngày" },
   { key: "total", label: "Tổng giá" },
@@ -43,11 +44,17 @@ export const MESSAGE_VARS: { key: string; label: string }[] = [
   { key: "balance", label: "Còn phải thu" },
   { key: "next_due_amount", label: "Số tiền đợt kế tiếp" },
   { key: "next_due_date", label: "Hạn đợt kế tiếp" },
+  { key: "invoice_link", label: "Link invoice" },
   { key: "program_link", label: "Link chương trình (báo giá)" },
+  { key: "voucher_link", label: "Link xác nhận cuối" },
   { key: "price_per_pax", label: "Giá / khách (báo giá)" },
   { key: "valid_until", label: "Hạn báo giá" },
   { key: "revision", label: "Số bản báo giá (RV)" },
 ];
+
+/** Mẫu tin chỉ dùng được khi đã có booking (số booking, tiền, đợt thanh toán; hoặc gợi ý cho giai đoạn sau chốt) */
+export const needsBooking = (t: Pick<MessageTemplate, "stage" | "body">): boolean =>
+  (!!t.stage && t.stage !== "LEAD" && t.stage !== "QUOTE") || /\{\{\s*(booking_no|voucher_link|total|paid|balance|next_due_amount|next_due_date|invoice_link)\s*\}\}/i.test(t.body);
 
 /** Tên gọi: bỏ danh xưng, lấy từ đầu tiên ("Ms. Alice Walker" → "Alice") */
 export function firstName(name: string): string {
@@ -58,49 +65,57 @@ export function firstName(name: string): string {
 
 /** Số tiền VND hiện cho khách theo tiền tệ booking: booking USD → USD theo tỷ giá của booking (db/0150) */
 export const customerMoney = (vnd: number, b: { currency?: "VND" | "USD"; fxRate?: number }) =>
-  b.currency === "USD" ? `${Math.round(vnd / (b.fxRate || 1)).toLocaleString("en-US")} USD` : `${Math.round(vnd).toLocaleString("en-US")} VND`;
+  b.currency === "USD" ? fmtInv("USD", Math.round(vnd / (b.fxRate || 1))) : fmtInv("VND", vnd);
 
 export interface MessageContext {
   customer: string;
   sales?: string;
   bookingNo?: string;
-  code?: string;
   startDate?: string;
   endDate?: string;
-  pax?: number;
+  /** Số khách, có thể là khoảng "4–6" */
+  pax?: number | string;
   days?: number;
-  /** Số tiền (VND) — booking tính bằng USD thì hiện USD theo tỷ giá của booking (db/0150) */
-  total?: number;
-  paid?: number;
-  nextDue?: { amount: number; dueDate: string };
+  /** Số tiền: số VND (booking tính bằng USD thì hiện USD theo tỷ giá của booking — db/0150), hoặc chữ đã định dạng theo invoice */
+  total?: number | string;
+  /** Đã thu / còn phải thu quy theo tỷ giá booking (BookingFinance.credited / receivable) */
+  paid?: number | string;
+  balance?: number | string;
+  nextDue?: { amount: string; dueDate: string };
+  invoiceLink?: string;
   currency?: "VND" | "USD";
   fxRate?: number;
   /** Gửi báo giá: link chương trình, giá / khách đã định dạng, hạn báo giá, số RV */
   programLink?: string;
+  /** Link xác nhận cuối (/v/…) của booking */
+  voucherLink?: string;
   pricePerPax?: string;
   validUntil?: string;
   revision?: number;
 }
 
 export function messageVars(c: MessageContext): Record<string, string> {
-  const balance = c.total !== undefined ? c.total - (c.paid ?? 0) : undefined;
-  const vnd = (n: number) => customerMoney(n, c);
+  const amount = (n?: number | string) => (typeof n === "number" ? customerMoney(n, c) : n ?? "");
+  const balance = amount(c.balance ?? (typeof c.total === "number" ? c.total - Number(c.paid ?? 0) : undefined));
   return {
     first_name: firstName(c.customer),
     customer: c.customer,
     sales: c.sales ?? "EmoAsia Travel",
     booking_no: c.bookingNo ?? "",
-    code: c.code ?? "",
+    // Code tour chỉ dùng nội bộ: mẫu cũ còn {{code}} thì ra số booking
+    code: c.bookingNo ?? "",
     start_date: c.startDate ? enDate(c.startDate) : "",
     end_date: c.endDate ? enDate(c.endDate) : "",
     pax: c.pax ? String(c.pax) : "",
     days: c.days ? String(c.days) : "",
-    total: c.total !== undefined ? vnd(c.total) : "",
-    paid: c.paid !== undefined ? vnd(c.paid) : "",
-    balance: balance !== undefined ? vnd(balance) : "",
-    next_due_amount: c.nextDue ? vnd(c.nextDue.amount) : balance !== undefined ? vnd(balance) : "",
+    total: amount(c.total),
+    paid: amount(c.paid),
+    balance,
+    next_due_amount: c.nextDue?.amount ?? balance,
     next_due_date: c.nextDue ? enDate(c.nextDue.dueDate) : "",
+    invoice_link: c.invoiceLink ?? "",
     program_link: c.programLink ?? "",
+    voucher_link: c.voucherLink ?? "",
     price_per_pax: c.pricePerPax ?? "",
     valid_until: c.validUntil ? enDate(c.validUntil) : "",
     revision: c.revision ? String(c.revision) : "",
@@ -113,6 +128,18 @@ export function renderTemplate(text: string, vars: Record<string, string>): stri
     const k = x.toLowerCase();
     return vars[k] ? vars[k] : `[${k}]`;
   });
+}
+
+/** Nhãn các chỗ còn trống "[next_due_date]" trong tin đã soạn (biến không có dữ liệu mà chưa điền tay) */
+export function unfilledVars(text: string): string[] {
+  const label = new Map([...MESSAGE_VARS.map((v) => [v.key, v.label] as const), ["code", "Số booking (gửi khách)"] as const]);
+  return [...new Set([...text.matchAll(/\[([a-z_]+)\]/g)].flatMap((m) => label.get(m[1]) ?? []))];
+}
+
+/** Biến lạ trong mẫu tin ({{gõ sai}}) — lưu lại thì khách nhận chữ trong ngoặc */
+export function unknownVars(text: string): string[] {
+  const keys = new Set(MESSAGE_VARS.map((v) => v.key));
+  return [...new Set([...text.matchAll(/\{\{\s*([^{}]*?)\s*\}\}/g)].map((m) => m[1]).filter((k) => !keys.has(k.toLowerCase())))];
 }
 
 /** Chèn link trước lời chào cuối ("Best regards…") nếu có, không thì thêm vào cuối */

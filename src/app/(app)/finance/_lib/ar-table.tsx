@@ -30,13 +30,17 @@ export function arRowsOf(ar: Receivable[]): { rows: ArRow[]; byBucket: Map<Aging
   return { rows, byBucket, total: ar.reduce((t, x) => t + x.amount, 0) };
 }
 
+/** Vài năm dữ liệu là vài trăm dòng: hiện trước phần cần đòi */
+const AR_SHOWN = 50;
+
 /** Bảng công nợ phải thu (tuổi nợ theo booking) */
-export function ArTable({ rows, byBucket, total, users, bookings }: { rows: ArRow[]; byBucket: Map<AgingBucket, number>; total: number; users: Map<string, User>; bookings: Map<string, Booking> }) {
+export function ArTable({ rows, byBucket, total, users, bookings, moreHref }: { /** Có thì chỉ hiện các booking quá hạn lâu nhất, phần còn lại mở bằng link này */ moreHref?: string; rows: ArRow[]; byBucket: Map<AgingBucket, number>; total: number; users: Map<string, User>; bookings: Map<string, Booking> }) {
+  const shown = moreHref ? rows.slice(0, AR_SHOWN) : rows, rest = rows.slice(shown.length);
   return (
     <>
-            <div className="grid gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
               {AGING_BUCKETS.map((k) => (
-                <div key={k} className="rounded-lg border p-3">
+                <div key={k} className="rounded-lg border bg-card p-3">
                   <div className="text-xs text-muted-foreground">{AGING_LABEL[k]}</div>
                   <div className={cn("text-lg font-semibold tabular-nums", k !== "CURRENT" && byBucket.get(k)! > 0 && "text-rose-700")}>{money(byBucket.get(k))}</div>
                   <div className="mt-1 h-1.5 rounded bg-muted"><div className={cn("h-full rounded", k === "CURRENT" ? "bg-muted-foreground/40" : "bg-rose-500")} style={{ width: `${total ? (byBucket.get(k)! / total) * 100 : 0}%` }} /></div>
@@ -49,26 +53,26 @@ export function ArTable({ rows, byBucket, total, users, bookings }: { rows: ArRo
                   <TableHeader>
                     <TableRow>
                       <TableHead className="pl-4">Booking</TableHead>
-                      <TableHead>Sales</TableHead>
-                      <TableHead>Các đợt còn thu</TableHead>
+                      <TableHead className="hidden sm:table-cell">Sales</TableHead>
+                      <TableHead className="hidden sm:table-cell">Các đợt còn thu</TableHead>
                       <TableHead className="text-right">Còn phải thu</TableHead>
                       <TableHead className="pr-4 text-right">Tuổi nợ</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {rows.map((r) => {
+                    {shown.map((r) => {
                       const b = bookings.get(r.id)!;
                       const worst = r.xs.find((x) => x.daysOverdue === r.worst)!;
                       return (
                         <TableRow key={r.id}>
-                          <TableCell className="pl-4">
+                          <TableCell className="pl-4 whitespace-normal">
                             <Link href={bookingUrl({ id: r.id })} className="font-medium hover:underline">{b.customerName}</Link>
-                            <div className="font-mono text-xs text-muted-foreground">{b.code} · đi {fmtDate(b.startDate)}</div>
+                            <div className="font-mono text-xs text-muted-foreground">{b.bookingNo} · đến {fmtDate(b.startDate)}</div>
                           </TableCell>
-                          <TableCell>{users.get(b.salesId)?.name}</TableCell>
-                          <TableCell className="text-xs">
+                          <TableCell className="hidden sm:table-cell">{users.get(b.salesId)?.name}</TableCell>
+                          <TableCell className="hidden text-xs sm:table-cell">
                             {r.xs.map((x) => (
-                              <div key={x.label + x.dueDate}>{x.label}: {money(x.amount)} · hạn {fmtDate(x.dueDate)}</div>
+                              <div key={x.label + x.dueDate}>{x.label}: {money(x.amount)} · hạn {fmtDate(x.dueDate)}{x.waiting && <span className="text-amber-700"> · chờ xác nhận tiền về</span>}</div>
                             ))}
                           </TableCell>
                           <TableCell className="text-right font-medium tabular-nums">{money(r.total)}</TableCell>
@@ -78,11 +82,13 @@ export function ArTable({ rows, byBucket, total, users, bookings }: { rows: ArRo
                         </TableRow>
                       );
                     })}
+                    {rest.length > 0 && <TableRow><TableCell colSpan={5} className="pl-4"><Link href={moreHref!} scroll={false} className="font-medium text-primary hover:underline">Xem thêm {rest.length} booking</Link> <span className="text-muted-foreground tabular-nums">· {money(rest.reduce((t, r) => t + r.total, 0))}</span></TableCell></TableRow>}
                     {rows.length === 0 && <TableRow><TableCell colSpan={5} className="py-8 text-center text-muted-foreground">Không có công nợ</TableCell></TableRow>}
                   </TableBody>
                   <TableFooter>
                     <TableRow>
-                      <TableCell colSpan={3} className="pl-4">Tổng</TableCell>
+                      <TableCell className="pl-4">Tổng</TableCell>
+                      <TableCell colSpan={2} className="hidden sm:table-cell" />
                       <TableCell className="text-right tabular-nums">{money(total)}</TableCell>
                       <TableCell />
                     </TableRow>

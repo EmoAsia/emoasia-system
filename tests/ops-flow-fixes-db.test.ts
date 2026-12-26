@@ -6,6 +6,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 vi.mock("next/headers", () => ({ headers: async () => new Map([["host", "localhost:3000"]]), cookies: async () => ({ get: () => undefined }) }));
 vi.mock("next/navigation", () => ({ redirect: (u: string) => { throw new Error(`REDIRECT ${u}`); }, notFound: () => { throw new Error("404"); } }));
 import * as F from "@/app/actions/booking-form";
+import * as C from "@/app/actions/booking-cancel";
 import * as B from "@/app/actions/bookings";
 import * as O from "@/app/actions/ops";
 import * as P from "@/app/actions/ops-pending";
@@ -16,6 +17,7 @@ import { sql } from "@/lib/data/sql";
 import { addDays } from "@/lib/domain/dates";
 import { selectableSupplier } from "@/lib/domain/suppliers";
 import { actAs } from "@/lib/session";
+import { dbq } from "./db-quotes";
 
 type Row = { id: string; d: string; date: string; co: string; qty: number; st: string; pa: string | null; sn: string | null; br: string | null };
 let admin = "", opsU = "", salesU = "", supA = "", supB = "", guides: { id: string; name: string }[] = [];
@@ -92,7 +94,7 @@ describe("dời ngày tour", () => {
 
   it("booking từ báo giá: dời rồi Gửi cập nhật từ Tính giá không nhân đôi dịch vụ, không mất NCC", async () => {
     await q(`UPDATE app.setting SET value = jsonb_set(value, '{features}', coalesce(value->'features', '{}'::jsonb) || '{"quotes": true}') WHERE id = 1`);
-    const d = await db();
+    const d = await dbq();
     let tried = 0;
     for (const b of d.bookings.filter((x) => x.acceptedQuoteId && x.opsStatus === "IN_PROGRESS" && x.status !== "CANCELLED")) {
       const live = async () => (await svcs(b.id)).filter((x) => x.st !== "CANCELLED");
@@ -109,13 +111,14 @@ describe("dời ngày tour", () => {
     expect(tried).toBeGreaterThan(0);
   }, 60_000);
 
-  it("sales đổi ngày đến trước khi gửi điều hành: dịch vụ đã soạn dời theo và có báo", async () => {
-    const b = await mk(); await add(b); await add(b, { description: "Đêm trước tour" });
+  it("sales đổi ngày đến trước khi gửi điều hành: dịch vụ đã soạn (cả đêm trước tour) dời theo; dòng đã nhập đúng ngày mới giữ nguyên", async () => {
+    const b = await mk(); await add(b); await add(b, { description: "Đêm trước tour" }); await add(b, { description: "Nhập sẵn ngày mới" });
     await q("UPDATE app.booking_form_item SET date = '2027-03-08', check_out = '2027-03-10' WHERE booking_id = $1 AND description = 'Đêm trước tour'", [b]);
+    await q("UPDATE app.booking_form_item SET date = '2027-04-12', check_out = '2027-04-13' WHERE booking_id = $1 AND description = 'Nhập sẵn ngày mới'", [b]);
     const bk = (await getBooking(b))!;
     const r = await as(() => B.updateBooking(b, {}, fd({ code: bk.code, customerName: "Khach", startDate: "2027-04-10", endDate: "2027-04-15", closedAt: "2027-01-01", adults: "2", children: "0", landTourVN: "0", landTourIntl: "0", airfare: "0" })));
-    expect(r.notice).toContain("Đã dời 1 dịch vụ");
-    expect((await items(b)).map((x) => x.date).sort()).toEqual(["2027-03-08", "2027-04-10"]);
+    expect(r.notice).toContain("Dời 2 dịch vụ +31 ngày");
+    expect((await items(b)).map((x) => x.date).sort()).toEqual(["2027-04-08", "2027-04-10", "2027-04-12"]);
   });
 });
 
@@ -163,7 +166,7 @@ describe("phiếu điều tour", () => {
     const free = async () => (await as(async () => R.assignResource(await mk({ ops_status: "IN_PROGRESS" }), {}, fd({ resourceId: guides[1].id, dateFrom: "2027-03-13", dateTo: "2027-03-13", note: "" })))).warning;
     expect(await free()).toContain("trùng ngày");
     await q("DELETE FROM app.resource_assignment WHERE booking_id <> $1 AND resource_id = $2", [b, guides[1].id]);
-    await as(() => B.setBookingStatus(b, {}, fd({ status: "CANCELLED" })));
+    await as(() => C.cancelBooking(b, {}, fd({ reason: "PLAN", fee: "0" })));
     expect(await free()).toBeUndefined();
   });
 
@@ -189,8 +192,18 @@ describe("phiếu điều tour", () => {
 
   it("khôi phục booking huỷ mà code đã cấp cho booking khác: báo lỗi rõ, không vỡ trang", async () => {
     const b = await mk({ code: "SAMECODE" });
-    await as(() => B.setBookingStatus(b, {}, fd({ status: "CANCELLED" })));
+    await as(() => C.cancelBooking(b, {}, fd({ reason: "PLAN", fee: "0" })));
     await mk({ code: "SAMECODE" });
-    expect((await as(() => B.setBookingStatus(b, {}, fd({ status: "PENDING" })))).error).toContain("SAMECODE");
+    expect((await as(() => C.restoreBooking(b))).error).toContain("SAMECODE");
   });
+});
+
+it("nhật ký điều hành: việc app tự ghi tách khỏi ghi chú người viết", async () => {
+  const b = await mk({ ops_status: "NOT_SENT" });
+  await send(b);
+  expect(await as(() => B.addOpsLog(b, {}, fd({ content: "Khách xin đón sớm" })))).toMatchObject({ ok: true });
+  const logs = (await db()).opsLogs.filter((l) => l.bookingId === b);
+  expect(logs.filter((l) => l.manual).map((l) => l.content)).toEqual(["Khách xin đón sớm"]);
+  expect(logs.some((l) => !l.manual && /gửi điều hành/i.test(l.content))).toBe(true);
+  expect(typeof logs[0].createdAt).toBe("string");
 });

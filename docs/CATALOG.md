@@ -75,7 +75,7 @@ Phiếu gửi NCC (`supplier_request`) gửi tới người liên hệ `RESERVAT
 
 `supplier_id`, `bank_name`, `account_no`, `account_name`, `branch`, `currency`, `is_default`, `verified_by_id`, `verified_at`.
 - Chỉ Kế toán / Quản lý / Quản trị xem đầy đủ và sửa; vai trò khác thấy số đã che (`****1234`).
-- Mỗi lần thêm / sửa: ghi `audit_log`, bỏ trạng thái đã xác minh, báo Kế toán. Trả NCC vào tài khoản chưa xác minh → cảnh báo.
+- Mỗi lần thêm / đổi số, ngân hàng, chủ tài khoản: ghi `audit_log`, bỏ trạng thái đã xác minh, báo Kế toán + Quản lý. Người vừa nhập không tự xác minh (`entered_by_id`, `canVerifySupplierBank`), trừ Quản lý / Quản trị. Trả NCC vào tài khoản chưa xác minh → cảnh báo.
 
 ### 3.4 `supplier_contract` — Hợp đồng / bảng giá NCC
 
@@ -114,8 +114,8 @@ Giữ bảng, thêm cột:
 |---|---|
 | `supplier_id` | Trống = **giá chuẩn**; có = **giá NCC** |
 | `contract_id` | Hợp đồng nguồn của giá NCC |
-| `currency` | `VND` (mặc định) / `USD` — báo giá quy đổi theo tỉ giá của báo giá rồi chụp lại |
-| `pax_type` | `ALL` · `ADULT` · `CHILD` · `INFANT` — vé, tour ghép có giá trẻ em |
+| `currency` | `VND` (mặc định) / `USD` — báo giá quy đổi theo tỷ giá của báo giá rồi chụp lại |
+| `pax_type` | `ALL` · `ADULT` (dòng cũ có thể là `CHILD` · `INFANT`: chỉ lưu, không dùng tính tiền — giá trẻ em theo % của báo giá, form chỉ còn Mọi khách / Người lớn) |
 | `vat_included` | `TRUE` / `FALSE` / trống (chưa rõ) |
 
 Giữ nguyên: mùa (`NORMAL` / `PEAK` / `TET`), hiệu lực từ–đến, loại ngày, khoảng khách, giá, ghi chú.
@@ -252,7 +252,7 @@ Tài khoản ngân hàng NCC (nhập & xác minh trong app), guide / tài xế (
 | Quản trị, Quản lý | ✓ | ✓ | ✓ | ✓ sửa + xác minh | ✓ | ✓ | ✓ |
 | Ops Manager | ✓ | ✓ | ✓ | xem (che số) | xem | ✓ | xuất |
 | Ops | ✓ | ✓ | ✓ | xem (che số) | xem | xem | — |
-| Kế toán | ✓ | — | — | ✓ sửa + xác minh | xem | xem | xuất |
+| Kế toán | ✓ | — | — | ✓ sửa + xác minh số người khác nhập | xem | xem | xuất |
 | Sales Manager, Sales | ✓ (không ngân hàng) | — | — | — | xem | xem | — |
 | Marketing, User | — | — | — | — | — | — | — |
 
@@ -263,7 +263,7 @@ Mọi kiểm tra ở server (`src/lib/rbac.ts`: thêm `canEditSupplierRates`, `c
 | GĐ | Nội dung | Migration |
 |---|---|---|
 | **1. NCC chuẩn** | Cột mới của `supplier` + `supplier_contact` / `supplier_bank_account` / `supplier_contract`; chép dữ liệu cột cũ sang; trang `/suppliers` + chi tiết; Tạo NCC nhanh; bắt buộc `supplier_id` khi xác nhận dịch vụ / trả NCC; công cụ **gộp tên NCC gõ tay** (xem trước, ghi `audit_log`) | `0121_supplier_master.sql` — **xong** |
-| **2. Dịch vụ & giá NCC** | `product.code / service_code / option_label / name_en / vehicle_seats`; `supplier_product`; cột mới `product_price`; `priceFor` theo NCC + loại khách + tiền tệ; tab Giá NCC; tự điền NCC + giá khi tạo phiếu điều tour; `groupProducts` theo `service_code`; khách sạn theo hạng phòng trong báo giá | `0122_catalog_rates.sql` — **xong** (thẻ *Nhà cung cấp* ở trang dịch vụ; tab *Dịch vụ & giá* ở hồ sơ NCC sửa giá ngay trong bảng — quyền Ops Manager / Quản lý; bản chốt báo giá → phiếu điều tour chọn NCC mặc định + giá NCC, USD đổi theo tỉ giá, không có giá NCC thì giữ giá vốn báo giá) |
+| **2. Dịch vụ & giá NCC** | `product.code / service_code / option_label / name_en / vehicle_seats`; `supplier_product`; cột mới `product_price`; `priceFor` theo NCC + loại khách + tiền tệ; tab Giá NCC; tự điền NCC + giá khi tạo phiếu điều tour; `groupProducts` theo `service_code`; khách sạn theo hạng phòng trong báo giá | `0122_catalog_rates.sql` — **xong** (thẻ *Nhà cung cấp* ở trang dịch vụ; tab *Dịch vụ & giá* ở hồ sơ NCC sửa giá ngay trong bảng — quyền Ops Manager / Quản lý; bản chốt báo giá → phiếu điều tour chọn NCC mặc định + giá NCC, USD đổi theo tỷ giá, không có giá NCC thì giữ giá vốn báo giá) |
 | **3. Import / xuất theo mẫu** | `import_batch`; đọc `.xlsx` (thêm thư viện đọc Excel); chạy thử / bảng chênh lệch / nhập; Tải mẫu + Xuất dữ liệu; bỏ hai bộ import cũ (`SHEET-NCC`, `SHEET-GIA`). Production đang là môi trường thử → **làm sạch danh mục thử rồi nhập lại theo mẫu** (sẽ liệt kê số dòng sẽ xoá và xin xác nhận trước) | `0123_import_batch.sql` — **xong** (trang `/catalog/import`: Tải mẫu / Xuất dữ liệu `/api/catalog/template[?data=1]`, chạy thử → nhập; code `src/lib/import/catalog-template.ts` (thuần, test `tests/catalog-template-import.test.ts`), `xlsx.ts` (exceljs), `catalog-template-write.ts`, `src/app/actions/catalog-template.ts`; bộ cũ chỉ còn phần GUIDE). Làm sạch danh mục thử trên production: chờ có file thật |
 | **4. Công nợ & cảnh báo** ✅ | Tuổi nợ theo NCC ở *Trả NCC* (Chưa đến hạn / 1–30 / 31–60 / >60, lọc NCC quá hạn); ~~mục Cần xử lý ở `/suppliers` + banner ở Hôm nay~~ (đã gỡ 12/2026 vì làm chậm trang, cùng trang Hôm nay) (Ops Manager / Quản lý thấy hết, Kế toán thấy mục TK): hợp đồng hết hạn ≤ 60 ngày chưa gia hạn (hoặc đã hết mà NCC còn dùng), giá hết ≤ 30 ngày chưa có kỳ sau, giá vượt hạn hợp đồng, NCC đang dùng (dịch vụ 90 ngày gần đây / còn nợ) thiếu liên hệ / điều khoản / TK, NCC còn nợ mà TK chưa xác minh, lựa chọn cần rà. **Chặn mềm** khi trả vào TK chưa xác minh: phải tick xác nhận (server kiểm tra lại), ghi `audit_log` và báo Kế toán — `src/lib/domain/supplier-alerts.ts` (còn `bankUnverified`, `agingBySupplier`), `src/lib/data/supplier-pay-guard.ts` | — |
 
@@ -273,17 +273,17 @@ Mỗi GĐ: domain thuần + test trong `tests/` (`supplier.test.ts`, `catalog.te
 
 Người dùng chọn cách A + C (bỏ cách "thuộc tính tự sinh tổ hợp"). **Không thêm bảng dịch vụ**: mã dịch vụ (`product.service_code`) là "cha", mỗi dòng `product` là một lựa chọn — mọi bảng giao dịch vẫn trỏ `product_id` như cũ.
 
-- **Trường của dịch vụ** (sửa ở 1 lựa chọn → áp cho mọi lựa chọn cùng mã dịch vụ): tên dịch vụ, mã dịch vụ, nhóm, vùng, đơn vị, NCC sở hữu, thành phố. Trường của lựa chọn: nhãn, mã lựa chọn, tên tiếng Anh, loại xe / số chỗ, km, ghi chú, mô tả, trạng thái. Tên lưu = `Tên dịch vụ — nhãn` (`optionName` / `serviceBaseName`, `src/lib/domain/catalog-grid.ts`); form dịch vụ có ô **Tên dịch vụ** riêng, không phải tự gõ "— nhãn".
+- **Trường của dịch vụ** (sửa ở 1 lựa chọn → áp cho mọi lựa chọn cùng mã dịch vụ **và cùng NCC**, chỉ trường vừa đổi): tên dịch vụ, mã dịch vụ, nhóm, vùng, đơn vị, thành phố. Trường của lựa chọn: nhãn, mã lựa chọn, tên tiếng Anh, loại xe / số chỗ, km, ghi chú, mô tả, trạng thái. Tên lưu = `Tên dịch vụ — nhãn` (`optionName` / `serviceBaseName`, `src/lib/domain/catalog-grid.ts`); form dịch vụ có ô **Tên dịch vụ** riêng, không phải tự gõ "— nhãn".
 - **A. Lưới lựa chọn × giá** ở trang dịch vụ `/catalog/<id>` (`options-grid.tsx`): dòng = lựa chọn cùng mã dịch vụ, cột = *khung giá* (mùa + thời gian + loại ngày + loại khách + khoảng khách + tiền tệ) của năm đang chọn, ô = giá chuẩn. Gõ rồi Enter / rời ô để lưu, xoá trắng = bỏ dòng giá, dán khối từ Excel / Sheet. "+ Thêm lựa chọn" (tuỳ chọn chép bảng giá của lựa chọn đang xem) kế thừa trường của dịch vụ + NCC đang cung cấp (dịch vụ chung); xe: số chỗ đọc từ nhãn "45 chỗ". "Khung giá" thêm cột. Giá riêng NCC (dịch vụ chung) vẫn ở thẻ *Nhà cung cấp*; bảng giá chi tiết từng dòng (ghi chú, hợp đồng, VAT) giữ bên dưới. Quyền: Quản lý / Quản trị; dịch vụ thuộc 1 NCC (hạng phòng, cabin…) thêm Ops Manager (`canEditServiceOptions`). Action: `src/app/actions/catalog-grid.ts` (`setGridPrices`, `addServiceOption`).
 - **Danh sách `/catalog`** (12/2026): mỗi dòng là một **dịch vụ** (cùng nhóm + mã dịch vụ — `catalogServices`), kèm số lựa chọn, nhãn các lựa chọn và khoảng giá hôm nay; bấm vào mở lưới lựa chọn × giá. Giao diện chỉ dùng hai từ *Dịch vụ* và *Lựa chọn* (không dùng "Sản phẩm"). Mã dịch vụ có nhiều tên (dữ liệu nạp trùng mã) → nhãn lựa chọn kèm tên riêng.
-- **C. Tạo lựa chọn ngay khi soạn báo giá / tour mẫu**: ô *Lựa chọn* ở bảng tick có "+ Lựa chọn mới…" → nhập tên + giá vốn → tạo trong dịch vụ đó (trùng tên thì dùng lựa chọn có sẵn), giá ghi vào khung đang phủ ngày của dòng (`slotForDate`; chưa có thì cả năm, mùa Thường) và dòng báo giá chuyển sang lựa chọn mới. Lựa chọn tạo nhanh có cờ `product.needs_review` (`0128_product_review.sql`): trang Danh mục hiện danh sách **cần rà** cho Ops Manager / Quản lý; bấm "Cần rà ✓" ở lưới sau khi sửa tên / bổ sung giá các mùa. Quyền tạo nhanh: Sales, Sales Manager, Ops Manager, Quản lý / Quản trị (`canQuickCreateOption`).
+- **C. Tạo lựa chọn ngay khi soạn báo giá**: đã gỡ (12/2026, danh mục còn 2 cấp). Dịch vụ chưa có trong danh mục thì *Tự nhập* ở bảng tính giá; hạng phòng mới thêm ở trang NCC.
 
 ## 9. Quyết định mặc định (đổi được khi duyệt)
 
 1. Guide / tài xế giữ ở `resource` để phân công; tiền trả qua NCC liên kết (`resource.supplier_id`).
 2. Giá NCC + hợp đồng: Ops Manager được sửa (người đàm phán); giá chuẩn chỉ Quản lý / Quản trị.
 3. NCC chuyển sang menu Điều hành; Danh mục & giá giữ ở Quản lý.
-4. Giá USD của NCC quy đổi theo tỉ giá của báo giá lúc chọn; phiếu điều tour vẫn ghi VND (ghi chú giá gốc). Ghi công nợ theo USD để sau.
+4. Giá USD của NCC quy đổi theo tỷ giá của báo giá lúc chọn; phiếu điều tour vẫn ghi VND (ghi chú giá gốc). Ghi công nợ theo USD để sau.
 5. Không nhập ngân hàng qua file; không tự ngưng dòng vắng mặt trong file.
 6. Chưa làm: allotment phòng / hạn release, giá theo từng thứ trong tuần, hoa hồng NCC, đọc thẳng Google Sheets qua API (có thể thêm sau GĐ3 — cùng parser, chỉ khác nguồn).
 
@@ -297,7 +297,11 @@ Bỏ cấp "lựa chọn". Người dùng chỉ thấy **nhà cung cấp** và *
 - `groupProducts` (`quote-auto.ts`) chỉ còn gộp hai chỗ: hạng phòng theo NCC, loại xe theo tuyến.
 - Mã dịch vụ (`code`, `service_code`) app tự đặt, không hiện ở form.
 
-**Dịch vụ & giá** `/catalog?tab=` hotels · cruises · transport · join · tickets · other (`CATALOG_TABS`): khách sạn / tàu xem giá, *Sửa giá* sang hồ sơ NCC; Xe = đơn giá/km + tuyến (`transport/std-panel.tsx`); ba tab còn lại sửa giá ngay trong bảng, *Thêm dịch vụ* 6 ô (`flat-client.tsx`, `createService`, `setServicePrice`). Giá theo số khách / USD / nhiều mùa sửa ở trang dịch vụ.
+**Dịch vụ & giá** `/catalog?tab=` hotels · cruises · transport · join · tickets · other (`CATALOG_TABS`): khách sạn / tàu xem giá, *Sửa giá* sang hồ sơ NCC; Xe = đơn giá/km + tuyến (`transport/std-panel.tsx`); ba tab còn lại sửa giá ngay trong bảng, *Thêm dịch vụ* 6 ô (`flat-client.tsx`, `createService`, `setYearCost`). Giá theo số khách / nhiều mùa sửa ở trang dịch vụ.
+**Sửa giá theo năm** (12/2026, `src/lib/domain/price-edit.ts`): bảng Vé / Tour ghép / Guide và hồ sơ NCC chọn năm (`?year=`, từ tháng 10 mở sẵn năm sau), ô giá = giá Thường của năm đó, cột *Kỳ giá* + các mức khác trong năm. Sửa năm sau không đụng giá năm nay (`planYearPrice` tách dòng từ 01/01); năm chưa có giá thì gõ vào ô là tạo dòng mới, số mờ là giá cũ báo giá đang tạm lấy. Lọc *Chưa đủ giá <năm>* ở mọi tab.
+**Lưới hạng phòng**: bấm tiêu đề cột để đổi mùa / ngày, chép cột (+%), xoá cột cho mọi phòng một lần (`editPriceColumn`). Ô trùng giá hiện giá cao hơn (giá báo khách) kèm nút bỏ giá thấp.
+**Ô số**: mọi ô tiền / km / % đọc bằng `readNum` (`src/lib/num-text.ts`; server `numField` ở `src/lib/zod-num.ts`; ô dùng chung `NumCell` / `NumField`): nhận 1.250.000, 1,250,000, 950k, 1,2tr, 80,5; không đọc được thì báo và giữ chữ; giá VND dưới 1.000đ bị chặn (`lowPrice`). Không dùng `z.coerce.number()` hay tự bỏ ký tự cho ô tiền.
+**Quyền sửa giá** ở một chỗ `priceEditError`: giá chuẩn dịch vụ chung → Quản lý / Quản trị; giá NCC và hạng phòng → thêm Ops Manager; giá xe tự sinh → không ai.
 **Nhà cung cấp** `/suppliers?tab=` hotels · cruises · transport · tours · other (`SUPPLIER_TABS`); tab Nhà xe có biểu giá, so với định mức và cài đặt giá xe.
 **Thành phố** ở Thông số kinh doanh › Danh mục chọn (`settings/city-list.tsx`); *Tự gắn thành phố theo tên* chỉ hiện ở tab Khách sạn / Du thuyền khi còn chỗ chưa gắn.
 
@@ -305,19 +309,23 @@ Bỏ cấp "lựa chọn". Người dùng chỉ thấy **nhà cung cấp** và *
 
 **File nhập / xuất** (`catalog-simple.ts`): 3 sheet không mã *Phòng & cabin* · *Dịch vụ khác* · *Xe*, nhận ra theo tên (dịch vụ: tên + vùng), **ô trống = giữ nguyên, không xoá gì**. Hai sheet đầu dịch sang PRODUCTS / SUPPLIER_PRODUCTS / RATES rồi qua `planTemplateImport` như cũ; sheet Xe ghi bằng `writeRoutes` trong cùng transaction. SUPPLIERS · CONTACTS · CONTRACTS giữ nguyên theo mã NCC. Giá USD, giá theo số khách và giá riêng của từng NCC không có trong file, sửa trên app. File mẫu cũ theo mã vẫn đọc được.
 
-- **File nhập / xuất — khung giá** (12/2026): sheet *Dịch vụ khác* có cột **giá từ ngày** (ngày bắt đầu của khung giá đang xuất). Nhập lại sau ngày đổi giá thì so đúng khung đó; khung không còn trong app → báo lỗi dòng. Xoá ô này = sửa giá hiện tại. Giá vốn 0 (miễn phí) nhập được.
-- **File nhập / xuất — chọn dòng** (12/2026): cột *thường* của Phòng & cabin = giá riêng ngày thường (`WEEKDAY`) nếu khung đó có, không thì giá mọi ngày; xuất và nhập dùng chung `slotPrice`. NCC có 2 phòng cùng tên, hoặc app có 2 dịch vụ cùng tên + vùng mà file thiếu dòng → lỗi, không ghép bừa. Giá xe do định mức sinh không nhập qua RATES của file cũ.
+- **Chỉ ghi chỗ đã sửa** (12/2026): 3 sheet gọn có cột ẩn `_goc` = mã + các ô lúc xuất. Dòng y nguyên bị bỏ qua, ô y nguyên coi như trống → nhập file cũ không trả giá về cũ. Ô đã sửa mà app cũng vừa đổi → ghi theo file, kèm cảnh báo. Dòng gõ thêm / mẫu trống / file cũ không có cột này thì nhận theo tên như trước.
+- **Khung giá**: Phòng & cabin sửa *đến ngày* (hoặc *từ ngày* mà khung còn chồng nhau) = đổi hạn khung đó; thêm khung cùng ngày bắt đầu với khung đang có → lỗi (hai khung cùng ngày bắt đầu thì app lấy giá cao hơn). Dịch vụ khác ghi *giá từ ngày* muộn hơn = giá mới từ ngày đó, giá cũ giữ nguyên; khung không còn trong app → lỗi dòng.
+- **Chọn dòng**: cột *thường* = giá riêng ngày thường (`WEEKDAY`) nếu khung đó có, không thì giá mọi ngày; xuất và nhập dùng chung `slotRows` (trùng giá: dòng cao hơn; ghi số khác thì bỏ dòng thừa). NCC có 2 phòng cùng tên, hoặc app có 2 dịch vụ cùng tên + vùng mà dòng không có mã ẩn và file thiếu dòng → lỗi, không ghép bừa.
+- **Không sửa được bằng file**: giá USD (ghi VND chồng lên là lỗi), giá theo số khách, giá riêng của NCC; cột *ghi chú* (chỉ đọc) nói phòng / dịch vụ nào có. Giá xe do định mức sinh không nhập qua RATES của file cũ.
+- **Dịch vụ / phòng đang ngưng** mà file ghi tới → dùng lại. Dịch vụ mới nhận thứ tự cuối bảng tính giá. Sheet Xe ghi giá trọn 1 loại xe cho tuyến đang theo km → các loại xe khác chép giá đang tính.
+- **Chạy thử** hiện theo đúng sheet người dùng mở: số dòng đã đọc, từng dòng đổi kèm giá cũ → mới (`rateChanges`); cảnh báo khi đổi quá 40% hoặc giá phòng dưới 50.000đ. Nhật ký dịch vụ ghi lại vài thay đổi đầu.
 
 ## Chưa có giá mới → tự lấy giá cũ (12/2026)
 
 - Không ai phải bấm gì và không sinh dòng giá: `effectivePrice` (`src/lib/domain/catalog.ts`) lấy giá của ngày đó; chưa có thì **cùng ngày năm trước**, năm trước nữa… (đúng mùa, cuối tuần theo ngày khách đi); vẫn không có thì giá gần nhất đã hết hạn. Nhập giá mới là tự dùng giá mới. Không dùng "dòng giá cuối cùng" vì nhiều khách sạn hết giá đúng mùa cao điểm.
 - Quanh Tết so theo ngày Tết (`src/lib/domain/tet.ts`, bảng Mùng 1 tới 2035). Đêm 30 – Mùng 5 mà không có giá Tết → cảnh báo riêng.
-- Hiện ở đâu: nhãn "giá 2026" dưới đơn giá ở bảng tính giá, ô chọn dịch vụ, Tra giá theo ngày, form dịch vụ ở phiếu điều tour; cảnh báo (không chặn) khi gửi khách; bộ lọc *Đang dùng giá cũ* ở Khách sạn / Du thuyền; MCP `search_catalog` trả `oldPrice`.
+- Hiện ở đâu: nhãn "giá 2026" dưới đơn giá ở bảng tính giá, ô chọn dịch vụ, Tra giá theo ngày, form dịch vụ ở phiếu điều tour; cảnh báo (không chặn) khi gửi khách; giá ghi rõ chưa gồm VAT cũng có nhãn *chưa VAT* + cảnh báo (`noVat`; chưa ghi rõ thì không nhắc, app không tự cộng %); bộ lọc *Đang dùng giá cũ* ở Khách sạn / Du thuyền; MCP `search_catalog` trả `oldPrice`.
 - *Cộng thêm cho giá cũ (% mỗi năm)* ở Thông số kinh doanh (`settings.oldPricePct`, mặc định 0).
 - `priceFor` / `listPrice` vẫn là giá chính xác — sửa giá, nhập / xuất file dùng hai hàm này, không dùng giá cũ. Giá riêng của NCC cho dịch vụ chung hết hạn thì về giá chuẩn, không lấy giá NCC cũ.
 - `slimPrices` gửi thêm giá đã hết hạn cần cho việc này (1 năm, cũ hơn chỉ khi còn ngày hở).
-- Nút **Chép giá sang kỳ sau** (tuỳ chọn, khi NCC đã xác nhận): cả tab, một khách sạn / tàu, hoặc một dịch vụ; chọn % tăng mỗi năm và chép tới hết năm nào; **chỉ điền ngày chưa có giá**, gồm giá riêng của NCC, giá Tết dời theo ngày Tết; ghi chú "Tạm chép từ kỳ trước". Chép cả tab thì bỏ dịch vụ hết giá quá 1 năm (`copyPlan`, `src/lib/domain/price-expiry.ts`).
+- Nút **Chép giá sang kỳ sau** (tuỳ chọn, khi NCC đã xác nhận): cả tab, một khách sạn / tàu, hoặc một dịch vụ; chọn % tăng mỗi năm và chép tới hết năm nào; **chỉ điền ngày chưa có giá** (xét riêng từng loại ngày / khách / cỡ đoàn: năm sau mới có giá cuối tuần thì giá thường vẫn được chép), gồm giá riêng của NCC, giá Tết dời theo ngày Tết; ghi chú "Tạm chép từ kỳ trước". Chép cả tab thì bỏ dịch vụ hết giá quá 1 năm (`copyPlan`, `src/lib/domain/price-expiry.ts`).
 - Giá xe chưa có định mức và phụ phí xe: chọn biểu giá theo từng khoảng ngày (db/0161), biểu rẻ nhất hết hạn thì khoảng sau lấy biểu còn hiệu lực.
-- **Trùng giá**: hai giá chuẩn khác tiền cho cùng mùa, loại ngày, cỡ đoàn và cùng ngày bắt đầu (hay gặp ở du thuyền nhập từ hợp đồng: giá giường phụ nằm chung giá cabin) → mọi nơi lấy **giá cao hơn** (`dearer`), danh sách có nhãn và bộ lọc *Trùng giá, cần rà* (`hasPriceClash`). Người biết hợp đồng xoá dòng sai ở trang dịch vụ.
-- **Du thuyền tính theo khách hay cabin**: dịch vụ `CRUISE` đơn vị `PAX` = giá / khách (ở cabin đôi). Hợp đồng ghi giá / cabin thì đặt `per_pax` = số khách mỗi cabin (ô *Giá tính theo* ở Sửa dịch vụ) → số cabin = khách ÷ `per_pax`, làm tròn lên; cabin đôi đoàn lẻ tính nửa cabin như khách sạn (`costRooms`), sang phiếu điều tour làm tròn đủ cabin. Chưa chọn (`per_pax` trống) thì app tự nhận từ ghi chú giá khi đọc danh mục (`cabinPax`, `src/lib/domain/cabin-price.ts`): "giá / cabin" = 2 khách, "cabin 3 khách" = 3, loại *Single* hoặc giá / khách = theo khách, dòng giường phụ bỏ qua, ghi chú không nói mà cabin đôi đắt hơn cabin Single cùng loại = giá cabin; không đủ dấu hiệu thì tạm tính theo khách và gắn nhãn *Giá cabin hay khách?* (lọc được ở tab Du thuyền); không ghi DB, người dùng chọn tay thì theo người dùng (1 = theo khách). Số tự nhận không được ghi vào DB khi lưu form / nhập file (`chosenPerPax`). Dòng báo giá soạn trước đó còn nhân theo khách: màn soạn báo và *Cập nhật giá danh mục* sửa cả số lượng (`cabinPerPaxFor`).
+- **Trùng giá**: hai giá chuẩn khác tiền cho cùng mùa, loại ngày, cỡ đoàn và cùng ngày bắt đầu (hay gặp ở du thuyền nhập từ hợp đồng: giá giường phụ nằm chung giá cabin) → mọi nơi lấy **giá cao hơn** (`dearer`), danh sách có nhãn và bộ lọc *Trùng giá, cần rà* (`hasPriceClash`). Người biết hợp đồng bấm *bỏ* ở lưới giá NCC hoặc xoá dòng sai ở trang dịch vụ.
+- **Du thuyền tính theo khách hay cabin**: dịch vụ `CRUISE` đơn vị `PAX` = giá / khách (ở cabin đôi). Hợp đồng ghi giá / cabin thì đặt `per_pax` = số khách mỗi cabin (ô *Giá tính theo* ở Sửa dịch vụ) → số cabin = khách ÷ `per_pax`, làm tròn lên; cabin đôi theo số phòng của đoàn, đoàn lẻ tính nửa cabin như khách sạn (`costCabins`), sang phiếu điều tour làm tròn đủ cabin. Chưa chọn (`per_pax` trống) thì app tự nhận từ ghi chú giá khi đọc danh mục (`cabinPax`, `src/lib/domain/cabin-price.ts`): "giá / cabin" = 2 khách, "cabin 3 khách" = 3, loại *Single* hoặc giá / khách = theo khách, dòng giường phụ bỏ qua, ghi chú không nói mà cabin đôi đắt hơn cabin Single cùng loại = giá cabin; không đủ dấu hiệu thì tạm tính theo khách và gắn nhãn *Giá cabin hay khách?* (lọc được ở tab Du thuyền); không ghi DB, người dùng chọn tay thì theo người dùng (1 = theo khách). Số tự nhận không được ghi vào DB khi lưu form / nhập file (`chosenPerPax`). Dòng báo giá soạn trước đó còn nhân theo khách: màn soạn báo và *Cập nhật giá* sửa cả số lượng (`cabinPerPaxFor`).
 - **Tàu giá trọn chuyến** (`CRUISE`, đơn vị không phải phòng/đêm): giá đã gồm mọi đêm ghi ở loại cabin ("3N2Đ" → 2 đêm, `tripNights`). Bảng tính giá chỉ để 1 dòng ở ngày lên tàu dù gõ `3-5`, cột Số đêm chỉ đọc, các đêm trên tàu tính là đã có chỗ ngủ (`sleepNights`).

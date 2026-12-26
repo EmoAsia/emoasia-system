@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+import { opsServicesForQuote } from "@/lib/data/quote-copy";
+import type { Quote } from "@/lib/domain/quote";
 import type { Product, Supplier } from "@/lib/domain/catalog";
 import { bookingPricesFromQuote, type QuoteLine } from "@/lib/domain/quote";
 import { compareCosts, opsServicesFromQuote, quotedCostByService } from "@/lib/domain/quote-ops";
@@ -8,11 +11,11 @@ const L = (p: Partial<QuoteLine>): QuoteLine => ({ id: "l", sort: 0, category: "
 const q = { adults: 4, children: 0, marginLand: 17, marginFlight: 8, marginOverseas: 10, usdRate: 25_000 };
 
 describe("báo giá → booking", () => {
-  it("chia giá bán theo nhóm, tổng = tổng giá bán (làm tròn như sheet)", () => {
+  it("chia giá bán đúng các dòng khách thấy × số khách", () => {
     const lines = [L({ unitCost: 3_200_000 }), L({ category: "HOTEL", unit: "ROOM_NIGHT", unitCost: 1_350_000, quantity: 2, times: 3 }), L({ category: "FLIGHT", unit: "PAX", unitCost: 2_000_000, quantity: 4 })];
     const p = bookingPricesFromQuote(q, lines);
-    expect(p.total).toBe(22_310_110);
-    expect(p.airfare).toBe(8_696_000); // 8tr / 0,92 làm tròn nghìn
+    expect(p.total).toBe(223 * 4 * 25_000);
+    expect(p.airfare).toBe(87 * 4 * 25_000); // 8tr / 0,92 / 4 = 86,96 → 87 USD / khách
     expect(p.landTourIntl).toBe(0);
     expect(p.landTourVN + p.landTourIntl + p.airfare).toBe(p.total);
   });
@@ -33,6 +36,17 @@ describe("báo giá → booking", () => {
     );
     expect(s.map((x) => x.region)).toEqual(["Hội An", undefined, undefined]);
   });
+  it("Vùng theo thành phố của dịch vụ khi dịch vụ chỉ ở một nơi: tiễn Nội Bài ngày bay vào Hội An vẫn là Hà Nội", () => {
+    const city = (id: string, nameVi: string) => ({ id, nameVi }) as never;
+    const product = (id: string, cityIds: string[]) => ({ id, name: id, category: "TRANSPORT", unit: "VEHICLE_TRIP", active: true, cityIds }) as Product;
+    const s = opsServicesForQuote(
+      { quoteDays: [{ quoteId: "q", dayNo: 5, cityId: "ha" }], products: [product("noibai", ["hn"]), product("dn-ha", ["dn", "ha"])], suppliers: [], supplierProducts: [], productPrices: [], settings: { usdRate: 25_000 } } as never,
+      { id: "q", adults: 2, children: 0, rooms: 1 } as Quote,
+      [L({ id: "a", dayNo: 5, productId: "noibai", unitCost: 1 }), L({ id: "b", dayNo: 5, productId: "dn-ha", unitCost: 1 })],
+      "2027-02-02", 2, [city("hn", "Hà Nội"), city("dn", "Đà Nẵng"), city("ha", "Hội An")],
+    );
+    expect(s.map((x) => x.region)).toEqual(["Hà Nội", "Hội An"]);
+  });
   it("GĐ2: dịch vụ chung → NCC ưu tiên + giá NCC (USD đổi VND); NCC chưa có giá → giữ giá báo", () => {
     const products = new Map<string, Product>([["x", { id: "x", category: "TRANSPORT", name: "Xe sân bay", unit: "VEHICLE_TRIP", active: true }]]);
     const suppliers = new Map<string, Supplier>([
@@ -44,7 +58,8 @@ describe("báo giá → booking", () => {
     const link = (supplierId: string, preferred: boolean) => ({ id: supplierId, supplierId, productId: "x", preferred, active: true });
     const s = opsServicesFromQuote(line, "2027-03-10", products, suppliers, { links: [link("a", true), link("b", false)], prices: [price], usdRate: 25_000, pax: 2 });
     expect(s[0]).toMatchObject({ supplierId: "a", supplierName: "Xe A", unitPrice: 1_000_000 });
-    expect(s[0].note).toContain("40 USD");
+    // Giá NCC không ghi vào ghi chú: ghi chú đi thẳng sang tin gửi NCC, phiếu guide
+    expect(s[0].note).toBeUndefined();
     const t = opsServicesFromQuote(line, "2027-03-10", products, suppliers, { links: [link("a", false), link("b", true)], prices: [price], usdRate: 25_000 });
     expect(t[0]).toMatchObject({ supplierId: "b", unitPrice: 1_200_000 });
     // Bảng giá truyền vào gồm cả dịch vụ khác của cùng NCC: không được lấy nhầm (đắt hơn, hiệu lực trùng)

@@ -1,17 +1,14 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import { unpackRows, type PackedRows } from "@/lib/pack-rows";
+import { confirmDialog } from "@/components/confirm-dialog";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import type { ColumnDef } from "@tanstack/react-table";
-import { AlertTriangle, CalendarPlus, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { CalendarPlus, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { lookupPrices, type PriceLookupRow } from "@/app/actions/price-lookup";
 import { autoTagProductCities, copyPrices, deletePrice, saveCity, savePrice, saveProduct } from "@/app/actions/catalog";
 import { ActionDialog } from "@/components/action-dialog";
-import { DataTable } from "@/components/data-table";
 import { Field, NativeSelect } from "@/components/form-field";
-import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -19,13 +16,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  DAY_TYPES, DAY_TYPE_LABEL, PAX_TYPES, PAX_TYPE_LABEL, PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASONS, SEASON_LABEL, UNITS, UNIT_LABEL,
-  priceFor, type Product, type ProductCategory, type ProductPrice, type Region, type Supplier,
+  DAY_TYPES, DAY_TYPE_LABEL, PAX_TYPE_LABEL, paxTypeOptions, PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASONS, SEASON_LABEL, UNITS, UNIT_LABEL,
+  isAutoPriced, type Product, type ProductCategory, type ProductPrice, type Region, type Supplier,
 } from "@/lib/domain/catalog";
-import { OtherTabs, type TabNames } from "./rate-tables";
 import { serviceBaseName } from "@/lib/domain/catalog-grid";
 import { fmtDate } from "@/lib/domain/dates";
-import { money } from "@/lib/format";
+import { NumField } from "@/components/num-cell";
+import { useRun } from "@/components/use-run";
+import { showNum } from "@/lib/num-text";
 import { cn } from "@/lib/utils";
 
 // ---------------- Dịch vụ / lựa chọn ----------------
@@ -41,12 +39,14 @@ export interface CityOpt {
 /** Sửa thông tin dịch vụ (giá sửa ở bảng giá). Hạng phòng / cabin: tên = hạng phòng, NCC và thành phố theo hồ sơ NCC. */
 export function ProductDialog({ p, suppliers, cities = [] }: { p: Product; suppliers: Pick<Supplier, "id" | "name" | "active">[]; cities?: CityOpt[] }) {
   const room = p.category === "HOTEL" || p.category === "CRUISE";
+  // Xe theo tuyến: tên, km, thành phố, thứ tự sửa ở tuyến (tab Xe)
+  const auto = isAutoPriced(p);
   const base = serviceBaseName(p.name, p.optionLabel);
   return (
     <ActionDialog trigger={<Button variant="outline" size="sm"><Pencil /> Sửa</Button>} title={`Sửa: ${p.name}`} action={saveProduct.bind(null, p.id)} className="sm:max-w-2xl" formClassName="sm:grid-cols-2">
       {(e) => (
         <>
-          {room ? (
+          {auto ? null : room ? (
             <>
               <input type="hidden" name="name" value={base} />
               <input type="hidden" name="category" value={p.category} />
@@ -99,9 +99,9 @@ export function ProductDialog({ p, suppliers, cities = [] }: { p: Product; suppl
             </>
           )}
           <Field label="Tên tiếng Anh" htmlFor="nameEn" className="sm:col-span-2"><Input id="nameEn" name="nameEn" defaultValue={p.nameEn} /></Field>
-          <Field label="Quy tắc / lưu ý nội bộ" htmlFor="ruleNote" className="sm:col-span-2"><Input id="ruleNote" name="ruleNote" defaultValue={p.ruleNote} /></Field>
+          {!auto && <Field label="Quy tắc / lưu ý nội bộ" htmlFor="ruleNote" className="sm:col-span-2"><Input id="ruleNote" name="ruleNote" defaultValue={p.ruleNote} /></Field>}
           <Field label="Mô tả tiếng Anh" htmlFor="descriptionEn" className="sm:col-span-2"><Textarea id="descriptionEn" name="descriptionEn" rows={3} defaultValue={p.descriptionEn} /></Field>
-          <div className="flex items-center gap-2"><Checkbox id="active" name="active" defaultChecked={p.active} /><Label htmlFor="active">Đang dùng</Label></div>
+          {!auto && <div className="flex items-center gap-2"><Checkbox id="active" name="active" defaultChecked={p.active} /><Label htmlFor="active">Đang dùng</Label></div>}
         </>
       )}
     </ActionDialog>
@@ -121,6 +121,7 @@ export function PriceDialog({
   allowUsd?: boolean;
   trigger?: React.ReactNode;
 }) {
+  const [cur, setCur] = useState<"VND" | "USD">(price?.currency ?? "VND");
   return (
     <ActionDialog
       trigger={trigger ?? (price ? <Button variant="ghost" size="icon" aria-label="Sửa giá"><Pencil /></Button> : <Button size="sm"><Plus /> Thêm dòng giá</Button>)}
@@ -155,17 +156,17 @@ export function PriceDialog({
             <Input id="maxPax" name="maxPax" inputMode="numeric" defaultValue={price?.maxPax} />
           </Field>
           <Field label="Giá vốn *" htmlFor="cost" error={e.cost}>
-            <Input id="cost" name="cost" inputMode="decimal" defaultValue={price?.cost} className="text-right font-medium tabular-nums" />
+            <NumField id="cost" name="cost" kind={cur} defaultValue={price?.cost} className="text-right font-medium" />
           </Field>
           <Field label="Tiền tệ" htmlFor="currency" error={e.currency}>
-            <NativeSelect id="currency" name="currency" defaultValue={price?.currency ?? "VND"}>
+            <NativeSelect id="currency" name="currency" value={cur} onChange={(x) => setCur(x.target.value as "VND" | "USD")}>
               <option value="VND">VND</option>
               {(allowUsd || price?.currency === "USD") && <option value="USD">USD</option>}
             </NativeSelect>
           </Field>
           <Field label="Loại khách" htmlFor="paxType">
             <NativeSelect id="paxType" name="paxType" defaultValue={price?.paxType ?? "ALL"}>
-              {PAX_TYPES.map((t) => <option key={t} value={t}>{PAX_TYPE_LABEL[t]}</option>)}
+              {paxTypeOptions(price?.paxType).map((t) => <option key={t} value={t}>{PAX_TYPE_LABEL[t]}</option>)}
             </NativeSelect>
           </Field>
           <Field label="VAT" htmlFor="vatIncluded">
@@ -193,15 +194,15 @@ export function PriceDialog({
 }
 
 export function DeletePriceButton({ productId, id }: { productId: string; id: string }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Button
       variant="ghost"
       size="icon"
       aria-label="Xoá dòng giá"
       disabled={pending}
-      onClick={() => {
-        if (!confirm("Xoá dòng giá này?")) return;
+      onClick={async () => {
+        if (!(await confirmDialog("Xoá dòng giá này?", "Xoá"))) return;
         start(async () => {
           const r = await deletePrice(productId, id);
           if (r.error) toast.error(r.error);
@@ -251,36 +252,6 @@ export function CopyPricesButton({ scope, what, year, label = "Chép giá sang k
   );
 }
 
-// ---------------- Bảng dịch vụ (mỗi dòng 1 dịch vụ, bấm để mở các lựa chọn × giá) ----------------
-
-export interface ServiceRow {
-  /** Lựa chọn mở khi bấm vào dòng */
-  id: string;
-  name: string;
-  category: string;
-  region: string;
-  /** Tên các thành phố đã gắn */
-  cities: string;
-  unit: string;
-  supplier: string;
-  /** Số lựa chọn đang dùng / đã ngưng */
-  options: number;
-  off: number;
-  /** Nhãn các lựa chọn (hiện dưới tên + để tìm) */
-  labels: string;
-  /** Giá thấp nhất hôm nay, đổi ra VND (để sắp xếp) */
-  current: number | null;
-  priceText: string;
-  /** Số lựa chọn chưa có giá hôm nay */
-  noPrice: number;
-  warn: string;
-  active: string;
-  /** Dịch vụ xe tự tính từ biểu giá nhà xe */
-  auto?: boolean;
-}
-
-// ---------------- Nhà cung cấp ----------------
-
 export function PriceLookupDialog(props: Parameters<typeof PriceLookup>[0]) {
   return (
     <Dialog>
@@ -303,7 +274,7 @@ export function PriceLookup({ today }: { today: string }) {
   const [region, setRegion] = useState("");
   const [q, setQ] = useState("");
   const [res, setRes] = useState<{ rows: PriceLookupRow[]; total: number } | null>(null);
-  const [loading, start] = useTransition();
+  const [loading, start] = useRun();
   // Tra ở server (danh mục hàng chục nghìn dòng giá không gửi xuống trình duyệt); gõ xong 300ms mới tra
   useEffect(() => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
@@ -358,7 +329,7 @@ export function PriceLookup({ today }: { today: string }) {
                     <span className="text-amber-700 dark:text-amber-300">Không có giá cho ngày này</span>
                   )}
                 </td>
-                <td className="px-3 py-2 text-right font-medium tabular-nums">{price ? <>{money(price.cost)}{price.currency === "USD" ? " USD" : ""} <span className="text-xs font-normal text-muted-foreground">/{UNIT_LABEL[p.unit]}</span></> : "—"}</td>
+                <td className="px-3 py-2 text-right font-medium tabular-nums">{price ? <>{showNum(price.cost, price.currency ?? "VND")}{price.currency === "USD" ? " USD" : ""} <span className="text-xs font-normal text-muted-foreground">/{UNIT_LABEL[p.unit]}</span></> : "—"}</td>
               </tr>
             ))}
             {res && list.length === 0 && <tr><td colSpan={4} className="px-3 py-8 text-center text-muted-foreground">Không có dịch vụ phù hợp</td></tr>}
@@ -409,7 +380,7 @@ export function CityDialog({ c }: { c?: CityOpt & { code: string; aliases: strin
 
 /** Tự gắn thành phố cho sản phẩm chưa gắn: xem trước số lượng + ví dụ, xác nhận rồi mới ghi (có nhật ký) */
 export function AutoTagCitiesButton() {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Button
       size="sm"
@@ -420,7 +391,7 @@ export function AutoTagCitiesButton() {
           const r = await autoTagProductCities(false);
           if (r.error) return void toast.error(r.error);
           if (!r.matched) return void toast.info(`${r.untagged} dịch vụ chưa gắn thành phố — không nhận ra thành phố nào trong tên`);
-          const ok = confirm(`Gắn thành phố cho ${r.matched} / ${r.untagged} dịch vụ chưa gắn (theo tên). Ví dụ:\n\n${r.samples?.join("\n")}\n\nDịch vụ đã gắn giữ nguyên. Tiếp tục?`);
+          const ok = await confirmDialog(`Gắn thành phố cho ${r.matched} / ${r.untagged} dịch vụ chưa gắn (theo tên). Ví dụ:\n\n${r.samples?.join("\n")}\n\nDịch vụ đã gắn giữ nguyên. Tiếp tục?`, "Gắn thành phố");
           if (!ok) return;
           const a = await autoTagProductCities(true);
           if (a.error) toast.error(a.error);

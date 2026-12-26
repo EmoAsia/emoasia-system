@@ -21,7 +21,7 @@ export interface PanelItem {
   head: string;
   body?: string;
   at: string;
-  href: string;
+  href?: string;
   /** Nhóm theo chuyến đi */
   groupKey: string;
   groupLabel: string;
@@ -61,6 +61,7 @@ export async function notificationPanel(): Promise<PanelItem[]> {
 /** Nút việc tiếp theo trong ngăn thông báo (UX-PLAN 1.2) — chỉ dẫn tới đúng chỗ làm, không tự đổi dữ liệu */
 function extraActions(kind: string, requestId?: string, bookingId?: string, converted?: boolean): PanelItem["extra"] {
   if (!bookingId && requestId) {
+    if (kind === "QUOTE_MESSAGE") return [{ label: "Báo giá", href: `/requests/${requestId}/quotes` }];
     if (kind === "QUOTE_VIEWED") return [{ label: "Ghi follow-up", href: `/requests/${requestId}/follow-up` }];
     if (kind === "QUOTE_CONFIRMED" && !converted) return [{ label: "Chốt booking", href: `/requests/${requestId}` }];
     return undefined;

@@ -87,16 +87,16 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await q("DELETE FROM app.tour_product");
     await q("DELETE FROM app.product_price");
     await q("DELETE FROM app.product");
+    await q("DELETE FROM app.fin_account"); // quỹ trả trước trỏ tới NCC
     await q("DELETE FROM app.supplier");
     await q("DELETE FROM app.resource");
     await q("DELETE FROM app.kpi_tier");
     await q("DELETE FROM app.setting");
-    await q("DELETE FROM app.fin_account");
     for (const t of ["hr_payslip", "hr_payroll", "hr_leave_adjustment", "hr_leave", "hr_employee"]) await q(`DELETE FROM app.${t}`);
 
     await insertMany(q, "app_user", seed.users.filter((u) => !byEmail.has(u.email.toLowerCase())).map(remap));
     await insertMany(q, "customer", seed.customers.map(remap));
-    await insertMany(q, "supplier", seed.suppliers.map(remap));
+    await insertMany(q, "supplier", seed.suppliers.map((s) => ({ ...remap(s), cancelPolicy: s.cancelPolicy ? JSON.stringify(s.cancelPolicy) : undefined })));
     // NCC mẫu: liên hệ cũ → người liên hệ chính (như migration 0121) + 1 hợp đồng giả
     await q(`INSERT INTO app.supplier_contact (supplier_id, name, role, phone, email, is_primary)
              SELECT id, COALESCE(contact_name, name), 'RESERVATION', phone, email, true FROM app.supplier
@@ -110,15 +110,15 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await insertMany(q, "product", seed.products.map(remap));
     await insertMany(q, "product_price", seed.productPrices.map(remap));
     await insertMany(q, "supplier_product", seed.supplierProducts.map(remap));
-    await insertMany(q, "request", seed.requests.map((r) => ({ ...remap(r), bookingId: undefined })));
-    await insertMany(q, "booking", seed.bookings.map((b) => ({ ...remap(b), currency: b.currency ?? "VND", fxRate: b.fxRate ?? 1, acceptedQuoteId: undefined, closeSnapshot: b.closeSnapshot ? JSON.stringify(b.closeSnapshot) : undefined })));
+    await insertMany(q, "request", seed.requests.map((r) => ({ ...remap(r), priority: !!r.priority, bookingId: undefined })));
+    await insertMany(q, "booking", seed.bookings.map((b) => ({ ...remap(b), infants: b.infants ?? 0, currency: b.currency ?? "VND", fxRate: b.fxRate ?? 1, acceptedQuoteId: undefined, cancelUndo: b.cancelUndo?.map((x) => ({ ...x, id: uuid(x.id)! })), closeSnapshot: b.closeSnapshot ? JSON.stringify(b.closeSnapshot) : undefined })));
     await insertMany(q, "supplier_request", seed.supplierRequests.map(remap));
     for (const r of seed.requests.filter((x) => x.bookingId)) {
       await q("UPDATE app.request SET booking_id = $1 WHERE id = $2", [uuid(r.bookingId), uuid(r.id)]);
     }
     await insertMany(q, "resource", seed.resources.map(remap));
     await insertMany(q, "resource_assignment", seed.assignments.map(remap));
-    await insertMany(q, "quote", seed.quotes.map((x) => ({ ...remap({ ...x, viewCount: x.viewCount ?? 0, showPrice: x.showPrice ?? true }), singleGuests: x.singleGuests ?? 0, pricingMode: x.pricingMode ?? "CATALOG", itinerarySource: x.itinerarySource ?? "BUILDER", currency: x.currency ?? "USD", priceLines: JSON.stringify(x.priceLines ?? []), paxTiers: JSON.stringify(x.paxTiers ?? []) })));
+    await insertMany(q, "quote", seed.quotes.map((x) => ({ ...remap({ ...x, viewCount: x.viewCount ?? 0, showPrice: x.showPrice ?? true }), singleGuests: x.singleGuests ?? 0, infants: x.infants ?? 0, foc: x.foc ?? 0, pricingMode: x.pricingMode ?? "CATALOG", itinerarySource: x.itinerarySource ?? "BUILDER", currency: x.currency ?? "USD", priceLines: JSON.stringify(x.priceLines ?? []), paxTiers: JSON.stringify(x.paxTiers ?? []) })));
     await insertMany(q, "quote_day", seed.quoteDays.map(remap));
     await insertMany(q, "quote_line", seed.quoteLines.map((l) => ({ ...remap(l), dayNo: l.dayNo ?? null })));
     for (const b of seed.bookings.filter((x) => x.acceptedQuoteId)) {
@@ -144,7 +144,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
                 WHERE d.city_id IS NULL AND d.overnight IS NOT NULL
                   AND (lower(trim(d.overnight)) IN (lower(c.name_en), lower(c.name_vi)) OR EXISTS (SELECT 1 FROM unnest(c.aliases) a WHERE lower(a) = lower(trim(d.overnight))))`);
     }
-    await insertMany(q, "follow_up", seed.followUps.map(remap));
+    await insertMany(q, "follow_up", seed.followUps.map((f) => ({ ...remap(f), noReply: !!f.noReply })));
     await insertMany(q, "document_link", seed.documents.map(remap));
     await insertMany(q, "customer_invoice", seed.customerInvoices.map((x) => ({
       ...remap(x), billTo: x.billTo ?? undefined, lines: JSON.stringify(x.lines), installments: JSON.stringify(x.installments), adjustments: JSON.stringify(x.adjustments), versions: JSON.stringify(x.versions),
@@ -154,6 +154,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await insertMany(q, "ops_service", seed.services.map((x) => ({ ...remap(x), selfBooked: !!x.selfBooked })));
     // D24: Booking form của dữ liệu mẫu = dòng Phiếu điều tour; booking đã gửi điều hành có bản v1
     for (const stmt of FORM_BACKFILL_SQL) await q(stmt);
+    await q("UPDATE app.booking_form_version v SET adults = b.adults, children = b.children FROM app.booking b WHERE b.id = v.booking_id");
     // D22: dịch vụ mẫu gắn hồ sơ NCC theo tên; NCC mẫu lấy thành phố từ mã ({LOẠI}-{THÀNH_PHỐ}-…)
     await q(`UPDATE app.ops_service o SET supplier_id = s.id FROM app.supplier s WHERE o.supplier_id IS NULL AND lower(o.supplier_name) = lower(s.name)`);
     await q(`UPDATE app.supplier s SET city_id = c.id FROM app.city c WHERE s.city_id IS NULL AND upper(c.code) = split_part(s.code, '-', 2)`);
@@ -197,23 +198,38 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
       SELECT r.id, s.booking_id, s.id, r.amount FROM r JOIN s ON s.supplier_id = r.supplier_id`);
     // Chương trình của booking: chép bản chốt của request sang booking (như lúc chốt) — cùng đoạn SQL với db/0141
     await q(BOOKING_PROGRAM_SQL);
-    await insertMany(q, "ops_log", seed.opsLogs.map(remap));
+    // Link khách đang giữ theo bản sang booking (copyQuoteTo làm vậy lúc chốt)
+    for (const x of await q<{ src: string; id: string; token: string }>(
+      `SELECT r.id AS src, c.id, r.share_token AS token FROM app.quote c JOIN app.booking b ON b.accepted_quote_id = c.id
+         JOIN app.quote r ON r.request_id = b.request_id AND r.revision = c.revision WHERE c.booking_id = b.id AND r.share_token IS NOT NULL`,
+    )) {
+      await q("UPDATE app.quote SET share_token = NULL WHERE id = $1", [x.src]);
+      await q("UPDATE app.quote c SET share_token = $2, view_count = r.view_count, first_viewed_at = r.first_viewed_at, last_viewed_at = r.last_viewed_at FROM app.quote r WHERE c.id = $1 AND r.id = $3", [x.id, x.token, x.src]);
+    }
+    await insertMany(q, "ops_log", seed.opsLogs.map((x) => ({ manual: false, ...remap(x) })));
     await insertMany(q, "internal_note", seed.internalNotes.map(remap));
     await insertMany(q, "message_log", seed.messageLogs.map(remap));
     await insertMany(q, "notification", (seed.seedNotifications ?? []).map(remap));
     await seedLatest(q);
     await insertMany(q, "kpi_tier", seed.kpiTiers.map((t) => ({ ...t })));
     await q("INSERT INTO app.setting (id, value) VALUES (1, $1)", [JSON.stringify(seed.settings)]);
-    await seedChatDemo(q, seed.customers[0]?.phone, uuid(seed.requests[0]?.id));
+    // Chat đã gắn: request đang theo (khách nhắn thêm, chờ trả lời) và request Không chốt (khách quay lại)
+    const pick = (test: (r: (typeof seed.requests)[number]) => boolean) => { const r = seed.requests.find((x) => x.salesId && !x.bookingId && test(x)); return r && { id: uuid(r.id)!, name: r.customerName, phone: r.phone, salesId: uuid(r.salesId)! }; };
+    await seedChatDemo(q, {
+      knownPhone: seed.customers[0]?.phone, emmaRequestId: uuid(seed.requests[0]?.id),
+      open: pick((r) => r.status === "QUOTED" || r.status === "FOLLOW_UP"), lost: pick((r) => r.status === "LOST"),
+    });
   });
-  // Nhân sự mẫu (lương hư cấu) — tạo lại sau khi có tài khoản
-  const { seedHr } = await import("../hr/seed");
-  await seedHr(s);
+  // Nhân sự mẫu (lương tính từ booking mẫu) nạp ở lần đọc đầu tiên — src/lib/hr/repo.ts
+  (globalThis as { hrSeeded?: unknown }).hrSeeded = undefined;
   return true;
 }
 
-/** Trang Pancake mẫu + vài hội thoại để thử "Pancake chat" (chỉ xoá / tạo lại trang mẫu, không đụng trang thật) */
-async function seedChatDemo(q: Query, knownPhone?: string, emmaRequestId?: string) {
+type ChatTrip = { id: string; name: string; phone?: string; salesId: string };
+
+/** Trang Pancake mẫu + vài hội thoại để thử "Pancake Leads" (chỉ xoá / tạo lại trang mẫu, không đụng trang thật) */
+async function seedChatDemo(q: Query, { knownPhone, emmaRequestId, open, lost }: { knownPhone?: string; emmaRequestId?: string; open?: ChatTrip; lost?: ChatTrip }) {
+  await q("DELETE FROM app.chat_conversation WHERE channel_id IN (SELECT id FROM app.integration_channel WHERE page_id = 'demo-fanpage')");
   await q("DELETE FROM app.integration_channel WHERE page_id = 'demo-fanpage'");
   const [ch] = await q<{ id: string }>(
     "INSERT INTO app.integration_channel (page_id, name, platform, active) VALUES ('demo-fanpage', 'EmoAsia Travel (trang mẫu)', 'facebook', true) RETURNING id",
@@ -222,8 +238,8 @@ async function seedChatDemo(q: Query, knownPhone?: string, emmaRequestId?: strin
   await q("DELETE FROM app.pancake_staff WHERE id LIKE 'demo-staff-%'");
   const [firstUser] = await q<{ id: string }>("SELECT id FROM app.app_user WHERE active ORDER BY created_at LIMIT 1");
   await q(
-    "INSERT INTO app.pancake_staff (id, name, user_id) VALUES ('demo-staff-1', 'Admin Pancake (mẫu)', $1), ('demo-staff-2', 'Sales Pancake (mẫu)', NULL)",
-    [firstUser?.id ?? null],
+    "INSERT INTO app.pancake_staff (id, name, user_id) VALUES ('demo-staff-1', 'Admin Pancake (mẫu)', $1), ('demo-staff-2', 'Sales Pancake (mẫu)', NULL), ('demo-staff-3', 'Sales Pancake 2 (mẫu)', $2)",
+    [firstUser?.id ?? null, open?.salesId ?? null],
   );
   // Quảng cáo mẫu (khách bấm quảng cáo để nhắn)
   await q("DELETE FROM app.pancake_ad WHERE id = '120200000000000001'");
@@ -234,7 +250,16 @@ async function seedChatDemo(q: Query, knownPhone?: string, emmaRequestId?: strin
     [ch.id],
   );
   const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
-  const convs: { ext: string; type: string; name: string; phone?: string; email?: string; post?: string; linkTo?: string; assignees?: string[]; adId?: string; tags?: number[]; msgs: [boolean, string, number][] }[] = [
+  const convs: {
+    ext: string; type: string; name: string; phone?: string; email?: string; post?: string; assignees?: string[]; adId?: string; tags?: number[];
+    linkTo?: string;
+    /** Khách quay lại: đang gắn chuyến cũ mà đã về Mới */
+    back?: boolean;
+    /** Cùng một người trên Facebook */
+    person?: string; ignored?: string;
+    /** [tin của khách?, nội dung, số giờ trước, tin tự động của trang?] */
+    msgs: [boolean, string, number, true?][];
+  }[] = [
     {
       ext: "demo_c1", type: "INBOX", name: "Liam Walker", phone: "+44 7700 900123", email: "liam.walker@example.com", assignees: ["demo-staff-1"], adId: "120200000000000001", tags: [1, 2],
       msgs: [
@@ -251,7 +276,29 @@ async function seedChatDemo(q: Query, knownPhone?: string, emmaRequestId?: strin
       ext: "demo_c3", type: "COMMENT", name: "Sofia Rossi", assignees: ["demo-staff-2"], tags: [3], post: "Halong Bay overnight cruise — 2D1N from Hanoi",
       msgs: [[true, "How much for 2 people in May?", 1]],
     },
+    // Vừa comment vừa inbox: cùng một người; trang chỉ mới trả lời tự động nên vẫn chờ trả lời
+    {
+      ext: "demo_c4", type: "COMMENT", name: "Noah Becker", person: "demo-noah", post: "Hoi An lantern festival — 5D4N", msgs: [[true, "Price for 2 adults + 1 child please", 7]],
+    },
+    {
+      ext: "demo_c5", type: "INBOX", name: "Noah Becker", person: "demo-noah", assignees: ["demo-staff-3"],
+      msgs: [[true, "Hello, I commented on your Hoi An post. We travel 20.12.2027 - 28.12.2027, budget 90.000.000 VND.", 6], [false, "Thank you for contacting EmoAsia Travel! We will reply shortly.", 5.99, true]],
+    },
+    { ext: "demo_c6", type: "INBOX", name: "Growth Boost", ignored: "SPAM", msgs: [[true, "Get 10k followers for your page today!", 30]] },
+    { ext: "demo_c7", type: "INBOX", name: "Trần Minh", ignored: "JOB", msgs: [[true, "Chào anh chị, công ty còn tuyển hướng dẫn viên không ạ?", 50]] },
   ];
+  if (open) {
+    convs.push({
+      ext: "demo_c8", type: "INBOX", name: open.name, phone: open.phone, linkTo: open.id, assignees: ["demo-staff-3"],
+      msgs: [[true, "Thanks for the quotation, we are reviewing it.", 72], [false, "Great, let me know if you want to change anything!", 71], [true, "Can we swap the hotel in Hanoi for a 5-star one?", 4]],
+    });
+  }
+  if (lost) {
+    convs.push({
+      ext: "demo_c9", type: "INBOX", name: lost.name, phone: lost.phone, linkTo: lost.id, back: true,
+      msgs: [[true, "We are thinking about Vietnam in spring.", 24 * 70], [false, "Lovely! I have sent you a suggested itinerary.", 24 * 70 - 2], [true, "Hi again, we could not make it then. Is October still possible for 4 people?", 3]],
+    });
+  }
   // Hội thoại cũ đã gắn với chuyến đi mẫu (xem ở tab Chat của booking)
   if (emmaRequestId) {
     convs.unshift({
@@ -265,18 +312,23 @@ async function seedChatDemo(q: Query, knownPhone?: string, emmaRequestId?: strin
   }
   for (const c of convs) {
     const cust = c.msgs.filter((m) => m[0]);
+    const reply = c.msgs.filter((m) => !m[0] && !m[3]).at(-1);
+    const handled = c.back ? ago(24 * 70 - 1) : c.linkTo || c.ignored ? ago(c.msgs[Math.max(0, c.msgs.length - 2)][2] - 0.1) : null;
     const [row] = await q<{ id: string }>(
-      `INSERT INTO app.chat_conversation (channel_id, external_id, type, customer_name, phone, email, post_text, snippet, last_message_at, last_customer_message_at, customer_message_count, status, request_id, handled_at, assignee_ids, ad_id, ad_clicked_at, tag_ids)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16, $17, $18::jsonb) RETURNING id`,
+      `INSERT INTO app.chat_conversation (channel_id, external_id, type, customer_name, phone, email, post_text, snippet, last_message_at, last_customer_message_at, customer_message_count, status, request_id, handled_at, assignee_ids, ad_id, ad_clicked_at, tag_ids,
+         customer_ext_id, first_customer_message_at, last_reply_at, ignored_reason)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16, $17, $18::jsonb, $19, $20, $21, $22) RETURNING id`,
       [ch.id, c.ext, c.type, c.name, c.phone ?? null, c.email ?? null, c.post ?? null, c.msgs.at(-1)![1], ago(c.msgs.at(-1)![2]), ago(cust.at(-1)![2]), cust.length,
-        c.linkTo ? "LINKED" : "NEW", c.linkTo ?? null, c.linkTo ? ago(c.msgs.at(-1)![2]) : null, c.assignees ? JSON.stringify(c.assignees) : null,
-        c.adId ?? null, c.adId ? ago(c.msgs[0][2]) : null, c.tags ? JSON.stringify(c.tags) : null],
+        c.back ? "NEW" : c.linkTo ? "LINKED" : c.ignored ? "IGNORED" : "NEW", c.linkTo ?? null, handled, c.assignees ? JSON.stringify(c.assignees) : null,
+        c.adId ?? null, c.adId ? ago(c.msgs[0][2]) : null, c.tags ? JSON.stringify(c.tags) : null,
+        c.person ?? null, ago(cust[0][2]), reply ? ago(reply[2]) : null, c.ignored ?? null],
     );
+    if (c.linkTo) await q("INSERT INTO app.chat_conversation_request (conversation_id, request_id) VALUES ($1, $2)", [row.id, c.linkTo]);
     let i = 0;
-    for (const [fromCustomer, body, h] of c.msgs) {
+    for (const [fromCustomer, body, h, auto] of c.msgs) {
       await q(
-        "INSERT INTO app.chat_message (conversation_id, external_id, from_customer, sender_name, body, sent_at) VALUES ($1, $2, $3, $4, $5, $6)",
-        [row.id, `${c.ext}_m${++i}`, fromCustomer, fromCustomer ? c.name : "EmoAsia Travel", body, ago(h)],
+        "INSERT INTO app.chat_message (conversation_id, external_id, from_customer, sender_name, body, sent_at, auto) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        [row.id, `${c.ext}_m${++i}`, fromCustomer, fromCustomer ? c.name : "EmoAsia Travel", body, ago(h), !!auto],
       );
     }
   }

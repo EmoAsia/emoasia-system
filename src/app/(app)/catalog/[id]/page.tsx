@@ -1,3 +1,4 @@
+import { catalogData } from "@/lib/data/repo";
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
 import { notFound } from "next/navigation";
@@ -13,11 +14,12 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/componen
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { auditFor, dbWithCatalog } from "@/lib/data/repo";
 import { isAutoPriced,
-  DAY_TYPE_LABEL, PRODUCT_CATEGORY_LABEL, REGION_LABEL, SEASON_LABEL, UNIT_LABEL, overlappingPrices, PAX_TYPE_LABEL, priceFor, standardPrices, uncoveredRanges, type ProductPrice, type Season,
+  DAY_TYPE_LABEL, PRODUCT_CATEGORY_LABEL, REGION_LABEL, SEASON_LABEL, UNIT_LABEL, overlappingPrices, PAX_TYPE_LABEL, priceFor, standardPrices, uncoveredRanges, type DayType, type ProductPrice, type Season,
 } from "@/lib/domain/catalog";
-import { addDays, fmtDate, todayISO } from "@/lib/domain/dates";
+import { addDays, fmtDate, todayISO, fmtDateTime } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
-import { canEditServiceOptions, canEditSupplierRates, canManageCatalog, canReviewOptions, canViewCatalog } from "@/lib/rbac";
+import { showNum } from "@/lib/num-text";
+import { canEditServiceOptions, canEditSupplierRates, canManageCatalog, canViewCatalog } from "@/lib/rbac";
 import { catalogTabOf, optionLabelOf, serviceBaseName } from "@/lib/domain/catalog-grid";
 import { serviceName } from "@/lib/domain/quote-auto";
 import { requireUser } from "@/lib/session";
@@ -28,8 +30,33 @@ import { CopyPricesButton, DeletePriceButton, PriceDialog, ProductDialog } from 
 
 export const dynamic = "force-dynamic";
 
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const user = await requireUser(), { id } = await params;
+  return { title: (canViewCatalog(user) && (await catalogData()).products.find((x) => x.id === id)?.name) || "Dịch vụ & giá" };
+}
+
 const SEASON_COLOR: Record<Season, string> = { NORMAL: "bg-sky-400/70", PEAK: "bg-amber-500", TET: "bg-rose-500" };
-const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+/** Một dòng Lịch sử thay đổi. Nhật ký cũ có thể thiếu trường → bỏ phần thiếu, không in "undefined" */
+function historyLabel(action: string, dt: Record<string, unknown>): React.ReactNode {
+  const amount = (v: unknown, cur: unknown = dt.currency) => (v === null || v === undefined || Number.isNaN(Number(v)) ? "—" : `${showNum(Number(v), cur === "USD" ? "USD" : "VND")}${cur === "USD" ? " USD" : ""}`);
+  const span = (x: Record<string, unknown>) => [SEASON_LABEL[x.season as Season], x.dayType ? DAY_TYPE_LABEL[x.dayType as DayType]?.toLowerCase() : "", x.validFrom ? `${fmtDate(String(x.validFrom))}${x.validTo ? ` – ${fmtDate(String(x.validTo))}` : ""}` : ""].filter(Boolean).join(" ");
+  const pct = `${Number(dt.percent) >= 0 ? "+" : ""}${String(dt.percent)}%`;
+  switch (action) {
+    case "price.update": return <>Sửa giá {span(dt)}: {amount(dt.from)} → <b>{amount(dt.to)}</b></>;
+    case "price.create": return <>Thêm giá {span(dt)}: <b>{amount(dt.cost ?? dt.to)}</b></>;
+    case "price.delete": return <>Xoá giá {span(dt)} ({amount(dt.cost)})</>;
+    case "price.move": return <>Đổi khung giá {span((dt.was ?? {}) as Record<string, unknown>)} → <b>{span(dt)}</b> ({amount(dt.cost)})</>;
+    case "price.copy": return <>Chép giá tới hết {String(dt.untilYear)} ({pct}): {String(dt.rows)} dòng</>;
+    case "price.copy_year": return <>Chép giá {String(dt.from)} → {String(dt.to)} ({pct}, {String(dt.rows)} dòng)</>;
+    case "price.import": {
+      const ch = Array.isArray(dt.changes) ? (dt.changes as { label: string; from: string; to: string }[]) : [];
+      return <>Nhập file{dt.supplier ? ` (giá của ${String(dt.supplier)})` : ""}{ch.length ? <>: {ch.map((x, i) => <span key={i}>{i > 0 && "; "}{x.label} {x.from || "—"} → <b>{x.to || "bỏ"}</b></span>)}</> : `: ${String(dt.rows)} dòng giá`}</>;
+    }
+    case "create": case "import_create": return "Tạo dịch vụ";
+    default: return "Sửa thông tin";
+  }
+}
 
 export default async function ProductPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ year?: string }> }) {
   const { id } = await params;
@@ -64,19 +91,20 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
   const room = p.category === "HOTEL" || p.category === "CRUISE";
   const base = room ? serviceBaseName(p.name, p.optionLabel) : serviceName(p);
   const roomLabel = room ? optionLabelOf(p, base) || p.name : "";
-  const priceText = (x: ProductPrice) => `${money(x.cost)}${x.currency === "USD" ? " USD" : ""}`;
+  const priceText = (x: Pick<ProductPrice, "cost" | "currency">) => `${showNum(Number(x.cost), x.currency ?? "VND")}${x.currency === "USD" ? " USD" : ""}`;
+  // Giá xe tự sinh: không thêm / sửa / xoá ở đây (server cũng chặn). Hạng phòng: Ops Manager sửa được như ở lưới giá của NCC
+  const auto = isAutoPriced(p), editPrices = !auto && canEditServiceOptions(user, p);
 
   return (
     <>
       <PageHeader
         title={room ? `${base} · ${roomLabel}` : base}
         crumbs={[{ href: `/catalog?tab=${catalogTabOf(p.category).key}`, label: "Dịch vụ & giá" }]}
-        actions={manage ? <ProductDialog p={p} suppliers={d.suppliers.map(({ id, name, active }) => ({ id, name, active }))} cities={cities} /> : undefined}
+        actions={manage && !p.transportFee ? <ProductDialog p={p} suppliers={d.suppliers.map(({ id, name, active }) => ({ id, name, active }))} cities={cities} /> : undefined}
       />
       <PageBody>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {p.code && <span className="font-mono text-muted-foreground">{p.code}</span>}
-          {p.needsReview && <ToneBadge t="amber">Cần rà</ToneBadge>}
           <ToneBadge t="blue">{PRODUCT_CATEGORY_LABEL[p.category]}</ToneBadge>
           {p.region && <ToneBadge t="gray">{REGION_LABEL[p.region]}</ToneBadge>}
           <span className="text-muted-foreground">Đơn vị: <b className="text-foreground">{p.category === "CRUISE" && p.perPax && p.perPax > 1 ? `cabin ${p.perPax} khách${p.perPaxAuto ? " (theo ghi chú giá)" : ""}` : UNIT_LABEL[p.unit]}</b>{p.perPaxUnclear && <span className="text-amber-700 dark:text-amber-300"> — chưa rõ giá cabin hay giá khách, chọn ở Sửa › Giá tính theo</span>}</span>
@@ -85,13 +113,13 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
           {supplier && <span className="text-muted-foreground">· NCC: <Link href={`/suppliers/${supplier.id}?tab=services`} className="font-medium text-foreground hover:underline">{supplier.name}</Link></span>}
           {!p.active && <ToneBadge t="gray">Ngưng dùng</ToneBadge>}
         </div>
-        {(p.transportRouteId || p.transportFee) && (
+        {auto && (
           <Alert>
             <AlertTitle>{p.transportFee ? "Tự tính từ biểu giá nhà xe" : "Giá xe tự tính từ định mức"}</AlertTitle>
             <AlertDescription>
-<div>{p.transportFee ? "Giá sinh từ phụ phí trong biểu giá nhà xe." : "Giá chuẩn = km × đơn giá của miền, hoặc giá trọn của tuyến. Sửa ở tab Xe; sửa tay tại đây sẽ bị ghi đè."}</div>
+              <div>{p.transportFee ? "Giá sinh từ phụ phí trong biểu giá nhà xe, sửa ở biểu giá." : "Giá chuẩn = km × đơn giá của miền, hoặc giá trọn của tuyến, sửa ở tab Xe. Giá nhà xe sửa ở biểu giá."}</div>
               <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-                <Link href="/catalog?tab=transport" className="font-medium text-primary hover:underline">Mở tab Xe</Link>
+                {!p.transportFee && <Link href={`/catalog?tab=transport&q=${encodeURIComponent(base)}`} className="font-medium text-primary hover:underline">Mở tab Xe</Link>}
                 {links.map((l) => {
                   const sup = d.suppliers.find((x) => x.id === l.supplierId);
                   return sup ? <Link key={l.id} href={tariffHref(sup.id)} className="font-medium text-primary hover:underline">Biểu giá {sup.name}{l.preferred ? " (ưu tiên)" : ""}</Link> : null;
@@ -119,17 +147,17 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
           </CardHeader>
           <CardContent className="space-y-4">
             {stripYears.map((y) => {
-              const days: { date: string; season?: Season; cost?: number }[] = [];
+              const days: { date: string; season?: Season; cost?: number; currency?: "VND" | "USD" }[] = [];
               for (let dt = `${y}-01-01`; dt <= `${y}-12-31`; dt = addDays(dt, 1)) {
                 const pr = priceFor(general, "PAX", dt);
-                days.push({ date: dt, season: pr?.season, cost: pr?.cost });
+                days.push({ date: dt, season: pr?.season, cost: pr?.cost, currency: pr?.currency });
               }
               return (
                 <div key={y}>
                   <div className="mb-1 text-xs font-medium">{y}</div>
                   <div className="flex h-6 overflow-hidden rounded" role="img" aria-label={`Lịch giá năm ${y}`}>
                     {days.map((x) => (
-                      <div key={x.date} title={`${fmtDate(x.date)}: ${x.season ? `${SEASON_LABEL[x.season]} · ${money(x.cost)}` : "chưa có giá"}`} className={cn("h-full flex-1", x.season ? SEASON_COLOR[x.season] : "bg-muted", x.date === today && "ring-2 ring-foreground ring-inset")} />
+                      <div key={x.date} title={`${fmtDate(x.date)}: ${x.season ? `${SEASON_LABEL[x.season]} · ${priceText({ cost: x.cost ?? 0, currency: x.currency })}` : "chưa có giá"}`} className={cn("h-full flex-1", x.season ? SEASON_COLOR[x.season] : "bg-muted", x.date === today && "ring-2 ring-foreground ring-inset")} />
                     ))}
                   </div>
                   <div className="mt-0.5 grid grid-cols-12 text-[10px] text-muted-foreground">
@@ -147,10 +175,10 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
 
         <Card>
           <CardHeader>
-            <CardTitle>{supplier ? "Bảng giá" : "Bảng giá chuẩn"} ({prices.length} dòng)<InfoTip>{supplier ? "Dịch vụ riêng của NCC: bảng giá này vừa dùng để báo giá vừa là giá NCC khi điều tour. " : "Giá chuẩn dùng để báo giá; giá riêng từng NCC ở thẻ “Nhà cung cấp” bên dưới. "}Giá trong báo giá sẽ được chụp lại lúc báo — sửa giá ở đây không làm đổi báo giá đã gửi.</InfoTip></CardTitle>
-            {manage && (
-              <CardAction className="flex gap-2">
-                {years.length > 0 && !isAutoPriced(p) && <CopyPricesButton scope={{ productId: p.id }} what={p.name} year={thisYear} />}
+            <CardTitle className="max-sm:col-span-2">{supplier ? "Bảng giá" : "Bảng giá chuẩn"} ({prices.length} dòng)<InfoTip>{supplier ? "Dịch vụ riêng của NCC: bảng giá này vừa dùng để báo giá vừa là giá NCC khi điều tour. " : "Giá chuẩn dùng để báo giá; giá riêng từng NCC ở thẻ “Nhà cung cấp” bên dưới. "}Giá trong báo giá sẽ được chụp lại lúc báo — sửa giá ở đây không làm đổi báo giá đã gửi.</InfoTip></CardTitle>
+            {editPrices && (
+              <CardAction className="flex flex-wrap gap-2 max-sm:col-start-1 max-sm:row-start-2 max-sm:justify-self-start">
+                {years.length > 0 && manage && <CopyPricesButton scope={{ productId: p.id }} what={p.name} year={thisYear} />}
                 <PriceDialog productId={p.id} defaultYear={years.at(-1) ?? thisYear} allowUsd={!!supplier} />
               </CardAction>
             )}
@@ -165,7 +193,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                   <TableHead>Số khách</TableHead>
                   <TableHead className="text-right">Giá vốn</TableHead>
                   <TableHead>Ghi chú</TableHead>
-                  {manage && <TableHead className="w-24 pr-6" />}
+                  {editPrices && <TableHead className="w-24 pr-6" />}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -179,7 +207,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                       <TableCell>{x.minPax !== undefined || x.maxPax !== undefined ? `${x.minPax ?? 1}–${x.maxPax ?? "∞"}` : "Mọi"}</TableCell>
                       <TableCell className="text-right font-medium tabular-nums">{priceText(x)}{x.paxType && x.paxType !== "ALL" && <div className="text-xs font-normal text-muted-foreground">{PAX_TYPE_LABEL[x.paxType]}</div>}</TableCell>
                       <TableCell className="max-w-48 truncate text-sm text-muted-foreground" title={x.note}>{x.note}</TableCell>
-                      {manage && (
+                      {editPrices && (
                         <TableCell className="pr-6 text-right">
                           <PriceDialog productId={p.id} price={x} defaultYear={thisYear} allowUsd={!!supplier} />
                           <DeletePriceButton productId={p.id} id={x.id} />
@@ -188,7 +216,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                     </TableRow>
                   );
                 })}
-                {prices.length === 0 && <TableRow><TableCell colSpan={7} className="py-8 text-center text-muted-foreground">Chưa có giá. {manage && "Bấm “Thêm dòng giá”."}</TableCell></TableRow>}
+                {prices.length === 0 && <TableRow><TableCell colSpan={7} className="py-8 text-center text-muted-foreground">Chưa có giá</TableCell></TableRow>}
               </TableBody>
             </Table>
           </CardContent>
@@ -197,8 +225,8 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
         {!supplier && (
           <Card>
             <CardHeader>
-              <CardTitle>Nhà cung cấp ({links.length})<InfoTip>NCC ★ ưu tiên được chọn sẵn khi tạo dịch vụ điều tour, kèm giá của NCC đó (USD đổi theo tỉ giá). NCC chưa có giá thì điều tour giữ giá vốn lúc báo giá.</InfoTip></CardTitle>
-              {rates && <CardAction><LinkSupplierDialog productId={p.id} suppliers={supplierOptions} /></CardAction>}
+              <CardTitle>Nhà cung cấp ({links.length})<InfoTip>NCC ★ ưu tiên được chọn sẵn khi tạo dịch vụ điều tour, kèm giá của NCC đó (USD đổi theo tỷ giá). NCC chưa có giá thì điều tour giữ giá vốn lúc báo giá.</InfoTip></CardTitle>
+              {rates && !auto && <CardAction><LinkSupplierDialog productId={p.id} suppliers={supplierOptions} /></CardAction>}
             </CardHeader>
             <CardContent className="space-y-4">
               {links.length === 0 && <p className="text-sm text-muted-foreground">Chưa gắn NCC nào.</p>}
@@ -217,8 +245,8 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                       <span className="ml-auto text-sm">{cur ? <>Hôm nay: <b className="tabular-nums">{priceText(cur)}</b></> : <span className="text-muted-foreground">Chưa có giá hôm nay</span>}</span>
                       {rates && (
                         <span className="flex items-center gap-1">
-                          <PriceDialog productId={p.id} defaultYear={thisYear} supplier={{ id: sp.id, name: sp.name }} allowUsd trigger={<Button size="sm" variant="outline"><Plus /> Giá</Button>} />
-                          <LinkActions linkId={l.id} preferred={l.preferred} label={sp.name} />
+                          {auto ? <Button asChild size="sm" variant="outline"><Link href={tariffHref(sp.id)}>Biểu giá</Link></Button> : <><PriceDialog productId={p.id} defaultYear={thisYear} supplier={{ id: sp.id, name: sp.name }} allowUsd trigger={<Button size="sm" variant="outline"><Plus /> Giá</Button>} />
+                          <LinkActions linkId={l.id} preferred={l.preferred} label={sp.name} /></>}
                         </span>
                       )}
                     </div>
@@ -232,7 +260,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                               <TableCell>{DAY_TYPE_LABEL[x.dayType]}{x.paxType && x.paxType !== "ALL" ? ` · ${PAX_TYPE_LABEL[x.paxType]}` : ""}</TableCell>
                               <TableCell>{x.minPax !== undefined || x.maxPax !== undefined ? `${x.minPax ?? 1}–${x.maxPax ?? "∞"} khách` : ""}</TableCell>
                               <TableCell className="text-right font-medium tabular-nums">{priceText(x)}{x.vatIncluded === true ? <span className="text-xs font-normal text-muted-foreground"> gồm VAT</span> : null}</TableCell>
-                              {rates && (
+                              {rates && !auto && (
                                 <TableCell className="pr-3 text-right">
                                   <PriceDialog productId={p.id} price={x} defaultYear={thisYear} supplier={{ id: sp.id, name: sp.name }} allowUsd />
                                   <DeletePriceButton productId={p.id} id={x.id} />
@@ -261,19 +289,11 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
               <ul className="space-y-2 text-sm">
                 {history.length === 0 && <li className="text-muted-foreground">Chưa có thay đổi nào.</li>}
                 {history.map((h) => {
-                  const dt = (h.detail ?? {}) as Record<string, unknown>;
-                  const label =
-                    h.action === "price.update" ? <>Sửa giá {SEASON_LABEL[dt.season as Season] ?? ""} từ {fmtDate(String(dt.validFrom))}: {money(Number(dt.from))} → <b>{money(Number(dt.to))}</b></>
-                    : h.action === "price.create" ? <>Thêm giá {SEASON_LABEL[dt.season as Season] ?? ""} từ {fmtDate(String(dt.validFrom))}: <b>{money(Number(dt.cost))}</b></>
-                    : h.action === "price.delete" ? <>Xoá giá {SEASON_LABEL[dt.season as Season] ?? ""} {fmtDate(String(dt.validFrom))} – {fmtDate(String(dt.validTo))} ({money(Number(dt.cost))})</>
-                    : h.action === "price.copy" ? <>Chép giá tới hết {String(dt.untilYear)} ({Number(dt.percent) >= 0 ? "+" : ""}{String(dt.percent)}%): {String(dt.rows)} dòng</>
-                    : h.action === "price.copy_year" ? <>Chép giá {String(dt.from)} → {String(dt.to)} ({Number(dt.percent) >= 0 ? "+" : ""}{String(dt.percent)}%, {String(dt.rows)} dòng)</>
-                    : h.action === "create" ? <>Tạo dịch vụ</>
-                    : <>Sửa thông tin</>;
+                  const label = historyLabel(h.action, (h.detail ?? {}) as Record<string, unknown>);
                   return (
                     <li key={h.id}>
                       <div>{label}</div>
-                      <div className="text-xs text-muted-foreground">{timeFmt.format(new Date(h.createdAt))} · {users.get(h.userId ?? "") ?? "Hệ thống"}</div>
+                      <div className="text-xs text-muted-foreground">{fmtDateTime(h.createdAt)} · {users.get(h.userId ?? "") ?? "Hệ thống"}</div>
                     </li>
                   );
                 })}
@@ -281,7 +301,6 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             </CardContent>
           </Card>
         </div>
-        <Link href="/catalog" className="text-sm text-muted-foreground hover:underline">← Về Dịch vụ & giá</Link>
       </PageBody>
     </>
   );

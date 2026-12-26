@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cityOfText, matchCities, overnightOf, productInCity, productInRegion, suggestProductCities, type City } from "../src/lib/domain/city";
+import { cityOfText, matchCities, productInCity, productInRegion, suggestProductCities, type City } from "../src/lib/domain/city";
 
 const C = (id: string, nameEn: string, nameVi: string, region: City["region"], aliases: string[] = []): City => ({ id, code: id, nameEn, nameVi, region, aliases, sort: 0, active: true });
 const cities = [
@@ -39,10 +39,5 @@ describe("thành phố", () => {
     const reg = (id: string) => cities.find((c) => c.id === id)?.region;
     expect(productInRegion({ cityIds: ["sp"] }, "NORTH", reg)).toBe(true);
     expect(productInRegion({ cityIds: ["dn"] }, "NORTH", reg)).toBe(false);
-  });
-  it("nơi nghỉ đêm: ngày cuối không có", () => {
-    expect(overnightOf(cities[0], 1, 3)).toBe("Hanoi");
-    expect(overnightOf(cities[0], 3, 3)).toBeUndefined();
-    expect(overnightOf(undefined, 1, 3)).toBeUndefined();
   });
 });

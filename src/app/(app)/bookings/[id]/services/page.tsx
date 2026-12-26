@@ -2,24 +2,25 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { citiesData } from "@/lib/data/cities";
 import { formState, loadBookingForm } from "@/lib/data/booking-form";
-import { db, getBooking, usersMap } from "@/lib/data/repo";
+import { db, getBooking, quoteParts, usersMap } from "@/lib/data/repo";
 import { markTripRead } from "@/lib/data/notifications";
 import { diffForm, diffSummary, type FormDiffRow, type FormField, type FormSnap } from "@/lib/domain/booking-form";
-import { addDays, diffDays, fmtDate } from "@/lib/domain/dates";
+import { addDays, diffDays, fmtDate, vnDay } from "@/lib/domain/dates";
 import { SERVICE_CATEGORY_LABEL, SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
-import { requestQuantityText } from "@/lib/domain/ops";
+import { extraDetail, requestQuantityText } from "@/lib/domain/ops";
+import { programStart } from "@/lib/domain/trip-change";
 import type { OpsService } from "@/lib/domain/types";
 import { canRequestServices, canSeeBooking } from "@/lib/rbac";
 import { bookingUrl } from "@/lib/trip-nav";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { InfoTip } from "@/components/info-tip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { FormItemDialog, FormNoteBox, FormRowMenu, SendUpdateButton, type ItemDialogProps } from "./services-client";
 import { Pill } from "@/components/lean";
 import { SVC_TONE } from "../ops/service-tone";
 import { PageActions } from "../booking-shell";
 
+export const metadata = { title: "Booking form" };
 export const dynamic = "force-dynamic";
 
 /**
@@ -37,7 +38,7 @@ export default async function BookingFormPage({ params, searchParams }: { params
   const users = await usersMap();
   await markTripRead(user.id, { requestId: b.requestId, bookingId: b.id });
   const { items, versions } = await loadBookingForm(b.id);
-  const { last, diff: draftDiff } = formState(items, versions);
+  const { last, diff: draftDiff, pax: sentPax, unsent } = formState(items, versions, b);
   const edit = canRequestServices(user, b) && b.status !== "CANCELLED" && b.opsStatus !== "COMPLETED";
   const sent = b.opsStatus !== "NOT_SENT";
   const services = d.services.filter((s) => s.bookingId === b.id);
@@ -51,33 +52,34 @@ export default async function BookingFormPage({ params, searchParams }: { params
   const prevOfView = viewVersion ? versions.find((v) => v.version === viewVersion.version - 1) : undefined;
   const diff = isDraft ? draftDiff : diffForm(prevOfView?.items, viewVersion.items);
   const showLabels = isDraft ? !!last : !!prevOfView;
-  const noteDirty = isDraft && !!last && (b.formNote ?? "") !== (last.note ?? "");
-  const dirtyCount = draftDiff.counts.added + draftDiff.counts.changed + draftDiff.counts.removed + (noteDirty ? 1 : 0);
   const removedIds = new Set(items.filter((x) => x.removed).map((x) => x.id));
   const sentBy = (by?: string) => (by ? users.get(by)?.name : undefined);
   const booked = (s?: OpsService) => !!s && s.status !== "PENDING";
 
   const acceptedQuote = b.acceptedQuoteId ? d.quotes.find((q) => q.id === b.acceptedQuoteId) : undefined;
-  const programDays = acceptedQuote ? d.quoteDays.filter((x) => x.quoteId === acceptedQuote.id).sort((a, c) => a.dayNo - c.dayNo) : [];
+  // Ngày của chương trình → ngày thứ mấy của tour (khách đến sớm / muộn mà giữ dịch vụ thì hai số lệch nhau)
+  const programOffset = diffDays(b.startDate, programStart(acceptedQuote, b));
+  const programDays = acceptedQuote ? (await quoteParts([acceptedQuote.id])).quoteDays.map((x) => ({ ...x, dayNo: x.dayNo + programOffset })).sort((a, c) => a.dayNo - c.dayNo) : [];
+  const tourDays = diffDays(b.startDate, b.endDate) + 1;
 
   return (
     <>
-      <PageActions className={cn("justify-between", isDraft && sent && last && dirtyCount > 0 && "rounded-lg bg-amber-50 px-3 py-2 dark:bg-amber-950/40")}>
+      <PageActions className={cn("justify-between", isDraft && sent && last && unsent > 0 && "rounded-lg bg-amber-50 px-3 py-2 dark:bg-amber-950/40")}>
         <div className="min-w-0 text-sm">
           {isDraft ? (
             !sent ? (
               <span className="text-muted-foreground">Chưa gửi điều hành</span>
             ) : !last ? (
               <span className="text-muted-foreground">Chưa có bản đã gửi</span>
-            ) : dirtyCount > 0 ? (
-              <span><b>{dirtyCount} thay đổi chưa gửi</b><span className="text-muted-foreground"> · điều hành đang làm theo v{last.version}</span></span>
+            ) : unsent > 0 ? (
+              <span><b>{unsent} thay đổi chưa gửi</b><span className="text-muted-foreground"> · điều hành đang làm theo v{last.version}{sentPax !== undefined && ` cho ${sentPax} khách, booking nay ${b.adults + b.children} khách`}</span></span>
             ) : (
-              <span className="text-muted-foreground">Đã gửi v{last.version} · {fmtDate(last.sentAt.slice(0, 10))}{sentBy(last.sentById) ? ` · ${sentBy(last.sentById)}` : ""}</span>
+              <span className="text-muted-foreground">Đã gửi v{last.version} · {fmtDate(vnDay(last.sentAt))}{sentBy(last.sentById) ? ` · ${sentBy(last.sentById)}` : ""}</span>
             )
           ) : (
             <span>
               <b>Bản v{viewVersion.version}</b>
-              <span className="text-muted-foreground"> · gửi {fmtDate(viewVersion.sentAt.slice(0, 10))}{sentBy(viewVersion.sentById) ? ` · ${sentBy(viewVersion.sentById)}` : ""}{prevOfView ? ` · so với v${prevOfView.version}: ${diffSummary(diff.counts)}` : ""}</span>
+              <span className="text-muted-foreground"> · gửi {fmtDate(vnDay(viewVersion.sentAt))}{sentBy(viewVersion.sentById) ? ` · ${sentBy(viewVersion.sentById)}` : ""}{prevOfView ? ` · so với v${prevOfView.version}: ${diffSummary(diff.counts)}` : ""}</span>
             </span>
           )}
           {(versions.length > 1 || !isDraft) && versions.length > 0 && (
@@ -96,7 +98,7 @@ export default async function BookingFormPage({ params, searchParams }: { params
         {isDraft && edit && (
           <div className="flex items-center gap-2">
             <FormItemDialog {...dialog} />
-            {sent && last && <SendUpdateButton bookingId={b.id} next={last.version + 1} disabled={dirtyCount === 0} />}
+            {sent && last && <SendUpdateButton bookingId={b.id} next={last.version + 1} disabled={unsent === 0} />}
           </div>
         )}
       </PageActions>
@@ -105,12 +107,16 @@ export default async function BookingFormPage({ params, searchParams }: { params
         <p className="text-sm text-rose-700">Có dòng đã đặt với NCC bị đổi / bỏ — gửi xong, điều hành sẽ đổi / huỷ với NCC.</p>
       )}
 
+      {isDraft && last && sentPax !== undefined && b.adults + b.children !== sentPax && (
+        <p className="text-sm text-amber-700">Kiểm lại số phòng, loại xe cho {b.adults + b.children} khách trước khi gửi cập nhật.</p>
+      )}
+
       {diff.rows.length === 0 && (!isDraft || programDays.length === 0) ? (
         <p className="py-8 text-center text-sm text-muted-foreground">{isDraft ? "Chưa có dịch vụ nào." : "Bản này không có dịch vụ."}</p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border bg-card">
-          <Table>
-            <TableHeader>
+        <div className="@container overflow-x-auto rounded-xl border bg-card">
+          <Table className="@max-3xl:block">
+            <TableHeader className="@max-3xl:hidden">
               <TableRow>
                 <TableHead className="pl-4">Dịch vụ</TableHead>
                 <TableHead className="w-28">Ngày</TableHead>
@@ -120,11 +126,11 @@ export default async function BookingFormPage({ params, searchParams }: { params
                 {isDraft && edit && <TableHead className="w-10"><span className="sr-only">Thao tác</span></TableHead>}
               </TableRow>
             </TableHeader>
-            <TableBody>
+            <TableBody className="@max-3xl:block">
               {dayGroups(diff.rows, b.startDate, isDraft ? programDays.map((x) => x.dayNo) : []).map(([day, rows]) => [
-                <TableRow key={`d-${day}`} className="hover:bg-transparent">
-                  <TableCell colSpan={isDraft && edit ? 6 : 5} className="pt-4 pb-1 pl-4 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                    {day > 0 ? <>Ngày {day} · {dayLabel(addDays(b.startDate, day - 1))}{programDays.find((x) => x.dayNo === day)?.title && <span className="normal-case"> · <span className="text-foreground">{programDays.find((x) => x.dayNo === day)!.title}</span>{programDays.find((x) => x.dayNo === day)!.overnight && <span className="font-normal"> · nghỉ {programDays.find((x) => x.dayNo === day)!.overnight}</span>}</span>}{rows.length === 0 && <span className="font-normal normal-case text-amber-700"> · chưa có dịch vụ</span>}</> : day < 0 ? "Trước ngày đến" : "Chưa có ngày"}
+                <TableRow key={`d-${day}`} className="hover:bg-transparent @max-3xl:block">
+                  <TableCell colSpan={isDraft && edit ? 6 : 5} className="pt-4 pb-1 pl-4 @max-3xl:block @max-3xl:whitespace-normal text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                    {day > 0 ? <>Ngày {day} · {dayLabel(addDays(b.startDate, day - 1))}{programDays.find((x) => x.dayNo === day)?.title && <span className="normal-case"> · <span className="text-foreground">{programDays.find((x) => x.dayNo === day)!.title}</span>{programDays.find((x) => x.dayNo === day)!.overnight && <span className="font-normal"> · nghỉ {programDays.find((x) => x.dayNo === day)!.overnight}</span>}</span>}{day > tourDays ? <span className="font-normal normal-case text-amber-700"> · ngoài ngày tour</span> : rows.length === 0 && <span className="font-normal normal-case text-amber-700"> · chưa có dịch vụ</span>}</> : day < 0 ? "Trước ngày đến" : "Chưa có ngày"}
                   </TableCell>
                 </TableRow>,
                 ...rows.map((r) => (
@@ -133,6 +139,7 @@ export default async function BookingFormPage({ params, searchParams }: { params
                   r={r}
                   labels={showLabels}
                   svc={svcBy.get(r.item.id)}
+                  received={sent && !!last?.items.some((x) => x.id === r.item.id)}
                   draft={isDraft}
                   menu={isDraft && edit ? <FormRowMenu dialog={dialog} s={r.item} removed={r.kind === "REMOVED" && removedIds.has(r.item.id)} /> : undefined}
                   showMenuCol={isDraft && edit}
@@ -194,41 +201,46 @@ function qty(x: FormSnap) {
   return requestQuantityText(x.category, x.quantity, x.date, x.checkOut);
 }
 function when(x: FormSnap) {
-  return `${fmtDate(x.date).slice(0, 5) || "—"}${x.checkOut ? ` → ${fmtDate(x.checkOut).slice(0, 5)}` : ""}`;
+  return `${fmtDate(x.date).slice(0, 5) || "—"}${x.startTime ? ` ${x.startTime}` : ""}${x.checkOut ? ` → ${fmtDate(x.checkOut).slice(0, 5)}` : ""}`;
 }
 
-function FormRow({ r, labels, svc, draft, menu, showMenuCol }: { r: FormDiffRow; labels: boolean; svc?: OpsService; draft: boolean; menu?: React.ReactNode; showMenuCol: boolean }) {
+/** Khung hẹp: mỗi dòng thành thẻ — tên + menu, rồi ngày · số lượng, tình trạng đặt · NCC, ghi chú */
+const CARD = "@max-3xl:grid @max-3xl:grid-cols-[auto_minmax(0,1fr)_auto] @max-3xl:gap-x-3 @max-3xl:gap-y-1 @max-3xl:px-4 @max-3xl:py-2.5 @max-3xl:*:p-0";
+
+function FormRow({ r, labels, svc, received, draft, menu, showMenuCol }: { r: FormDiffRow; labels: boolean; svc?: OpsService; /** Đã có trong bản điều hành đang làm theo */ received: boolean; draft: boolean; menu?: React.ReactNode; showMenuCol: boolean }) {
   const x = r.item;
   const b = r.before;
   const lab = labels ? LABEL[r.kind] : undefined;
   const removed = r.kind === "REMOVED";
+  // Dòng điều hành đã nhận mà không còn trên phiếu = điều hành đã bỏ
+  const dropped = !svc && received && !removed;
   const bookedSvc = svc && svc.status !== "PENDING";
   return (
-    <TableRow className={cn(labels && r.kind === "NEW" && "bg-emerald-50/60", labels && removed && "bg-rose-50/60")}>
-      <TableCell className="pl-4 align-top">
+    <TableRow className={cn(CARD, labels && r.kind === "NEW" && "bg-emerald-50/60", labels && removed && "bg-rose-50/60")}>
+      <TableCell className={cn("pl-4 align-top @max-3xl:order-1 @max-3xl:whitespace-normal", showMenuCol ? "@max-3xl:col-span-2" : "@max-3xl:col-span-full")}>
         <div className={cn("font-medium", removed && "text-muted-foreground line-through")}>
           {lab && <span className={cn("mr-2 text-[11px] font-semibold tracking-wide no-underline", lab.cls)}>{lab.text}</span>}
           {x.description}
         </div>
-        <div className="text-xs text-muted-foreground">{[SERVICE_CATEGORY_LABEL[x.category], x.region, x.detail].filter(Boolean).join(" · ")}</div>
-        {b && <Old r={r} f={["description", "category", "region", "detail"]}>{[b.description, b.region, b.detail].filter(Boolean).join(" · ")}</Old>}
+        <div className="text-xs text-muted-foreground">{[SERVICE_CATEGORY_LABEL[x.category], x.region, extraDetail(x)].filter(Boolean).join(" · ")}</div>
+        {b && <Old r={r} f={["description", "category", "region", "detail"]}>{[b.description, b.region, extraDetail(b)].filter(Boolean).join(" · ")}</Old>}
         {draft && bookedSvc && (r.kind === "CHANGED" || removed) && (
           <div className="text-xs text-rose-700">Đã đặt với NCC — gửi xong, điều hành sẽ {removed ? "huỷ" : "đổi"}</div>
         )}
       </TableCell>
-      <TableCell className={cn("align-top whitespace-nowrap", removed && "text-muted-foreground line-through")}>
+      <TableCell className={cn("align-top whitespace-nowrap @max-3xl:order-3", removed && "text-muted-foreground line-through")}>
         {when(x)}
-        {b && <Old r={r} f={["date", "checkOut"]}>{when(b)}</Old>}
+        {b && <Old r={r} f={["date", "checkOut", "startTime"]}>{when(b)}</Old>}
       </TableCell>
-      <TableCell className={cn("align-top whitespace-nowrap", r.fields.includes("quantity") && "font-semibold", removed && "text-muted-foreground line-through")}>
+      <TableCell className={cn("align-top whitespace-nowrap @max-3xl:order-3 @max-3xl:col-span-2", r.fields.includes("quantity") && "font-semibold", removed && "text-muted-foreground line-through")}>
         {qty(x)}
         {b && <Old r={r} f={["quantity"]}>{qty(b)}</Old>}
       </TableCell>
-      <TableCell className={cn("max-w-72 align-top whitespace-pre-line", removed && "text-muted-foreground")}>
+      <TableCell className={cn("max-w-72 align-top whitespace-pre-line empty:@max-3xl:hidden @max-3xl:order-5 @max-3xl:col-span-full @max-3xl:max-w-none @max-3xl:text-muted-foreground", removed && "text-muted-foreground")}>
         {x.note}
         {b && <Old r={r} f={["note"]}>{b.note || "(trống)"}</Old>}
       </TableCell>
-      <TableCell className="align-top text-sm whitespace-nowrap">
+      <TableCell className="align-top text-sm whitespace-nowrap @max-3xl:order-4 @max-3xl:col-span-full @max-3xl:flex @max-3xl:flex-wrap @max-3xl:items-center @max-3xl:gap-x-2 @max-3xl:whitespace-normal">
         {svc ? (
           <>
             <Pill tone={svc.pendingAction ? "red" : SVC_TONE[svc.status]}>
@@ -236,11 +248,13 @@ function FormRow({ r, labels, svc, draft, menu, showMenuCol }: { r: FormDiffRow;
             </Pill>
             {svc.supplierName && <div className="text-xs text-muted-foreground">{svc.supplierName}</div>}
           </>
+        ) : dropped ? (
+          <Pill tone="red">Điều hành đã bỏ</Pill>
         ) : (
           <span className="text-muted-foreground">—</span>
         )}
       </TableCell>
-      {showMenuCol && <TableCell className="text-right align-top">{menu}</TableCell>}
+      {showMenuCol && <TableCell className="text-right align-top @max-3xl:order-2">{menu}</TableCell>}
     </TableRow>
   );
 }

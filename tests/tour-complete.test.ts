@@ -4,7 +4,7 @@ import { canOperateBooking, canVoidTxn } from "@/lib/rbac";
 
 const user = (p: Partial<User>): User => ({ id: "u", email: "u@x", name: "U", role: "SALES", active: true, loginMethods: [], ...p }) as User;
 const bk = (p: Partial<Booking>): Booking =>
-  ({ id: "b", code: "X", salesId: "s", customerName: "A", adults: 2, children: 0, closedAt: "2026-11-01", startDate: "2026-12-01", endDate: "2026-12-05", status: "RECEIVED", landTourVN: 0, landTourIntl: 0, airfare: 0, opsStatus: "IN_PROGRESS", opsOwnerId: "op", ...p }) as Booking;
+  ({ id: "b", code: "X", salesId: "s", customerName: "A", adults: 2, children: 0, closedAt: "2026-11-01", startDate: "2026-12-01", endDate: "2026-12-05", status: "ACTIVE", landTourVN: 0, landTourIntl: 0, airfare: 0, opsStatus: "IN_PROGRESS", opsOwnerId: "op", ...p }) as Booking;
 
 describe("Hoàn tất tour + huỷ khoản tiền (không còn bước Kế toán)", () => {
   const op = user({ id: "op", role: "OPERATOR" });
@@ -21,9 +21,9 @@ describe("Hoàn tất tour + huỷ khoản tiền (không còn bước Kế toá
   });
 
   it("người ghi tự huỷ khoản của mình; người khác không", () => {
-    expect(canVoidTxn(op, { createdById: "op" })).toBe(true);
-    expect(canVoidTxn(op2, { createdById: "op" })).toBe(false);
-    expect(canVoidTxn(kt, { createdById: "op" })).toBe(false);
-    expect(canVoidTxn(kt, { createdById: "kt" })).toBe(true);
+    expect(canVoidTxn(op, { kind: "SUPPLIER_PAY", createdById: "op" })).toBe(true);
+    expect(canVoidTxn(op2, { kind: "SUPPLIER_PAY", createdById: "op" })).toBe(false);
+    expect(canVoidTxn(kt, { kind: "SUPPLIER_PAY", createdById: "op" })).toBe(false);
+    expect(canVoidTxn(kt, { kind: "SUPPLIER_PAY", createdById: "kt" })).toBe(true);
   });
 });
