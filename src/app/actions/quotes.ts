@@ -6,7 +6,7 @@ import { QUOTES_DISABLED, quotesOn } from "@/lib/data/features";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { cleanDayImages } from "@/lib/domain/program";
-import { audit, dbWithCatalog, pricesByProduct, productGroupIndex, type DB } from "@/lib/data/repo";
+import { audit, dbWithCatalog, type DB } from "@/lib/data/repo";
 import { insertMany, insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { citiesData, dayCity } from "@/lib/data/cities";
@@ -16,18 +16,16 @@ import { randomBytes } from "node:crypto";
 import { diffDays, followUpAfterQuote, todayISO } from "@/lib/domain/dates";
 import { stateAfter } from "@/lib/domain/request-list";
 import { lockRequest, saveState } from "@/lib/data/request-state";
-import { ITINERARY_SOURCES, QUOTE_ROUNDINGS, dayDate, defaultMargins, quoteTotals, QUOTE_STATUS_LABEL, cleanRevName, type Quote } from "@/lib/domain/quote";
-import { catalogTier, cleanTiers, MAX_TIERS } from "@/lib/domain/quote-tiers";
+import { ITINERARY_SOURCES, QUOTE_ROUNDINGS, defaultMargins, quoteTotals, QUOTE_STATUS_LABEL, cleanRevName, type Quote } from "@/lib/domain/quote";
+import { cleanTiers, MAX_TIERS } from "@/lib/domain/quote-tiers";
 import { cleanSkips } from "@/lib/domain/tick-grid";
-import { catalogCost } from "@/lib/domain/catalog";
-import { kmCost } from "@/lib/domain/quote-auto";
 import { toursData, tourDetail } from "@/lib/data/tours";
-import { draftFromOther, draftFromTour, newQuoteInfo } from "@/lib/data/quote-source";
+import { draftFromOther, draftFromRev, draftFromTour, newQuoteInfo, tiersOf, tripNow } from "@/lib/data/quote-source";
 import { durationLabel, regionsLabel, tourDayCount } from "@/lib/domain/tour";
 import { foldText } from "@/lib/domain/catalog-grid";
-import type { QuoteSource, QuoteSources, SourceItem, SourcePreview } from "@/lib/domain/quote-source";
+import { tripLabel, type QuoteSource, type QuoteSources, type SourceItem, type SourcePreview } from "@/lib/domain/quote-source";
 import { addDays } from "@/lib/domain/dates";
-import { minMarginFor, pricesInBooking } from "@/lib/domain/finance";
+import { pricesInBooking } from "@/lib/domain/finance";
 import { PRICE_LINE_CATEGORIES, PRICE_PER, PRICING_MODES, QUOTE_CURRENCIES, manualTotals, type PricingMode } from "@/lib/domain/quote-price";
 import type { Booking, Lead, User } from "@/lib/domain/types";
 import { REQUEST_CATALOG_ONLY, allowedItinerarySources, allowedPricingModes, catalogOnlyQuote, quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote-owner";
@@ -81,8 +79,9 @@ const auditOwner = (userId: string, q: QuoteOwnerRef, action: string, detail: Re
  * các bản sau chép toàn bộ ngày + dịch vụ + bảng giá tay từ bản `fromId` (hoặc bản mới nhất).
  * `mode` (khi tạo mới, không chép): cách tính giá — từ danh mục hoặc giá tay.
  * `revName`: tên revision (không chép tên của bản cũ). `start`: "blank" = bản trống (không chép bản cũ, không lấy tour của request); { otherId } = chép từ báo giá của request khác.
+ * Chép bản cũ mà request / booking đã đổi ngày đi / số khách → tính lại theo chuyến hiện tại, trừ khi `keepTrip`.
  */
-export async function createQuote(owner: { requestId: string } | { bookingId: string }, fromId?: string, mode?: PricingMode, tourId?: string, start?: "blank" | { otherId: string }, revName?: string) {
+export async function createQuote(owner: { requestId: string } | { bookingId: string }, fromId?: string, mode?: PricingMode, tourId?: string, start?: "blank" | { otherId: string }, revName?: string, keepTrip?: boolean) {
   if (!(await quotesOn())) return { error: QUOTES_DISABLED };
   const user = await requireUser();
   const d = await dbWithCatalog();
@@ -105,6 +104,7 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
   const other = otherId ? findOther(d, user, own, otherId) : undefined;
   if (otherId && !other) return { error: "Không tìm thấy báo giá để chép" };
   const name = cleanRevName(revName);
+  const changed = src && !keepTrip ? draftFromRev(d, src, tripNow(own, r, b)) : undefined;
   const s = await sql();
   await s.tx(async (q) => {
     if (other) {
@@ -130,21 +130,24 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
       // Chọn cách tính giá khi tạo RV mới → đổi cách tính, giữ nguyên ngày / dịch vụ / bảng giá đã có
       // Request chép từ bản cũ giá tay / link → bản mới về từ danh mục + soạn trong app (giữ ngày, nội dung; giá cỡ nhóm tính lại)
       const pricingMode = catalogOnly ? "CATALOG" : mode ?? rest.pricingMode ?? "CATALOG";
+      const trip = changed ? { startDate: changed.startDate, adults: changed.adults, children: changed.children, rooms: changed.rooms, usdRate: changed.usdRate, singleGuests: changed.singleGuests, singleSupplement: changed.singleSupplement ?? null, ...changed.margins } : {};
+      const srcLines = changed?.lines ?? d.quoteLines.filter((x) => x.quoteId === src.id);
       const toCatalog = pricingMode === "CATALOG" && rest.pricingMode === "MANUAL";
-      const pax = Math.max(1, rest.adults + rest.children);
-      const priceLines = rest.priceLines?.length ? rest.priceLines : pricingMode === "MANUAL" ? [{ category: "LAND_VN", label: "", price: 0, per: "PAX", quantity: pax }] : [];
-      const paxTiers = toCatalog ? (rest.paxTiers ?? []).map((t) => ({ pax: t.pax, price: 0, auto: true })) : rest.paxTiers ?? [];
+      const pax = Math.max(1, (changed?.adults ?? rest.adults) + (changed?.children ?? rest.children));
+      const oldLines = changed?.priceLines ?? rest.priceLines;
+      const priceLines = oldLines?.length ? oldLines : pricingMode === "MANUAL" ? [{ category: "LAND_VN", label: "", price: 0, per: "PAX", quantity: pax }] : [];
+      const paxTiers = toCatalog ? (rest.paxTiers ?? []).map((t) => ({ pax: t.pax, price: 0, auto: true })) : changed?.paxTiers ?? rest.paxTiers ?? [];
       const itinerary = catalogOnly ? { itinerarySource: "BUILDER", itineraryUrl: null } : {};
       // Giá tay → danh mục: tổng cũ là giá tay, tính lại theo dịch vụ (không thì gửi ngay sẽ gửi khách giá của bản cũ)
-      const totals = toCatalog ? quoteTotals({ ...rest, rounding: "SHEET" }, d.quoteLines.filter((x) => x.quoteId === src.id)) : undefined;
-      const money = totals ? { totalCost: totals.totalCost, totalPrice: totals.totalPrice, pricePerPax: totals.pricePerPax, pricePerPaxUsd: totals.pricePerPaxUsd } : {};
-      const nid = await insertRow(q, "quote", { ...rest, ...itinerary, ...money, pricingMode, priceLines: JSON.stringify(priceLines), paxTiers: JSON.stringify(paxTiers), coverageSkips: JSON.stringify(rest.coverageSkips ?? []), revision, revName: name, status: "DRAFT", createdById: user.id });
+      const totals = toCatalog ? quoteTotals({ ...rest, ...trip, singleSupplement: changed ? changed.singleSupplement : rest.singleSupplement, rounding: "SHEET" }, srcLines) : undefined;
+      const money = totals ? { totalCost: totals.totalCost, totalPrice: totals.totalPrice, pricePerPax: totals.pricePerPax, pricePerPaxUsd: totals.pricePerPaxUsd } : changed?.money ?? {};
+      const nid = await insertRow(q, "quote", { ...rest, ...trip, ...itinerary, ...money, pricingMode, priceLines: JSON.stringify(priceLines), paxTiers: JSON.stringify(paxTiers), coverageSkips: JSON.stringify(rest.coverageSkips ?? []), revision, revName: name, status: "DRAFT", createdById: user.id });
       await insertMany(q, "quote_block", d.quoteBlocks.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid })));
       const srcDays = d.quoteDays.filter((x) => x.quoteId === src.id);
       // Bản link ngoài có thể chưa có ngày nào → tạo ngày trống theo số ngày của chuyến
       if (srcDays.length) await insertMany(q, "quote_day", srcDays.map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid })));
       else await insertMany(q, "quote_day", Array.from({ length: Math.min(60, Math.max(1, info.days ?? 1)) }, (_, i) => ({ quoteId: nid, dayNo: i + 1 })));
-      await insertMany(q, "quote_line", d.quoteLines.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid, dayNo: x.dayNo ?? null, perPax: x.perPax ?? null, km: x.km ?? null })));
+      await insertMany(q, "quote_line", srcLines.map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid, dayNo: x.dayNo ?? null, productId: x.productId ?? null, perPax: x.perPax ?? null, km: x.km ?? null })));
       return nid;
     }
     const pax = info.pax;
@@ -283,22 +286,10 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
   // Tổng lưu vào quote (danh sách, báo cáo): bản giá tay lấy theo bảng giá, không có giá vốn
   const t = mode === "MANUAL" ? { totalCost: 0, ...manualTotals({ ...v, ...single, currency }, priceLines) } : quoteTotals({ ...v, ...single, rounding }, lines as never);
   // Giá theo cỡ nhóm: bản từ danh mục tính lại các cỡ nhóm "tự tính" theo danh mục ngay lúc lưu (snapshot); giá tay giữ số sales nhập
-  const pricesBy = pricesByProduct(d.productPrices);
-  const groupIndex = productGroupIndex(d.products);
-  const productById = new Map(d.products.map((x) => [x.id, x]));
-  const paxTiers = cleanTiers(v.paxTiers ?? q.paxTiers ?? [], v.adults + v.children).map((tier) => {
-    if (mode === "MANUAL" || !tier.auto) return { pax: tier.pax, price: tier.price };
-    const r = catalogTier({ ...v, singleGuests, rounding }, lines as never, tier.pax, {
-      repick: (l, n) => {
-        const date = l.dayNo ? dayDate(v.startDate || undefined, l.dayNo) : v.startDate || undefined;
-        return date ? kmCost(catalogCost(pricesBy.get(l.productId!) ?? [], l.unit, date, { usdRate: v.usdRate, pax: n, nights: l.times, oldPct: d.settings.oldPricePct }), productById.get(l.productId!)?.km, l.km) : undefined;
-      },
-      minMargin: (n) => minMarginFor(n, d.settings),
-      groupOf: (pid) => groupIndex.get(pid),
-      vehicleRules: d.settings.vehicleRules,
-    });
-    return { pax: tier.pax, price: r.landPerPaxUsd, auto: true, overseas: r.overseasPerPaxUsd };
-  });
+  const tierIn = v.paxTiers ?? q.paxTiers ?? [];
+  const paxTiers = mode === "MANUAL"
+    ? cleanTiers(tierIn, v.adults + v.children).map((x) => ({ pax: x.pax, price: x.price }))
+    : tiersOf(d, { ...v, startDate: v.startDate || undefined, singleGuests, rounding }, lines as never, tierIn);
   const cityById = new Map((await citiesData()).map((c) => [c.id, c]));
   const s = await sql();
   const now = new Date().toISOString();
@@ -680,7 +671,15 @@ export async function previewQuoteSource(owner: Owner, source: QuoteSource): Pro
   if (source.kind === "rev") {
     const q = quotesOfOwner(d.quotes, own).find((x) => x.id === source.id);
     if (!q) return { error: "Không tìm thấy bản này" };
-    return { title: q.title || `RV${q.revision}`, days: titles(d.quoteDays.filter((x) => x.quoteId === q.id)), services: d.quoteLines.filter((x) => x.quoteId === q.id).length, price: usdText(q.pricePerPaxUsd), kept: [], nameDays: [] };
+    const x = draftFromRev(d, q, tripNow(own, c.r, c.b));
+    return {
+      title: q.title || `RV${q.revision}`, days: titles(d.quoteDays.filter((x) => x.quoteId === q.id)), services: d.quoteLines.filter((x) => x.quoteId === q.id).length,
+      price: usdText(q.pricePerPaxUsd), kept: x?.kept.map((l) => l.name) ?? [], nameDays: [],
+      trip: x && {
+        now: tripLabel({ startDate: x.startDate, pax: x.adults + x.children }), nowPrice: usdText(x.money.pricePerPaxUsd),
+        old: tripLabel({ startDate: q.startDate, pax: q.adults + q.children }), oldPrice: usdText(q.pricePerPaxUsd),
+      },
+    };
   }
   if (source.kind === "tour") {
     const t = await tourDetail(source.id);
@@ -703,7 +702,7 @@ export async function createQuoteFrom(owner: Owner, source: QuoteSource, revName
     const c = await sourceContext(owner);
     if (c.error !== undefined) return { error: c.error };
     if (!quotesOfOwner(c.d.quotes, c.own).some((x) => x.id === source.id)) return { error: "Không tìm thấy bản này" };
-    return createQuote(owner, source.id, "CATALOG", undefined, undefined, revName);
+    return createQuote(owner, source.id, "CATALOG", undefined, undefined, revName, source.keepTrip);
   }
   // Request: ghi tour vào Ref package như "Dùng cho request…" ở tour mẫu
   if (source.kind === "tour") return "requestId" in owner ? useTourForRequest(source.id, owner.requestId, revName) : createQuote(owner, undefined, "CATALOG", source.id, undefined, revName);

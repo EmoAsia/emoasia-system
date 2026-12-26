@@ -163,7 +163,7 @@ export const ACTION_SPECS = {
     args: [opt("requestId", "id request"), opt("bookingId", "id booking")],
     fields: [req("kind", undefined, { values: DOCUMENT_KINDS }), f("label"), req("url")],
   },
-  convert_to_booking: { group: "Request", desc: "Chốt request thành booking. Lấy giá từ báo giá: quoteId phải là RV đã đánh dấu khách chốt.", args: [requestId], fields: [...CONVERT_FIELDS, f("salesId", "sales phụ trách — chỉ khi request chưa chia sales")] },
+  convert_to_booking: { group: "Request", desc: "Chốt request thành booking. Lấy giá từ báo giá: quoteId là RV đã gửi khách hoặc khách đã chốt.", args: [requestId], fields: [...CONVERT_FIELDS, f("salesId", "sales phụ trách — chỉ khi request chưa chia sales")] },
   create_direct_booking: {
     group: "Request", desc: "Tạo booking trực tiếp (không qua request).",
     fields: [...CONVERT_FIELDS, f("phone"), f("email"), req("source"), f("salesId")],
