@@ -36,12 +36,10 @@ import { cn } from "@/lib/utils";
 const money = (n: number) => Math.round(n).toLocaleString("vi-VN");
 
 /** Tạo invoice mới rồi mở trình soạn: bấm nút = theo tiền tệ booking, tiền tệ khác nằm trong menu */
-export function NewInvoiceButton({ bookingId, currency, more, label = "Tạo invoice", size = "sm", variant = "outline" }: {
+export function NewInvoiceButton({ bookingId, currency, label = "Tạo invoice", size = "sm", variant = "outline" }: {
   bookingId: string;
   /** Tiền tệ booking */
   currency: "USD" | "VND";
-  /** Booking đã có invoice: bản mới chỉ gồm phần chưa có invoice */
-  more?: boolean;
   label?: string; size?: "sm" | "default"; variant?: "outline" | "default";
 }) {
   const router = useRouter();
@@ -65,7 +63,6 @@ export function NewInvoiceButton({ bookingId, currency, more, label = "Tạo inv
           <DropdownMenuItem onSelect={() => go(other)}>Invoice {other}</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {more && <InfoTip>Invoice mới gồm phần giá bán chưa có trong invoice nào; đã đủ thì là phát sinh ngoài giá bán. Tách theo người trả: sửa invoice đang có còn phần của người thứ nhất, rồi tạo invoice mới cho phần còn lại.</InfoTip>}
     </span>
   );
 }
