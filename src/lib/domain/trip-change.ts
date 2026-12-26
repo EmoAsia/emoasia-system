@@ -287,6 +287,12 @@ export function impactText(i: TripImpact): ImpactLine[] {
   return out;
 }
 
+/** Hậu quả chưa báo ở hộp thoại (`told` = các dòng đã hiện trước lúc bấm Lưu): lưu xong chỉ nhắc phần này, không đọc lại cả danh sách */
+export const untold = (lines: ImpactLine[], told: unknown): string[] => {
+  const seen = new Set(typeof told === "string" ? told.split(/\r?\n/) : []);
+  return lines.filter((x) => !seen.has(x.text)).map((x) => x.text);
+};
+
 /** Chương trình chính lệch booking (ngày đến, số ngày, số khách) — trống = khớp */
 export function programMismatch(q: Pick<Quote, "startDate" | "adults" | "children" | "childPct" | "itinerarySource">, programDays: number, b: TripDates & Pax): { program: string; booking: string } | undefined {
   const days = diffDays(b.startDate, b.endDate) + 1;

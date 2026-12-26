@@ -11,7 +11,7 @@ import { applyTripChange, lockTrip, previewTripChange } from "@/lib/data/trip-ch
 import { notifyOps, notifySales } from "@/lib/data/trip-notify";
 import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { saleLock } from "@/lib/domain/booking-state";
-import { impactText, tripDatesError, type ImpactLine } from "@/lib/domain/trip-change";
+import { impactText, tripDatesError, untold, type ImpactLine } from "@/lib/domain/trip-change";
 import { RESOURCE_KINDS, activeAssignments, conflictsFor } from "@/lib/domain/resources";
 import { canEditOps, canOperateBooking, canSeeBooking } from "@/lib/rbac";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
@@ -152,7 +152,7 @@ export async function shiftTour(bookingId: string, _: ActionState, form: FormDat
   if ("error" in saved) return { error: saved.error };
   await audit(user.id, "booking", bookingId, "shift", { from: b.startDate, to: next.startDate, delta });
   touch();
-  return { ok: true, notice: lines.filter((x) => x.warn).map((x) => x.text).join(". ") || undefined };
+  return { ok: true, notice: untold(lines.filter((x) => x.warn), form.get("told")).join(". ") || undefined };
 }
 
 /** Popup ở Bookings › Calendar (docs/UX-PLAN.md 2.2): lưu trú, xe, guide / tài xế, tình trạng đặt + dữ liệu để phân công tại chỗ */
