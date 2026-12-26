@@ -127,7 +127,7 @@ function MatchNotice({ f, what, error, onLink, linking }: { f: CustomerForm; wha
           {m.trips.map((t) => (
             <li key={t.requestId} className="flex items-center justify-between gap-2 rounded-md bg-background/70 px-2 py-1 text-xs dark:bg-background/20">
               <span className="min-w-0">
-                {t.open && !t.mine && <><b>{t.sales ?? "Chưa chia sales"}</b> đang theo · </>}
+                {t.open && !t.mine && (t.sales ? <><b>{t.sales}</b> đang theo · </> : <>Chưa chia sales · </>)}
                 {t.open && t.mine && <>Bạn đang theo · </>}
                 {t.href ? <a href={t.href} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">{t.label}</a> : t.label}
               </span>

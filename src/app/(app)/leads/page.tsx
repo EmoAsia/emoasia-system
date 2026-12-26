@@ -117,6 +117,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       // Vừa comment vừa inbox: cùng một người trên Facebook thì đi chung một request
       const people = open ? await samePersonChats(lead.id) : [];
       const other = people.map((p) => (p.status === "NEW" ? undefined : d.requests.find((r) => r.id === p.requestId))).find(Boolean);
+      const match = open ? matchCustomer(user, d, { phone: lead.phone, email: lead.email }, todayISO()) : undefined;
       const nb = neighbors(items.map((i) => i.id), selectedId);
       const w = replyWindow(conv.type, conv.lastCustomerMessageAt, now);
       const replyOn = chatReplyEnabled(d.settings);
@@ -147,7 +148,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         receivedAt: thread.receivedAt ?? todayISO(),
         today: todayISO(),
         customerNotes: thread.customerNotes,
-        match: open ? matchCustomer(user, d, { phone: lead.phone, email: lead.email }, todayISO()) : undefined,
+        // Chuyến trước của chính hội thoại này đã có khung riêng
+        match: match && { ...match, trips: match.trips.filter((t) => t.requestId !== linked?.id) },
         samePerson: people.length
           ? {
               free: people.filter((p) => !p.requestId).map((p) => p.type),
