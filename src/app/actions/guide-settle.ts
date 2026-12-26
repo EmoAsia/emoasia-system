@@ -56,6 +56,7 @@ export async function advanceGuide(bookingId: string, _: FormState, form: FormDa
   if (direct && fundOptionsOf(d)?.length && !fundOptionsOf(d)!.some((f) => f.id === v.accountId)) return { fieldErrors: { accountId: "Chọn quỹ" } };
   const res = await txOrError(await sql(), async (q) => {
     if (!direct) return createGuideRequest(q, b, user.id, { kind: "ADVANCE", resourceId: guide.id, amount: v.amount, note: v.note, payeeInfo: v.payeeInfo, guideName: guide.name });
+    await lockBookings(q, [b.id]);
     const id = await recordTxn(q, { kind: "GUIDE_ADVANCE", date: v.date ?? todayISO(), amount: Math.round(v.amount), resourceId: guide.id, bookingId: b.id, accountId: v.accountId, method: v.method, note: v.note, createdById: user.id });
     await insertRow(q, "ops_log", { bookingId: b.id, date: todayISO(), content: `Tạm ứng guide ${guide.name}: ${vnd(v.amount)}`, byId: user.id });
     return id;

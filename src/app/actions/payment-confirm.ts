@@ -34,22 +34,26 @@ export async function confirmCustomerPayments(ids: string[], accountId?: string)
   const { user, d, txns } = r;
   if (accountId && !d.finAccounts.some((a) => a.id === accountId && a.active)) return { error: "Quỹ không hợp lệ" };
   const s = await sql();
-  await s.tx(async (q) => {
-    await q(
+  const done = await s.tx(async (q) => {
+    const rows = await q<{ id: string }>(
       `UPDATE app.fin_txn SET needs_confirm = false, confirmed_at = now(), confirmed_by_id = $2, flag_note = NULL, flagged_at = NULL, flagged_by_id = NULL,
               -- Guide thu hộ: tiền còn ở guide, chưa vào quỹ nào
               account_id = CASE WHEN kind = 'CUSTOMER_IN' AND resource_id IS NOT NULL THEN account_id ELSE COALESCE(account_id, $3::uuid) END, updated_at = now()
-        WHERE id = ANY($1::uuid[]) AND needs_confirm AND voided_at IS NULL`,
+        WHERE id = ANY($1::uuid[]) AND needs_confirm AND voided_at IS NULL RETURNING id`,
       [txns.map((t) => t.id), user.id, accountId ?? null],
     );
-    for (const t of txns) {
+    // Người ghi vừa huỷ / người khác vừa xác nhận thì không báo lần nữa
+    const ids = new Set(rows.map((r) => r.id)), done = txns.filter((t) => ids.has(t.id));
+    for (const t of done) {
       const b = d.bookings.find((x) => x.id === t.bookingId);
       if (b) await tell(q, b, t, user, `${user.name} xác nhận tiền về ${what(t)}${t.amount.toLocaleString("vi-VN")}đ (${b.bookingNo})`);
     }
+    return done;
   });
-  await audit(user.id, "fin_txn", txns[0].bookingId ?? "", "confirm", { ids: txns.map((t) => t.id), accountId });
+  if (!done.length) return { error: "Khoản này vừa được huỷ hoặc người khác đã xác nhận — tải lại trang" };
+  await audit(user.id, "fin_txn", done[0].bookingId ?? "", "confirm", { ids: done.map((t) => t.id), accountId });
   revalidatePath("/", "layout");
-  return { count: txns.length };
+  return { count: done.length };
 }
 
 export async function flagCustomerPayments(ids: string[], reason: string): Promise<{ error?: string; count?: number }> {
@@ -60,7 +64,7 @@ export async function flagCustomerPayments(ids: string[], reason: string): Promi
   const { user, d, txns } = r;
   const s = await sql();
   await s.tx(async (q) => {
-    await q("UPDATE app.fin_txn SET flag_note = $2, flagged_at = now(), flagged_by_id = $3, updated_at = now() WHERE id = ANY($1::uuid[])", [txns.map((t) => t.id), note, user.id]);
+    await q("UPDATE app.fin_txn SET flag_note = $2, flagged_at = now(), flagged_by_id = $3, updated_at = now() WHERE id = ANY($1::uuid[]) AND needs_confirm AND voided_at IS NULL", [txns.map((t) => t.id), note, user.id]);
     for (const t of txns) {
       const b = d.bookings.find((x) => x.id === t.bookingId);
       if (b) await tell(q, b, t, user, `Kế toán chưa thấy tiền ${what(t)}${t.amount.toLocaleString("vi-VN")}đ (${b.bookingNo}): ${note}`);
