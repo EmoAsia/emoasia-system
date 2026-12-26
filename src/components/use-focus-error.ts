@@ -13,6 +13,7 @@ export function useFocusError(form: RefObject<HTMLElement | null>, errors: Recor
     if (!box) return;
     for (let d = box.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
     box.scrollIntoView({ block: "center" });
-    box.querySelector<HTMLElement>("input:not([type=hidden]), select, textarea, button")?.focus({ preventScroll: true });
+    // Nút ⓘ trong nhãn đứng trước ô nhập nên không lấy "button" đầu tiên
+    (box.querySelector<HTMLElement>("input:not([type=hidden]), select, textarea, [role=combobox]") ?? box.querySelector<HTMLElement>("button"))?.focus({ preventScroll: true });
   }, [form, errors]);
 }
