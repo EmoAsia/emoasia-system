@@ -63,7 +63,7 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
     <ActionDialog
       trigger={<Button size="sm"><Plus /> Thu / chi</Button>}
       title="Ghi thu / chi"
-      info="Tiền khách và trả NCC cũng ghi được ngay trong booking / phiếu điều tour; trả trước NCC ở hồ sơ NCC › Công nợ. Chi trả lương: chọn danh mục Trả lương (không tính lãi lỗ hai lần — chi phí lương lấy từ bảng lương)."
+      info="Tiền khách và trả NCC cũng ghi được ngay trong booking / phiếu điều tour; trả trước NCC ở hồ sơ NCC › Công nợ. Trả lương: bấm Đã trả lương ở Nhân sự › Bảng lương, app tự ghi khoản chi."
       action={saveTxn}
       once
       successMessage="Đã ghi"
