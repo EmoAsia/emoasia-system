@@ -1,5 +1,6 @@
 import { catalogCostInfo, type Product, type ProductPrice } from "./catalog";
 import type { ISODate } from "./types";
+import { todayISO } from "./dates";
 import { dayDate, type QuoteLine } from "./quote";
 import { kmCost } from "./quote-auto";
 
@@ -25,10 +26,12 @@ export function lineCoster(o: {
   usdRate: number;
   oldPct?: number;
 }) {
-  /** undefined = dòng tự nhập, chưa có ngày đến, hoặc danh mục chưa có giá cho ngày / cỡ đoàn đó */
+  // Request chưa rõ ngày đến: giá tạm theo hôm nay (màn soạn nhắc, chưa có ngày thì không gửi khách được); chọn ngày thì tính lại
+  const start = o.startDate || todayISO();
+  /** undefined = dòng tự nhập, hoặc danh mục chưa có giá cho ngày / cỡ đoàn đó */
   return (l: CostLine, pax: number): LineCostInfo | undefined => {
     const p = l.productId ? o.productOf(l.productId) : undefined;
-    const date = l.dayNo ? dayDate(o.startDate, l.dayNo) : o.startDate;
+    const date = l.dayNo ? dayDate(start, l.dayNo) : start;
     const c = p && date ? catalogCostInfo(o.pricesOf(l.productId!), p.unit, date, { usdRate: o.usdRate, pax, nights: l.times, oldPct: o.oldPct }) : undefined;
     return c && { ...c, cost: kmCost(c.cost, p!.km, l.km)! };
   };

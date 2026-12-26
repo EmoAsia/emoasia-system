@@ -49,6 +49,13 @@ async function seedTransport(q: Query) {
       await q("INSERT INTO app.transport_std_price (route_id, vehicle_type_id, price) VALUES ($1, $2, $3)", [id, v, Number(p.cost)]);
       fixed.push({ route: id, vehicle: v, price: Number(p.cost), region: r.region });
     }
+    // Tuyến giá trọn: loại xe chưa ghi giá thì không có giá (db/0171) → ghi đủ 16 / 29 chỗ theo tỉ lệ đ/km, chừa xe 45 chỗ làm ca "chưa có giá"
+    const known = ps.map((p) => ({ i: VEHICLES.indexOf(`V${parseInt(p.vehicle, 10)}`), cost: Number(p.cost) })).sort((a, b) => b.i - a.i), rates = STD[r.region] ?? STD.NORTH;
+    for (const [i, code] of VEHICLES.entries()) {
+      if (!known.length || code === "V45" || parseInt(code.slice(1), 10) > (maxSeats ?? 99) || known.some((k) => k.i === i)) continue;
+      const base = known.find((k) => k.i < i) ?? known[known.length - 1];
+      await q("INSERT INTO app.transport_std_price (route_id, vehicle_type_id, price) VALUES ($1, $2, $3)", [id, veh.get(code), Math.round((base.cost * rates[i]) / rates[base.i] / 50_000) * 50_000]);
+    }
   }
   // Không đè định mức thật nếu database đã có
   for (const [region, rates] of Object.entries(STD)) for (const [i, per] of rates.entries()) {
