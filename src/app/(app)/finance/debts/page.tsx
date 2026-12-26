@@ -3,6 +3,7 @@ import { FinanceNav } from "../_lib/finance-nav";
 import { financePage } from "../_lib/context";
 import { ArTable, arRowsOf } from "../_lib/ar-table";
 import { InfoTip } from "@/components/info-tip";
+import { ListBox, Section } from "@/components/lean";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { Button } from "@/components/ui/button";
@@ -10,9 +11,12 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/componen
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { allBookingViews } from "@/lib/data/repo";
 import { receivables } from "@/lib/domain/cashflow";
-import { guideAdvances } from "@/lib/domain/finance/txn";
+import { guideAdvances, guideCover, isUnsettled } from "@/lib/domain/finance/guide";
+import { fundOptionsOf } from "@/lib/data/funds";
+import { bookingUrl } from "@/lib/trip-nav";
+import { SupplierRefundList } from "../../_trip/supplier-refunds";
 import { agingBySupplier } from "@/lib/domain/supplier-alerts";
-import { outstandingBySupplier } from "@/lib/domain/supplier-ledger";
+import { outstandingBySupplier, supplierOverpaid } from "@/lib/domain/supplier-ledger";
 import { money, moneyShort } from "@/lib/format";
 import { canSeeBooking } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
@@ -25,12 +29,16 @@ export default async function DebtsPage() {
   const views = (await allBookingViews(today)).filter((v) => canSeeBooking(user, v.booking));
   const users = new Map(d.users.map((u) => [u.id, u]));
   const bookings = new Map(d.bookings.map((b) => [b.id, b]));
-  const ar = arRowsOf(views.flatMap((v) => receivables(v.booking, v.finance.price, v.finance.paid, d.paymentDues, today)));
+  const ar = arRowsOf(views.flatMap((v) => receivables(v.finance.dues, today)));
   const supById = new Map(d.suppliers.map((x) => [x.id, x]));
-  const ap = agingBySupplier(outstandingBySupplier(d.services, d.supplierPayments, d.bookings, (id) => supById.get(id)), today);
+  const ap = agingBySupplier(outstandingBySupplier(d.services, d.supplierPayments, d.bookings, (id) => supById.get(id), guideCover(d)), today);
+  const over = supplierOverpaid(d.services, d.supplierPayments, d.bookings.filter((b) => canSeeBooking(user, b)));
+  // Khách trả thừa: tiền phải trả lại (hoặc trừ vào phát sinh)
+  const owedBack = views.filter((v) => v.finance.receivable < -0.5).sort((a, b) => a.finance.receivable - b.finance.receivable);
   const apTot = ap.reduce((t, r) => ({ notDue: t.notDue + r.notDue, d1_30: t.d1_30 + r.d1_30, d31_60: t.d31_60 + r.d31_60, d60: t.d60 + r.d60, total: t.total + r.total }), { notDue: 0, d1_30: 0, d31_60: 0, d60: 0, total: 0 });
   const res = new Map(d.resources.map((r) => [r.id, r.name]));
-  const guides = guideAdvances(d.finTxns).filter((g) => g.outstanding > 0.5);
+  const guides = guideAdvances(d.finTxns).filter(isUnsettled).sort((a, b) => Math.abs(b.outstanding) - Math.abs(a.outstanding));
+  const held = guides.reduce((t, g) => t + Math.max(0, g.outstanding), 0), owedGuide = guides.reduce((t, g) => t + Math.max(0, -g.outstanding), 0);
   const cell = (v: number, cls?: string) => <TableCell className={cn("text-right tabular-nums", v ? cls : "text-muted-foreground")}>{v ? money(v) : "—"}</TableCell>;
   return (
     <>
@@ -38,15 +46,28 @@ export default async function DebtsPage() {
       <PageBody>
         <FinanceNav tabs={tabs} active="debts" />
         <div className="grid gap-4 sm:grid-cols-3">
-          <StatCard label="Khách còn nợ" value={moneyShort(ar.total)} hint={`${ar.rows.length} booking`} />
-          <StatCard label="Còn nợ NCC" value={moneyShort(apTot.total)} hint={<>Quá hạn {moneyShort(apTot.d1_30 + apTot.d31_60 + apTot.d60)}</>} tone={apTot.d1_30 + apTot.d31_60 + apTot.d60 > 0 ? "warn" : undefined} />
-          <StatCard label="Guide đang giữ tạm ứng" value={moneyShort(guides.reduce((t, g) => t + g.outstanding, 0))} hint={`${guides.length} khoản`} tone={guides.length ? "warn" : undefined} />
+          <StatCard label="Khách còn nợ" value={moneyShort(ar.total)} hint={<>{ar.rows.length} booking{owedBack.length > 0 && <> · phải trả lại khách {moneyShort(-owedBack.reduce((t, v) => t + v.finance.receivable, 0))}</>}</>} />
+          <StatCard label="Còn nợ NCC" value={moneyShort(apTot.total)} hint={<>Quá hạn {moneyShort(apTot.d1_30 + apTot.d31_60 + apTot.d60)}{over.length > 0 && <> · NCC phải hoàn {moneyShort(over.reduce((t, x) => t + x.over, 0))}</>}</>} tone={apTot.d1_30 + apTot.d31_60 + apTot.d60 > 0 ? "warn" : undefined} />
+          <StatCard label="Guide đang giữ" value={moneyShort(held)} hint={<>{guides.length} chuyến chưa quyết toán{owedGuide > 0.5 && <> · công ty nợ guide {moneyShort(owedGuide)}</>}</>} tone={guides.length ? "warn" : undefined} />
         </div>
 
         <section className="space-y-3">
           <h2 className="text-base font-semibold">Khách</h2>
           <ArTable rows={ar.rows} byBucket={ar.byBucket} total={ar.total} users={users} bookings={bookings} />
         </section>
+
+        {owedBack.length > 0 && (
+          <Section title="Phải trả lại khách" count={`${owedBack.length} booking`} info="Khách trả nhiều hơn giá bán. Hoàn tiền hoặc trừ vào phát sinh ở booking › Thu.">
+            <ListBox>
+              {owedBack.map((v) => (
+                <Link key={v.booking.id} href={bookingUrl(v.booking, "payments")} className="flex items-center justify-between gap-3 border-t px-4 py-2.5 text-sm first:border-t-0 hover:bg-muted/40">
+                  <span className="min-w-0"><span className="font-medium">{v.booking.customerName}</span> <span className="font-mono text-xs text-muted-foreground">{v.booking.bookingNo}</span></span>
+                  <span className="font-medium text-amber-700 tabular-nums">{money(-v.finance.receivable)}</span>
+                </Link>
+              ))}
+            </ListBox>
+          </Section>
+        )}
 
         <Card className="gap-3">
           <CardHeader>
@@ -86,19 +107,23 @@ export default async function DebtsPage() {
           </CardContent>
         </Card>
 
+        <SupplierRefundList d={d} user={user} rows={over} funds={fundOptionsOf(d)} today={today} showBooking />
+
         {guides.length > 0 && (
           <Card className="gap-3">
-            <CardHeader><CardTitle>Guide đang giữ tạm ứng</CardTitle></CardHeader>
+            <CardHeader><CardTitle>Guide chưa quyết toán<InfoTip>Còn giữ = tạm ứng + thu hộ khách − đã quyết toán − đã hoàn ứng. Số âm: guide đã trả nhiều hơn số nhận, công ty chi bù.</InfoTip></CardTitle></CardHeader>
             <CardContent className="overflow-x-auto px-0">
-              <Table className="min-w-[36rem]">
+              <Table className="min-w-[44rem]">
                 <TableHeader>
                   <TableRow>
                     <TableHead className="pl-6">Guide</TableHead>
                     <TableHead>Booking</TableHead>
                     <TableHead className="text-right">Tạm ứng</TableHead>
-                    <TableHead className="text-right">Đã chi</TableHead>
+                    <TableHead className="text-right">Thu hộ</TableHead>
+                    <TableHead className="text-right">Đã quyết toán</TableHead>
                     <TableHead className="text-right">Đã hoàn</TableHead>
-                    <TableHead className="pr-6 text-right">Còn giữ</TableHead>
+                    <TableHead className="text-right">Còn giữ</TableHead>
+                    <TableHead className="pr-6"><span className="sr-only">Thao tác</span></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -107,11 +132,13 @@ export default async function DebtsPage() {
                     return (
                       <TableRow key={`${g.resourceId}|${g.bookingId ?? ""}`}>
                         <TableCell className="pl-6">{res.get(g.resourceId)}</TableCell>
-                        <TableCell>{b ? <Link href={`/bookings/${b.id}/ops`} className="font-mono text-xs hover:underline">{b.code}</Link> : "—"}</TableCell>
+                        <TableCell>{b ? <><Link href={bookingUrl(b, "costs")} className="font-mono text-xs hover:underline">{b.bookingNo}</Link> <span className="text-xs text-muted-foreground">{b.customerName}{b.endDate <= today ? " · đã về" : ""}</span></> : "—"}</TableCell>
                         <TableCell className="text-right tabular-nums">{money(g.advance)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{money(g.collected)}</TableCell>
                         <TableCell className="text-right tabular-nums">{money(g.spend)}</TableCell>
                         <TableCell className="text-right tabular-nums">{money(g.returned)}</TableCell>
-                        <TableCell className="pr-6 text-right font-medium tabular-nums">{money(g.outstanding)}</TableCell>
+                        <TableCell className={cn("text-right font-medium tabular-nums", g.outstanding < 0 && "text-rose-700")}>{money(g.outstanding)}{g.outstanding < 0 && <div className="text-xs font-normal">công ty nợ guide</div>}</TableCell>
+                        <TableCell className="pr-6 text-right">{b && <Button asChild size="sm" variant="outline" className="h-7"><Link href={`${bookingUrl(b, "costs")}/guide/${g.resourceId}`}>Quyết toán</Link></Button>}</TableCell>
                       </TableRow>
                     );
                   })}

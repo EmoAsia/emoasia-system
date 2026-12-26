@@ -1,16 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { salaryAt, type Employee, type Leave, type SalaryLevel } from "@/lib/hr/domain";
 import { baseOf, buildPayslip, diffPayslip, editsOf, isEdited, monthRange, settlePayslip, type CommissionInput, type NewLine, type PayrollInput, type Payslip } from "@/lib/hr/payroll";
-import { incomeTax, insuranceOf, progressiveTax, statutoryAt, type Statutory } from "@/lib/hr/statutory";
+import { incomeTax, insuranceOf, progressiveTax, statutoryAt } from "@/lib/hr/statutory";
 
 /** Tính bảng lương — số hư cấu, tính tay theo tham số 2026 (docs/HR.md) */
-const ST: Statutory = {
-  fromMonth: "2026-07", personalDeduction: 15_500_000, dependentDeduction: 6_200_000, taxBrackets: [[10e6, 5], [30e6, 10], [60e6, 20], [100e6, 30], [null, 35]],
-  flatTaxRate: 10, flatTaxFrom: 5_000_000, insuranceCap: 50_600_000, regionMinWage: 5_310_000, empSocial: 8, empHealth: 1.5, empUnemployment: 1, coSocial: 17.5, coHealth: 3, coUnemployment: 1, unionFee: 2,
-};
+const ST = statutoryAt("2026-10");
 const EMP: Employee = { id: "e", userId: "u", fullName: "NV", department: "SALES", startDate: "2020-01-01", probationRate: 85, taxMethod: "PROGRESSIVE", dependents: 0, annualLeaveDays: 12, kpiEligible: true };
 const LV: SalaryLevel = { id: "s", employeeId: "e", fromMonth: "2020-01", baseSalary: 13_500_000, insuranceBase: 6_000_000, allowance: 0, allowanceNontax: 0 };
-const input = (o: Partial<PayrollInput> = {}): PayrollInput => ({ month: "2026-10", startMonth: "2026-10", statutory: ST, holidays: new Set(), leaves: [], adjustments: [], commissions: [], kpi: new Map(), paid: [], otherSlips: [], ...o });
+const input = (o: Partial<PayrollInput> = {}): PayrollInput => ({ month: "2026-10", startMonth: "2026-10", holidays: new Set(), leaves: [], adjustments: [], commissions: [], kpi: new Map(), paid: [], otherSlips: [], ...o });
 const make = (e: Partial<Employee> = {}, i: Partial<PayrollInput> = {}, lv: Partial<SalaryLevel> = {}) => {
   const b = buildPayslip({ ...EMP, ...e }, { ...LV, ...lv }, input(i));
   return b && { row: settlePayslip(b.base, {}, {}, ST), lines: b.lines, base: b.base };
@@ -48,6 +45,11 @@ describe("công theo thời gian làm việc", () => {
   it("phụ cấp cố định theo công thực tế, phần không chịu thuế theo cùng tỷ lệ", () => {
     expect(make({ startDate: "2026-10-21" }, {}, { allowance: 2_700_000, allowanceNontax: 270_000 })!.row).toMatchObject({ allowance: 1_000_000, allowanceNontax: 100_000 });
   });
+  it("phép còn lại trên phiếu không trừ đơn đã duyệt của tháng sau", () => {
+    const annual = (o: Partial<Leave>) => leave({ type: "ANNUAL", ...o });
+    const ls = [annual({}), annual({ id: "l2", startDate: "2026-12-21", endDate: "2026-12-24", days: 4 })];
+    expect(make({}, { leaves: ls })!.row).toMatchObject({ annualLeaveUsed: 3, annualLeaveBalance: 8 }); // 10 tháng + 1 thâm niên − 3
+  });
   it("lương theo tháng áp dụng", () => {
     const xs = [LV, { ...LV, id: "s2", fromMonth: "2026-11", baseSalary: 15_000_000 }];
     expect(salaryAt(xs, "e", "2026-10")?.baseSalary).toBe(13_500_000);
@@ -59,7 +61,7 @@ describe("công theo thời gian làm việc", () => {
 describe("hoa hồng, KPI trả đúng một lần", () => {
   it("chỉ lấy tour đã chốt, kết thúc tới hết tháng lương", () => {
     expect(make({}, { commissions: [com({ state: "ESTIMATED" }), com({ bookingId: "b2", month: "2026-11" })] })!.row.commission).toBe(0);
-    expect(make({}, { commissions: [com()] })!.lines).toEqual([{ kind: "COMMISSION", bookingId: "b1", month: "2026-10", days: 0, amount: 1_000_000 }]);
+    expect(make({ kpiEligible: false }, { commissions: [com()] })!.lines).toEqual([{ kind: "COMMISSION", bookingId: "b1", month: "2026-10", days: 0, amount: 1_000_000 }]);
   });
   it("tour hoàn tất muộn dồn sang kỳ sau; tour trước kỳ lương đầu tiên không lấy", () => {
     const i = { month: "2026-11", startMonth: "2026-10", commissions: [com(), com({ bookingId: "cu", month: "2026-08" })] };
@@ -82,15 +84,19 @@ describe("hoa hồng, KPI trả đúng một lần", () => {
   });
   it("sales hỗ trợ có dòng riêng", () => {
     const c = com({ main: { userId: "khac", amount: 1 }, support: { userId: "u", amount: 250_000 } });
-    expect(make({}, { commissions: [c] })!.lines).toMatchObject([{ kind: "COMMISSION_SUPPORT", amount: 250_000 }]);
+    expect(make({ kpiEligible: false }, { commissions: [c] })!.lines).toMatchObject([{ kind: "COMMISSION_SUPPORT", amount: 250_000 }]);
   });
-  it("KPI: chỉ khoản đã xác nhận; xác nhận trễ trả kỳ sau; booking huỷ sau khi thưởng thì trừ lại", () => {
-    expect(make({}, {})!.row.kpiBonus).toBe(0);
+  it("KPI: người bật thưởng nhận theo tháng chốt; booking ghi trễ trả thêm, khách huỷ sau khi thưởng thì không thu lại", () => {
+    expect(make()!.row.kpiBonus).toBe(0);
     const kpi = new Map([["u|2026-10", 500_000]]);
     expect(make({}, { kpi })!.row.kpiBonus).toBe(500_000);
     expect(make({ kpiEligible: false }, { kpi })!.row.kpiBonus).toBe(0);
-    expect(make({}, { month: "2026-11", startMonth: "2026-10", kpi })!.row.kpiBonus).toBe(500_000);
-    expect(make({}, { month: "2026-11", startMonth: "2026-10", kpi: new Map([["u|2026-10", 300_000]]), paid: [paid({ kind: "KPI", month: "2026-10", amount: 500_000 })] })!.row.kpiBonus).toBe(-200_000);
+    const next = (amount: number, was?: number) => make({}, { month: "2026-11", startMonth: "2026-10", kpi: new Map([["u|2026-10", amount]]), paid: was === undefined ? [] : [paid({ kind: "KPI", month: "2026-10", amount: was })] })!.row.kpiBonus;
+    expect(next(500_000, 500_000)).toBe(0);
+    expect(next(700_000, 500_000)).toBe(200_000);
+    expect(next(500_000, 0)).toBe(500_000); // tháng trước đã xét, chưa đạt bậc
+    expect(next(300_000, 500_000)).toBe(0);
+    expect(next(500_000)).toBe(0); // tháng 10 chưa bật thưởng: không trả ngược
   });
 });
 
@@ -116,7 +122,7 @@ describe("nghỉ không lương ghi sau khi chốt", () => {
 
 describe("bảo hiểm", () => {
   it("không hưởng lương từ 14 công thì tháng đó không đóng; dưới 14 đóng đủ tháng", () => {
-    expect(insuranceOf(6_000_000, 13, ST)).toEqual({ employee: 630_000, employer: 1_410_000 }); // 10,5% / 23,5% (gồm KPCĐ 2%)
+    expect(insuranceOf(6_000_000, 13, ST)).toEqual({ employee: 630_000, employer: 1_290_000 }); // 10,5% / 21,5%
     expect(insuranceOf(6_000_000, 14, ST)).toEqual({ employee: 0, employer: 0 });
     const { row } = make({}, { leaves: [leave({ startDate: "2026-10-01", endDate: "2026-10-31", days: 27 })] })!;
     expect(row).toMatchObject({ actualDays: 0, insurance: 0, pit: 0, net: 0 });
@@ -148,10 +154,10 @@ describe("thuế TNCN", () => {
     expect(row.pit).toBe(progressiveTax(27_000_000 - 630_000 - 15_500_000, ST.taxBrackets));
   });
   it("tham số theo kỳ hiệu lực", () => {
-    const rows = [ST, { ...ST, fromMonth: "2027-01", regionMinWage: 5_700_000 }];
-    expect(statutoryAt(rows, "2026-12").regionMinWage).toBe(5_310_000);
-    expect(statutoryAt(rows, "2027-03").regionMinWage).toBe(5_700_000);
-    expect(statutoryAt(rows, "2025-01").fromMonth).toBe("2026-07");
+    expect(statutoryAt("2026-12").regionMinWage).toBe(5_310_000);
+    expect(statutoryAt("2027-03").regionMinWage).toBe(5_700_000);
+    expect(statutoryAt("2026-06").flatTaxFrom).toBe(2_000_000);
+    expect(statutoryAt("2025-01").fromMonth).toBe("2026-01");
   });
 });
 
@@ -169,14 +175,14 @@ describe("sửa tay và tính lại", () => {
     const row = settlePayslip(baseOf(p), {}, { unpaidDays: 14 }, ST);
     expect(row).toMatchObject({ actualDays: 13, insurance: 0, employerInsurance: 0 });
     const keep = settlePayslip(baseOf(p), {}, { unpaidDays: 14, insurance: 630_000 }, ST);
-    expect(keep).toMatchObject({ insurance: 630_000, employerInsurance: 1_410_000 });
+    expect(keep).toMatchObject({ insurance: 630_000, employerInsurance: 1_290_000 });
     expect(isEdited({ ...p, ...keep }, "insurance")).toBe(true);
   });
   it("bảng chênh lệch trước khi tính lại", () => {
     const p = slip();
     expect(diffPayslip(p, settlePayslip(baseOf(p), {}, {}, ST))).toBeNull();
     expect(diffPayslip(p, make({}, {}, { baseSalary: 15_000_000, allowance: 500_000 })!.row)?.items.map((x) => x.label)).toEqual(["Lương cơ bản", "Hoa hồng"]);
-    expect(diffPayslip(undefined, p)?.kind).toBe("NEW");
+    expect(diffPayslip(undefined, make()!.row)?.kind).toBe("NEW");
   });
   it("khoảng tháng qua năm", () => expect(monthRange("2026-11", "2027-02")).toEqual(["2026-11", "2026-12", "2027-01", "2027-02"]));
 });

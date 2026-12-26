@@ -32,9 +32,7 @@ export const REQUEST_STATUS_LABEL: Record<RequestStatus, string> = {
 };
 
 export const BOOKING_STATUS_LABEL: Record<BookingStatus, string> = {
-  PENDING: "Chưa cọc",
-  RECEIVED: "Đã cọc",
-  DONE: "Hoàn thành",
+  ACTIVE: "Đang chạy",
   CANCELLED: "Đã huỷ",
 };
 
@@ -91,6 +89,7 @@ export const TXN_KIND_LABEL: Record<import("./finance/types").TxnKind, string> =
   CUSTOMER_IN: "Tiền khách",
   CUSTOMER_REFUND: "Hoàn tiền khách",
   SUPPLIER_PAY: "Trả NCC",
+  SUPPLIER_REFUND: "NCC hoàn tiền",
   EXPENSE: "Chi công ty",
   INCOME: "Thu khác",
   TRANSFER: "Chuyển quỹ",
@@ -105,6 +104,7 @@ export const FIN_ACCOUNT_KIND_LABEL: Record<import("./finance/types").FinAccount
   GATEWAY: "Cổng thanh toán",
   POS: "POS",
   PERSONAL: "TK cá nhân",
+  PREPAID: "Trả trước NCC",
 };
 
 export const PL_GROUP_LABEL: Record<import("./finance/types").PlGroup, string> = {

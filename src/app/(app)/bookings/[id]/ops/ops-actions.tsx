@@ -5,10 +5,10 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, Pencil, Printer, RotateCcw, Trash2, Wallet } from "lucide-react";
 import { addOpsLog, changeBookingCode, completeOps, deleteService, paySupplier, reopenOps, updateOpsInfo } from "@/app/actions/bookings";
-import { saveGuideTxn } from "@/app/actions/finance";
 import { ActionDialog, InlineActionForm } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
 import { FundSelect, type FundOption } from "@/components/fund-select";
+import { usePayFund } from "@/components/use-pay-fund";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -24,6 +24,8 @@ export function DeleteServiceButton({ bookingId, serviceId }: { bookingId: strin
 }
 
 export function PaySupplierDialog({ bookingId, serviceId, due, today, bankUnverified, funds, methods, open, onOpenChange }: { bookingId: string; serviceId: string; due: number; today: string; bankUnverified?: boolean; funds?: FundOption[]; methods: string[]; open?: boolean; onOpenChange?: (o: boolean) => void }) {
+  const [fund, setFund] = usePayFund(funds);
+  const usePrepaid = !!funds?.find((f) => f.id === fund)?.prepaid;
   return (
     <ActionDialog
       open={open}
@@ -35,12 +37,12 @@ export function PaySupplierDialog({ bookingId, serviceId, due, today, bankUnveri
     >
       {(e) => (
         <>
-          <Field label="Ngày" htmlFor="date" error={e.date}><Input id="date" name="date" type="date" defaultValue={today} /></Field>
+          <Field label="Ngày" htmlFor="date" error={e.date}><Input id="date" name="date" type="date" defaultValue={today} max={today} /></Field>
           <Field label="Số tiền" htmlFor="amount" error={e.amount}><MoneyInput id="amount" name="amount" defaultValue={due > 0 ? due : ""} /></Field>
-          <FundSelect funds={funds} label="Trả từ quỹ" />
+          <FundSelect funds={funds} label="Trả từ quỹ" value={fund} onChange={setFund} required error={e.accountId} currency="VND" />
           <Field label="Phương thức" htmlFor="method"><MethodSelect methods={methods} /></Field>
           <Field label="Thông tin chuyển khoản" htmlFor="note"><Input id="note" name="note" /></Field>
-          {bankUnverified && <UnverifiedBankConfirm name="confirmUnverified" />}
+          {bankUnverified && !usePrepaid && <UnverifiedBankConfirm name="confirmUnverified" />}
         </>
       )}
     </ActionDialog>
@@ -82,7 +84,7 @@ export function OpsInfoDialog({ b, bkkOptions }: { b: Booking; bkkOptions: strin
 
 /** Hoàn tất tour (điều hành phụ trách / Ops Manager / Quản lý) */
 /** `ended` = tour đã kết thúc → nút chính; chưa kết thúc → nút phụ, hỏi lại trước khi chốt */
-export function CompleteOpsButton({ bookingId, blocker, ended = true, size = "sm" }: { bookingId: string; blocker?: string; ended?: boolean; size?: "sm" | "xs" | "default" }) {
+export function CompleteOpsButton({ bookingId, blocker, warning, ended = true, size = "sm" }: { bookingId: string; blocker?: string; /** Điều nên xử lý trước, vẫn hoàn tất được */ warning?: string; ended?: boolean; size?: "sm" | "xs" | "default" }) {
   const [pending, start] = useTransition();
   return (
     <Button
@@ -94,7 +96,7 @@ export function CompleteOpsButton({ bookingId, blocker, ended = true, size = "sm
       onClick={() => {
         if (blocker) return toast.error(blocker);
         const head = ended ? "" : "Tour chưa kết thúc. ";
-        if (!confirm(`${head}Hoàn tất tour? Giá bán + chi phí sẽ khoá, hoa hồng chốt.`)) return;
+        if (!confirm(`${warning ? `${warning}\n\n` : ""}${head}Hoàn tất tour? Giá bán + chi phí sẽ khoá, hoa hồng chốt.`)) return;
         start(async () => {
           const r = await completeOps(bookingId);
           if (r.error) toast.error(r.error);
@@ -165,43 +167,5 @@ export function UnverifiedBankConfirm({ name, checked, onChange }: { name?: stri
       <input type="checkbox" name={name} required={!!name} checked={checked} onChange={onChange && ((e) => onChange(e.target.checked))} className="mt-0.5" />
       <span>TK ngân hàng của NCC chưa được xác minh. Tôi đã kiểm tra số tài khoản với NCC — vẫn ghi (kế toán sẽ được báo).</span>
     </label>
-  );
-}
-
-/** Tạm ứng / hoàn ứng / guide chi — ghi từ phiếu điều tour (điều hành phụ trách hoặc Kế toán) */
-export function GuideTxnDialog({ bookingId, guides, funds, methods, today, requestOnly }: { bookingId: string; guides: { id: string; name: string }[]; funds?: FundOption[]; methods: string[]; today: string; /** Điều hành (không có quyền tài chính): tạm ứng = gửi đề nghị cho kế toán */ requestOnly?: boolean }) {
-  const [kind, setKind] = useState<"GUIDE_ADVANCE" | "GUIDE_RETURN" | "GUIDE_SPEND">("GUIDE_ADVANCE");
-  return (
-    <ActionDialog
-      trigger={<Button size="sm" variant="outline"><Wallet /> Tạm ứng guide</Button>}
-      title="Tạm ứng guide"
-      action={saveGuideTxn.bind(null, bookingId)}
-      successMessage={requestOnly && kind === "GUIDE_ADVANCE" ? "Đã gửi kế toán" : "Đã ghi"}
-      formClassName="sm:grid-cols-2"
-    >
-      {(e) => (
-        <>
-          <Field label="Loại" htmlFor="gkind">
-            <NativeSelect id="gkind" name="kind" value={kind} onChange={(ev) => setKind(ev.target.value as typeof kind)}>
-              <option value="GUIDE_ADVANCE">{requestOnly ? "Đề nghị tạm ứng (kế toán chi)" : "Tạm ứng (quỹ → guide)"}</option>
-              <option value="GUIDE_RETURN">Hoàn ứng (guide → quỹ)</option>
-              <option value="GUIDE_SPEND">Guide chi từ tạm ứng</option>
-            </NativeSelect>
-          </Field>
-          <Field label="Ngày" htmlFor="gdate" error={e.date}><Input id="gdate" name="date" type="date" defaultValue={today} /></Field>
-          <Field label="Guide" htmlFor="resourceId" error={e.resourceId}>
-            <NativeSelect id="resourceId" name="resourceId" defaultValue="">
-              <option value="" disabled>— Chọn guide —</option>
-              {guides.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-            </NativeSelect>
-          </Field>
-          {kind !== "GUIDE_SPEND" && !(requestOnly && kind === "GUIDE_ADVANCE") && <FundSelect funds={funds} label={kind === "GUIDE_RETURN" ? "Vào quỹ" : "Từ quỹ"} required />}
-          {e.accountId && <p className="text-sm text-destructive sm:col-span-2">{e.accountId}</p>}
-          <Field label="Số tiền (VND)" htmlFor="gamount" error={e.amount}><MoneyInput id="gamount" name="amount" /></Field>
-          <Field label="Phương thức" htmlFor="method"><MethodSelect methods={methods} /></Field>
-          <Field label="Nội dung" htmlFor="gnote" className="sm:col-span-2"><Input id="gnote" name="note" /></Field>
-        </>
-      )}
-    </ActionDialog>
   );
 }

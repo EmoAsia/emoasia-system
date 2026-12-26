@@ -6,14 +6,12 @@ import { audit, db } from "@/lib/data/repo";
 import { sql, type Query } from "@/lib/data/sql";
 import { fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { stripThousands } from "@/lib/domain/money-text";
-import { leaveWorkText, workDuringLeave } from "@/lib/domain/open-work";
 import { canApproveLeave, canEditPay, canManageHR } from "@/lib/hr/access";
 import {
   DEPARTMENTS, LEAVE_LIMIT, LEAVE_TYPES, UNPAID_TYPES, isEmployed, leaveBalance, leaveDaysInMonth, leaveDaysInYear, leavesOverlap, leaveTypeText, workingDays,
   type Employee, type Holidays, type Leave, type LeaveAdjustment,
 } from "@/lib/hr/domain";
 import { notifyHr } from "@/lib/hr/notify";
-import { monthRange } from "@/lib/hr/payroll";
 import { hrData, hrInsert, hrUpdate, loadHolidays, lockLeaves } from "@/lib/hr/repo";
 import { TAX_METHODS } from "@/lib/hr/statutory";
 import { requireUser } from "@/lib/session";
@@ -54,14 +52,13 @@ const LeaveSchema = z
 
 type Range = Pick<Leave, "type" | "startDate" | "endDate" | "startHalf" | "endHalf" | "days">;
 
-/** Trùng đơn khác, vượt phép năm — kiểm trên dữ liệu vừa khoá. `skipId` = đơn đang sửa */
-function leaveError(emp: Employee, range: Range, leaves: Leave[], adjustments: LeaveAdjustment[], holidays: Holidays, skipId?: string): Record<string, string> | undefined {
-  const others = leaves.filter((l) => l.id !== skipId);
-  if (others.some((l) => ["PENDING", "APPROVED"].includes(l.status) && leavesOverlap(l, range))) return { startDate: "Trùng với đơn nghỉ khác" };
+/** Trùng đơn khác, vượt phép năm — kiểm trên dữ liệu vừa khoá */
+function leaveError(emp: Employee, range: Range, leaves: Leave[], adjustments: LeaveAdjustment[], holidays: Holidays): Record<string, string> | undefined {
+  if (leaves.some((l) => ["PENDING", "APPROVED"].includes(l.status) && leavesOverlap(l, range))) return { startDate: "Trùng với đơn nghỉ khác" };
   if (range.type !== "ANNUAL") return undefined;
   const from = Number(range.startDate.slice(0, 4)), to = Number(range.endDate.slice(0, 4));
   for (let y = from; y <= to; y++) {
-    const b = leaveBalance(emp, others, adjustments, `${y}-12-31`, holidays);
+    const b = leaveBalance(emp, leaves, adjustments, `${y}-12-31`, holidays);
     const left = b.yearEnd - b.pending;
     if (leaveDaysInYear(range, y, holidays) > left) return { endDate: `Vượt số phép năm${from < to ? ` ${y}` : ""} còn lại (${left} ngày). Chọn "Không lương" cho phần dư` };
   }
@@ -69,10 +66,10 @@ function leaveError(emp: Employee, range: Range, leaves: Leave[], adjustments: L
 }
 
 /** Đơn chạm tháng đã chốt lương: ngày công được truy trừ / hoàn ở kỳ lương sau — báo cho người thao tác biết */
-async function closedMonthNote(l: Range, before?: Leave): Promise<string | undefined> {
+async function closedMonthNote(l: Range): Promise<string | undefined> {
+  if (!UNPAID_TYPES.includes(l.type)) return undefined;
   const { payrolls, holidaySet } = await hrData();
-  const months = new Set([l, ...(before ? [before] : [])].filter((x) => UNPAID_TYPES.includes(x.type)).flatMap((x) => monthRange(x.startDate.slice(0, 7), x.endDate.slice(0, 7)).filter((m) => leaveDaysInMonth(x, m, holidaySet))));
-  const closed = payrolls.filter((p) => p.status !== "DRAFT" && months.has(p.month)).map((p) => fmtMonth(p.month));
+  const closed = payrolls.filter((p) => p.status !== "DRAFT" && leaveDaysInMonth(l, p.month, holidaySet) > 0).map((p) => fmtMonth(p.month));
   return closed.length ? `Lương ${closed.join(", ")} đã chốt: ngày công được bù trừ ở kỳ lương sau` : undefined;
 }
 
@@ -95,11 +92,6 @@ export async function requestLeave(_: FormState, form: FormData): Promise<FormSt
   const range = { type: v.type, startDate: v.startDate, endDate: v.endDate, ...halves, days };
   const managerCreates = canManageHR(me) && emp.userId !== me.id;
   if (v.handoverToId && (v.handoverToId === emp.userId || !d.users.some((u) => u.id === v.handoverToId && u.active))) return { fieldErrors: { handoverToId: "Chọn người khác" } };
-  if (!managerCreates && emp.userId && !v.handoverToId) {
-    const w = workDuringLeave(emp.userId, d, v.startDate, v.endDate);
-    const text = leaveWorkText({ ops: w.ops.length, sales: w.sales.length, followUps: w.followUps.length });
-    if (text) return { fieldErrors: { handoverToId: `Chọn người thay: ${text} trong lúc nghỉ` } };
-  }
   // Khoá hồ sơ + đọc lại đơn trong transaction: bấm gửi 2 lần / 2 đơn cùng lúc không tạo trùng, không vượt phép
   const r = await (await sql()).tx(async (q): Promise<{ id: string } | FormState> => {
     const { leaves, adjustments } = await lockLeaves(q, emp.id);
@@ -180,37 +172,6 @@ export async function cancelLeave(leaveId: string, note?: string): Promise<FormS
   await audit(me.id, "hr_leave", l.id, "cancel", { note: why });
   done();
   return { ok: true, notice: l.status === "APPROVED" ? await closedMonthNote(l) : undefined };
-}
-
-/** Quản lý sửa loại / ngày của đơn (đi làm lại sớm, đổi phép năm sang không lương…) */
-export async function editLeave(leaveId: string, _: FormState, form: FormData): Promise<FormState> {
-  const me = await requireUser();
-  if (!canManageHR(me)) return only;
-  const parsed = LeaveSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { fieldErrors: fe(parsed.error) };
-  const v = parsed.data;
-  const { employees, leaves: all, holidaySet } = await hrData();
-  const before = all.find((x) => x.id === leaveId);
-  const emp = before && employees.find((e) => e.id === before.employeeId);
-  if (!before || !emp) return { error: "Không tìm thấy đơn" };
-  if (emp.userId === me.id && me.role !== "ADMIN") return { error: "Đơn của chính bạn do người khác sửa" };
-  const halves = { startHalf: !!v.startHalf, endHalf: !!v.endHalf };
-  const days = workingDays(v.startDate, v.endDate, halves.startHalf, halves.endHalf, holidaySet);
-  if (days <= 0) return { fieldErrors: { endDate: "Khoảng ngày này toàn Chủ nhật / ngày lễ" } };
-  const range = { type: v.type, startDate: v.startDate, endDate: v.endDate, ...halves, days };
-  const bad = await (await sql()).tx(async (q): Promise<FormState | undefined> => {
-    const { leaves, adjustments } = await lockLeaves(q, emp.id);
-    if (!["PENDING", "APPROVED"].includes(leaves.find((x) => x.id === leaveId)?.status ?? "")) return { error: "Đơn đã đóng" };
-    const err = leaveError(emp, range, leaves, adjustments, holidaySet, leaveId);
-    if (err) return { fieldErrors: err };
-    await hrUpdate(q, "hr_leave", leaveId, { ...range, reason: v.reason, handover: v.handover ?? null, handoverToId: v.handoverToId ?? null });
-    await notifyHr(q, [emp.userId], me.id, `${me.name} đã sửa đơn nghỉ của bạn: ${leaveTypeText(v.type)} ${spanText(range)}`, "/hr");
-  });
-  if (bad) return bad;
-  const pick = (l: Range) => ({ type: l.type, startDate: l.startDate, endDate: l.endDate, days: l.days });
-  await audit(me.id, "hr_leave", leaveId, "update", { from: pick(before), to: pick(range) });
-  done();
-  return { ok: true, notice: before.status === "APPROVED" ? await closedMonthNote(range, before) : undefined };
 }
 
 const AdjustSchema = z.object({
@@ -391,7 +352,7 @@ export async function deleteSalary(id: string): Promise<FormState> {
   return { ok: true };
 }
 
-/* ---------------- Ngày lễ, tham số thuế & bảo hiểm (Thông số kinh doanh › Lương & ngày lễ) ---------------- */
+/* ---------------- Ngày lễ (Thông số kinh doanh › Danh mục chọn) ---------------- */
 
 /** Tính lại số ngày của đơn còn hiệu lực chạm các ngày lễ vừa đổi; đơn chỉ còn toàn ngày lễ thì huỷ */
 async function refreshLeaveDays(q: Query, dates: string[]) {
@@ -443,51 +404,4 @@ export async function deleteHoliday(day: string): Promise<FormState> {
   await audit(me.id, "hr_holiday", undefined, "delete", { date: day });
   revalidatePath("/", "layout");
   return { ok: true, notice: leavesChanged(n) };
-}
-
-const pctField = z.coerce.number({ invalid_type_error: "Nhập số" }).min(0).max(100);
-const StatutorySchema = z.object({
-  fromMonth: monthStr, personalDeduction: vnd, dependentDeduction: vnd, flatTaxRate: pctField, flatTaxFrom: vnd, insuranceCap: vnd, regionMinWage: vnd,
-  empSocial: pctField, empHealth: pctField, empUnemployment: pctField, coSocial: pctField, coHealth: pctField, coUnemployment: pctField, unionFee: pctField, note: opt,
-});
-
-/** Tham số thuế + bảo hiểm của một kỳ (từ tháng …). Trùng tháng thì ghi đè */
-export async function saveStatutory(_: FormState, form: FormData): Promise<FormState> {
-  const me = await requireUser();
-  if (!canManageHR(me)) return only;
-  const parsed = StatutorySchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { fieldErrors: fe(parsed.error) };
-  const v = parsed.data;
-  const brackets: [number | null, number][] = [];
-  for (let i = 0; i < 7; i++) {
-    const to = stripThousands(form.get(`to${i}`) ?? ""), pct = String(form.get(`pct${i}`) ?? "").trim();
-    if (!pct) continue;
-    if (!(Number(pct) >= 0 && Number(pct) <= 100) || (to !== "" && !(Number(to) > (brackets.at(-1)?.[0] ?? 0)))) return { fieldErrors: { brackets: "Mức sau phải cao hơn mức trước, thuế suất từ 0 đến 100" } };
-    brackets.push([to === "" ? null : Number(to), Number(pct)]);
-  }
-  if (!brackets.length || brackets.at(-1)![0] !== null || brackets.slice(0, -1).some((b) => b[0] === null)) return { fieldErrors: { brackets: "Chỉ bậc cuối cùng để trống mức trên" } };
-  const { statutory } = await hrData();
-  const old = statutory.find((x) => x.fromMonth === v.fromMonth);
-  const row = { ...v, note: v.note ?? null, taxBrackets: JSON.stringify(brackets) };
-  const q = (await sql()).query, e = Object.entries(row), col = (k: string) => `"${k.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`)}"`;
-  await q(
-    `INSERT INTO app.hr_statutory (${e.map(([k]) => col(k)).join(", ")}) VALUES (${e.map((_, i) => `$${i + 1}`).join(", ")})
-     ON CONFLICT (from_month) DO UPDATE SET ${e.filter(([k]) => k !== "fromMonth").map(([k]) => `${col(k)} = EXCLUDED.${col(k)}`).join(", ")}`, e.map(([, x]) => x),
-  );
-  await audit(me.id, "hr_statutory", undefined, old ? "update" : "create", { from: old ?? null, to: { ...v, taxBrackets: brackets } });
-  revalidatePath("/", "layout");
-  return { ok: true };
-}
-
-export async function deleteStatutory(fromMonth: string): Promise<FormState> {
-  const me = await requireUser();
-  if (!canManageHR(me)) return only;
-  const { statutory } = await hrData();
-  const old = statutory.find((x) => x.fromMonth === fromMonth);
-  if (!old) return { error: "Không tìm thấy" };
-  if (statutory.length < 2) return { error: "Phải còn ít nhất một kỳ" };
-  await (await sql()).query("DELETE FROM app.hr_statutory WHERE from_month = $1", [fromMonth]);
-  await audit(me.id, "hr_statutory", undefined, "delete", { ...old });
-  revalidatePath("/", "layout");
-  return { ok: true };
 }

@@ -92,6 +92,7 @@ function TopBar({ sections, gear, personal, user, nav, active }: {
   const { actions } = useQuickActions();
   const initials = user.name.split(" ").slice(-2).map((w) => w[0]).join("").toUpperCase();
   const gearItems = gear.flatMap((g) => g.items);
+  const waiting = gearItems.reduce((n, it) => n + (it.badge ?? 0), 0);
   return (
     <header className="sticky top-0 z-40 grid h-12 print:hidden grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b bg-card px-2 md:grid-cols-[1fr_minmax(0,40rem)_1fr] md:px-4 print:hidden">
       <div className="flex items-center gap-1">
@@ -110,7 +111,7 @@ function TopBar({ sections, gear, personal, user, nav, active }: {
         {gearItems.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" aria-label="Cài đặt"><Settings className="size-[18px]" /></Button>
+              <Button variant="ghost" size="icon" className="relative size-8 text-muted-foreground" aria-label={waiting ? `Cài đặt, ${waiting} việc chờ` : "Cài đặt"}><Settings className="size-[18px]" />{waiting > 0 && <span className="absolute top-1 right-1 size-2 rounded-full bg-rose-600" />}</Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-60">
               {gear.map((g, gi) => (
@@ -148,7 +149,7 @@ function TopBar({ sections, gear, personal, user, nav, active }: {
             })}
             {user.aiConnect && <DropdownMenuItem asChild><Link href="/ai-connect"><Bot /> Kết nối AI</Link></DropdownMenuItem>}
             <DropdownMenuItem asChild><Link href="/help"><CircleHelp /> Hướng dẫn nhanh</Link></DropdownMenuItem>
-            {!user.impersonating && <DropdownMenuItem asChild><Link href="/change-password"><KeyRound /> Đổi mật khẩu</Link></DropdownMenuItem>}
+            {!user.impersonating && <DropdownMenuItem asChild><Link href="/account"><KeyRound /> Mật khẩu & thiết bị</Link></DropdownMenuItem>}
             {user.canReset && (
               <DropdownMenuItem onSelect={() => confirm("Xoá toàn bộ dữ liệu và nạp lại dữ liệu mẫu?") && resetDemoData()}>
                 <RotateCcw /> Reset dữ liệu mẫu

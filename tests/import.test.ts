@@ -83,13 +83,13 @@ describe("kế hoạch import", () => {
     expect(req("Alice Walker")).toMatchObject({ status: "FOLLOW_UP", travelDateText: "jan" });
     expect(req("Bob Stone")).toMatchObject({ status: "WON", travelStart: "2026-12-10", bookingKey: bkg("101226-S5-BOB-6D-4P").key });
     expect(req("Cara Lee")).toMatchObject({ status: "LOST", pax: 3 }); // > 90 ngày không hoạt động
-    expect(req("Dan Brooks")).toMatchObject({ status: "LOST", lostReason: "Khách đặt bên khác" });
+    expect(req("Dan Brooks")).toMatchObject({ status: "LOST", lostCode: "COMPETITOR" });
   });
 
   it("follow-up: ngày + ghi chú ở lần cuối", () => {
     const fus = plan.followUps.filter((f) => f.requestKey === req("Alice Walker").key);
     expect(fus).toEqual([
-      { requestKey: req("Alice Walker").key, date: "2026-11-22", salesCode: "sales_2", feedback: "Follow up 1 (import)" },
+      { requestKey: req("Alice Walker").key, date: "2026-11-22", salesCode: "sales_2", feedback: "" },
       { requestKey: req("Alice Walker").key, date: "2026-11-26", salesCode: "sales_2", feedback: "khách chờ vé máy bay" },
     ]);
     expect(plan.issues.some((i) => i.sheet === "Follow up" && i.message.includes("Không tìm thấy request"))).toBe(true);
@@ -97,7 +97,7 @@ describe("kế hoạch import", () => {
 
   it("booking sắp đi: tiền, cọc, điều hành từ LIST OF BOOKINGS", () => {
     expect(bkg("101226-S5-BOB-6D-4P")).toMatchObject({
-      status: "RECEIVED", landTourVN: 30_000_000, airfare: 10_000_000, cost: 28_000_000, opsStatus: "IN_PROGRESS",
+      status: "ACTIVE", landTourVN: 30_000_000, airfare: 10_000_000, cost: 28_000_000, opsStatus: "IN_PROGRESS",
       bkkStatus: "Booked", cutOffDate: "2026-12-01", otherNotes: "Không lấy VAT", commissionSnapshot: undefined,
       payments: [{ date: "2026-11-06", amount: 9_000_000, kind: "DEPOSIT", method: "Wise", note: "Import từ sheet" }],
     });

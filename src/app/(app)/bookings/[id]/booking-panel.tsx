@@ -70,14 +70,16 @@ async function GuestPanel({ user, b, r }: { user: User; b: Booking; r?: Lead }) 
   const dep = fl.filter((x) => x.direction === "DEPARTURE").at(-1);
   const sent = b.opsStatus !== "NOT_SENT";
   const dm = (x?: string) => fmtDate(x).slice(0, 5);
+  const note = r?.customerId ? d.customers.find((c) => c.id === r.customerId)?.note : undefined;
   const rows: [string, React.ReactNode][] = [
-    ["Phone", r?.phone ?? b.phone ?? "—"],
-    ["Email", <span key="e" className="break-all">{r?.email ?? b.email ?? "—"}</span>],
+    ["Phone", b.phone ?? r?.phone ?? "—"],
+    ["Email", <span key="e" className="break-all">{b.email ?? r?.email ?? "—"}</span>],
     ["Số khách", `${b.adults} người lớn${b.children ? ` + ${b.children} trẻ em` : ""}`],
     ["Bay đến", arr ? `${arr.flightNo} ${arr.arrAirport} · ${dm(arr.arrDate)} ${arr.arrTime ?? ""}` : "—"],
     ["Bay về", dep ? `${dep.flightNo} ${dep.depAirport} · ${dm(dep.depDate)} ${dep.depTime ?? ""}` : "—"],
     ["Ăn uống", b.dietary || "—"],
     ["Lưu ý", b.otherNotes ? <span key="n" className="text-amber-700">{b.otherNotes}</span> : "—"],
+    ...(note ? [["Ghi chú khách", <span key="cn" className="text-amber-700">{note}</span>] as [string, React.ReactNode]] : []),
     ...([["Chuyến bay", b.flightsInfo], ["Visa", b.visaInfo], ["VAT", b.vatNote]] as [string, string | undefined][]).filter(([, v]) => !!v),
     ...(sent ? [["BKK · Cut-off", `${b.bkkStatus ?? "—"} · ${fmtDate(b.cutOffDate) || "—"}`] as [string, string]] : []),
   ];

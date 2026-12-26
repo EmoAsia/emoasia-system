@@ -170,12 +170,11 @@ export interface PayrollInput {
   month: string;
   /** Tháng lập bảng lương đầu tiên trong app: khoản của các tháng trước đó coi như đã trả ngoài app */
   startMonth: string;
-  statutory: Statutory;
   holidays: Holidays;
   leaves: Leave[];
   adjustments: LeaveAdjustment[];
   commissions: CommissionInput[];
-  /** Thưởng KPI đã được Quản lý xác nhận, khoá `<userId>|<tháng>` */
+  /** Thưởng KPI theo bậc hiện tại, khoá `<userId>|<tháng chốt booking>` */
   kpi: ReadonlyMap<string, number>;
   /** Dòng thành phần ở bảng lương tháng khác */
   paid: (NewLine & { employeeId: string })[];
@@ -254,20 +253,25 @@ export function buildPayslip(e: Employee, level: SalaryLevel | undefined, i: Pay
     lines.push({ kind, bookingId, month: c.month, days: 0, amount: diff });
   }
 
-  // Thưởng KPI đã xác nhận, kể cả tháng trước xác nhận trễ hoặc doanh thu đổi vì booking huỷ
+  // Thưởng KPI theo tháng chốt booking (dòng 0đ = đã xét tháng đó). Tháng cũ đã xét mà lên bậc vì booking ghi trễ thì trả thêm phần chênh;
+  // tụt bậc vì khách huỷ thì không thu lại; người mới bật thưởng không được trả ngược các tháng chưa xét
   let kpiBonus = 0;
-  if (e.userId) for (const m of monthRange(i.startMonth, i.month)) {
-    const before = paidSum((x) => x.kind === "KPI" && x.month === m, "amount");
-    if (!e.kpiEligible && !before) continue;
-    const diff = Math.round(i.kpi.get(`${e.userId}|${m}`) ?? 0) - before;
-    if (!diff) continue;
+  if (e.userId && e.kpiEligible) for (const m of monthRange(i.startMonth, i.month)) {
+    const seen = paid.some((x) => x.kind === "KPI" && x.month === m), now = m === i.month && employed > 0;
+    if (!seen && !now) continue;
+    const diff = Math.max(0, Math.round(i.kpi.get(`${e.userId}|${m}`) ?? 0) - paidSum((x) => x.kind === "KPI" && x.month === m, "amount"));
+    if (!diff && !now) continue;
     kpiBonus += diff;
     lines.push({ kind: "KPI", month: m, days: 0, amount: diff });
   }
 
   if (!employed && !lines.length) return null;
   const base = level?.baseSalary ?? 0;
-  const bal = leaveBalance(e, i.leaves, i.adjustments, to >= first ? to : last, i.holidays);
+  const until = to >= first ? to : last;
+  const bal = leaveBalance(e, i.leaves, i.adjustments, until, i.holidays);
+  // Phép đã duyệt cho sau kỳ lương này chưa dùng: không trừ vào số còn lại của phiếu
+  const ahead = mine.filter((l) => l.type === "ANNUAL" && l.status === "APPROVED").reduce((t, l) => t + leaveDaysBetween(l, until, `${bal.year}-12-31`, i.holidays) - leaveDaysBetween(l, until, until, i.holidays), 0);
+  const left = bal.available + ahead;
   const leaving = !!e.endDate && e.endDate >= first && e.endDate <= last;
   const probationDays = e.probationEnd && from <= to ? Math.max(0, paidDays(from, earlier(to, e.probationEnd)) - unpaidInProbation) : 0;
   return {
@@ -278,10 +282,10 @@ export function buildPayslip(e: Employee, level: SalaryLevel | undefined, i: Pay
       // Trả cho người đã nghỉ việc từ trước: không còn hợp đồng lao động → khấu trừ 10%, không theo biểu luỹ tiến
       taxMethod: !employed && e.taxMethod === "PROGRESSIVE" ? "FLAT10" : e.taxMethod, dependents: e.dependents,
       annualLeaveUsed: mine.filter((l) => l.type === "ANNUAL" && l.status === "APPROVED").reduce((t, l) => t + leaveDaysBetween(l, first, last, i.holidays), 0),
-      annualLeaveBalance: employed ? bal.available : 0,
+      annualLeaveBalance: employed ? left : 0,
       auto: {
         unpaidDays, probationDays, fixedAllowance: level?.allowance ?? 0, fixedNontax: level?.allowanceNontax ?? 0, kpiBonus, commission, leaveAdjust,
-        leavePayout: leaving && bal.available > 0 && norm > 0 ? Math.round((bal.available * base) / norm) : 0,
+        leavePayout: leaving && left > 0 && norm > 0 ? Math.round((left * base) / norm) : 0,
       },
     },
   };

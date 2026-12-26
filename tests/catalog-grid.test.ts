@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PRODUCT_CATEGORIES, type Product, type ProductPrice } from "@/lib/domain/catalog";
 import { supplierTabsOf } from "@/lib/domain/suppliers";
-import { CATALOG_TABS, catalogServices, optionLabelOf, optionName, parseMoney, parsePasted, priceGrid, seasonPrices, seatsFromLabel, serviceBaseName, serviceOptions, slotKey, slotOf } from "@/lib/domain/catalog-grid";
+import { CATALOG_TABS, catalogServices, optionLabelOf, optionName, parsePasted, priceGrid, seasonPrices, seatsFromLabel, serviceBaseName, serviceOptions, slotKey, slotOf } from "@/lib/domain/catalog-grid";
 
 const prod = (id: string, over: Partial<Product> = {}): Product => ({ id, category: "HOTEL", name: id, unit: "ROOM_NIGHT", active: true, ...over });
 const price = (id: string, productId: string, over: Partial<ProductPrice> = {}): ProductPrice => ({
@@ -56,18 +56,19 @@ describe("lưới giá", () => {
     expect(g.cells.get("b")?.size).toBe(1);
   });
 
+  it("ô trùng giá: hiện giá cao hơn (giá báo khách) dù dòng nào đọc trước, kèm giá thấp hơn", () => {
+    const two = [price("1", "a", { cost: 2_100_000 }), price("2", "a", { cost: 7_400_000 })];
+    for (const ps of [two, [...two].reverse()]) {
+      const g = priceGrid(["a"], ps, 2027), k = g.slots[0].key;
+      expect([g.cells.get("a")!.get(k)!.cost, g.dups.get("a")!.get(k)]).toEqual([7_400_000, [2_100_000]]);
+    }
+  });
   it("khoá khung bỏ qua giá trị mặc định (paxType / currency)", () => {
     expect(slotKey(slotOf(price("x", "a")))).toBe(slotKey(slotOf(price("y", "b", { paxType: "ALL", currency: "VND" }))));
     expect(slotKey(slotOf(price("x", "a")))).not.toBe(slotKey(slotOf(price("y", "b", { minPax: 2 }))));
   });
 
-  it("đọc tiền gõ / dán", () => {
-    expect(parseMoney("1.250.000")).toBe(1250000);
-    expect(parseMoney("1,250,000")).toBe(1250000);
-    expect(parseMoney(" 1 250 000 đ")).toBe(1250000);
-    expect(parseMoney("")).toBeNull();
-    expect(parseMoney("abc")).toBeUndefined();
-    expect(parseMoney("12.5", "USD")).toBe(12.5);
+  it("bảng dán từ Excel", () => {
     expect(parsePasted("1\t2\n3\t4\n")).toEqual([["1", "2"], ["3", "4"]]);
   });
 });

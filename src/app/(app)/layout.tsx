@@ -1,7 +1,7 @@
 import type { NavGroup, NavItem } from "@/components/nav-icons";
 // Module Nhân sự (độc lập)
-import { canApproveLeave, canManageHR, isLeaveApprover } from "@/lib/hr/access";
-import { hrData } from "@/lib/hr/repo";
+import { canManageHR, isLeaveApprover, leaveScope } from "@/lib/hr/access";
+import { pendingLeaveCount } from "@/lib/hr/repo";
 import { unreadCount } from "@/lib/data/notifications";
 import { db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
@@ -30,11 +30,11 @@ async function cashBadge(): Promise<number> {
 async function navFor(user: User): Promise<NavGroup[]> {
   const leadScope = chatLeadScope(user);
   // Chạy song song mọi truy vấn của menu (badge, cờ tính năng)
-  const [d, chatBadge, cash, hr0] = await Promise.all([
+  const [d, chatBadge, cash, leaves] = await Promise.all([
     db(),
     leadScope ? hasChatChannels().then((has) => (has ? countNewChatLeads(leadScope === "MINE" ? user.id : undefined) : null)) : null,
     can(user, "finance.manage") ? cashBadge() : 0,
-    isLeaveApprover(user) ? hrData() : null,
+    isLeaveApprover(user) ? pendingLeaveCount(user.id, leaveScope(user)) : null,
   ]);
 
   // Bán hàng & Điều hành: các trang cốt lõi
@@ -74,18 +74,12 @@ async function navFor(user: User): Promise<NavGroup[]> {
     admin.items.push({ href: "/admin/features", label: "Tính năng", icon: "toggle" });
     admin.items.push({ href: "/admin/integrations", label: "Tích hợp", icon: "plug" });
     admin.items.push({ href: "/admin/import", label: "Import dữ liệu", icon: "upload" });
+    admin.items.push({ href: "/admin/log", label: "Nhật ký", icon: "log" });
   }
 
   // Nhân sự (module HR độc lập)
   const hr: NavGroup = { label: "Nhân sự", items: [{ href: "/hr", label: "Của tôi", icon: "user" }] };
-  if (hr0) {
-    const { employees, leaves } = hr0;
-    const waiting = leaves.filter((l) => {
-      const e = l.status === "PENDING" && employees.find((x) => x.id === l.employeeId);
-      return e && canApproveLeave(user, e);
-    }).length;
-    hr.items.push({ href: "/hr/leaves", label: "Nghỉ phép", icon: "leave", badge: waiting });
-  }
+  if (leaves !== null) hr.items.push({ href: "/hr/leaves", label: "Nghỉ phép", icon: "leave", badge: leaves });
   if (canManageHR(user)) {
     hr.items.push({ href: "/hr/employees", label: "Nhân viên", icon: "users" });
     hr.items.push({ href: "/hr/payroll", label: "Bảng lương", icon: "payroll" });
@@ -125,7 +119,7 @@ function shellNav(groups: NavGroup[]) {
   ].filter((s) => s.items.length > 0);
   const gear = [
     pick("Thông số", ["/settings"]),
-    pick("Quản trị", ["/admin/users", "/admin/features", "/admin/integrations", "/admin/import"]),
+    pick("Quản trị", ["/admin/users", "/admin/features", "/admin/integrations", "/admin/import", "/admin/log"]),
     pick("Nhân sự", ["/hr/leaves", "/hr/employees", "/hr/payroll"]),
   ].filter((s) => s.items.length > 0);
   const personal = pick("", ["/hr"], { "/hr": "Hồ sơ & ngày phép của tôi" }).items;
@@ -141,10 +135,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const nav = shellNav(groups);
   return (
     <UnreadProvider count={unread}>
-      <ShellB4 sections={nav.sections} gear={nav.gear} personal={nav.personal} user={userInfo}
-        quick={{ pay: can(user, "finance.manage") || can(user, "booking.edit_any") || user.role === "SALES", request: can(user, "request.create"), note: canViewRequests(user) || can(user, "booking.view") }}>
-        <EmailProvider caps={emailCaps}>{children}</EmailProvider>
-      </ShellB4>
+      {/* Bọc cả khung: ngăn invoice nằm trong ShellB4 cũng gửi email */}
+      <EmailProvider caps={emailCaps}>
+        <ShellB4 sections={nav.sections} gear={nav.gear} personal={nav.personal} user={userInfo}
+          quick={{ pay: can(user, "finance.manage") || can(user, "booking.edit_any") || user.role === "SALES", request: can(user, "request.create"), note: canViewRequests(user) || can(user, "booking.view") }}>
+          {children}
+        </ShellB4>
+      </EmailProvider>
       {imp && <ImpersonationBanner userName={user.name} adminName={imp.admin.name} expiresAt={imp.expiresAt} />}
     </UnreadProvider>
   );

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { recordTxn, voidTxns } from "@/lib/data/fin-txn";
+import { fundOptionsOf } from "@/lib/data/funds";
 import { PayError, txOrError } from "@/lib/data/pay-guard";
 import { audit, db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
@@ -14,9 +15,8 @@ import { normDays } from "@/lib/hr/domain";
 import { notifyHr } from "@/lib/hr/notify";
 import { AUTO_KEYS, MANUAL_KEYS, baseOf, editsOf, settlePayslip, type AutoKey, type ManualKey, type Payslip } from "@/lib/hr/payroll";
 import { buildPayroll, lockPayrollBuild, payrollDiff, payrollSales, savePayslipRow, writePayroll } from "@/lib/hr/payroll-data";
-import { hrData, hrUpdate, loadPayslips, loadStatutory, lockPayroll } from "@/lib/hr/repo";
+import { hrData, hrUpdate, loadPayslips, lockPayroll } from "@/lib/hr/repo";
 import { statutoryAt } from "@/lib/hr/statutory";
-import { canManageBusinessSettings, isAdmin } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
 export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; notice?: string };
@@ -26,7 +26,7 @@ const only = { error: "Chỉ Quản trị / Quản lý" };
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const vndText = (n: number) => `${Math.round(n).toLocaleString("vi-VN")}đ`;
 
-/** Tạo bảng lương tháng: công theo ngày vào làm / nghỉ việc, đơn nghỉ, hoa hồng đã chốt, KPI đã xác nhận, thuế, bảo hiểm */
+/** Tạo bảng lương tháng: công theo ngày vào làm / nghỉ việc, đơn nghỉ, hoa hồng đã chốt, thưởng KPI, thuế, bảo hiểm */
 export async function createPayroll(month: string): Promise<FormState & { id?: string }> {
   const me = await requireUser();
   if (!canManageHR(me)) return only;
@@ -35,7 +35,7 @@ export async function createPayroll(month: string): Promise<FormState & { id?: s
   if (month > today.slice(0, 7)) return { error: "Chưa tới tháng này" };
   await hrData(); // local: nạp hồ sơ mẫu trước khi mở transaction
   const s = await sql();
-  const sales = await payrollSales(today, s.query);
+  const sales = await payrollSales(today);
   const r = await s.tx(async (q) => {
     await lockPayrollBuild(q);
     // Hai người cùng bấm tạo: người sau không có dòng nào trả về
@@ -58,7 +58,7 @@ export async function recalcPayroll(payrollId: string): Promise<FormState> {
   const pr = (await hrData()).payrolls.find((x) => x.id === payrollId);
   if (!pr) return { error: "Không tìm thấy" };
   const s = await sql();
-  const sales = await payrollSales(todayISO(), s.query);
+  const sales = await payrollSales(todayISO());
   const diff = await s.tx(async (q) => {
     await lockPayrollBuild(q);
     if ((await lockPayroll(q, pr.id)) !== "DRAFT") return null;
@@ -111,7 +111,7 @@ export async function savePayslip(payslipId: string, _: FormState, form: FormDat
     }
     if ((edits.unpaidDays ?? 0) > p.normDays - p.notEmployedDays) return { fieldErrors: { unpaidDays: `Tối đa ${p.normDays - p.notEmployedDays} công` } };
     const manual = Object.fromEntries(MANUAL_KEYS.map((k) => [k, sent[k] === undefined ? p[k] : (sent[k] ?? 0)]));
-    const row = { ...settlePayslip(baseOf(p), manual, edits, statutoryAt(await loadStatutory(q), pr.month)), note: form.has("note") ? String(form.get("note")).trim().slice(0, 500) || undefined : p.note };
+    const row = { ...settlePayslip(baseOf(p), manual, edits, statutoryAt(pr.month)), note: form.has("note") ? String(form.get("note")).trim().slice(0, 500) || undefined : p.note };
     await savePayslipRow(q, p.id, row);
     return { from: p, to: { ...p, ...row } };
   });
@@ -132,7 +132,7 @@ export async function setPayrollStatus(payrollId: string, status: "DRAFT" | "FIN
   const pr = payrolls.find((x) => x.id === payrollId);
   if (!pr || (status !== "DRAFT" && status !== "FINAL")) return { error: "Không tìm thấy" };
   const s = await sql();
-  const sales = status === "FINAL" ? await payrollSales(todayISO(), s.query) : undefined;
+  const sales = status === "FINAL" ? await payrollSales(todayISO()) : undefined;
   const r = await txOrError(s, async (q) => {
     if (sales) await lockPayrollBuild(q);
     if ((await lockPayroll(q, pr.id)) !== (status === "FINAL" ? "DRAFT" : "FINAL")) throw new PayError("Bảng lương vừa đổi trạng thái — tải lại trang");
@@ -163,7 +163,7 @@ export async function payPayroll(payrollId: string, _: FormState, form: FormData
   const pr = payrolls.find((x) => x.id === payrollId);
   if (!pr) return { error: "Không tìm thấy" };
   const book = financeEnabled(d.settings);
-  if (book && !d.finAccounts.some((a) => a.id === v.accountId && a.active && a.currency === "VND")) return { fieldErrors: { accountId: "Chọn quỹ VND" } };
+  if (book && !fundOptionsOf(d)?.some((a) => a.id === v.accountId && a.currency === "VND")) return { fieldErrors: { accountId: "Chọn quỹ VND" } };
   const s = await sql();
   const r = await txOrError(s, async (q) => {
     if ((await lockPayroll(q, pr.id)) !== "FINAL") throw new PayError("Bảng lương vừa đổi trạng thái — tải lại trang");
@@ -212,6 +212,7 @@ export async function deletePayroll(payrollId: string): Promise<FormState> {
   if (!pr) return { error: "Không tìm thấy" };
   const s = await sql();
   const r = await txOrError(s, async (q) => {
+    await lockPayrollBuild(q); // cùng thứ tự khoá với Tính lại / Chốt: không khoá chéo nhau
     if ((await lockPayroll(q, pr.id)) !== "DRAFT") throw new PayError("Chỉ xoá được bảng lương nháp");
     // Đã từng trả rồi bỏ: khoản chi đã huỷ vẫn trỏ tới bảng này, giữ lại làm dấu vết
     if ((await q("SELECT 1 FROM app.fin_txn WHERE payroll_id = $1 LIMIT 1", [pr.id])).length) throw new PayError("Bảng lương này từng ghi khoản chi — không xoá được, bấm Tính lại để cập nhật số");
@@ -220,22 +221,6 @@ export async function deletePayroll(payrollId: string): Promise<FormState> {
   });
   if ("error" in r) return r;
   await audit(me.id, "hr_payroll", pr.id, "delete", { month: pr.month });
-  done();
-  return { ok: true };
-}
-
-/** Quản lý xác nhận đủ điều kiện thưởng KPI của 1 sales trong tháng (hoặc bỏ xác nhận); bảng lương chỉ trả khoản đã xác nhận */
-export async function approveKpi(userId: string, month: string, on: boolean): Promise<FormState> {
-  const me = await requireUser();
-  if (!canManageBusinessSettings(me)) return only;
-  if (!MONTH.test(month) || month > todayISO().slice(0, 7)) return { error: "Tháng không hợp lệ" };
-  if (userId === me.id && !isAdmin(me)) return { error: "Thưởng của chính bạn do Quản trị xác nhận" };
-  if (!(await db()).users.some((u) => u.id === userId)) return { error: "Không tìm thấy sales" };
-  const q = (await sql()).query;
-  if (on) await q("INSERT INTO app.kpi_approval (user_id, month, approved_by_id) VALUES ($1, $2, $3) ON CONFLICT (user_id, month) DO NOTHING", [userId, month, me.id]);
-  else await q("DELETE FROM app.kpi_approval WHERE user_id = $1 AND month = $2", [userId, month]);
-  await audit(me.id, "kpi_approval", userId, on ? "approve" : "unapprove", { month });
-  revalidatePath("/reports/commission");
   done();
   return { ok: true };
 }

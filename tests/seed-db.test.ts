@@ -14,9 +14,12 @@ const n = async (t: string) => Number((await q<{ n: string }>(`SELECT count(*) A
 beforeAll(async () => { await sql(); }, 120_000);
 
 describe("dữ liệu mẫu trong DB", () => {
-  it("xe: mọi dịch vụ xe đang dùng đi theo tuyến, có giá chuẩn; có giá nhà xe và phụ phí", async () => {
+  it("xe: mọi dịch vụ xe đang dùng đi theo tuyến, có giá chuẩn (trừ loại xe chưa ghi giá ở tuyến giá trọn); có giá nhà xe và phụ phí", async () => {
     expect(await n("app.product WHERE category = 'TRANSPORT' AND active AND transport_route_id IS NULL AND transport_fee IS NULL")).toBe(0);
-    expect(await n("app.product p WHERE p.transport_route_id IS NOT NULL AND p.active AND NOT EXISTS (SELECT 1 FROM app.product_price x WHERE x.product_id = p.id AND x.supplier_id IS NULL)")).toBe(0);
+    expect(await n("app.product p WHERE p.transport_route_id IS NOT NULL AND p.active AND NOT EXISTS (SELECT 1 FROM app.product_price x WHERE x.product_id = p.id AND x.supplier_id IS NULL) AND NOT EXISTS (SELECT 1 FROM app.transport_std_price x WHERE x.route_id = p.transport_route_id AND x.price IS NOT NULL)")).toBe(0);
+    // Tuyến giá trọn: loại xe chưa ghi giá để trống, không lấy km × đơn giá nhà xe (xe 29 chỗ rẻ hơn xe 16 chỗ)
+    expect(await n(`app.product_price a JOIN app.product p ON p.id = a.product_id JOIN app.product q ON q.transport_route_id = p.transport_route_id AND q.vehicle_seats < p.vehicle_seats AND q.active
+      JOIN app.product_price b ON b.product_id = q.id AND b.supplier_id IS NULL WHERE p.active AND a.supplier_id IS NULL AND a.cost < b.cost`)).toBe(0);
     expect(await n("app.product_price WHERE tariff_id IS NOT NULL AND supplier_id IS NOT NULL")).toBeGreaterThan(10);
     expect(await n("app.product WHERE transport_fee IS NOT NULL AND active")).toBeGreaterThan(2);
   });
@@ -51,6 +54,11 @@ describe("dữ liệu mẫu trong DB", () => {
     expect(olds.length).toBeGreaterThan(0);
   });
 
+  it("thêm khách sau khi gửi điều hành: bản đã gửi và chương trình chính còn số khách cũ", async () => {
+    const [x] = await q<{ now: number; sent: number; main: number }>("SELECT b.adults AS now, v.adults AS sent, m.adults AS main FROM app.booking b JOIN app.booking_form_version v ON v.booking_id = b.id JOIN app.quote m ON m.id = b.accepted_quote_id WHERE b.customer_name = 'Mr. David Cohen'");
+    expect(x).toEqual({ now: 5, sent: 4, main: 4 });
+  });
+
   it("điều hành: Booking form v2 sinh dòng cần đổi, cần huỷ, dòng mới; có khách tự đặt và guide nhận tiền", async () => {
     const rows = await q<{ pending_action: string | null; description: string }>("SELECT o.pending_action, o.description FROM app.ops_service o JOIN app.booking b ON b.id = o.booking_id WHERE b.customer_name = 'Mr. Pieter de Vries'");
     expect(rows.filter((r) => r.pending_action === "CHANGE").map((r) => r.description)).toEqual(["Du thuyền Ngọc Trai 2N1Đ – Cabin Deluxe"]);
@@ -68,6 +76,13 @@ describe("dữ liệu mẫu trong DB", () => {
     const over = await q<{ description: string }>(`SELECT o.description FROM app.ops_service o JOIN app.fin_txn t ON t.ops_service_id = o.id AND t.voided_at IS NULL AND t.kind IN ('SUPPLIER_PAY', 'GUIDE_SPEND')
       GROUP BY o.id, o.description, o.unit_price, o.quantity HAVING sum(t.amount) > o.unit_price * o.quantity + 1`);
     expect(over).toEqual([]);
+  });
+
+  it("tiền ra: guide chưa quyết toán (có thu hộ), NCC phải hoàn, NCC có tiền trả trước, đề nghị hoàn tiền khách", async () => {
+    expect(await n("app.fin_txn WHERE kind = 'CUSTOMER_IN' AND resource_id IS NOT NULL")).toBeGreaterThan(0);
+    expect(await n("app.ops_service o WHERE o.status = 'CANCELLED' AND EXISTS (SELECT 1 FROM app.fin_txn t WHERE t.ops_service_id = o.id AND t.kind = 'SUPPLIER_PAY')")).toBe(1);
+    expect(await n("app.fin_account WHERE kind = 'PREPAID' AND supplier_id IS NOT NULL")).toBe(1);
+    expect(await n("app.payment_request WHERE kind = 'REFUND' AND status = 'PENDING'")).toBe(1);
   });
 
   it("nạp lại dữ liệu mẫu: không lỗi, không nhân đôi", async () => {

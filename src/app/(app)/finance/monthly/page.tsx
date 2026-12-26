@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { computeView } from "@/lib/data/repo";
 import { fmtMonth } from "@/lib/domain/dates";
-import { monthAdd, monthlyReport, tourProfit, type MonthlyReport } from "@/lib/domain/finance/reports";
+import { inTourReport, monthAdd, monthlyReport, tourProfit, type MonthlyReport } from "@/lib/domain/finance/reports";
 import { PL_GROUP_LABEL, TXN_KIND_LABEL } from "@/lib/domain/labels";
 import { money, moneyShort } from "@/lib/format";
 import { payrollCostByMonth } from "@/lib/hr/repo";
@@ -26,12 +26,14 @@ export default async function MonthlyPage({ searchParams }: { searchParams: Prom
   const thisMonth = today.slice(0, 7);
   const sp = await searchParams;
   const month = sp.m && /^\d{4}-\d{2}$/.test(sp.m) ? sp.m : thisMonth;
-  const tours = d.bookings.filter((b) => b.opsStatus !== "NOT_SENT").map((b) => tourProfit(b, computeView(d, b, today).finance));
+  const tours = d.bookings.map((b) => ({ b, f: computeView(d, b, today).finance })).filter(({ b, f }) => inTourReport(b, f, today)).map(({ b, f }) => tourProfit(b, f));
   const payroll = new Map((await payrollCostByMonth()).map((p) => [p.month, { status: p.status, gross: p.byDepartment.reduce((t, x) => t + x.gross + x.employerInsurance, 0) }]));
   const report = (m: string) => monthlyReport({ month: m, tours, txns: d.finTxns, categories: d.finCategories, accounts: d.finAccounts, usdRate: d.settings.usdRate, payroll: payroll.get(m) });
   const r = report(month);
   const trend = Array.from({ length: 6 }, (_, i) => report(monthAdd(month, i - 5)));
   const months = Array.from({ length: 15 }, (_, i) => monthAdd(thisMonth, 1 - i));
+  // Dòng Chuyển quỹ ở bảng tiền: đổi với quỹ USD hoặc nạp / rút tiền trả trước ở NCC
+  const flowLabel = (k: keyof typeof TXN_KIND_LABEL) => (k === "TRANSFER" ? "Chuyển quỹ (đổi USD, trả trước NCC)" : TXN_KIND_LABEL[k]);
   const line = (label: React.ReactNode, v: number, opts: { sign?: "-" | "+"; strong?: boolean; sub?: boolean; key?: string } = {}) => (
     <TableRow key={opts.key} className={cn(opts.strong && "font-semibold")}>
       <TableCell className={cn("pl-6", opts.sub && "pl-10 text-muted-foreground")}>{label}</TableCell>
@@ -54,8 +56,8 @@ export default async function MonthlyPage({ searchParams }: { searchParams: Prom
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Lãi gộp tour" value={moneyShort(r.gross)} hint={`${r.tours} tour kết thúc${r.estimated ? ` · ${r.estimated} tạm tính` : ""}`} tone={r.estimated ? "warn" : undefined} />
           <StatCard label="Chi công ty + lương" value={moneyShort(r.expenseTotal + r.payroll)} hint={<>Lương: {PAYROLL_STATUS[r.payrollStatus ?? "MISSING"]}</>} tone={r.payrollStatus === "MISSING" || r.payrollStatus === "DRAFT" ? "warn" : undefined} />
-          <StatCard label="Lãi ròng" value={moneyShort(r.net)} tone={r.net < 0 ? "bad" : "good"} info="Lãi gộp tour − chi công ty − lương (bảng lương) + thu khác. Chưa trừ thuế TNDN." />
-          <StatCard label="Tiền cuối tháng" value={moneyShort(r.cash.closing)} hint={<>Đầu tháng {moneyShort(r.cash.opening)} · thu {moneyShort(r.cash.inflow)} · chi {moneyShort(r.cash.outflow)}</>} info="Tổng các quỹ VND (quỹ USD xem ở Thu chi)" />
+          <StatCard label="Lãi ròng" value={moneyShort(r.net)} tone={r.net < 0 ? "bad" : "good"} info="Lãi gộp tour − chi công ty − lương (bảng lương) + thu khác ± chênh tỷ giá. Chưa trừ thuế TNDN." />
+          <StatCard label="Tiền cuối tháng" value={moneyShort(r.cash.closing)} hint={<>Đầu tháng {moneyShort(r.cash.opening)} · thu {moneyShort(r.cash.inflow)} · chi {moneyShort(r.cash.outflow)}</>} info="Tổng các quỹ VND, không gồm tiền trả trước ở NCC (quỹ USD xem ở Sổ thu chi)" />
         </div>
 
         <div className="grid gap-4 lg:grid-cols-2">
@@ -72,6 +74,7 @@ export default async function MonthlyPage({ searchParams }: { searchParams: Prom
                   {line(<>Lương & BH công ty đóng <span className="text-xs text-muted-foreground">({PAYROLL_STATUS[r.payrollStatus ?? "MISSING"]})</span></>, r.payroll, { sign: "-" })}
                   {line("Thu khác", r.incomeTotal)}
                   {r.income.map((x) => line(x.name, x.amount, { sub: true, key: `i-${x.name}` }))}
+                  {r.fxDiff !== 0 && line(<>Chênh tỷ giá tiền khách<InfoTip>Doanh thu tour USD tính theo tỷ giá booking, tiền vào quỹ theo tỷ giá lúc nhận. Phần lệch ghi ở đây, không làm đổi lãi tour và hoa hồng.</InfoTip></>, r.fxDiff)}
                   {line("Lãi ròng (trước thuế)", r.net, { strong: true })}
                 </TableBody>
               </Table>
@@ -85,9 +88,9 @@ export default async function MonthlyPage({ searchParams }: { searchParams: Prom
                 <TableBody>
                   {line("Đầu tháng (các quỹ VND)", r.cash.opening, { strong: true })}
                   {line("Thu vào quỹ", r.cash.inflow)}
-                  {r.flows.filter((x) => x.amount > 0).sort((a, b) => b.amount - a.amount).map((x) => line(<Link href={`/finance/txns?m=${month}&kind=${x.kind}`} className="hover:underline">{TXN_KIND_LABEL[x.kind]}</Link>, x.amount, { sub: true, key: x.kind }))}
+                  {r.flows.filter((x) => x.amount > 0).sort((a, b) => b.amount - a.amount).map((x) => line(<Link href={`/finance/txns?m=${month}&kind=${x.kind}`} className="hover:underline">{flowLabel(x.kind)}</Link>, x.amount, { sub: true, key: x.kind }))}
                   {line("Chi ra quỹ", r.cash.outflow, { sign: "-" })}
-                  {r.flows.filter((x) => x.amount < 0).sort((a, b) => a.amount - b.amount).map((x) => line(<Link href={`/finance/txns?m=${month}&kind=${x.kind}`} className="hover:underline">{TXN_KIND_LABEL[x.kind]}</Link>, -x.amount, { sub: true, key: x.kind }))}
+                  {r.flows.filter((x) => x.amount < 0).sort((a, b) => a.amount - b.amount).map((x) => line(<Link href={`/finance/txns?m=${month}&kind=${x.kind}`} className="hover:underline">{flowLabel(x.kind)}</Link>, -x.amount, { sub: true, key: x.kind }))}
                   {line("Cuối tháng", r.cash.closing, { strong: true })}
                 </TableBody>
               </Table>

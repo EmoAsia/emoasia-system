@@ -89,6 +89,25 @@ export type HolidayKind = (typeof HOLIDAY_KINDS)[number];
 export const HOLIDAY_KIND_LABEL: Record<HolidayKind, string> = { TET: "Tết (giá mùa Tết)", PEAK: "Lễ (giá cao điểm)" };
 export interface TransportHoliday { id: string; name: string; dateFrom: string; dateTo: string; kind: HolidayKind; active: boolean }
 
+/** Dịp lễ nhà xe cộng % (theo miền). Định mức báo giá không cộng → màn báo giá nhắc, kèm nút cộng */
+export interface HolidayRate { name: string; from: string; to: string; region?: Region; pct: number }
+/** % của nhà xe ưu tiên của miền; miền chưa có nhà xe ưu tiên → mức cao nhất trong các nhà xe */
+export function holidayRates(holidays: Pick<TransportHoliday, "name" | "dateFrom" | "dateTo" | "active">[], tariffs: Pick<TransportTariff, "region" | "validFrom" | "validTo" | "preferred" | "holidayPct" | "active">[]): HolidayRate[] {
+  return holidays.filter((h) => h.active).flatMap((h) => {
+    const live = tariffs.filter((t) => t.active && t.validFrom <= h.dateTo && t.validTo >= h.dateFrom);
+    return [...new Set(live.map((t) => t.region))].flatMap((region) => {
+      const own = live.filter((t) => t.region === region), pref = own.filter((t) => t.preferred);
+      const pct = Math.max(0, ...(pref.length ? pref : own).map((t) => t.holidayPct ?? 0));
+      return pct > 0 ? [{ name: h.name, from: h.dateFrom, to: h.dateTo, region, pct }] : [];
+    });
+  });
+}
+/** Dịp lễ mà chuyến xe `from`–`to` (tuyến nhiều ngày: mọi ngày) rơi vào; nhà xe của miền trước, nhà xe mọi miền sau */
+export const holidayOf = (rates: HolidayRate[], region: Region | undefined, from: string, to: string): HolidayRate | undefined => {
+  const hit = rates.filter((h) => h.from <= to && h.to >= from && (h.region === region || !h.region));
+  return hit.sort((a, b) => Number(!!b.region) - Number(!!a.region) || b.pct - a.pct)[0];
+};
+
 /** Hạng xe khi qua trạm theo số chỗ */
 export const tollClassOf = (seats: number): 1 | 2 | 3 => (seats < 12 ? 1 : seats <= 30 ? 2 : 3);
 export const tollPrice = (s: Pick<TollSegment, "priceC1" | "priceC2" | "priceC3">, cls: 1 | 2 | 3) => (cls === 1 ? s.priceC1 : cls === 2 ? s.priceC2 : s.priceC3);
@@ -185,21 +204,6 @@ export function tariffIndex(rates: TariffRate[], kms: TariffKm[], prices: Tariff
   const fixed = new Map(prices.map((p) => [`${p.tariffId}|${p.routeId}|${p.vehicleTypeId}`, p.price]));
   return (t: TariffFees & Pick<TransportTariff, "id">, r: RouteFees & Pick<TransportRoute, "id">, vehicle: { id: string; seats: number }) =>
     tariffQuote(t, r, fixed.get(`${t.id}|${r.id}|${vehicle.id}`), km.get(`${t.id}|${r.id}`), rate.get(`${t.id}|${vehicle.id}`), tollOf?.(r.id, vehicle.seats));
-}
-
-/**
- * Giá chuẩn (báo giá) của tuyến × loại xe: biểu giá ưu tiên cùng miền tuyến; không có thì giá thấp nhất.
- * Trả về id biểu giá được chọn.
- */
-export function standardTariff<T extends Pick<TransportTariff, "id" | "region" | "preferred">, Q extends { tariff: T; price: number }>(
-  route: Pick<TransportRoute, "region">,
-  quotes: Q[],
-): (Q & { preferred: boolean }) | undefined {
-  if (!quotes.length) return undefined;
-  const pref = quotes.find((q) => q.tariff.preferred && (q.tariff.region ?? null) === (route.region ?? null));
-  if (pref) return { ...pref, preferred: true };
-  const min = [...quotes].sort((a, b) => a.price - b.price)[0];
-  return { ...min, preferred: false };
 }
 
 /** Bỏ dấu, chữ thường, gộp khoảng trắng — so tên tuyến khi import */

@@ -95,13 +95,26 @@ export async function rotateWebhook(id: string): Promise<{ url?: string; error?:
   return { url: `${proto}://${host}/api/integrations/pancake/${secret}` };
 }
 
-export async function deleteChannel(id: string): Promise<Result> {
+/**
+ * Gỡ trang Pancake. Trang đã có hội thoại: ngừng dùng (bỏ token + URL webhook, tắt nhận tin), chat đã gắn vào request / booking giữ nguyên;
+ * chưa có hội thoại nào thì xoá hẳn. DB cũng chặn xoá trang còn hội thoại (db/0174).
+ */
+export async function removeChannel(id: string): Promise<Result & { retired?: boolean }> {
   const a = await admin();
   if ("error" in a) return { error: a.error };
-  await (await sql()).query("DELETE FROM app.integration_channel WHERE id = $1", [id]);
-  await audit(a.me.id, "integration", id, "delete");
+  const gone = await (await sql()).tx(async (q) => {
+    const [c] = await q("SELECT 1 FROM app.integration_channel WHERE id = $1 FOR UPDATE", [id]);
+    if (!c) return undefined;
+    const rows = await q("DELETE FROM app.integration_channel c WHERE c.id = $1 AND NOT EXISTS (SELECT 1 FROM app.chat_conversation v WHERE v.channel_id = c.id) RETURNING id", [id]);
+    if (rows.length) return "delete" as const;
+    await q("UPDATE app.integration_channel SET active = false, token_enc = NULL, token_hint = NULL, webhook_secret_hash = NULL, updated_at = now() WHERE id = $1", [id]);
+    return "retire" as const;
+  });
+  if (!gone) return { error: "Không tìm thấy trang — tải lại" };
+  await audit(a.me.id, "integration", id, gone);
   revalidatePath("/admin/integrations");
-  return { ok: true };
+  revalidatePath("/leads");
+  return { ok: true, retired: gone === "retire" };
 }
 
 /**

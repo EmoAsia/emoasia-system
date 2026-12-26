@@ -24,7 +24,7 @@ import { addDays, todayISO } from "../domain/dates";
 import { defaultInstallments, defaultInvoiceLines, invoiceNumber, invoiceTotals, type CustomerInvoice } from "../domain/invoice";
 import type { FinAccount, FinCategory, FinTxn } from "../domain/finance/types";
 import type {
-  Booking, Customer, DocumentLink, FollowUp, InternalNote, KpiTier, PaymentDue, Lead, OpsLog, OpsService, Payment, ServiceStatus, Settings,
+  Booking, Customer, DocumentLink, FollowUp, InternalNote, KpiTier, Lead, OpsLog, OpsService, Payment, ServiceStatus, Settings,
   SupplierPayment, Traveller, User,
 } from "../domain/types";
 
@@ -66,7 +66,6 @@ export interface DB {
   internalNotes: InternalNote[];
   customers: Customer[];
   /** Sinh từ invoice khi đọc (repo) — seed để trống */
-  paymentDues: PaymentDue[];
   messageTemplates: MessageTemplate[];
   messageLogs: MessageLog[];
   suppliers: Supplier[];
@@ -131,7 +130,7 @@ export function createSeed(today = todayISO()): DB {
   const db: DB = {
     users: [{ ...ADMIN }],
     requests: [], followUps: [], documents: [], bookings: [], payments: [], travellers: [], flights: [], services: [],
-    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], supplierProducts: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], supplierRequests: [], resources: [], assignments: [],
+    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], supplierProducts: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], supplierRequests: [], resources: [], assignments: [],
     customerInvoices: [],
     finTxns: [],
     finAccounts: [],
@@ -155,7 +154,7 @@ export function createSeed(today = todayISO()): DB {
   const start = addDays(today, 10);
   const pax = 4;
   const received = addDays(today, -21);
-  const customer: Customer = { id: id("cus"), name, phone: "+61 412 555 018", phoneKey: phoneKey("+61 412 555 018"), email: "emma.carter@example.com", nationality: "Australia" };
+  const customer: Customer = { id: id("cus"), name, phone: "+61 412 555 018", phoneKey: phoneKey("+61 412 555 018"), email: "emma.carter@example.com", nationality: "Australia", note: "Kỷ niệm ngày cưới tháng 5; chồng dị ứng hải sản có vỏ" };
   db.customers.push(customer);
   const code = buildTourCode({ start, tag: salesTag(ADMIN), name, days: 4, pax });
   const lead: Lead = {
@@ -214,7 +213,7 @@ export function createSeed(today = todayISO()): DB {
   const b: Booking = {
     id: id("bkg"), bookingNo: nextBookingNo(db.bookings.map((x) => x.bookingNo), start), code, requestId: lead.id, acceptedQuoteId: rv2.id, salesId: me, customerName: name, phone: customer.phone, email: customer.email,
     nationality: "Australia", adults: 2, children: 2, closedAt: confirmed, startDate: start, endDate: addDays(start, days.length - 1),
-    status: "RECEIVED", landTourVN: price.landTourVN, landTourIntl: price.landTourIntl, airfare: price.airfare,
+    status: "ACTIVE", landTourVN: price.landTourVN, landTourIntl: price.landTourIntl, airfare: price.airfare,
     note: "Hanoi - Ninh Binh - Lan Ha Bay", opsStatus: "IN_PROGRESS", sentToOpsAt: addDays(confirmed, 1), opsOwnerId: me, bkkStatus: "Booking",
     cutOffDate: addDays(today, 3),
     flightsInfo: "Cả nhà đi chung 1 PNR, 4 kiện hành lý ký gửi",

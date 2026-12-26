@@ -1,37 +1,29 @@
 "use server";
 
-import { allBookingViews, computeView, db } from "@/lib/data/repo";
-import { fundOptionsOf } from "@/lib/data/funds";
+import { incomeForm } from "@/lib/data/customer-pay";
+import { computeView, db } from "@/lib/data/repo";
 import { hasChatChannels } from "@/lib/integrations/leads";
 import { tourOptions } from "@/lib/data/tours";
-import { addDays, fmtDate, todayISO } from "@/lib/domain/dates";
-import { BOOKING_STATUS_LABEL, OPS_STATUS_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
+import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
+import { DEPOSIT_STATE_LABEL, depositState } from "@/lib/domain/booking-state";
+import { OPS_STATUS_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { money } from "@/lib/format";
-import { can, canEditOps, canEditRequest, canRecordPayment, canSeeBooking, canSeeTrip, canViewCustomers, canViewSuppliers, isSalesTeam } from "@/lib/rbac";
-import { canSeeCustomer } from "@/lib/data/customers";
+import { can, canEditOps, canEditRequest, canMessageCustomer, canSeeBooking, canSeeTrip, canViewCustomers, canViewSuppliers, chatLeadScope, isSalesTeam } from "@/lib/rbac";
+import { canSeeCustomer, customerOption, tripsOfCustomer } from "@/lib/data/customers";
 import { supplierLines, isOutstanding } from "@/lib/domain/supplier-ledger";
 import { SUPPLIER_TYPE_LABEL, supplierTypes } from "@/lib/domain/suppliers";
 import { tripStage, TRIP_STAGE_LABEL } from "@/lib/domain/trip";
-import { followUpState, noReplyStreak } from "@/lib/domain/follow-up";
+import { followUpDue, lastFeedback, noReplyStreak } from "@/lib/domain/follow-up";
+import { paxText } from "@/lib/domain/pax-range";
+import { rowsOf } from "@/lib/data/core-cache";
+import { hasQuote } from "@/lib/domain/request-list";
 import { leadUrl } from "@/lib/trip-nav";
 import { requireUser } from "@/lib/session";
-import type { PickBooking } from "@/app/(app)/cash/cash-client";
 
 /** Dữ liệu cho "Ghi tiền khách về" mở từ thanh trên: booking người dùng được ghi tiền, còn phải thu lên đầu */
 export async function quickPayContext() {
   const user = await requireUser();
-  const d = await db();
-  const today = todayISO();
-  const recv = new Map((await allBookingViews(today)).map((v) => [v.booking.id, Math.max(0, v.finance.receivable)]));
-  const bookings: PickBooking[] = d.bookings
-    .filter((b) => b.status !== "CANCELLED" && canRecordPayment(user, b))
-    .map((b) => ({
-      id: b.id, no: b.bookingNo, code: b.code ?? undefined, customer: b.customerName, start: b.startDate, receivable: recv.get(b.id) ?? 0,
-      fxRate: b.currency === "USD" ? b.fxRate : undefined,
-      invoices: d.customerInvoices.filter((i) => i.bookingId === b.id && i.status !== "VOID").map((i) => ({ id: i.id, label: `${i.invoiceNo}${i.title ? ` · ${i.title}` : ""}${i.billTo?.name ? ` · ${i.billTo.name}` : ""}` })),
-    }))
-    .sort((a, b) => Number(b.receivable > 0) - Number(a.receivable > 0) || a.start.localeCompare(b.start));
-  return { bookings, methods: d.settings.paymentMethods, usdRate: d.settings.usdRate, today, funds: fundOptionsOf(d) };
+  return incomeForm(await db(), user, todayISO());
 }
 
 /** Dữ liệu cho "Request mới" mở từ thanh trên (như trang Requests) */
@@ -40,7 +32,7 @@ export async function quickRequestContext() {
   if (!can(user, "request.create")) return null;
   const d = await db();
   return {
-    hasChat: await hasChatChannels(),
+    hasChat: !!chatLeadScope(user) && (await hasChatChannels()),
     canAssign: can(user, "request.assign"),
     sales: d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode })),
     me: { id: user.id, tag: user.codeTag, salesCode: user.salesCode },
@@ -84,13 +76,14 @@ export async function peekTrip(href: string): Promise<PeekData | null> {
     const live = d.services.filter((s) => s.bookingId === b.id && s.status !== "CANCELLED");
     const booked = live.filter((s) => s.status === "BOOKED").length;
     const todo: string[] = [];
+    if (f.refundDue > 0) todo.push(`Còn phải hoàn khách ${money(f.refundDue)}đ`);
     if (b.status !== "CANCELLED" && f.receivable > 0 && b.startDate <= addDays(today, 14)) todo.push(`Còn phải thu ${money(f.receivable)}đ — khởi hành ${fmtDate(b.startDate)}`);
     if (b.opsStatus === "NOT_SENT" && b.status !== "CANCELLED") todo.push("Chưa gửi điều hành");
     if (live.length > booked && b.opsStatus !== "NOT_SENT") todo.push(`${live.length - booked} dịch vụ chưa xác nhận`);
     return {
       href: `/bookings/${b.id}`, kind: "booking", title: b.customerName,
       sub: [b.bookingNo, b.code, `${fmtDate(b.startDate)} → ${fmtDate(b.endDate)}`, b.adults + b.children ? `${b.adults + b.children} khách` : ""].filter(Boolean).join(" · "),
-      status: `${BOOKING_STATUS_LABEL[b.status]} · ${OPS_STATUS_LABEL[b.opsStatus]}`,
+      status: b.status === "CANCELLED" ? "Đã huỷ" : `${DEPOSIT_STATE_LABEL[depositState(f)]} · ${OPS_STATUS_LABEL[b.opsStatus]}`,
       facts: [
         { label: "Sales", value: users.get(b.salesId) ?? "—" },
         { label: "Điều hành", value: b.opsOwnerId ? users.get(b.opsOwnerId) ?? "—" : "Chưa gán", tone: b.opsOwnerId ? undefined : "amber" },
@@ -113,7 +106,7 @@ export async function peekTrip(href: string): Promise<PeekData | null> {
   if (r.status === "NEW") todo.push("Chưa liên hệ khách");
   return {
     href: `/requests/${r.id}`, kind: "request", title: r.customerName,
-    sub: [r.code, r.travelStart ? fmtDate(r.travelStart) : r.travelDateText, r.days ? `${r.days} ngày` : "", r.pax ? `${r.pax} khách` : "", r.source].filter(Boolean).join(" · "),
+    sub: [r.code, r.travelStart ? fmtDate(r.travelStart) : r.travelDateText, r.days ? `${r.days} ngày` : "", r.pax ? `${paxText(r)} khách` : "", r.source].filter(Boolean).join(" · "),
     status: REQUEST_STATUS_LABEL[r.status],
     facts: [
       { label: "Sales", value: r.salesId ? users.get(r.salesId) ?? "—" : "Chưa gán", tone: r.salesId ? undefined : "amber" },
@@ -171,19 +164,21 @@ export async function peekEntity(href: string): Promise<PeekData | null> {
     };
   }
   const c = d.customers.find((x) => x.id === m[2]);
-  if (!c || !canViewCustomers(user) || !canSeeCustomer(user, c.id, d.requests)) return null;
-  const reqs = d.requests.filter((r) => r.customerId === c.id).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
-  const last = reqs[0];
-  const lastB = last?.bookingId ? d.bookings.find((b) => b.id === last.bookingId) : undefined;
+  if (!c || !canViewCustomers(user) || !canSeeCustomer(user, c.id, d)) return null;
+  const trips = tripsOfCustomer(d, c.id).sort((a, b) => b.r.receivedAt.localeCompare(a.r.receivedAt));
+  const option = customerOption(c, d);
+  // Chuyến gần nhất người dùng mở được (khách có thể còn chuyến của sales khác)
+  const last = trips.find((t) => canSeeTrip(user, t.r, t.b));
   return {
     href: `/customers/${c.id}`, kind: "customer", title: c.name, sub: c.nationality ?? "", status: "",
     facts: [
-      { label: "Request", value: String(reqs.length) },
-      { label: "Booking", value: String(reqs.filter((r) => r.bookingId).length) },
-      ...(last ? [{ label: "Gần nhất", value: `${fmtDate(last.receivedAt)} · ${TRIP_STAGE_LABEL[tripStage(last, lastB, today)]}` }] : []),
+      { label: "Request", value: String(option.requests) },
+      { label: "Booking", value: String(option.bookings) },
+      ...(last ? [{ label: "Gần nhất", value: `${fmtDate(last.r.receivedAt)} · ${TRIP_STAGE_LABEL[tripStage(last.r, last.b, today)]}` }] : []),
+      ...(c.note ? [{ label: "Ghi chú", value: c.note.slice(0, 200) }] : []),
     ],
     todo: [], notes: [],
-    links: last ? [{ label: "Chuyến gần nhất", href: lastB ? `/bookings/${lastB.id}` : `/requests/${last.id}` }] : undefined,
+    links: last ? [{ label: "Chuyến gần nhất", href: last.b && canSeeBooking(user, last.b) ? `/bookings/${last.b.id}` : `/requests/${last.r.id}` }] : undefined,
   };
 }
 
@@ -192,27 +187,39 @@ export interface FollowUpQueueItem {
   leadHref: string;
   customer: string;
   sub: string;
+  /** "quá 3 ngày" / "hôm nay" / "chưa hẹn" */
   due: string;
   overdue: boolean;
+  quoted: boolean;
   streak: number;
   lastFeedback?: string;
+  travelStart?: string;
+  travelDateText?: string;
+  /** Để nhắn / gọi ngay trên form — chỉ người được nhắn khách */
+  contact?: { phone?: string; email?: string; name: string };
 }
 
-/** Hàng đợi follow-up đến hạn (quá hạn + hôm nay) của người dùng — xử lý lần lượt (docs/UX-PLAN.md 1.7) */
+/**
+ * Hàng đợi follow-up đến hạn (quá hạn, hôm nay, chưa hẹn) — xử lý lần lượt (docs/UX-PLAN.md 1.7).
+ * Người bán (team Sales): request của mình; quản lý không bán: cả đội.
+ */
 export async function followUpQueue(): Promise<{ today: string; items: FollowUpQueueItem[] }> {
   const user = await requireUser();
   const d = await db();
   const today = todayISO();
+  const all = can(user, "request.assign") && !isSalesTeam(user);
   const items = d.requests
-    .filter((r) => ["OVERDUE", "TODAY"].includes(followUpState(r, today)) && canEditRequest(user, r) && (r.salesId === user.id || can(user, "request.assign")))
-    .sort((a, b) => (a.nextFollowUpAt ?? "").localeCompare(b.nextFollowUpAt ?? ""))
+    .filter((r) => followUpDue(r, today) && canEditRequest(user, r) && (all || r.salesId === user.id))
+    .sort((a, b) => (a.nextFollowUpAt ?? a.receivedAt).localeCompare(b.nextFollowUpAt ?? b.receivedAt))
     .map((r) => {
-      const fus = d.followUps.filter((f) => f.requestId === r.id).sort((a, b) => a.date.localeCompare(b.date));
+      const fus = rowsOf(d.followUps, "requestId", r.id);
+      const late = r.nextFollowUpAt ? diffDays(r.nextFollowUpAt, today) : 0;
       return {
         id: r.id, leadHref: leadUrl(r), customer: r.customerName,
-        sub: [r.code, r.travelStart ? fmtDate(r.travelStart) : r.travelDateText, r.pax ? `${r.pax} khách` : "", REQUEST_STATUS_LABEL[r.status]].filter(Boolean).join(" · "),
-        due: r.nextFollowUpAt ?? today, overdue: (r.nextFollowUpAt ?? today) < today, streak: noReplyStreak(fus),
-        lastFeedback: fus[fus.length - 1]?.feedback,
+        sub: [r.code, r.travelStart ? fmtDate(r.travelStart) : r.travelDateText, r.pax ? `${paxText(r)} khách` : "", REQUEST_STATUS_LABEL[r.status]].filter(Boolean).join(" · "),
+        due: !r.nextFollowUpAt ? "chưa hẹn" : late > 0 ? `quá ${late} ngày` : "hôm nay", overdue: late > 0, quoted: hasQuote(r), streak: noReplyStreak(fus),
+        lastFeedback: lastFeedback(fus), travelStart: r.travelStart, travelDateText: r.travelDateText,
+        contact: canMessageCustomer(user) ? { phone: r.phone, email: r.email, name: r.customerName } : undefined,
       };
     });
   return { today, items };

@@ -16,6 +16,7 @@ import { SupplierPicker } from "@/components/supplier-picker";
 import { SERVICE_SUPPLIER_TYPES } from "@/lib/domain/suppliers";
 import type { ServiceCategory } from "@/lib/domain/types";
 import { saveOpsTodo } from "@/app/actions/bookings";
+import { CancelServiceDialog } from "./pending-client";
 import { useOpsCatalog } from "./service-form";
 
 /** Sửa ngay trên bảng dịch vụ của phiếu điều tour — mỗi ô tự lưu khi rời ô / Enter; Esc trả về giá trị cũ. */
@@ -122,8 +123,9 @@ export function NoteCell({ value, editable, ...ref }: Ref & { value?: string; ed
   );
 }
 
-/** Tình trạng: bấm nhãn → chọn tình trạng (lưu ngay) + hạn giữ chỗ / hạn cọc */
-export function StatusCell({ status, tone, text: shown, holdUntil, depositDue, ...ref }: Ref & { status: ServiceStatus; tone: PillTone; text: string; holdUntil?: string; depositDue?: string }) {
+/** Tình trạng: bấm nhãn → chọn tình trạng (lưu ngay) + hạn giữ chỗ / hạn cọc. Huỷ dòng đã xác nhận / đã trả tiền (`paid`) thì hỏi phí huỷ */
+export function StatusCell({ status, tone, text: shown, holdUntil, depositDue, paid, ...ref }: Ref & { status: ServiceStatus; tone: PillTone; text: string; holdUntil?: string; depositDue?: string; paid: number }) {
+  const [cancelling, setCancelling] = useState(false);
   const { pending, save } = useSave(ref);
   const [open, setOpen] = useState(false);
   const [hold, setHold] = useState("");
@@ -131,6 +133,8 @@ export function StatusCell({ status, tone, text: shown, holdUntil, depositDue, .
   const id = `st-${ref.serviceId}`;
   const dirty = hold !== (holdUntil ?? "") || dep !== (depositDue ?? "");
   return (
+    <>
+      {cancelling && <CancelServiceDialog description={ref.label} paid={paid} onClose={() => setCancelling(false)} run={(fee) => patchServices(ref.bookingId, [ref.serviceId], { status: "CANCELLED", cancelFee: fee })} />}
     <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) { setHold(holdUntil ?? ""); setDep(depositDue ?? ""); } }}>
       <PopoverTrigger asChild>
         <button type="button" disabled={pending} aria-label={`Tình trạng ${shown} · ${ref.label}`} className={cn(pillCls(tone), "cursor-pointer hover:brightness-95 disabled:opacity-50")}>
@@ -144,7 +148,7 @@ export function StatusCell({ status, tone, text: shown, holdUntil, depositDue, .
               key={x} type="button" aria-pressed={x === status} disabled={pending}
               className={cn("rounded px-2 py-1 text-left hover:bg-accent", x === status && "bg-accent font-medium")}
               // Giữ chỗ: để mở để nhập luôn hạn
-              onClick={() => { if (x === status) return; save({ status: x }); if (x !== "ON_HOLD") setOpen(false); }}
+              onClick={() => { if (x === status) return; if (x === "CANCELLED" && (paid > 0 || status === "BOOKED")) return void (setOpen(false), setCancelling(true)); save({ status: x }); if (x !== "ON_HOLD") setOpen(false); }}
             >
               {SERVICE_STATUS_LABEL[x]}
             </button>
@@ -157,6 +161,7 @@ export function StatusCell({ status, tone, text: shown, holdUntil, depositDue, .
         <Button size="sm" disabled={!dirty || pending} onClick={() => save({ holdUntil: hold, depositDue: dep }, undefined, () => setOpen(false))}>Lưu hạn</Button>
       </PopoverContent>
     </Popover>
+    </>
   );
 }
 

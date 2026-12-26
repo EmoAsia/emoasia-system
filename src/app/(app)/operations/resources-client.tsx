@@ -3,14 +3,16 @@
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { CalendarClock, Pencil, Plus, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
-import { assignResource, removeAssignment, saveResource, shiftTour } from "@/app/actions/resources";
-import { ActionDialog } from "@/components/action-dialog";
+import { assignResource, previewShift, removeAssignment, saveResource, shiftTour } from "@/app/actions/resources";
+import { ActionDialog, keepValues } from "@/components/action-dialog";
+import { ChangeImpact } from "@/components/change-impact";
 import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
+import { NumField } from "@/components/num-cell";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/money-input";
 import { Label } from "@/components/ui/label";
@@ -42,7 +44,7 @@ export function ResourceDialog({ r }: { r?: Resource }) {
           </Field>
           <Field label="Ngôn ngữ (guide)" htmlFor="languages"><Input id="languages" name="languages" defaultValue={r?.languages} placeholder="English, French" /></Field>
           <Field label="Xe / biển số (tài xế)" htmlFor="vehicle"><Input id="vehicle" name="vehicle" defaultValue={r?.vehicle} placeholder="Ford Transit 16 chỗ · 29B-123.45" /></Field>
-          <Field label="Giá / ngày (VND)" htmlFor="dailyRate" error={e.dailyRate}><Input id="dailyRate" name="dailyRate" inputMode="numeric" defaultValue={r?.dailyRate} /></Field>
+          <Field label="Giá / ngày (VND)" htmlFor="dailyRate" error={e.dailyRate}><NumField id="dailyRate" name="dailyRate" defaultValue={r?.dailyRate} /></Field>
           <Field label="Ghi chú" htmlFor="note"><Input id="note" name="note" defaultValue={r?.note} /></Field>
           <div className="flex items-center gap-2"><Checkbox id="active" name="active" defaultChecked={r?.active ?? true} /><Label htmlFor="active">Đang cộng tác</Label></div>
         </>
@@ -89,7 +91,7 @@ function AssignForm({ bookingId, start, end, resources, assignments, codes, guid
   const busyWhere = (rid: string) =>
     [...new Set(assignments.filter((a) => a.resourceId === rid && a.bookingId !== bookingId && a.dateFrom <= to && from <= a.dateTo).map((a) => codes[a.bookingId] ?? "?"))].join(", ");
   return (
-    <form action={action} className="grid gap-4 sm:grid-cols-2">
+    <form onSubmit={keepValues(action)} className="grid gap-4 sm:grid-cols-2">
       <Field label="Loại" htmlFor="resourceKind">
         <NativeSelect id="resourceKind" value={kind} onChange={(ev) => { setKind(ev.target.value as (typeof RESOURCE_KINDS)[number]); setWho(""); }}>
           {RESOURCE_KINDS.map((k) => <option key={k} value={k}>{RESOURCE_KIND_LABEL[k]}</option>)}
@@ -138,16 +140,19 @@ export function ShiftTourDialog({ bookingId, start }: { bookingId: string; start
   return (
     <ActionDialog
       trigger={<Button variant="outline" size="sm"><CalendarClock /> Dời ngày tour</Button>}
-      title="Dời cả tour sang ngày khác"
-      description="Mọi ngày dịch vụ, giữ chỗ, hạn cọc NCC và phân công guide / tài xế dời theo. Dịch vụ đã gửi / đã xác nhận chuyển về “Chưa đặt” để gửi lại NCC; sales được báo."
+      title="Dời ngày tour"
+      info="Giữ số ngày. Dịch vụ, giữ chỗ, hạn cọc NCC, phân công, chương trình chính và hạn thanh toán dời theo; dịch vụ đã gửi / đã đặt về Chưa đặt để xác nhận lại với NCC. Sales được báo."
       action={shiftTour.bind(null, bookingId)}
       submitLabel="Dời ngày"
       successMessage="Đã dời ngày tour"
     >
       {(e) => (
-        <Field label="Ngày đến mới" htmlFor="newStart" error={e.newStart}>
-          <Input id="newStart" name="newStart" type="date" defaultValue={start} />
-        </Field>
+        <>
+          <Field label="Ngày đến mới" htmlFor="newStart" error={e.newStart}>
+            <Input id="newStart" name="newStart" type="date" defaultValue={start} />
+          </Field>
+          <ChangeImpact load={previewShift.bind(null, bookingId)} />
+        </>
       )}
     </ActionDialog>
   );

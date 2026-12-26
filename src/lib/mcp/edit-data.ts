@@ -29,14 +29,14 @@ export function quoteForEdit(c: ToolCtx, quoteId: string) {
     status: q.status,
     editable: q.status === "DRAFT",
     url: link(c, quoteHref(q)),
-    hint: "Sửa trong input rồi gọi run_action save_quote { quoteId, input }. unitCost = giá vốn 1 đơn vị (VND) — lấy từ search_catalog; productId null = dòng tự nhập. Tổng / giá bán server tự tính.",
+    hint: "Sửa trong input rồi gọi run_action save_quote { quoteId, input }. unitCost = giá vốn 1 đơn vị (VND) — lấy từ search_catalog; costManual true = giá sửa tay, không đổi theo danh mục; productId null = dòng tự nhập. Tổng / giá bán server tự tính.",
     input: {
       updatedAt: q.updatedAt,
       title: q.title ?? "", startDate: q.startDate ?? "", adults: q.adults, children: q.children, rooms: q.rooms,
       marginLand: q.marginLand, marginFlight: q.marginFlight, marginOverseas: q.marginOverseas, usdRate: q.usdRate,
       singleSupplement: q.singleSupplement ?? null, singleGuests: q.singleGuests ?? 0, note: q.note ?? "",
       introEn: q.introEn ?? "", coverImageUrl: q.coverImageUrl ?? "", showPrice: q.showPrice ?? true, validUntil: q.validUntil ?? "",
-      pricingMode: q.pricingMode ?? "CATALOG", currency: q.currency ?? "USD", rounding: "SHEET",
+      pricingMode: q.pricingMode ?? "CATALOG", currency: q.currency ?? "USD",
       depositPercent: q.depositPercent ?? null,
       days: days.map((x) => ({
         dayNo: x.dayNo, title: x.title ?? "", meals: x.meals ?? "", overnight: x.overnight ?? "", cityId: x.cityId ?? null, destCityIds: x.destCityIds ?? [],
@@ -44,7 +44,7 @@ export function quoteForEdit(c: ToolCtx, quoteId: string) {
       })),
       lines: lines.map((l, i) => ({
         dayNo: l.dayNo ?? null, sort: i, productId: l.productId ?? null, category: l.category, name: l.name, unit: l.unit,
-        unitCost: l.unitCost, quantity: l.quantity, times: l.times, perPax: l.perPax ?? null, km: l.km ?? null, note: l.note ?? "",
+        unitCost: l.unitCost, costManual: !!l.costManual, quantity: l.quantity, times: l.times, perPax: l.perPax ?? null, km: l.km ?? null, note: l.note ?? "",
       })),
       blocks: blocks.map((x, i) => ({ kind: x.kind, title: x.title, bodyEn: x.bodyEn, sort: i })),
       priceLines: (q.priceLines ?? []).map((l) => ({ ...l, label: l.label ?? "" })),
@@ -109,7 +109,7 @@ export function searchCatalog(c: ToolCtx, cities: City[], a: SearchCatalogArgs) 
       // Giá 1 đơn vị dùng cho mấy khách (cabin, thuyền): số lượng = khách ÷ perPax làm tròn lên, gửi kèm perPax ở dòng báo giá
       perPax: p.perPax ?? null, ...(p.perPaxUnclear ? { perPaxUnclear: true } : {}),
       region: p.region ?? null, cities: (p.cityIds ?? []).map((id) => cityCode.get(id)).filter(Boolean), supplier: supplierName(p.supplierId),
-      km: p.km ?? null, vehicleSeats: p.vehicleSeats ?? null, needsReview: !!p.needsReview,
+      km: p.km ?? null, vehicleSeats: p.vehicleSeats ?? null,
       // Hết giá: giá cũ mà màn báo giá đang dùng
       ...(() => {
         const own = c.d.productPrices.filter((x) => x.productId === p.id && !x.supplierId);

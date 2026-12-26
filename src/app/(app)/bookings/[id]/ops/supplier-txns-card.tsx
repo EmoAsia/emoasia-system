@@ -1,22 +1,25 @@
-import { canManageFinance } from "@/lib/rbac";
 import { InfoTip } from "@/components/info-tip";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { VoidTxnButton } from "@/app/(app)/finance/_lib/finance-client";
 import type { CoreDB as DB } from "@/lib/data/repo";
 import type { FundOption } from "@/components/fund-select";
 import { fmtDate } from "@/lib/domain/dates";
-import { guideAdvances } from "@/lib/domain/finance/txn";
+import { bookingGuideIds, guideSettle, isUnsettled } from "@/lib/domain/finance/guide";
 import { TXN_KIND_LABEL } from "@/lib/domain/labels";
 import type { Booking, User } from "@/lib/domain/types";
 import { money } from "@/lib/format";
-import { canVoidTxn } from "@/lib/rbac";
+import { canManageFinance, canVoidTxn, canWithdrawRequest } from "@/lib/rbac";
+import { cn } from "@/lib/utils";
 import { PAY_REQ_KIND_LABEL, PAY_REQ_STATUS_LABEL, type PaymentRequest, type PaymentRequestLine } from "@/lib/domain/payment-request";
-import { GuideTxnDialog } from "./ops-actions";
+import { bookingUrl } from "@/lib/trip-nav";
+import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { AdvanceGuideDialog } from "../../../_trip/guide-money";
 import { WithdrawRequestButton } from "./pending-client";
 
 /**
- * Lịch sử trả NCC + tạm ứng / hoàn ứng guide của 1 booking (giao dịch còn hiệu lực).
+ * Tiền từng guide của tour (tạm ứng, còn giữ, quyết toán) + lịch sử trả NCC / NCC hoàn / tiền guide của 1 booking (giao dịch còn hiệu lực).
  * Dùng ở Phiếu điều tour và Tài chính › Chi.
  */
 export function SupplierTxnsCard({ d, b, user, canPay, funds, today, className, payReqs }: {
@@ -35,25 +38,49 @@ export function SupplierTxnsCard({ d, b, user, canPay, funds, today, className, 
   const fundName = new Map(d.finAccounts.map((a) => [a.id, a.name]));
   const resName = new Map(d.resources.map((r) => [r.id, r.name]));
   const moneyTxns = d.finTxns
-    .filter((t) => !t.voidedAt && t.bookingId === b.id && (t.kind === "SUPPLIER_PAY" || t.kind.startsWith("GUIDE_")))
+    .filter((t) => !t.voidedAt && t.bookingId === b.id && (t.kind === "SUPPLIER_PAY" || t.kind === "SUPPLIER_REFUND" || t.kind.startsWith("GUIDE_") || (t.kind === "CUSTOMER_IN" && t.resourceId)))
     .sort((a, c) => c.date.localeCompare(a.date));
-  const guideHeld = guideAdvances(d.finTxns).filter((g) => g.bookingId === b.id && g.outstanding > 0.5);
+  const guides = bookingGuideIds(b.id, d).map((id) => ({ id, st: guideSettle(id, b.id, d) }));
+  const suggest = new Map(guides.map((g) => [g.id, g.st.suggest]));
   const recent = new Date(Date.now() - 30 * 86400e3).toISOString();
   const myLines = (payReqs?.lines ?? []).filter((l) => l.bookingId === b.id);
   const reqs = (payReqs?.requests ?? [])
-    .filter((r) => (r.status === "PENDING" || r.status === "ORDERED" || (r.status === "REJECTED" && (r.rejectedAt ?? "") >= recent)) && myLines.some((l) => l.requestId === r.id))
+    .filter((r) => r.kind !== "REFUND" && (r.status === "PENDING" || r.status === "ORDERED" || (r.status === "REJECTED" && (r.rejectedAt ?? "") >= recent)) && myLines.some((l) => l.requestId === r.id))
     .map((r) => ({ r, amount: myLines.filter((l) => l.requestId === r.id).reduce((t, l) => t + l.amount, 0), total: myLines.length }))
     .sort((a, c) => c.r.requestedAt.localeCompare(a.r.requestedAt));
-  if (moneyTxns.length === 0 && !canPay && reqs.length === 0) return null;
+  if (moneyTxns.length === 0 && !canPay && reqs.length === 0 && guides.length === 0) return null;
   return (
     <Card className={className ? `gap-3 ${className}` : "gap-3"}>
       <CardHeader>
-        <CardTitle>Lịch sử trả NCC & tạm ứng guide<InfoTip>Các khoản đã ghi cho booking này. Lô trả gộp: xem cả lô ở Tài chính › Thu chi.</InfoTip></CardTitle>
+        <CardTitle>Trả NCC & guide<InfoTip>Các khoản đã ghi cho booking này. Lô trả gộp: xem cả lô ở Tài chính › Sổ thu chi.</InfoTip></CardTitle>
         {canPay && b.opsStatus !== "NOT_SENT" && <CardAction className="flex flex-wrap justify-end gap-2">
-          <GuideTxnDialog bookingId={b.id} guides={d.resources.filter((r) => r.kind === "GUIDE" && r.active).map((r) => ({ id: r.id, name: r.name }))} funds={funds} methods={d.settings.paymentMethods} today={today} requestOnly={!canManageFinance(user)} />
+          <AdvanceGuideDialog
+            bookingId={b.id} funds={funds} methods={d.settings.paymentMethods} today={today} requestOnly={!canManageFinance(user)}
+            guides={d.resources.filter((r) => r.kind === "GUIDE" && (r.active || suggest.has(r.id))).map((r) => ({ id: r.id, name: r.name, onTour: suggest.has(r.id), suggest: suggest.get(r.id) ?? 0 }))}
+          />
         </CardAction>}
-        {guideHeld.length > 0 && <CardDescription className="text-amber-700">Guide còn giữ: {guideHeld.map((g) => `${resName.get(g.resourceId) ?? "Guide"} ${money(g.outstanding)}đ`).join(" · ")}</CardDescription>}
       </CardHeader>
+      {guides.length > 0 && b.opsStatus !== "NOT_SENT" && (
+        <CardContent>
+          <ul className="divide-y rounded-md border text-sm">
+            {guides.map(({ id, st: { balance: g, mine } }) => {
+              const plan = mine.reduce((t, l) => t + l.left, 0);
+              return (
+                <li key={id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+                  <span className="min-w-0 flex-1 basis-40">
+                    <span className="font-medium">{resName.get(id)}</span>
+                    <span className="block text-xs text-muted-foreground tabular-nums">
+                      {[g.advance > 0 && `tạm ứng ${money(g.advance)}`, g.collected > 0 && `thu hộ ${money(g.collected)}`, g.spend > 0 && `đã quyết toán ${money(g.spend)}`, plan > 0 && `còn phải chi ${money(plan)}`].filter(Boolean).join(" · ") || "chưa có khoản nào"}
+                    </span>
+                  </span>
+                  {isUnsettled(g) && <span className="text-xs text-amber-700 tabular-nums">{g.outstanding > 0 ? "còn giữ" : "công ty nợ"} {money(Math.abs(g.outstanding))}</span>}
+                  <Button asChild size="sm" variant={isUnsettled(g) && b.endDate <= today ? "default" : "outline"} className="h-7 print:hidden"><Link href={`${bookingUrl(b, "costs")}/guide/${id}`}>Quyết toán</Link></Button>
+                </li>
+              );
+            })}
+          </ul>
+        </CardContent>
+      )}
       {reqs.length > 0 && (
         <CardContent>
           <ul className="divide-y rounded-md border text-sm">
@@ -64,7 +91,7 @@ export function SupplierTxnsCard({ d, b, user, canPay, funds, today, className, 
                   {r.rejectReason && r.status === "REJECTED" && <span className="block text-xs text-muted-foreground">{r.rejectReason}</span>}
                 </span>
                 <span className="tabular-nums">{money(amount)}{amount !== r.amount && <span className="text-xs text-muted-foreground"> / {money(r.amount)}</span>}</span>
-                {r.status === "PENDING" && (r.requestedById === user.id || canManageFinance(user)) && <WithdrawRequestButton id={r.id} label={`${r.supplierName ?? "đề nghị"} ${money(r.amount)}`} />}
+                {r.status === "PENDING" && canWithdrawRequest(user, r, payReqs!.lines, d.bookings) && <WithdrawRequestButton id={r.id} label={`${r.supplierName ?? "đề nghị"} ${money(r.amount)}`} />}
               </li>
             ))}
           </ul>
@@ -87,10 +114,10 @@ export function SupplierTxnsCard({ d, b, user, canPay, funds, today, className, 
               {moneyTxns.map((t) => (
                 <TableRow key={t.id}>
                   <TableCell className="pl-6 whitespace-nowrap">{fmtDate(t.date)}</TableCell>
-                  <TableCell className="whitespace-nowrap">{TXN_KIND_LABEL[t.kind]}{t.batchId && <span className="ml-1 rounded bg-muted px-1 text-xs text-muted-foreground">lô gộp</span>}</TableCell>
+                  <TableCell className="whitespace-nowrap">{t.kind === "CUSTOMER_IN" ? "Guide thu hộ khách" : TXN_KIND_LABEL[t.kind]}{t.needsConfirm && <span className="block text-xs text-amber-700" title={t.flagNote}>{t.flagNote ? "kế toán chưa thấy tiền" : "chờ kế toán xác nhận"}</span>}{t.batchId && <span className="ml-1 rounded bg-muted px-1 text-xs text-muted-foreground">lô gộp</span>}</TableCell>
                   <TableCell>{t.opsServiceId ? svcName.get(t.opsServiceId) : null}{t.resourceId && <span className="text-muted-foreground">{t.opsServiceId ? " · " : ""}{resName.get(t.resourceId)}</span>}{t.note && <div className="text-xs text-muted-foreground">{t.note}</div>}</TableCell>
                   <TableCell className="text-xs">{[t.accountId ? fundName.get(t.accountId) : undefined, t.method].filter(Boolean).join(" · ") || "—"}</TableCell>
-                  <TableCell className="text-right tabular-nums">{money(t.amount)}</TableCell>
+                  <TableCell className={cn("text-right tabular-nums", t.kind === "SUPPLIER_REFUND" && "text-emerald-700")}>{t.kind === "SUPPLIER_REFUND" ? "+" : ""}{money(t.amount)}</TableCell>
                   <TableCell className="pr-6 text-right whitespace-nowrap">
                     {!t.batchId && canVoidTxn(user, t) && <VoidTxnButton id={t.id} label={`${TXN_KIND_LABEL[t.kind]} ${money(t.amount)}`} />}
                   </TableCell>

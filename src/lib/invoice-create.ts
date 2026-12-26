@@ -1,6 +1,6 @@
 import "server-only";
 import { todayISO } from "./domain/dates";
-import { defaultInstallments, defaultInvoiceLines, nextInvoiceNumber, type InvoiceCurrency, type InvoiceSingle } from "./domain/invoice";
+import { defaultInstallments, defaultInvoiceLines, nextInvoiceNumber, type InvoiceCurrency, type InvoiceLine, type InvoiceSingle } from "./domain/invoice";
 import { singleGuestsOf, toUsd, type Quote } from "./domain/quote";
 import type { Booking, Settings } from "./domain/types";
 import { insertRow } from "./data/rows";
@@ -17,15 +17,20 @@ export function invoiceDefaults(settings: Pick<Settings, "usdRate" | "depositPer
   return { usdRate: quote?.usdRate || settings.usdRate, depositPercent: quote?.depositPercent ?? settings.depositPercent, single: quote ? singleForInvoice(quote) : undefined };
 }
 
-/** Tạo 1 invoice nháp từ giá booking (lịch mặc định: cọc tự tính + phần còn lại ngày đến) */
+/** Invoice thêm: phần giá bán chưa có invoice, hoặc phát sinh ngoài giá bán (dòng trống, thu 100%) */
+export type ExtraInvoice = { kind: "REST"; amount: number } | { kind: "EXTRA" };
+const extraLines = (x: ExtraInvoice): InvoiceLine[] =>
+  x.kind === "REST" ? [{ group: "PACKAGE", description: "Tour package (remaining part)", pax: 1, unitPrice: x.amount }] : [{ group: "OTHER", description: "Additional service", pax: 1, unitPrice: 0 }];
+
+/** Tạo 1 invoice nháp từ giá booking (lịch mặc định: cọc tự tính + phần còn lại ngày đến), theo tiền tệ booking nếu không chọn khác */
 export async function insertDefaultInvoice(
   q: Query,
   b: Pick<Booking, "id" | "startDate" | "endDate" | "adults" | "children" | "landTourVN" | "landTourIntl" | "airfare" | "currency" | "fxRate"> & { bookingNo?: string },
   settings: Pick<Settings, "usdRate" | "depositPercent"> & { single?: InvoiceSingle },
-  opts: { existingNos: string[]; userId?: string; currency?: InvoiceCurrency; title?: string },
+  opts: { existingNos: string[]; userId?: string; currency?: InvoiceCurrency; title?: string; extra?: ExtraInvoice },
 ): Promise<{ id: string; invoiceNo: string }> {
   const issued = todayISO();
-  const currency = opts.currency ?? "USD";
+  const currency = opts.currency ?? b.currency ?? "VND";
   // Booking tính bằng USD: invoice dùng tỷ giá của booking (giá bán, lợi nhuận và invoice khớp nhau)
   const fxRate = b.currency === "USD" && b.fxRate ? b.fxRate : settings.usdRate;
   // Số invoice ghép từ số booking cố định (booking vừa tạo trong cùng transaction: DB cấp số → đọc lại)
@@ -39,7 +44,7 @@ export async function insertDefaultInvoice(
     issuedDate: issued,
     currency,
     fxRate,
-    lines: JSON.stringify(defaultInvoiceLines(b, fxRate, currency, settings.single)),
+    lines: JSON.stringify(opts.extra ? extraLines(opts.extra) : defaultInvoiceLines(b, fxRate, currency, settings.single)),
     depositLandPct: settings.depositPercent ?? 30,
     depositOtherPct: 100,
     installments: JSON.stringify(defaultInstallments(issued, b.startDate)),

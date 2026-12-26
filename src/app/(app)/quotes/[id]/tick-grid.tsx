@@ -3,25 +3,30 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { setCatalogCostFromQuote } from "@/app/actions/catalog-grid";
-import { AlertTriangle, Check, ChevronDown, Minimize2, Pencil, Plus, Send, Settings2 } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, ChevronUp, Minimize2, Pencil, Plus, Send, Settings2 } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InfoTip } from "@/components/info-tip";
-import { parseNumText, selectAllProps } from "@/lib/num-text";
+import { NumCell as CostCell } from "@/components/num-cell";
+import { lowPrice } from "@/lib/domain/price-edit";
+import { holidayPatch } from "@/lib/domain/quote-reprice";
+import type { HolidayRate } from "@/lib/domain/transport";
+import { NUM_ERROR, parseNumText, readNum, selectAllProps, showNum } from "@/lib/num-text";
 import { cn } from "@/lib/utils";
 import { money } from "@/lib/format";
 import { productInCity, type City } from "@/lib/domain/city";
 import { dayDate, lineAmount, markupFromMargin, type QuoteDay, type QuoteLine } from "@/lib/domain/quote";
-import { autoQty, defaultOption, kmCost, lineName, manualUnit, suggestedOption, withKm, type AutoCtx, type ProductGroup } from "@/lib/domain/quote-auto";
-import { autoDaysFor, sameAutoDays, type AutoDays } from "@/lib/domain/auto-days";
+import { autoQty, defaultOption, lineName, manualUnit, suggestedOption, withKm, type AutoCtx, type ProductGroup } from "@/lib/domain/quote-auto";
+import { autoDaysFor, offPlaceDays, sameAutoDays, type AutoDays, type AutoProduct } from "@/lib/domain/auto-days";
 import {
-  GRID_SECTIONS, SECTION_SHORT, autoRegions, cityNights, coverage, coverageGaps, gapSummary, gridRows, isNightly, sleepNights, tripNights, joinRoom, lineDays, matchSearch, mealSet, parseDayText, quoteSortOf, rowCity, runs, setRowDays, splitRoom,
+  GRID_SECTIONS, SECTION_SHORT, autoRegions, cityNights, coverage, coverageGaps, gapSummary, gridRows, hasOnDay, isNightly, sleepNights, tripNights, joinRoom, lineDays, matchSearch, mealSet, parseDayText, quoteSortOf, rowCity, runs, setRowDays, splitRoom,
   type Cover, type CoverageSkip, type GridRow,
 } from "@/lib/domain/tick-grid";
 import { REGIONS, REGION_LABEL, type Product, type ProductCategory, type Region, type Unit } from "@/lib/domain/catalog";
 import { foldText } from "@/lib/domain/catalog-grid";
 import { OptionCombo, RoomSelect } from "./option-combo";
+import { WarnBody, warnText, type QuoteWarn } from "./quote-warn";
 
 type Line = QuoteLine & { key: string; rowId?: string };
 type Meal = "B" | "L" | "D";
@@ -52,23 +57,20 @@ export interface GridSummary {
   /** Khách ở phòng đơn: nửa phòng còn lại (đã nằm trong `cost`) */
   single?: { guests: number; cost: number };
   pax: number;
-  perPax: number;
-  perPaxUsd: number;
+  /** Tiền khách trả theo tiền tệ báo khách ("USD 588") + số VND tương đương khi báo USD */
+  price: { perPax: string; total: string; perPaxVnd?: string; totalVnd?: string };
+  /** Giá / khách tách theo phần khi có vé máy bay / tour nước ngoài: "Land 263 · Vé MB 31" */
+  parts?: string;
+  profit: number;
   marginPct: number | null;
-  minMargin: number;
-  /** Land tour / khách (USD, không gồm vé máy bay) */
-  landUsd: number;
-  /** Phần tour nước ngoài / khách (nằm trong landUsd) và vé máy bay / khách, USD */
-  overseasUsd: number;
-  flightUsd: number;
-  /** % lãi land đang đặt */
+  /** % lãi land đang đặt và mức tối thiểu của cỡ đoàn */
   marginLand: number;
-  /** Giá land / khách (USD) theo các cỡ nhóm khác; manual = sửa tay */
+  minMargin: number;
+  /** Giá land / khách (USD) theo các cỡ nhóm khác; manual = sửa tay; 0 = thiếu giá */
   tiers: { pax: number; usd: number; manual?: boolean }[];
-  warnings: string[];
-  /** Tour mẫu: "Giá từ" theo cỡ đoàn (USD / khách) thay cho tổng vốn / land / lãi */
+  warnings: QuoteWarn[];
+  /** Tour mẫu: "Giá từ" theo cỡ đoàn (USD / khách) thay cho tổng vốn / giá bán / lãi */
   fromPrices?: { pax: number; usd: number }[];
-  fromMargin?: number;
 }
 
 const DOW = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
@@ -98,13 +100,14 @@ const captionOf = (p?: Product) => (p ? [p.vehicleSeats ? `${p.vehicleSeats} ch�
  * - Chip cài đặt (khách, % lãi, tỉ giá…) + thanh tổng dính đáy (cỡ nhóm, chỗ thiếu); Toàn màn hình (phím F).
  */
 /** Sửa mọi dòng (ngày) của 1 hàng; hàm = tính riêng từng dòng (đổi km khi mỗi ngày một giá) */
-type PriceNoteOf = (l: QuoteLine) => { oldYear?: number; noTet?: boolean } | undefined;
+type PriceNoteOf = (l: QuoteLine) => { oldYear?: number; noTet?: boolean; tariff?: boolean; holiday?: HolidayRate; noVat?: boolean } | undefined;
+type CostOf = (l: Pick<QuoteLine, "productId" | "dayNo" | "times" | "km">) => number | undefined;
 type RowPatch = Partial<QuoteLine> | ((l: QuoteLine) => Partial<QuoteLine>);
 
 export function TickGrid({
-  days, startDate, tripCities, cityName, lines, groups, productsById, ctx, editable, priceOf, priceNote, makeKey, catalogCost,
+  days, startDate, tripCities, cityName, lines, groups, productsById, autoOf, ctx, editable, priceOf, catalogOf, priceNote, makeKey, catalogCost,
   setLines, onAdd, onAddManual, onSwap, full, onFull, settings, settingsLabel, tiers, skips = [], onSkips, userName, opsTag, tourMode,
-  onMeal, summary, onSend, sendLabel, dayPicker, title, booking, footerExtra,
+  onMeal, onOpenDay, summary, onSend, sendLabel, dayPicker, title, booking, footerExtra,
 }: {
   days: QuoteDay[];
   startDate?: string;
@@ -113,10 +116,14 @@ export function TickGrid({
   lines: Line[];
   groups: ProductGroup[];
   productsById: Map<string, Product>;
+  /** Dịch vụ + miền của nó cho quy tắc tự gán ngày (cùng hàm với màn soạn) */
+  autoOf: (p: Product) => AutoProduct;
   ctx: AutoCtx;
   editable: boolean;
   priceOf: (p: Pick<Product, "id" | "unit">, dayNo: number | null | undefined, nights?: number) => number | undefined;
-  /** Dòng đang tính theo giá năm cũ / thiếu giá Tết → nhãn dưới đơn giá */
+  /** Giá danh mục hiện tại của 1 dòng (theo ngày, số đêm, km) */
+  catalogOf: CostOf;
+  /** Dòng đang tính theo giá năm cũ / thiếu giá Tết / giá nhà xe → nhãn dưới đơn giá */
   priceNote?: PriceNoteOf;
   /** Giao diện mới (UX-PLAN 2.8): sửa giá vốn danh mục từ ô Đơn giá — người có quyền sửa giá dịch vụ đó */
   catalogCost?: CatalogCostCtx;
@@ -146,12 +153,14 @@ export function TickGrid({
   tourMode?: boolean;
   /** Bật / tắt bữa của 1 ngày (đồng bộ với chương trình) */
   onMeal?: (dayNo: number, m: Meal) => void;
+  /** Mở 1 ngày ở tab Chương trình (chọn nơi nghỉ còn thiếu) */
+  onOpenDay?: (dayNo: number) => void;
   /** Có = thanh tổng dính đáy (cả khi không toàn màn hình) */
   summary?: GridSummary;
   onSend?: () => void;
   sendLabel?: string;
-  /** Gom theo ngày: nút "+ Dòng cho N" (ô tìm danh mục lọc theo thành phố của ngày) */
-  dayPicker?: (dayNo: number) => React.ReactNode;
+  /** Gom theo ngày: nút "+ Dịch vụ" (ô tìm danh mục lọc theo thành phố của ngày) */
+  dayPicker?: (dayNo: number, onPick: (p: Product) => void) => React.ReactNode;
   /** Toàn màn hình: tên khách · RV */
   title?: string;
   /** Booking: thay đổi so với bản đã gửi điều hành */
@@ -166,6 +175,9 @@ export function TickGrid({
    */
   const [only, setOnly] = useState<"sel" | "chg" | null>(null);
   const [mode, setMode] = useState<"cat" | "day">("cat");
+  // Điện thoại: mở sẵn phần đã chọn, cả danh mục dài hàng trăm thẻ
+  const hasLines = useRef(lines.length > 0);
+  useEffect(() => { if (hasLines.current && window.matchMedia("(max-width: 639px)").matches) setOnly("sel"); }, []);
   const changesOnly = mode === "cat" && only === "chg";
   const all = mode !== "cat" || !only || lines.length === 0;
   /** Gom theo ngày: mở hết / chỉ mở ngày đang xem / chỉ ngày còn thiếu */
@@ -213,7 +225,7 @@ export function TickGrid({
   }, [full, onFull, gapOpen]);
 
   const cov = useMemo(() => coverage(days, lines, skips), [days, lines, skips]);
-  const gaps = useMemo(() => coverageGaps(cov), [cov]);
+  const gaps = useMemo(() => coverageGaps(cov, days), [cov, days]);
   const lineIdx = useMemo(() => new Map(lines.map((l, i) => [l.key, i])), [lines]);
   /** Dòng của hàng mới / đổi so với bản đã gửi điều hành */
   const changeOf = (r: GridRow<Line>): "NEW" | "CHANGED" | undefined => {
@@ -285,7 +297,7 @@ export function TickGrid({
     const a = autoQty({ ...p, name: lineName(p) }, ctx);
     return {
       key: makeKey(), dayNo, sort, productId: p.id, category: p.category, name: lineName(p), unit: p.unit,
-      unitCost: priceOf(p, dayNo, times ?? a.times) ?? 0, quantity: a.quantity, times: times ?? a.times ?? 1, km: p.km ?? null, perPax: p.perPax ?? null,
+      unitCost: priceOf(p, dayNo, times) ?? 0, quantity: a.quantity, times: times ?? (dayNo ? 1 : a.times) ?? 1, km: p.km ?? null, perPax: p.perPax ?? null,
     };
   };
   /** Thêm khách sạn cho các đêm ở thành phố (đêm chưa có chỗ ngủ) */
@@ -317,11 +329,11 @@ export function TickGrid({
   const addCruiseGroup = (g: ProductGroup) => {
     if (!editable) return;
     const p = g.options[0].product;
-    const a = autoDaysFor({ category: p.category, unit: p.unit, name: p.name, cityIds: p.cityIds }, days);
+    const a = autoDaysFor(autoOf(p), days);
     setLines((ls) => [...ls, manualLine("CRUISE", a.days[0] ?? null, 1, ls.length, g.name)]);
   };
   /** Đổi khách sạn / tàu của hàng: bỏ hạng phòng cũ, chờ chọn hạng phòng mới */
-  const setRoomGroup = (row: GridRow<Line>, g: ProductGroup) => patchRow(row, { productId: undefined, name: g.name, unitCost: 0 });
+  const setRoomGroup = (row: GridRow<Line>, g: ProductGroup) => patchRow(row, { productId: undefined, name: g.name, unitCost: 0, costManual: undefined });
 
   /** Đổi số ngày / đêm của hàng: nối thêm ngày kế tiếp hoặc bớt từ cuối */
   const setCount = (row: GridRow<Line>, k: number) => {
@@ -338,14 +350,12 @@ export function TickGrid({
   /** Đặt lại ngày của 1 hàng */
   const setDays = (row: GridRow<Line>, ds: number[], whole: boolean) => {
     const base = row.lines[0];
-    const p = base.productId ? productsById.get(base.productId) : undefined;
     // Cả tour ↔ từng ngày phải giữ nguyên số ngày tính tiền: "Cả tour × 10 ngày" tách thành 10 dòng × 1, và ngược lại
     const timesFor = (dayNo: number | null) => (tripNights(base) ? 1 : dayNo === null && !row.whole ? row.lines.reduce((t, l) => t + (l.times || 1), 0) : dayNo !== null && row.whole ? 1 : base.times);
-    const make = (dayNo: number | null, times?: number): Line => ({
-      ...base, id: undefined, key: makeKey(), dayNo,
-      times: isNightly(base) ? times ?? 1 : timesFor(dayNo),
-      unitCost: (p ? kmCost(priceOf(p, dayNo, isNightly(base) ? times : undefined), p.km, base.km) : undefined) ?? base.unitCost,
-    });
+    const make = (dayNo: number | null, times?: number): Line => {
+      const l = { ...base, id: undefined, key: makeKey(), dayNo, times: isNightly(base) ? times ?? 1 : timesFor(dayNo) };
+      return { ...l, unitCost: (base.costManual ? undefined : catalogOf(l)) ?? base.unitCost };
+    };
     const next = setRowDays(row, ds, whole, make).map((l) => (l.productId ? l : { ...l, rowId: base.rowId ?? base.key }));
     const old = new Set(row.lines.map((l) => l.key));
     setLines((ls) => {
@@ -355,12 +365,15 @@ export function TickGrid({
       return rest;
     });
   };
+  /** Số ngày đang tính tiền của dòng Cả tour (nước 4 ngày = 4, eVisa = 1) */
+  const wholeTimes = (row: GridRow<Line>) => (isNightly(row.lines[0]) ? Math.max(n - 1, 1) : Math.min(n, Math.ceil(row.lines.filter((l) => !l.dayNo).reduce((t, l) => t + (l.times || 1), 0))));
   const toggle = (row: GridRow<Line>, d: number | "whole") => {
     if (!editable) return;
-    // Bỏ "Cả tour" → chuyển thành mọi ngày (đêm) để bỏ bớt từng ngày, không xoá dòng
-    const all = Array.from({ length: isNightly(row.lines[0]) ? Math.max(n - 1, 1) : n }, (_, i) => i + 1);
+    // Bỏ "Cả tour" → tách ra từng ngày đúng số ngày đang tính (nước, tips) để bỏ bớt; dịch vụ tính 1 lần thì về 1 ngày, không nhân tiền theo số ngày
+    const k = wholeTimes(row);
+    const all = Array.from({ length: k }, (_, i) => i + 1);
     if (d === "whole") return row.whole ? setDays(row, all, false) : setDays(row, [], true);
-    if (row.whole) return setDays(row, all.filter((x) => x !== d), false);
+    if (row.whole) return setDays(row, k > 1 ? all.filter((x) => x !== d) : [d], false);
     const has = row.days.includes(d);
     const ds = has ? row.days.filter((x) => x !== d) : [...row.days, d];
     if (ds.length === 0 && !row.whole) return removeRow(row);
@@ -370,7 +383,16 @@ export function TickGrid({
     const keys = new Set(row.lines.map((l) => l.key));
     setLines((ls) => ls.map((l) => (keys.has(l.key) ? { ...l, ...(typeof patch === "function" ? patch(l) : patch) } : l)));
   };
-  const removeRow = (row: GridRow<Line>) => {
+  const patchLine = (l: Line, patch: RowPatch) => patchRow({ key: l.key, lines: [l], days: [], whole: false }, patch);
+  /** Thêm dịch vụ vào 1 ngày: đã có hàng thì thêm ngày vào hàng đó, không tạo dòng trùng (tính tiền 2 lần) */
+  const pickForDay = (p: Product, d: number) => {
+    const has = hasOnDay(lines, p.id, d, n);
+    if (has) return void toast.info(has === "whole" ? `“${p.name}” đã tính cả tour` : `“${p.name}” đã có trong ngày ${d}`);
+    const row = rows.find((x) => x.key === `p:${p.id}`);
+    if (row) setDays(row, [...row.days, d], false);
+    else onAdd(p, d);
+  };
+  const removeRow = (row: Pick<GridRow<Line>, "lines">) => {
     const keys = new Set(row.lines.map((l) => l.key));
     setLines((ls) => ls.filter((l) => !keys.has(l.key)));
   };
@@ -380,7 +402,7 @@ export function TickGrid({
     const o = p ?? defaultOption(g, ctx.pax, ctx.vehicles).product;
     if (d !== "auto") return onAdd(o, d);
     // Tự gán ngày theo chương trình (nơi nghỉ đêm)
-    const a = autoDaysFor({ category: o.category, unit: o.unit, name: o.name, cityIds: o.cityIds }, days);
+    const a = autoDaysFor(autoOf(o), days);
     if (a.whole) return onAdd(o, null);
     if (!a.days.length) {
       const firstDay = days.find((x) => dayCities(x).some((c) => productInCity(o, cityOf(c))))?.dayNo;
@@ -388,7 +410,8 @@ export function TickGrid({
       const busy = new Set(lines.filter((l) => l.category === "TRANSPORT" || l.category === "JOIN_TOUR").flatMap((l) => (l.dayNo ? [l.dayNo] : [])));
       const trip = (o.category === "TRANSPORT" || o.category === "JOIN_TOUR") && o.region
         ? days.find((x) => x.dayNo > 1 && x.dayNo < n && !busy.has(x.dayNo) && cityOf(x.cityId)?.region === o.region)?.dayNo : undefined;
-      return onAdd(o, firstDay ?? trip ?? null);
+      // Guide miền chương trình chưa tới: đặt tạm ngày 1 (dòng hiện "xem lại"), không để Cả tour
+      return onAdd(o, firstDay ?? trip ?? (o.category === "GUIDE" ? 1 : null));
     }
     setLines((ls) => [...ls, ...(isNightly(o) ? runs(a.days).map(([x, y]) => lineFor(o, x, y - x + 1, ls.length)) : a.days.map((x, i) => lineFor(o, x, undefined, ls.length + i)))]);
   };
@@ -403,6 +426,7 @@ export function TickGrid({
   const jumpGap = () => {
     const g = gaps[0];
     if (!g) return;
+    if (g.noStay && onOpenDay) return onOpenDay(g.dayNo);
     setMode("cat");
     setClosed((s) => { const x = new Set(s); x.delete(g.section); return x; });
     requestAnimationFrame(() => document.getElementById(`tg-sec-${g.section}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
@@ -411,7 +435,7 @@ export function TickGrid({
   const totalCols = 8;
 
   /** Hàng nhóm: chip "thiếu N2" / "không cần N2" — bấm để đánh dấu / bỏ đánh dấu không cần */
-  /** Ngày tháng của ngày <n> ("18/02"); tour mẫu không có ngày đi → "" */
+  /** Ngày tháng của ngày <n> ("18/02"); tour mẫu không có ngày đến → "" */
   const dm = (d: number) => {
     const x = !tourMode && startDate ? dayDate(startDate, d) : undefined;
     return x ? `${x.slice(8, 10)}/${x.slice(5, 7)}` : "";
@@ -444,6 +468,9 @@ export function TickGrid({
             <div className="font-medium">{c === "gap" ? `Thiếu ${SECTION_SHORT[sec]} · Ngày ${d}${dm(d) ? ` ${dm(d)}` : ""}` : `Không cần ${SECTION_SHORT[sec]} · Ngày ${d}${dm(d) ? ` ${dm(d)}` : ""}`}</div>
             {c === "gap" ? (
               <>
+                {sec === "hotel" && !dayCity(d) && onOpenDay && (
+                  <div className="mt-1 text-xs text-muted-foreground">Chương trình chưa chọn nơi nghỉ đêm này. <button type="button" className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => onOpenDay(d)}>Chọn nơi nghỉ</button></div>
+                )}
                 <Input autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="Lý do (vd. khách tự túc)" className="mt-2 h-8" aria-label="Lý do không cần" onKeyDown={(e) => e.key === "Enter" && setSkip(sec, d, true, note)} />
                 <div className="mt-2 flex gap-2">
                   <Button size="sm" onClick={() => setSkip(sec, d, true, note)}>Không cần</Button>
@@ -474,21 +501,14 @@ export function TickGrid({
       const f = foldText(p.name);
       if (f.includes("ha noi") && f.includes("sapa") && !lines.some((x) => x.category === "TRANSPORT" && x.key !== l.key && foldText(x.name).includes("sapa") && !foldText(x.name).includes("ha noi"))) return `Xe ${p.vehicleSeats} chỗ không vào nội thị Sapa, thêm xe nội thị`;
     }
-    if (!p?.cityIds?.length || r.whole) return undefined;
-    const region = p.region;
-    const nightly = isNightly(l);
-    const bad = r.days.filter((d) => {
-      const cs = dayCities(days.find((x) => x.dayNo === d)).concat(nightly ? [] : dayCities(days.find((x) => x.dayNo === d - 1)).slice(0, 1));
-      if (!cs.length || cs.some((c) => p.cityIds!.includes(c))) return false;
-      // Khách sạn / tàu phải đúng thành phố; dịch vụ đi trong ngày chỉ báo khi khác miền
-      return nightly || !region || !cs.some((c) => cityOf(c)?.region === region);
-    });
-    return bad.length ? `Ngày ${bad.join(", ")} không ở ${p.cityIds.map((c) => cityName(c)).filter(Boolean).join(" / ") || (region ? REGION_LABEL[region] : "nơi của dịch vụ")}, xem lại` : undefined;
+    if (!p || r.whole) return undefined;
+    const bad = offPlaceDays(autoOf(p), r.days, days);
+    return bad.length ? `Ngày ${bad.join(", ")} không ở ${p.cityIds?.map((c) => cityName(c)).filter(Boolean).join(" / ") || (p.region ? REGION_LABEL[p.region] : "nơi của dịch vụ")}, xem lại` : undefined;
   };
   /** Ngày tự gán của dòng (dịch vụ danh mục); undefined = dòng tự nhập */
   const ruleOf = (r: GridRow<Line>): AutoDays | undefined => {
     const p = r.lines[0].productId ? productsById.get(r.lines[0].productId) : undefined;
-    return p ? autoDaysFor({ category: p.category, unit: p.unit, name: p.name, cityIds: p.cityIds }, days) : undefined;
+    return p ? autoDaysFor(autoOf(p), days) : undefined;
   };
   const autoTagOf = (r: GridRow<Line>) => {
     const a = ruleOf(r);
@@ -530,7 +550,7 @@ export function TickGrid({
         )}
         <ul className="max-h-[min(24rem,55vh)] divide-y overflow-y-auto rounded-md border" aria-label={`Chọn ${nightly ? "đêm" : "ngày"}`}>
           {days.filter((d) => !nightly || d.dayNo < n).map((d) => {
-            const on = r.whole || r.days.includes(d.dayNo);
+            const on = (r.whole && wholeTimes(r) > 1) || r.days.includes(d.dayNo);
             const iso = !tourMode && startDate ? dayDate(startDate, d.dayNo) : undefined;
             const wd = iso ? WEEKDAY[new Date(`${iso}T00:00:00`).getDay()] : "";
             const cs = [d.cityId, ...(d.destCityIds ?? [])].filter((c): c is string => !!c);
@@ -561,7 +581,7 @@ export function TickGrid({
     );
   };
   const chosen = (r: GridRow<Line>, col: SectionCols, label?: string, combo?: { options: ProductGroup[]; elsewhere?: ProductGroup[] }, need?: number[]) => (
-    <ChosenRow key={r.lines[0].productId ? r.key : `m:${r.lines[0].rowId ?? r.lines[0].key}`} row={r} col={col} group={roomGroupOf(r.lines[0])} productsById={productsById} editable={editable} ctx={ctx} catalogCost={catalogCost} priceOf={priceOf} note={priceNote && r.lines.map(priceNote).find(Boolean)} label={label} combo={combo} need={need} change={changeOf(r)}
+    <ChosenRow key={r.lines[0].productId ? r.key : `m:${r.lines[0].rowId ?? r.lines[0].key}`} row={r} col={col} group={roomGroupOf(r.lines[0])} productsById={productsById} editable={editable} ctx={ctx} catalogCost={catalogCost} priceOf={priceOf} catalogOf={catalogOf} dm={dm} tourMode={tourMode} nDays={n} onPatchLine={patchLine} note={priceNote && r.lines.map(priceNote).find(Boolean)} label={label} combo={combo} need={need} change={changeOf(r)}
       ops={opsTag?.(r.lines[0])} warn={warnOf(r)} autoTag={autoTagOf(r)} dates={r.whole ? "" : datesOf(r.days)}
       days={
         <DaysCombo value={dayTextOf(r)} label={label ?? r.lines[0].name} editable={editable} warn={!!warnOf(r)}
@@ -577,15 +597,15 @@ export function TickGrid({
     const c = priceOf(o.product, null);
     const cap = captionOf(o.product).split(" · ").filter((x) => x && !o.label.includes(x)).join(" · ");
     return (
-      <tr key={g.key} className="text-muted-foreground">
-        <td className="border-b py-2 pl-3 text-center align-top"><input type="checkbox" checked={false} disabled={!editable} onChange={() => addGroup(g, "auto")} aria-label={`Chọn ${g.name}`} className="mt-1 size-4" /></td>
-        <td colSpan={col.type ? 1 : 2} className="border-b py-2 pr-3 pl-1 align-top text-foreground/80">{g.name}{cap && <span className="block truncate text-[11px] text-muted-foreground" title={cap}>{cap}</span>}</td>
-        {col.type && <td className="border-b py-2 pr-3 align-top text-xs">{o.label !== g.name ? o.label : ""}</td>}
-        <td className="border-b" />
-        <td className="border-b pr-2 text-right text-xs tabular-nums">{col.mid === "Km" && o.product.km ? o.product.km.toLocaleString("vi-VN") : ""}</td>
-        <td className="border-b" />
+      <tr key={g.key} className={cn("text-muted-foreground", M_ROW)}>
+        <td className="border-b py-2 pl-3 text-center align-top max-sm:text-left"><input type="checkbox" checked={false} disabled={!editable} onChange={() => addGroup(g, "auto")} aria-label={`Chọn ${g.name}`} className="mt-1 size-4" /></td>
+        <td colSpan={col.type ? 1 : 2} className="border-b py-2 pr-3 pl-1 align-top text-foreground/80 max-sm:col-span-2">{g.name}{cap && <span className="block truncate text-[11px] text-muted-foreground" title={cap}>{cap}</span>}</td>
+        {col.type && <td className="border-b py-2 pr-3 align-top text-xs max-sm:order-1 max-sm:col-span-3 max-sm:col-start-2 max-sm:!pt-0">{o.label !== g.name ? o.label : ""}</td>}
+        <td className="border-b max-sm:hidden" />
+        <td className="border-b pr-2 text-right text-xs tabular-nums max-sm:hidden">{col.mid === "Km" && o.product.km ? o.product.km.toLocaleString("vi-VN") : ""}</td>
+        <td className="border-b max-sm:hidden" />
         <td className="border-b pr-1 text-right text-xs tabular-nums">{c === undefined ? "chưa có giá" : money(c)}</td>
-        <td className="border-b" />
+        <td className="border-b max-sm:hidden" />
       </tr>
     );
   };
@@ -595,7 +615,7 @@ export function TickGrid({
     const id = `${sec}|${area}`;
     const on = moreOpen.has(id);
     return (
-      <tr key={`more-${id}`}>
+      <tr key={`more-${id}`} className={M_BLOCK}>
         <td colSpan={totalCols} className="border-b py-1.5 pl-3">
           <button type="button" aria-expanded={on} onClick={() => setMoreOpen((x) => { const y = new Set(x); if (on) y.delete(id); else y.add(id); return y; })} className="text-xs font-medium text-primary underline-offset-2 hover:underline">
             {on ? `Ẩn bớt ${count} dịch vụ ít dùng` : `Hiện thêm ${count} dịch vụ ít dùng`}
@@ -606,18 +626,18 @@ export function TickGrid({
   };
   /** Tàu ngủ đêm chưa chọn: 1 dòng / miền */
   const cruiseSlot = (r: Region) => (
-    <tr key={`cruise-${r}`} className="text-muted-foreground">
-      <td className="border-b" />
-      <td colSpan={2} className="border-b py-2 pr-3 pl-1 align-top">
+    <tr key={`cruise-${r}`} className={cn("text-muted-foreground", M_BLOCK)}>
+      <td className="border-b max-sm:!hidden" />
+      <td colSpan={2} className="border-b py-2 pr-3 pl-1 align-top max-sm:px-3">
         <OptionCombo ariaLabel={`Chọn tàu ngủ đêm ${REGION_LABEL[r]}`} noun="loại" disabled={!editable} options={cruises.filter((g) => g.region === r)} elsewhere={cruises.filter((g) => g.region !== r)}
           placeholder={`${REGION_LABEL[r]}: gõ tìm tàu (${cruises.filter((g) => g.region === r).length})…`} priceOf={(p) => priceOf(p, null)}
           onPick={(p) => { const g = groupByProduct.get(p.id); if (g) addGroup(g, "auto", p); }} onPickGroup={addCruiseGroup} />
       </td>
-      <td colSpan={5} className="border-b" />
+      <td colSpan={5} className="border-b max-sm:!hidden" />
     </tr>
   );
   const areaRow = (label: string, key: string) => (
-    <tr key={`a-${key}`}>
+    <tr key={`a-${key}`} className={M_BLOCK}>
       <td colSpan={totalCols} className="border-b pt-3 pb-1 pl-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{label}</td>
     </tr>
   );
@@ -634,12 +654,28 @@ export function TickGrid({
     setAddedRows((s) => new Set(s).add(id));
   };
 
+  /** Cuối bảng (cả 2 kiểu xem): nửa phòng của khách phòng đơn + tổng vốn */
+  const totalFoot = (cols: number) => (
+    <tfoot className="max-sm:block">
+      {summary?.single && (
+        <tr className="text-sm text-muted-foreground max-sm:flex max-sm:justify-between">
+          <td colSpan={cols - 1} className="border-b py-2 pl-3 max-sm:border-0">Phòng đơn × {summary.single.guests} (nửa phòng còn lại)</td>
+          <td className="border-b py-2 pr-3 text-right tabular-nums max-sm:border-0">{money(summary.single.cost)}</td>
+        </tr>
+      )}
+      <tr className="max-sm:flex max-sm:justify-between">
+        <td colSpan={cols - 1} className="bg-card py-3 pl-3 font-semibold">Tổng vốn · {ctx.pax} khách</td>
+        <td className="py-3 pr-3 text-right font-semibold tabular-nums">{money(lines.reduce((t, l) => t + lineAmount(l), summary?.single?.cost ?? 0))}</td>
+      </tr>
+    </tfoot>
+  );
+
   const byCategory = (
-    <table className="w-full min-w-[64rem] table-fixed border-separate border-spacing-0 text-sm">
-      <colgroup><col className="w-9" /><col /><col className="w-56" /><col className="w-36" /><col className="w-24" /><col className="w-24" /><col className="w-32" /><col className="w-32" /></colgroup>
-      <tbody>
+    <table className="w-full table-fixed border-separate border-spacing-0 text-sm max-sm:block sm:min-w-[64rem]">
+      <colgroup className="max-sm:hidden"><col className="w-9" /><col /><col className="w-56" /><col className="w-36" /><col className="w-24" /><col className="w-24" /><col className="w-32" /><col className="w-32" /></colgroup>
+      <tbody className="max-sm:block">
         {changesOnly && booking && booking.removed.length > 0 && (
-          <tr>
+          <tr className={M_BLOCK}>
             <td colSpan={totalCols} className="border-b bg-rose-50 py-2 pl-3 text-sm text-rose-900">
               <span><b>Cần huỷ:</b> {booking.removed.join(" · ")}</span>
             </td>
@@ -689,7 +725,7 @@ export function TickGrid({
           const showAreas = !isHotel && sec.key !== "cruise" && (areas.length > 1 || (areas.length === 1 && areas[0].key !== "_"));
           return (
             <SectionRows key={sec.key}>
-              <tr id={`tg-sec-${sec.key}`} className="scroll-mt-48 text-xs text-muted-foreground">
+              <tr id={`tg-sec-${sec.key}`} className="scroll-mt-48 text-xs text-muted-foreground max-sm:grid max-sm:grid-cols-[2.5rem_minmax(0,1fr)_auto]">
                 {(() => {
                   const th = cn("border-b bg-[color-mix(in_oklab,var(--muted)_60%,var(--card))] py-2 font-medium", "sticky z-10", full ? "top-0" : "xl:top-[9.25rem]");
                   return (
@@ -700,18 +736,18 @@ export function TickGrid({
                         </button>
                       </th>
                       <th colSpan={sec.type ? 1 : 2} className={cn(th, "pl-1 text-left text-sm font-semibold text-foreground")}>{sec.title}</th>
-                      {sec.type && <th className={cn(th, "pr-3 text-left")}>{sec.type}</th>}
-                      <th className={cn(th, "text-left")}>Ngày</th>
-                      <th className={cn(th, "pr-2 text-right")}>{sec.mid}</th>
-                      <th className={cn(th, "pr-2 text-right")}>{sec.qty}</th>
-                      <th className={cn(th, "pr-1 text-right")}>Đơn giá</th>
-                      <th className={cn(th, "pr-3 text-right tabular-nums")}>{total ? <b className="text-sm font-semibold text-foreground">{money(total)}</b> : "Thành tiền"}</th>
+                      {sec.type && <th className={cn(th, "pr-3 text-left max-sm:hidden")}>{sec.type}</th>}
+                      <th className={cn(th, "text-left max-sm:hidden")}>Ngày</th>
+                      <th className={cn(th, "pr-2 text-right max-sm:hidden")}>{sec.mid}</th>
+                      <th className={cn(th, "pr-2 text-right max-sm:hidden")}>{sec.qty}</th>
+                      <th className={cn(th, "pr-1 text-right max-sm:hidden")}>Đơn giá</th>
+                      <th className={cn(th, "pr-3 text-right tabular-nums")}>{total ? <b className="text-sm font-semibold text-foreground">{money(total)}</b> : <span className="max-sm:hidden">Thành tiền</span>}</th>
                     </>
                   );
                 })()}
               </tr>
               {covOf.some((c, i) => (c === "gap" || c === "skip") && i < n) && (
-                <tr><td colSpan={totalCols} className="border-b py-1.5 pl-3"><span className="flex flex-wrap items-center gap-1.5">{covOf.map((c, i) => ((c === "gap" || c === "skip") && i < n ? gapChip(sec.key, c, i + 1) : null))}</span></td></tr>
+                <tr className={M_BLOCK}><td colSpan={totalCols} className="border-b py-1.5 pl-3"><span className="flex flex-wrap items-center gap-1.5">{covOf.map((c, i) => ((c === "gap" || c === "skip") && i < n ? gapChip(sec.key, c, i + 1) : null))}</span></td></tr>
               )}
               {isOpen && !searching && slots.map(({ c, rows: rs }) => {
                 const { here: options, other } = hotelsAt(c);
@@ -724,23 +760,23 @@ export function TickGrid({
                 // Mọi đêm đã có du thuyền → "gồm"
                 if (need.length && open.length === 0) {
                   return (
-                    <tr key={`slot-${c}`} className="text-muted-foreground">
+                    <tr key={`slot-${c}`} className={cn("text-muted-foreground", M_BLOCK)}>
                       <td colSpan={totalCols} className="border-b py-2 pl-3 text-xs"><span className="mr-2 text-sm text-foreground/80">Khách sạn {label}</span><span className="mr-1 rounded bg-muted px-1.5 py-0.5 font-medium">gồm</span>gồm trong du thuyền / tour</td>
                     </tr>
                   );
                 }
                 return (
-                  <tr key={`slot-${c}`} className="bg-amber-50/40 dark:bg-amber-500/5">
-                    <td className="border-b" />
-                    <td colSpan={2} className="border-b py-2 pr-3 pl-1 align-top">
+                  <tr key={`slot-${c}`} className={cn("bg-amber-50/40 dark:bg-amber-500/5", M_BLOCK)}>
+                    <td className="border-b max-sm:!hidden" />
+                    <td colSpan={2} className="border-b py-2 pr-3 pl-1 align-top max-sm:border-0 max-sm:px-3 max-sm:pb-1">
                       <span className="block text-xs text-muted-foreground">{cityName(c)}</span>
                       <OptionCombo ariaLabel={`Chọn khách sạn ở ${cityName(c)}`} missing disabled={!editable} options={options} elsewhere={other}
                         placeholder={options.length ? `Gõ tìm khách sạn (${options.length})…` : "Danh mục chưa có KS ở đây, gõ tìm…"}
                         priceOf={(p) => priceOf(p, need[0] ?? null, need.length)} onPick={(p) => addHotel(p, c)} onPickGroup={(g) => addManualHotel(c, g.name)} onManual={() => addManualHotel(c)} />
                     </td>
-                    <td className="border-b py-2 pr-2 text-xs font-medium text-amber-800 dark:text-amber-200">cần ngày {rangeText(open)}<span className="block font-normal">{open.length} đêm{datesOf(open) && ` · ${datesOf(open)}`}</span></td>
-                    <td className="border-b" /><td className="border-b" /><td className="border-b" />
-                    <td className="border-b pr-3 text-right text-xs text-amber-800 dark:text-amber-200">chưa có</td>
+                    <td className="border-b py-2 pr-2 text-xs font-medium text-amber-800 max-sm:px-3 max-sm:pt-0 dark:text-amber-200">cần ngày {rangeText(open)}<span className="block font-normal">{open.length} đêm{datesOf(open) && ` · ${datesOf(open)}`}</span></td>
+                    <td colSpan={3} className="border-b max-sm:!hidden" />
+                    <td className="border-b pr-3 text-right text-xs text-amber-800 max-sm:!hidden dark:text-amber-200">chưa có</td>
                   </tr>
                 );
               })}
@@ -748,7 +784,7 @@ export function TickGrid({
                 ? areas.flatMap((a) => [areaRow(a.label, `${sec.key}-${a.key}`), ...items.filter((x) => x.area.key === a.key).map((x) => x.node), moreRow(sec.key, a.key, hiddenIn(a.key))])
                 : [...items.map((x) => x.node), ...areas.map((a) => moreRow(sec.key, a.key, hiddenIn(a.key)))])}
               {isOpen && editable && !searching && (
-                <tr>
+                <tr className={M_BLOCK}>
                   <td colSpan={totalCols} className="border-b py-1 pl-3">
                     <span className="inline-block">
                       <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={() => onAddManual(sec.add)}><Plus /> {sec.addLabel}</Button>
@@ -760,7 +796,7 @@ export function TickGrid({
           );
         })}
         {searching && editable && (
-          <tr>
+          <tr className={M_BLOCK}>
             <td colSpan={totalCols} className="border-b px-3 py-2.5">
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 {!foundSecs.length && <span className="text-muted-foreground">Không có dịch vụ nào khớp “{q.trim()}”.</span>}
@@ -774,36 +810,25 @@ export function TickGrid({
           </tr>
         )}
       </tbody>
-      <tfoot>
-        {summary?.single && (
-          <tr className="text-sm text-muted-foreground">
-            <td colSpan={totalCols - 1} className="border-b py-2 pl-3">Phòng đơn × {summary.single.guests} (nửa phòng còn lại)</td>
-            <td className="border-b py-2 pr-3 text-right tabular-nums">{money(summary.single.cost)}</td>
-          </tr>
-        )}
-        <tr>
-          <td colSpan={totalCols - 1} className="bg-card py-3 pl-3 font-semibold">Tổng vốn · {ctx.pax} khách</td>
-          <td className="py-3 pr-3 text-right font-semibold tabular-nums">{money(lines.reduce((t, l) => t + lineAmount(l), summary?.single?.cost ?? 0))}</td>
-        </tr>
-      </tfoot>
+      {totalFoot(totalCols)}
     </table>
   );
 
   // ---------------- Gom theo ngày ----------------
   const byDay = (
-    <table className="w-full min-w-[52rem] border-separate border-spacing-0 text-sm">
-      <thead className={cn(full && "sticky top-0 z-20")}>
+    <table className="w-full border-separate border-spacing-0 text-sm max-sm:block sm:min-w-[52rem]">
+      <thead className={cn("max-sm:hidden", full && "sticky top-0 z-20")}>
         <tr className="text-xs text-muted-foreground">
           <th className="w-8 border-b bg-card" />
           <th className="w-72 border-b bg-card py-2 pl-1 text-left font-medium">Hạng mục</th>
           <th className="min-w-56 border-b bg-card text-left font-medium">Dịch vụ</th>
           <th className="w-36 border-b bg-card text-left font-medium">Ngày khác</th>
-          <th className="w-20 border-b bg-card pr-1 text-right font-medium">SL</th>
-          <th className="w-24 border-b bg-card pr-1 text-right font-medium">Đơn giá</th>
+          <th className="w-28 border-b bg-card pr-2 text-right font-medium">Số lượng</th>
+          <th className="w-32 border-b bg-card pr-1 text-right font-medium">Đơn giá</th>
           <th className="w-28 border-b bg-card pr-3 text-right font-medium">Thành tiền</th>
         </tr>
       </thead>
-      <tbody>
+      <tbody className="max-sm:block">
         {days.filter((day) => !onlyGaps || GRID_SECTIONS.some((s) => cov[s.key]?.[day.dayNo - 1] === "gap")).map((day) => {
           const d = day.dayNo;
           const date = !tourMode && startDate ? dayDate(startDate, d) : undefined;
@@ -814,7 +839,7 @@ export function TickGrid({
           const m = mealSet(day.meals);
           return (
             <SectionRows key={d}>
-              <tr id={`tg-day-${d}`} className="scroll-mt-40">
+              <tr id={`tg-day-${d}`} className="scroll-mt-40 max-sm:grid max-sm:grid-cols-[2.5rem_minmax(0,1fr)_auto]">
                 <td className="border-b border-t-2 bg-primary/5 text-center">
                   <button type="button" aria-expanded={isOpen} aria-label={`${isOpen ? "Thu" : "Mở"} ngày ${d}`} onClick={() => {
                     if (dayView === "one") { setCurDay(isOpen ? 0 : d); return; }
@@ -862,12 +887,12 @@ export function TickGrid({
                   const amt = isNightly(l) ? l.unitCost * l.quantity : lineAmount(l);
                   const ops = opsTag?.(l);
                   return (
-                    <tr key={`${l.productId ? r.key : `m:${r.lines[0].rowId ?? r.lines[0].key}`}-${d}`}>
-                      <td className="border-b text-center"><input type="checkbox" checked disabled={!editable} onChange={() => toggle(r, d)} aria-label={`Bỏ ${l.name} ngày ${d}`} className="size-4" /></td>
-                      <td className="border-b py-1.5 pl-1"><Tag s={sec.key} cat={l.category} />{sec.key === "hotel" && day.cityId ? `Khách sạn · ${cityName(day.cityId)}` : g?.name ?? l.name}</td>
-                      <td className="border-b py-1 pr-3 text-xs">
+                    <tr key={`${l.productId ? r.key : `m:${r.lines[0].rowId ?? r.lines[0].key}`}-${d}`} className={M_ROW}>
+                      <td className="border-b text-center max-sm:text-left"><input type="checkbox" checked disabled={!editable} onChange={() => toggle(r, d)} aria-label={`Bỏ ${l.name} ngày ${d}`} className="size-4" /></td>
+                      <td className="border-b py-1.5 pl-1 max-sm:col-span-2"><Tag s={sec.key} cat={l.category} />{sec.key === "hotel" && day.cityId ? `Khách sạn · ${cityName(day.cityId)}` : g?.name ?? l.name}</td>
+                      <td className="border-b py-1 pr-3 text-xs max-sm:order-1 max-sm:col-span-3 max-sm:col-start-2">
                         {(() => {
-const swap = (p: Product) => r.lines.forEach((x) => onSwap(x.key, p));
+                          const swap = (p: Product) => r.lines.forEach((x) => onSwap(x.key, p));
                           const rg = roomGroupOf(l);
                           if (rg && (l.category === "CRUISE" || l.category === "HOTEL")) {
                             const h = l.category === "CRUISE" || !day.cityId ? { here: l.category === "CRUISE" ? cruises : hotels, other: [] } : hotelsAt(day.cityId);
@@ -903,10 +928,10 @@ const swap = (p: Product) => r.lines.forEach((x) => onSwap(x.key, p));
                         {(() => { const cap = captionOf(p); return cap && !(g && p && optLabel(g, p).includes(cap)) ? <span className="block truncate text-[11px] text-muted-foreground">{cap}</span> : null; })()}
                         {ops && <span className={cn("mt-0.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium", OPS_CLS[ops.tone])}>{ops.label}</span>}
                       </td>
-                      <td className="border-b">{others.length > 0 && <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] text-primary">{others.join(", ")}</span>}</td>
-                      <td className="border-b pr-1 text-right tabular-nums">{l.quantity} <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground">{unitShort(l)}</span></td>
-                      <td className="border-b pr-1 text-right tabular-nums">{money(l.unitCost)}</td>
-                      <td className="border-b pr-3 text-right font-medium tabular-nums">{money(amt)}</td>
+                      <td className="border-b max-sm:order-2 max-sm:col-start-2">{others.length > 0 && <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] text-primary"><span className="sm:hidden">cả ngày </span>{rangeText(others)}</span>}</td>
+                      <td data-label="Số lượng" className={cn("border-b py-1 pr-2 text-right tabular-nums max-sm:order-3 max-sm:col-start-3", M_LABEL)}><QtyCell l={l} ctx={ctx} editable={editable} unit={qtyUnit(l)} onPatch={(p) => patchLine(l, p)} /></td>
+                      <td data-label="Đơn giá" className={cn("border-b py-1 pr-1 text-right tabular-nums max-sm:order-4 max-sm:col-start-4", M_LABEL)}><PriceCell lines={[l]} label={`Giá vốn ${l.name} ngày ${d}`} editable={editable} tourMode={tourMode} catalogOf={catalogOf} onPatch={(p) => patchLine(l, p)} /></td>
+                      <td className="border-b pr-3 text-right font-medium tabular-nums max-sm:col-start-4 max-sm:row-start-1">{money(amt)}</td>
                     </tr>
                   );
                 });
@@ -920,26 +945,26 @@ const swap = (p: Product) => r.lines.forEach((x) => onSwap(x.key, p));
                   const one = (g: ProductGroup): ProductGroup => (g.category === "TRANSPORT" ? { ...g, options: [defaultOption(g, ctx.pax, ctx.vehicles)] } : g);
                   const { here: options, other } = hotel ? hotelsAt(cityId!) : { here: pool.filter(near).map(one), other: pool.filter((g) => !near(g)).map(one) };
                   out.push(
-                    <tr key={`gap-${sec.key}-${d}`} className="bg-amber-50/60 dark:bg-amber-500/5">
+                    <tr key={`gap-${sec.key}-${d}`} className={cn("bg-amber-50/60 dark:bg-amber-500/5", M_ROW)}>
                       <td className="border-b" />
-                      <td className="border-b py-1.5 pl-1 font-medium text-amber-900 dark:text-amber-100"><Tag s={sec.key} />{`${SECTION_SHORT[sec.key][0].toUpperCase()}${SECTION_SHORT[sec.key].slice(1)}${cityId ? ` · ${cityName(cityId) ?? ""}` : ""}`}</td>
-                      <td className="border-b py-1 pr-2">
+                      <td className="border-b py-1.5 pl-1 font-medium text-amber-900 max-sm:col-span-2 dark:text-amber-100"><Tag s={sec.key} />{`${SECTION_SHORT[sec.key][0].toUpperCase()}${SECTION_SHORT[sec.key].slice(1)}${cityId ? ` · ${cityName(cityId) ?? ""}` : sec.key === "hotel" ? " · chưa chọn nơi nghỉ" : ""}`}</td>
+                      <td className="border-b py-1 pr-2 max-sm:order-1 max-sm:col-span-3 max-sm:col-start-2">
                         <OptionCombo ariaLabel={`Chọn ${SECTION_SHORT[sec.key]} ngày ${d}`} missing disabled={!editable} options={options} elsewhere={other} elsewhereLabel={hotel ? "nơi khác" : "ít dùng / miền khác"}
                           placeholder={options.length ? `Gõ tìm (${options.length})…` : "Danh mục chưa có, gõ tìm…"} priceOf={(x) => priceOf(x, d)}
-                          onPick={(x) => (hotel ? addHotel(x, cityId!) : onAdd(x, d))} onPickGroup={(g) => (hotel ? addManualHotel(cityId!, g.name) : setLines((ls) => [...ls, manualLine(g.category, d, 1, ls.length, g.name)]))}
+                          onPick={(x) => (hotel ? addHotel(x, cityId!) : pickForDay(x, d))} onPickGroup={(g) => (hotel ? addManualHotel(cityId!, g.name) : setLines((ls) => [...ls, manualLine(g.category, d, 1, ls.length, g.name)]))}
                           onManual={() => (hotel ? addManualHotel(cityId!) : setLines((ls) => [...ls, manualLine(sec.cats[0], d, 1, ls.length)]))} />
                       </td>
                       <td className="border-b">{onSkips && editable && <Button size="sm" variant="outline" className="h-7" onClick={() => setSkip(sec.key, d, true)}>Không cần</Button>}</td>
-                      <td colSpan={3} className="border-b" />
+                      <td colSpan={3} className="border-b max-sm:hidden" />
                     </tr>,
                   );
                 } else if ((c === "inc" || c === "skip") && rs.length === 0) {
                   const sk = skipOf(sec.key, d);
                   out.push(
-                    <tr key={`inc-${sec.key}-${d}`} className="text-muted-foreground">
+                    <tr key={`inc-${sec.key}-${d}`} className={cn("text-muted-foreground", M_ROW)}>
                       <td className="border-b" />
-                      <td className="border-b py-1 pl-1"><Tag s={sec.key} />{SECTION_SHORT[sec.key][0].toUpperCase() + SECTION_SHORT[sec.key].slice(1)}</td>
-                      <td colSpan={5} className="border-b text-xs">
+                      <td className="border-b py-1 pl-1 max-sm:col-span-3"><Tag s={sec.key} />{SECTION_SHORT[sec.key][0].toUpperCase() + SECTION_SHORT[sec.key].slice(1)}</td>
+                      <td colSpan={5} className="border-b text-xs max-sm:col-span-3 max-sm:col-start-2">
                         {c === "inc" ? <><span className="mr-1 rounded bg-muted px-1.5 py-0.5 font-medium">gồm</span>{sec.key === "meal" && m.has("B") && !m.has("L") && !m.has("D") ? "bữa sáng theo khách sạn" : "trong tour ghép / du thuyền"}</>
                           : <><span className="mr-1 rounded border px-1.5 py-0.5 font-medium">không cần</span>{sk?.note}{sk?.by ? ` · ${sk.by}` : ""}{onSkips && editable && <button type="button" onClick={() => setSkip(sec.key, d, false)} className="ml-2 font-medium text-primary underline-offset-2 hover:underline">Bỏ đánh dấu</button>}</>}
                       </td>
@@ -949,9 +974,9 @@ const swap = (p: Product) => r.lines.forEach((x) => onSwap(x.key, p));
                 return out;
               })}
               {isOpen && editable && dayPicker && (
-                <tr>
+                <tr className={M_ROW}>
                   <td className="border-b" />
-                  <td colSpan={6} className="border-b py-1 pl-1">{dayPicker(d)}</td>
+                  <td colSpan={6} className="border-b py-1 pl-1">{dayPicker(d, (p) => pickForDay(p, d))}</td>
                 </tr>
               )}
             </SectionRows>
@@ -959,23 +984,25 @@ const swap = (p: Product) => r.lines.forEach((x) => onSwap(x.key, p));
         })}
         {rows.some((r) => r.whole) && (
           <SectionRows>
-            <tr><td colSpan={7} className="border-b border-t-2 bg-muted/40 py-2 pl-3 font-semibold">Cả tour</td></tr>
+            <tr className={M_BLOCK}><td colSpan={7} className="border-b border-t-2 bg-muted/40 py-2 pl-3 font-semibold">Cả tour</td></tr>
             {rows.filter((r) => r.whole).map((r) => {
               const l = r.lines.find((x) => !x.dayNo) ?? r.lines[0];
               return (
-                <tr key={`w-${r.key}`}>
-                  <td className="border-b text-center"><input type="checkbox" checked disabled={!editable} onChange={() => toggle(r, "whole")} aria-label={`Bỏ ${l.name}`} className="size-4" /></td>
-                  <td className="border-b py-1.5 pl-1"><Tag s={sectionOf(l.category)} />{l.name}</td>
-                  <td colSpan={2} className="border-b" />
-                  <td className="border-b pr-1 text-right tabular-nums">{l.quantity} <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground">{unitShort(l)}</span></td>
-                  <td className="border-b pr-1 text-right tabular-nums">{money(l.unitCost)}</td>
-                  <td className="border-b pr-3 text-right font-medium tabular-nums">{money(lineAmount(l))}</td>
+                <tr key={`w-${r.key}`} className={M_ROW}>
+                  <td className="border-b text-center max-sm:text-left"><input type="checkbox" checked disabled={!editable} onChange={() => removeRow({ lines: r.lines.filter((x) => !x.dayNo) })} aria-label={`Bỏ ${l.name}`} className="size-4" /></td>
+                  <td className="border-b py-1.5 pl-1 max-sm:col-span-2"><Tag s={sectionOf(l.category)} />{l.name}</td>
+                  <td className="border-b max-sm:hidden" />
+                  <td className="border-b text-xs text-muted-foreground max-sm:order-1 max-sm:col-start-2">{l.times !== 1 && `× ${l.times.toLocaleString("vi-VN")} ngày`}</td>
+                  <td data-label="Số lượng" className={cn("border-b py-1 pr-2 text-right tabular-nums max-sm:order-2 max-sm:col-start-3", M_LABEL)}><QtyCell l={l} ctx={ctx} editable={editable} unit={qtyUnit(l)} onPatch={(p) => patchLine(l, p)} /></td>
+                  <td data-label="Đơn giá" className={cn("border-b py-1 pr-1 text-right tabular-nums max-sm:order-3 max-sm:col-start-4", M_LABEL)}><PriceCell lines={[l]} label={`Giá vốn ${l.name}`} editable={editable} tourMode={tourMode} catalogOf={catalogOf} onPatch={(p) => patchLine(l, p)} /></td>
+                  <td className="border-b pr-3 text-right font-medium tabular-nums max-sm:col-start-4 max-sm:row-start-1">{money(lineAmount(l))}</td>
                 </tr>
               );
             })}
           </SectionRows>
         )}
       </tbody>
+      {totalFoot(7)}
     </table>
   );
 
@@ -1046,7 +1073,7 @@ const swap = (p: Product) => r.lines.forEach((x) => onSwap(x.key, p));
           <ChevronDown className={cn("size-4 shrink-0 transition-transform", setOpen && "rotate-180")} />
         </button>
       )}
-      <InfoTip>Hàng = dịch vụ, cột = ngày: bấm ô ngày để thêm / bỏ ngày dùng dịch vụ (khách sạn liền đêm gộp 1 dòng; mỗi thành phố nghỉ đêm có 1 dòng khách sạn). Bữa sáng / trưa / tối bấm để bật / tắt — đồng bộ với chương trình. Hàng tiêu đề mỗi nhóm: chấm xanh = có, xám = gồm trong gói / theo khách sạn, vàng = chương trình cần mà chưa có — bấm chấm vàng để đánh dấu không cần. Phím F: toàn màn hình.</InfoTip>
+      <InfoTip>Tick để chọn dịch vụ. Ô Ngày gõ 1-3, 5 hoặc chọn trong danh sách. Ô viền vàng là số đã sửa tay, xoá trống để về số tự tính / giá danh mục. Chip vàng là ngày còn thiếu, bấm nếu không cần. Phím F phóng to.</InfoTip>
       {booking && (
         <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", booking.sentLabel ? "bg-amber-100 text-amber-900" : "bg-muted text-muted-foreground")}>
           {booking.sentLabel ? `${booking.sentLabel}${booking.counts ? ` · ${booking.counts.added + booking.counts.changed + booking.counts.removed} thay đổi chưa gửi` : ""}` : "Chưa gửi điều hành"}
@@ -1064,18 +1091,35 @@ const swap = (p: Product) => r.lines.forEach((x) => onSwap(x.key, p));
 
   const sum = summary;
   const bk = booking;
+  /** Điện thoại: thanh đáy 1 dòng (giá / khách · lãi), chạm để mở thêm */
+  const [footOpen, setFootOpen] = useState(false);
+  const fold = footOpen ? undefined : "max-sm:hidden";
+  const stat = (label: string, value: React.ReactNode, sub?: React.ReactNode, o: { title?: string; cls?: string } = {}) => (
+    <span title={o.title} className={o.cls}>
+      <span className="block text-[10px] uppercase opacity-70">{label}</span>
+      <b className="tabular-nums">{value}</b>{sub && <span className="ml-1 text-xs tabular-nums opacity-80">{sub}</span>}
+    </span>
+  );
+  const usd = (v: number) => `USD ${v.toLocaleString("en-US")}`;
+  /** Lãi: đỏ khi lỗ, vàng khi % lãi land dưới mức tối thiểu của cỡ đoàn */
+  const profitCls = !sum ? undefined : sum.profit < 0 ? "rounded bg-destructive px-1 text-white" : sum.marginLand < sum.minMargin ? "text-amber-300" : undefined;
+  const pctText = sum?.marginPct == null ? "–" : `${sum.marginPct.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`;
   const footerBar = sum && (
-    <div className={cn("flex flex-wrap items-center gap-x-6 gap-y-1 bg-primary px-4 py-2 text-primary-foreground", !full && "sticky bottom-0 z-20 rounded-b-xl")}>
+    <div className={cn("flex flex-wrap items-center gap-x-6 gap-y-1 bg-primary px-4 py-2 text-primary-foreground max-sm:gap-x-4 max-sm:px-3", !full && "sticky bottom-0 z-20 rounded-b-xl")}>
+      {!sum.fromPrices && (
+        <button type="button" onClick={() => setFootOpen(!footOpen)} aria-expanded={footOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left sm:hidden">
+          {footOpen ? <ChevronDown className="size-4 shrink-0" /> : <ChevronUp className="size-4 shrink-0" />}
+          <span className="truncate"><b className="tabular-nums">{sum.price.perPax}</b><span className="text-xs opacity-80 max-[430px]:hidden"> / khách</span> · lãi <b className={cn("tabular-nums", profitCls)}>{pctText}</b></span>
+        </button>
+      )}
       {bk && bk.soldUsd > 0 && (
         <>
-          <span><span className="block text-[10px] uppercase opacity-70">Giá đã chốt</span><b className="tabular-nums">USD {bk.soldUsd.toLocaleString("en-US")}</b></span>
-          <span><span className="block text-[10px] uppercase opacity-70">Giá hiện tại</span><b className="tabular-nums">USD {bk.curUsd.toLocaleString("en-US")}</b>
-            {bk.curUsd !== bk.soldUsd && <span className={cn("ml-1 text-xs font-semibold", bk.curUsd > bk.soldUsd ? "text-amber-300" : "text-emerald-300")}>{bk.curUsd > bk.soldUsd ? "+" : ""}{(bk.curUsd - bk.soldUsd).toLocaleString("en-US")}</span>}</span>
-          {bk.costDelta !== undefined && bk.costDelta !== 0 && <span><span className="block text-[10px] uppercase opacity-70">Chênh vốn</span><b className="tabular-nums">{bk.costDelta > 0 ? "+" : ""}{money(bk.costDelta)}</b></span>}
+          {stat("Đã chốt / khách", usd(bk.soldUsd), undefined, { cls: fold })}
+          {stat("Hiện tại / khách", usd(bk.curUsd), bk.curUsd !== bk.soldUsd && <span className={cn("font-semibold", bk.curUsd > bk.soldUsd ? "text-amber-300" : "text-emerald-300")}>{bk.curUsd > bk.soldUsd ? "+" : ""}{(bk.curUsd - bk.soldUsd).toLocaleString("en-US")}</span>, { cls: fold })}
         </>
       )}
       {bk?.counts && (
-        <span>
+        <span className={fold}>
           <span className="block text-[10px] uppercase opacity-70">Thay đổi</span>
           <span className="flex gap-1 text-[11px] font-semibold">
             {bk.counts.changed > 0 && <span className="rounded-full bg-amber-300 px-2 text-amber-950">{bk.counts.changed} cần đổi</span>}
@@ -1085,47 +1129,35 @@ const swap = (p: Product) => r.lines.forEach((x) => onSwap(x.key, p));
           </span>
         </span>
       )}
-      {sum.fromPrices && (
-        <span>
-          <span className="block text-[10px] uppercase opacity-70">Giá từ (USD / khách){sum.fromMargin !== undefined ? ` · lãi ${sum.fromMargin}%` : ""}</span>
-          <b className="tabular-nums">{sum.fromPrices.map((t, i) => <span key={t.pax}>{i > 0 && " · "}{t.pax} khách <span className="text-amber-300">{t.usd.toLocaleString("en-US")}</span></span>)}</b>
-        </span>
+      {sum.fromPrices ? stat("Giá từ (USD / khách)", sum.fromPrices.map((t, i) => <span key={t.pax}>{i > 0 && " · "}{t.pax} khách <span className="text-amber-300">{t.usd.toLocaleString("en-US")}</span></span>)) : (
+        <>
+          {stat(`Tổng vốn · ${sum.pax} khách`, money(sum.cost), !!bk?.costDelta && `(${bk.costDelta > 0 ? "+" : "−"}${money(Math.abs(bk.costDelta))} so bản chính)`, { cls: fold })}
+          {stat("Tổng bán", sum.price.total, sum.price.totalVnd, { cls: fold })}
+          {stat("Lãi", <span className={profitCls}>{money(sum.profit)} · {pctText}</span>, undefined, { cls: fold, title: `Lãi trên giá bán. Lãi land đặt ${sum.marginLand}%${markupText(sum.marginLand) ? ` (= ${markupText(sum.marginLand)} vốn)` : ""}, mức chuẩn đoàn ${sum.pax} khách ${sum.minMargin}%` })}
+          {!bk?.soldUsd && stat("Giá / khách", sum.price.perPax, sum.parts ?? sum.price.perPaxVnd, { cls: "max-sm:hidden", title: sum.price.perPaxVnd })}
+        </>
       )}
-      {!bk && !sum.fromPrices && <span><span className="block text-[10px] uppercase opacity-70">Tổng vốn · {sum.pax} khách</span><b className="tabular-nums">{money(sum.cost)}</b></span>}
-      {!sum.fromPrices && <><span title={`Giá / khách cả vé máy bay: USD ${sum.perPaxUsd.toLocaleString("en-US")} · ${money(sum.perPax)}đ`}><span className="flex flex-wrap gap-x-5 gap-y-1">
-          {priceParts(sum).map(([label, v]) => <span key={label}><span className="block text-[10px] uppercase opacity-70">{label}</span><b className="tabular-nums">USD {Math.round(v).toLocaleString("en-US")}</b></span>)}
-        </span></span>
-      <span title={sum.marginPct === null ? undefined : `Lãi thực tế trên giá bán: ${sum.marginPct.toFixed(1)}%`}>
-        <span className="block text-[10px] uppercase opacity-70">Lãi land</span>
-        <b className={cn("tabular-nums", sum.marginLand < sum.minMargin && "text-amber-300")}>{sum.marginLand}%</b>
-        {markupText(sum.marginLand) && <span className="ml-1 text-xs opacity-80">= {markupText(sum.marginLand)} vốn</span>}
-        {settings && <button type="button" aria-label="Sửa % lãi" onClick={() => setSetOpen(true)} className="ml-1 text-xs opacity-70 hover:opacity-100">✎</button>}
-      </span></>}
       {tiers && (
-        <button type="button" onClick={() => setPanel(panel === "tiers" ? null : "tiers")} aria-expanded={panel === "tiers"} className={cn("rounded-md border border-white/30 px-2.5 py-1 text-left hover:bg-white/10", panel === "tiers" && "bg-white/15")}>
+        <button type="button" onClick={() => setPanel(panel === "tiers" ? null : "tiers")} aria-expanded={panel === "tiers"} className={cn("rounded-md border border-white/30 px-2.5 py-1 text-left hover:bg-white/10", panel === "tiers" && "bg-white/15", !sum.fromPrices && fold)}>
           <span className="block text-[10px] uppercase opacity-70">{sum.fromPrices ? "Cỡ nhóm" : "Theo cỡ nhóm"} {panel === "tiers" ? "▾" : "▴"}</span>
           <b className="tabular-nums">
-            {sum.fromPrices ? "bảng giá từ" : sum.tiers.length === 0 ? "+ thêm cỡ nhóm" : full ? (
-              <>
-                {sum.tiers.map((t, i) => <span key={t.pax}>{i > 0 && " · "}{t.pax} khách <span className="text-amber-300">{t.usd.toLocaleString("en-US")}</span></span>)}
-                {sum.tiers.some((t) => t.manual) && <span className="ml-1.5 rounded bg-amber-300 px-1 text-[10px] font-semibold text-amber-950">{sum.tiers.filter((t) => t.manual).length} sửa tay</span>}
-              </>
-            ) : sum.tiers.map((t) => `${t.pax} · ${t.usd.toLocaleString("en-US")}`).join(" · ")}
+            {sum.fromPrices ? "bảng giá từ" : sum.tiers.length === 0 ? "+ thêm cỡ nhóm" : sum.tiers.map((t, i) => <span key={t.pax}>{i > 0 && " · "}{t.pax} khách <span className="text-amber-300">{t.usd ? t.usd.toLocaleString("en-US") : "thiếu giá"}</span></span>)}
+            {sum.tiers.some((t) => t.manual) && <span className="ml-1.5 rounded bg-amber-300 px-1 text-[10px] font-semibold text-amber-950">{sum.tiers.filter((t) => t.manual).length} sửa tay</span>}
           </b>
         </button>
       )}
-      <span className="flex-1" />
+      <span className="flex-1 max-sm:hidden" />
       {sum.warnings.length > 0 && (
-        <button type="button" onClick={() => setPanel(panel === "warn" ? null : "warn")} aria-expanded={panel === "warn"} className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-sm hover:bg-white/25">
-          <AlertTriangle className="size-3.5" /> {sum.warnings.length} cảnh báo
+        <button type="button" onClick={() => setPanel(panel === "warn" ? null : "warn")} aria-expanded={panel === "warn"} aria-label={`${sum.warnings.length} cảnh báo`} className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-sm hover:bg-white/25 max-sm:px-2">
+          <AlertTriangle className="size-3.5" /> {sum.warnings.length}<span className="max-sm:hidden"> cảnh báo</span>
         </button>
       )}
       {gaps.length > 0 ? (
-        <button type="button" onClick={jumpGap} className="max-w-md truncate rounded-full bg-amber-300 px-3 py-1 text-sm font-semibold text-amber-950 hover:bg-amber-200" title={gapSummary(gaps)}>
-          {gaps.length} chỗ thiếu · {gapSummary(gaps.slice(0, 1))}
+        <button type="button" onClick={jumpGap} className="max-w-md truncate rounded-full bg-amber-300 px-3 py-1 text-sm font-semibold text-amber-950 hover:bg-amber-200 max-sm:px-2" title={gapSummary(gaps)}>
+          {gaps.length} <span className="sm:hidden">thiếu</span><span className="max-sm:hidden">chỗ thiếu · {gapSummary(gaps.slice(0, 1))}</span>
         </button>
       ) : (
-        <span className="rounded-full bg-white/15 px-3 py-1 text-sm">{lines.length ? "Đủ dịch vụ" : "Chưa có dịch vụ"}</span>
+        <span className={cn("rounded-full bg-white/15 px-3 py-1 text-sm", fold)}>{lines.length ? "Đủ dịch vụ" : "Chưa có dịch vụ"}</span>
       )}
       {bk?.onPush && bk.counts && bk.counts.added + bk.counts.changed + bk.counts.removed > 0 && (
         <Button size="sm" disabled={bk.pushing} className="bg-amber-300 font-semibold text-amber-950 hover:bg-amber-200" onClick={bk.onPush}><Send /> Gửi điều hành</Button>
@@ -1138,7 +1170,7 @@ const swap = (p: Product) => r.lines.forEach((x) => onSwap(x.key, p));
     <div className={cn("border-t bg-card px-3 py-3 shadow-[0_-8px_24px_rgba(0,0,0,0.08)]", full ? "max-h-[45vh] overflow-auto" : "sticky bottom-14 z-20")}>
       {panel === "tiers" ? tiers : (
         <ul className="space-y-1.5">
-          {sum?.warnings.map((w) => <li key={w} className="flex gap-1.5 rounded-md bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-100"><AlertTriangle className="mt-0.5 size-3.5 shrink-0" />{w}</li>)}
+          {sum?.warnings.map((w) => <li key={warnText(w)} className="flex gap-1.5 rounded-md bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-100"><AlertTriangle className="mt-0.5 size-3.5 shrink-0" /><WarnBody w={w} /></li>)}
         </ul>
       )}
     </div>
@@ -1165,13 +1197,6 @@ const swap = (p: Product) => r.lines.forEach((x) => onSwap(x.key, p));
       {footerBar}
     </div>
   );
-}
-
-/** Giá / khách tách theo phần khách thấy trên chương trình; chỉ có land thì 1 ô như cũ */
-function priceParts(s: GridSummary): [string, number][] {
-  if (!(s.overseasUsd > 0) && !(s.flightUsd > 0)) return [["Land / khách", s.landUsd]];
-  const parts: [string, number][] = [["Land VN", s.landUsd - s.overseasUsd], ["Tour nước ngoài", s.overseasUsd], ["Vé máy bay", s.flightUsd]];
-  return [...parts.filter(([, v]) => v > 0), ["Tổng / khách", s.perPaxUsd]];
 }
 
 /** "20,5%": % cộng trên vốn (cách tính của sheet) ứng với % lãi trên giá bán */
@@ -1204,14 +1229,106 @@ const COL_SECTIONS: SectionCols[] = [
   { ...secOf("flight"), qty: "Số khách" },
   { ...secOf("overseas"), qty: "Số lượng" },
 ];
+/** Đơn vị của ô Số lượng: dịch vụ giá / ngày thì số lượng là guide, xe hoặc khách (số ngày ở cột riêng) */
+const qtyUnit = (l: Line) => (l.unit === "DAY" ? (l.category === "GUIDE" ? "guide" : l.category === "TRANSPORT" ? "xe" : "khách") : unitShort(l));
 /** Đơn vị ghi cạnh số lượng khi tiêu đề cột chưa nói đủ */
-const unitTag = (col: SectionCols, l: Line) => (["ticket", "misc", "flight", "overseas"].includes(col.key) || (col.key === "transport" && l.unit !== "VEHICLE_TRIP") || (col.type && col.mid === "Số đêm" && l.unit !== "ROOM_NIGHT") ? (l.unit === "DAY" ? "khách" : unitShort(l)) : "");
+const unitTag = (col: SectionCols, l: Line) => (["ticket", "misc", "flight", "overseas"].includes(col.key) || (col.key === "transport" && l.unit !== "VEHICLE_TRIP") || (col.type && col.mid === "Số đêm" && l.unit !== "ROOM_NIGHT") ? qtyUnit(l) : "");
 
 const CELL = "h-7 rounded-md border bg-transparent px-1 text-right tabular-nums disabled:opacity-70";
 const CELL_MAN = "border-amber-500 bg-amber-50 dark:bg-amber-500/10";
+const NOTE = "block text-[10px] font-medium text-amber-700 dark:text-amber-300";
+
+/**
+ * Điện thoại: mỗi hàng của bảng thành 1 thẻ — tên + thành tiền ở trên, ngày và số đêm × số lượng × đơn giá ở dưới (không phải kéo ngang).
+ * Từ 640px là bảng như thường.
+ */
+const M_ROW = "max-sm:grid max-sm:grid-cols-[1.75rem_repeat(3,minmax(0,1fr))] max-sm:gap-x-2 max-sm:border-b max-sm:px-3 max-sm:py-2 max-sm:[&>td]:border-0 max-sm:[&>td]:px-0 max-sm:[&>td]:py-1";
+const M_BLOCK = "max-sm:block max-sm:[&>td]:block";
+/** Nhãn cột hiện ngay trên ô khi ở dạng thẻ */
+const M_LABEL = "max-sm:text-left max-sm:before:block max-sm:before:text-[10px] max-sm:before:text-muted-foreground max-sm:before:content-[attr(data-label)]";
+
+type Patch = (p: RowPatch) => void;
+
+/**
+ * Ô đơn giá của 1 hay nhiều dòng đang cùng giá. Viền vàng = sales sửa tay (không đổi theo ngày / số khách);
+ * khác giá danh mục thì hiện giá danh mục kèm nút lấy lại. Tour mẫu luôn tính theo danh mục nên dịch vụ có giá danh mục chỉ xem.
+ */
+function PriceCell({ lines, label, editable, tourMode, catalogOf, onPatch, children }: {
+  lines: Line[]; label: string; editable: boolean; tourMode?: boolean; catalogOf: CostOf; onPatch: Patch; children?: React.ReactNode;
+}) {
+  const l = lines[0];
+  const cats = lines.map((x) => catalogOf(x));
+  const off = lines.some((x, i) => cats[i] !== undefined && cats[i] !== x.unitCost);
+  const manual = lines.some((x) => x.costManual);
+  if (!editable || (tourMode && cats.every((c) => c !== undefined))) return <>{l.unitCost ? money(l.unitCost) : "–"}</>;
+  const set = (v: number | null) => onPatch((x) => { const c = catalogOf(x); return v === null || v === c ? { unitCost: c ?? 0, costManual: false } : { unitCost: v, costManual: !!x.productId }; });
+  return (
+    <>
+      <span className="inline-flex items-center gap-0.5"><MoneyCell value={l.unitCost} onChange={set} label={label} manual={manual} />{children}</span>
+      {off && (
+        <span className={NOTE} title={manual ? "Giá đã sửa tay" : "Danh mục đã đổi giá sau khi soạn"}>
+          {manual ? "danh mục" : "danh mục nay"} {cats.every((c) => c === cats[0]) ? money(cats[0]!) : "theo ngày"} · <button type="button" className="underline underline-offset-2" onClick={() => set(null)}>dùng</button>
+        </span>
+      )}
+    </>
+  );
+}
+
+/** Ô số lượng: viền vàng = sửa tay, xoá trống để về số tự tính */
+function QtyCell({ l, ctx, editable, unit, onPatch }: { l: Line; ctx: AutoCtx; editable: boolean; unit?: string; onPatch: Patch }) {
+  const auto = autoQty(l, ctx).quantity;
+  return (
+    <>
+      <span className="inline-flex items-center justify-end gap-1">
+        <NumCell value={l.quantity} label={`Số lượng ${l.name}`} disabled={!editable} decimal max={10_000} manual={l.quantity !== auto} onChange={(v) => onPatch({ quantity: v ?? auto })} />
+        {unit && <span className="text-[10px] text-muted-foreground">{unit}</span>}
+      </span>
+      {l.quantity !== auto ? <span className={NOTE} title="Đã sửa tay, không đổi theo số khách. Xoá trống ô để về số tự tính.">tự tính {auto.toLocaleString("vi-VN")}</span>
+        : isNightly(l) && l.quantity % 1 !== 0 && <span className="block text-[10px] text-muted-foreground" title="Đoàn lẻ: giá mỗi khách tính ở ghép đôi. Nửa phòng còn lại thu bằng phụ thu phòng đơn.">đoàn lẻ</span>}
+    </>
+  );
+}
+
+/** Các ngày khác giá / khác số lượng: xem và sửa từng ngày, hoặc đặt một giá cho mọi ngày */
+function ByDayCell({ row, text, editable, tourMode, ctx, dm, nDays, catalogOf, onPatch, onPatchLine }: {
+  row: GridRow<Line>; text: string; editable: boolean; tourMode?: boolean; ctx: AutoCtx; dm: (d: number) => string; nDays: number; catalogOf: CostOf; onPatch: Patch; onPatchLine: (l: Line, p: RowPatch) => void;
+}) {
+  const name = row.lines[0].name;
+  const nightly = isNightly(row.lines[0]);
+  const at = (l: Line) => { const ds = lineDays(l, nDays); return ds.length ? { no: rangeText(ds), date: [dm(ds[0]), ds.length > 1 ? dm(ds.at(-1)!) : ""].filter(Boolean).join(" – ") } : { no: "Cả tour", date: "" }; };
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button type="button" aria-label={`Giá và số lượng từng ngày ${name}`} className="inline-flex min-h-7 items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-right text-xs leading-tight font-medium hover:bg-muted">{text}<ChevronDown className="size-3.5 shrink-0 opacity-60" /></button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-[26rem] max-w-[calc(100vw-2rem)] p-3 text-sm">
+        <div className="mb-2 font-medium">{name}</div>
+        <table className="w-full tabular-nums">
+          <thead className="text-xs text-muted-foreground"><tr><th className="pb-1 text-left font-medium">{nightly ? "Đêm" : "Ngày"}</th><th className="pb-1 text-right font-medium">Số lượng</th><th className="pb-1 text-right font-medium">Đơn giá</th><th className="pb-1 text-right font-medium">Thành tiền</th></tr></thead>
+          <tbody>
+            {row.lines.map((l) => (
+              <tr key={l.key} className="border-t align-top">
+                <td className="py-1.5">{at(l).no}<span className="block text-[11px] text-muted-foreground">{at(l).date}</span></td>
+                <td className="py-1.5 text-right"><QtyCell l={l} ctx={ctx} editable={editable} onPatch={(p) => onPatchLine(l, p)} /></td>
+                <td className="py-1.5 text-right"><PriceCell lines={[l]} label={`Giá vốn ${name} ngày ${at(l).no}`} editable={editable} tourMode={tourMode} catalogOf={catalogOf} onPatch={(p) => onPatchLine(l, p)} /></td>
+                <td className="py-1.5 text-right font-medium">{money(lineAmount(l))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {editable && !tourMode && (
+          <div className="mt-2 flex items-center justify-between gap-2 border-t pt-2 text-xs">
+            <span>Một giá cho mọi {nightly ? "đêm" : "ngày"}</span>
+            <MoneyCell value={0} label={`Một giá cho mọi ngày ${name}`} onChange={(v) => { if (v) onPatch((x) => ({ unitCost: v, costManual: !!x.productId && v !== catalogOf(x) })); }} />
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 function ChosenRow({
-  catalogCost, priceOf, note, col, group: g, onCount, onGroup,
+  catalogCost, priceOf, catalogOf, dm, nDays, tourMode, onPatchLine, note, col, group: g, onCount, onGroup,
   row, productsById, editable, ctx, label, combo, ops, onPatch, onSwap, onRemove, need, change, days, warn, autoTag, dates,
 }: {
   col: SectionCols;
@@ -1244,16 +1361,21 @@ function ChosenRow({
   ops?: OpsTag;
   /** Đêm thành phố này chưa có chỗ ngủ */
   need?: number[];
-  onPatch: (p: RowPatch) => void;
+  onPatch: Patch;
+  onPatchLine: (l: Line, p: RowPatch) => void;
   onSwap: (p: Product) => void;
   catalogCost?: CatalogCostCtx;
+  catalogOf: CostOf;
+  /** "18/02" của ngày thứ n */
+  dm: (d: number) => string;
+  nDays: number;
+  tourMode?: boolean;
   priceOf?: (p: Pick<Product, "id" | "unit">, dayNo: number | null | undefined, nights?: number) => number | undefined;
 }) {
   const l = row.lines[0];
   const p = l.productId ? productsById.get(l.productId) : undefined;
   const amount = row.lines.reduce((t, x) => t + lineAmount(x), 0);
   const same = <K extends keyof QuoteLine>(k: K) => row.lines.every((x) => x[k] === l[k]);
-  const auto = autoQty(l, ctx).quantity;
   const nightly = isNightly(l);
   const price = (x: Product) => priceOf?.(x, l.dayNo, nightly ? l.times : undefined);
   const caption = captionOf(p).split(" · ").filter((x) => x && !/^\d+ chỗ$/.test(x)).join(" · ");
@@ -1285,10 +1407,15 @@ function ChosenRow({
   // Các đêm có giá khác nhau (cuối tuần, giao mùa) → đơn giá là bình quân / đêm
   const nights = nightly && p && priceOf && l.dayNo ? Array.from({ length: Math.max(1, Math.round(l.times || 1)) }, (_, i) => priceOf(p, l.dayNo! + i)) : [];
   const mixed = same("unitCost") && nights.length > 1 && nights.some((c) => c !== nights[0]) && l.unitCost === priceOf?.(p!, l.dayNo, l.times);
+  /** Xe theo km: giá danh mục × km / km định mức; giá sửa tay đổi theo cùng tỉ lệ */
+  const setKm = (km: number) => onPatch((x) => { const c = x.costManual ? undefined : catalogOf({ ...x, km }); return c === undefined ? withKm(x, km, p?.km) : { km, unitCost: c }; });
+  /** "800.000–1.200.000" khi các ngày khác nhau */
+  const range = (k: "unitCost" | "quantity") => { const v = row.lines.map((x) => x[k]); return [Math.min(...v), Math.max(...v)].map((x) => x.toLocaleString("vi-VN")).join("–"); };
+  const byDay = (text: string) => <ByDayCell row={row} text={text} editable={editable} tourMode={tourMode} ctx={ctx} dm={dm} nDays={nDays} catalogOf={catalogOf} onPatch={onPatch} onPatchLine={onPatchLine} />;
   return (
-    <tr data-row={l.rowId}>
-      <td className="border-b py-2 pl-3 text-center align-top"><input type="checkbox" checked disabled={!editable} onChange={onRemove} aria-label={`Bỏ ${l.name || "dòng"}`} className={cn("size-4", label ? "mt-5" : "mt-1")} /></td>
-      <td colSpan={col.type ? 1 : 2} className="border-b py-2 pr-3 pl-1 align-top">
+    <tr data-row={l.rowId} className={M_ROW}>
+      <td className="border-b py-2 pl-3 text-center align-top max-sm:text-left"><input type="checkbox" checked disabled={!editable} onChange={onRemove} aria-label={`Bỏ ${l.name || "dòng"}`} className={cn("size-4", label ? "mt-5" : "mt-1")} /></td>
+      <td colSpan={col.type ? 1 : 2} className="border-b py-2 pr-3 pl-1 align-top max-sm:col-span-2">
         {label && <span className="block text-xs text-muted-foreground">{label}</span>}
         <div className="flex items-start gap-1.5">
           <div className="min-w-0 flex-1">
@@ -1308,8 +1435,8 @@ function ChosenRow({
         </div>
         {caption && <span className="block truncate text-[11px] text-muted-foreground" title={caption}>{caption}</span>}
       </td>
-      {col.type && <td className={cn("border-b py-2 pr-3 align-top", label && "pt-6")}>{type}</td>}
-      <td className="border-b py-2 pr-2 align-top">
+      {col.type && <td data-label={col.type} className={cn("border-b py-2 pr-3 align-top max-sm:order-1 max-sm:col-span-3 max-sm:col-start-2", M_LABEL, label && "pt-6")}>{type}</td>}
+      <td data-label="Ngày" className={cn("border-b py-2 pr-2 align-top max-sm:order-2 max-sm:col-span-3 max-sm:col-start-2", M_LABEL)}>
         {days}
         <span className="mt-0.5 block text-[11px] text-muted-foreground">
           {!row.whole && (!col.mid || col.mid === "Km") && <b className="font-semibold text-foreground tabular-nums">× {row.days.length} {nightly ? "đêm" : "ngày"}</b>}
@@ -1319,11 +1446,11 @@ function ChosenRow({
         {warn && <span className="block text-[11px] font-medium text-amber-700 dark:text-amber-300">{warn}</span>}
         {need && need.length > 0 && <span className="block text-[11px] font-medium text-amber-700 dark:text-amber-300">đêm {need.join(", ")} chưa có chỗ ngủ</span>}
       </td>
-      <td className="border-b py-2 pr-2 text-right align-top tabular-nums">
+      <td data-label={col.mid ?? ""} className={cn("border-b py-2 pr-2 text-right align-top tabular-nums max-sm:order-3 max-sm:col-start-2", M_LABEL)}>
         {col.mid === "Km" ? (p?.km && same("km") ? (
           <>
-            <NumCell value={l.km ?? p.km} label={`Số km ${l.name}`} disabled={!editable} max={20_000} manual={!!l.km && l.km !== p.km} onChange={(km) => onPatch((x) => withKm(x, km ?? p.km!, p.km))} className="w-16" />
-            {!!l.km && l.km !== p.km && <button type="button" disabled={!editable} className="block w-full text-right text-[10px] font-medium text-amber-700 underline-offset-2 hover:underline dark:text-amber-300" onClick={() => onPatch((x) => withKm(x, p.km!, p.km))}>gốc {p.km.toLocaleString("vi-VN")}</button>}
+            <NumCell value={l.km ?? p.km} label={`Số km ${l.name}`} disabled={!editable} max={20_000} manual={!!l.km && l.km !== p.km} onChange={(km) => setKm(km ?? p.km!)} className="w-16" />
+            {!!l.km && l.km !== p.km && <button type="button" disabled={!editable} className="block w-full text-right text-[10px] font-medium text-amber-700 underline-offset-2 hover:underline dark:text-amber-300" onClick={() => setKm(p.km!)}>gốc {p.km.toLocaleString("vi-VN")}</button>}
           </>
         ) : null) : col.mid && (row.days.length > 0 || row.whole) ? (
           trip && row.lines.length * (l.times || 1) > 1 ? (
@@ -1331,23 +1458,15 @@ function ChosenRow({
               <span className="block text-[10px] font-medium text-amber-700 dark:text-amber-300">tính {row.lines.length * (l.times || 1)} chuyến{editable && <> · <button type="button" className="underline underline-offset-2" onClick={() => onCount(1)}>1 chuyến</button></>}</span>
             </span>
           ) : trip ? <span className="block pt-1 pr-1.5 text-sm tabular-nums" title="Giá tàu là giá trọn chuyến — số đêm theo tên cabin, không nhân giá">{trip}</span>
-          : <NumCell value={count} label={`${col.mid} ${l.name}`} disabled={!editable} max={60} onChange={(v) => { if (v) onCount(v); }} />
+          : <NumCell value={count} label={`${col.mid} ${l.name}`} disabled={!editable} decimal={row.whole} max={["WATER", "TIPS", "GUIDE"].includes(l.category) ? nDays : 60} onChange={(v) => { if (v) onCount(v); }} />
         ) : null}
       </td>
-      <td className="border-b py-2 pr-2 text-right align-top tabular-nums">
-        {same("quantity") ? (
-          <span className="inline-flex items-center justify-end gap-1">
-            <NumCell value={l.quantity} label={`Số lượng ${l.name}`} disabled={!editable} decimal max={10_000} manual={l.quantity !== auto} onChange={(v) => onPatch({ quantity: v ?? auto })} />
-            {unitTag(col, l) && <span className="text-[10px] text-muted-foreground">{unitTag(col, l)}</span>}
-          </span>
-        ) : "…"}
-        {l.quantity !== auto ? <span className="block text-[10px] text-amber-700 dark:text-amber-300" title="Đã sửa tay, không đổi theo số khách. Xoá trống ô để về số tự tính.">tự tính {auto.toLocaleString("vi-VN")}</span>
-          : nightly && l.quantity % 1 !== 0 && <span className="block text-[10px] text-muted-foreground" title="Đoàn lẻ: giá mỗi khách tính ở ghép đôi. Nửa phòng còn lại thu bằng phụ thu phòng đơn.">đoàn lẻ</span>}
+      <td data-label={col.qty} className={cn("border-b py-2 pr-2 text-right align-top tabular-nums max-sm:order-4 max-sm:col-start-3", M_LABEL)}>
+        {same("quantity") ? <QtyCell l={l} ctx={ctx} editable={editable} unit={unitTag(col, l)} onPatch={onPatch} /> : byDay(range("quantity"))}
       </td>
-      <td className="border-b py-2 pr-1 text-right align-top tabular-nums">
-        {editable && same("unitCost") ? (
-          <span className="inline-flex items-center gap-0.5">
-            <MoneyCell value={l.unitCost} onChange={(v) => onPatch({ unitCost: v })} label={`Giá vốn ${l.name}`} />
+      <td data-label="Đơn giá" className={cn("border-b py-2 pr-1 text-right align-top tabular-nums max-sm:order-5 max-sm:col-start-4", M_LABEL)}>
+        {same("unitCost") ? (
+          <PriceCell lines={row.lines} label={`Giá vốn ${l.name}`} editable={editable} tourMode={tourMode} catalogOf={catalogOf} onPatch={onPatch}>
             {catalogCost && p && !p.transportRouteId && !mixed && catalogCost.canEdit(p) && (
               <CatalogCostButton
                 product={p}
@@ -1355,15 +1474,16 @@ function ChosenRow({
                 pax={catalogCost.pax}
                 catalog={priceOf?.(p, l.dayNo)}
                 value={l.unitCost}
-                onApply={(v) => onPatch({ unitCost: v })}
+                onApply={(v, saved) => onPatch((x) => ({ unitCost: v, costManual: !saved && v !== catalogOf(x) }))}
               />
             )}
-          </span>
-        ) : same("unitCost") ? money(l.unitCost) : <span className="text-xs text-muted-foreground">theo ngày</span>}
-        {note && <span className="block text-[10px] font-medium text-amber-700 dark:text-amber-300">{[note.noTet && "chưa có giá Tết", note.oldYear && `giá ${note.oldYear}`].filter(Boolean).join(" · ")}</span>}
+          </PriceCell>
+        ) : byDay(range("unitCost"))}
+        {note && <span className={NOTE}>{[note.noTet && "chưa có giá Tết", note.oldYear && `giá ${note.oldYear}`, note.tariff && "giá nhà xe", note.noVat && "chưa VAT"].filter(Boolean).join(" · ")}</span>}
+        {note?.holiday && <span className={NOTE} title={`${note.holiday.name}: nhà xe cộng ${note.holiday.pct}%, giá định mức chưa cộng`}>lễ, nhà xe +{note.holiday.pct}%{editable && <> · <button type="button" className="underline underline-offset-2" onClick={() => onPatch((x) => holidayPatch(x, note.holiday!.pct))}>cộng</button></>}</span>}
         {mixed && <span className="block text-[10px] text-muted-foreground" title={nights.map((c, i) => `Đêm ${l.dayNo! + i}: ${c === undefined ? "chưa có giá" : money(c)}`).join("\n")}>bình quân {nights.length} đêm</span>}
       </td>
-      <td className="border-b py-2 pr-3 text-right align-top font-medium tabular-nums">{money(amount)}</td>
+      <td className="border-b py-2 pr-3 text-right align-top font-medium tabular-nums max-sm:col-start-4 max-sm:row-start-1">{money(amount)}</td>
     </tr>
   );
 }
@@ -1438,14 +1558,15 @@ function CatalogCostButton({ product, date, pax, catalog, value, onApply }: {
   /** Giá danh mục đang áp dụng (theo bộ nhớ của màn soạn) */
   catalog?: number;
   value: number;
-  onApply: (v: number) => void;
+  /** saved = đã ghi vào danh mục */
+  onApply: (v: number, saved?: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [pending, start] = useTransition();
-  const v = Number(text.replace(/[^\d]/g, "")) || 0;
+  const n = readNum(text, "VND"), bad = n === undefined ? NUM_ERROR.VND : n ? lowPrice(n) : undefined, v = bad ? 0 : n ?? 0;
   return (
-    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setText(String(value || catalog || "")); }}>
+    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setText(showNum(value || catalog, "VND")); }}>
       <PopoverTrigger asChild>
         <button type="button" aria-label={`Sửa giá danh mục ${product.name}`} title="Sửa giá danh mục" className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground">
           <Pencil className="size-3.5" />
@@ -1460,12 +1581,15 @@ function CatalogCostButton({ product, date, pax, catalog, value, onApply }: {
         </div>
         <input
           autoFocus
-          inputMode="numeric"
+          inputMode="decimal"
           aria-label="Giá vốn mới"
-          value={text ? Number(text.replace(/[^\d]/g, "") || 0).toLocaleString("vi-VN") : ""}
+          aria-invalid={!!bad || undefined}
+          value={text}
           onChange={(e) => setText(e.target.value)}
-          className="h-8 w-full rounded-md border bg-card px-2 text-right tabular-nums"
+          onBlur={() => { if (v) setText(showNum(v, "VND")); }}
+          className={cn("h-8 w-full rounded-md border bg-card px-2 text-right tabular-nums", bad && "border-destructive")}
         />
+        {bad && <p className="text-xs text-destructive">{bad}</p>}
         <div className="flex flex-col gap-1.5">
           <Button size="sm" variant="outline" disabled={!v} onClick={() => { onApply(v); setOpen(false); }}>Chỉ báo giá này</Button>
           <Button
@@ -1474,7 +1598,7 @@ function CatalogCostButton({ product, date, pax, catalog, value, onApply }: {
             onClick={() => start(async () => {
               const r = await setCatalogCostFromQuote({ productId: product.id, date: date!, pax: Math.max(1, pax), cost: v });
               if (r.error) return void toast.error(r.error);
-              onApply(v);
+              onApply(v, true);
               setOpen(false);
               toast.success("Đã lưu giá vào danh mục — báo giá khác không đổi");
             })}
@@ -1487,19 +1611,9 @@ function CatalogCostButton({ product, date, pax, catalog, value, onApply }: {
   );
 }
 
-function MoneyCell({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
-  const [text, setText] = useState<string | null>(null);
-  return (
-    <input
-      inputMode="numeric"
-      aria-label={label}
-      value={text ?? (value ? value.toLocaleString("vi-VN") : "")}
-      {...selectAllProps}
-      onChange={(e) => { setText(e.target.value); onChange(Number(e.target.value.replace(/[^\d]/g, "")) || 0); }}
-      onBlur={() => setText(null)}
-      className={cn("h-7 w-24 rounded-md border bg-transparent px-1 text-right", !value && "border-amber-500")}
-    />
-  );
+/** Ô tiền: áp dụng khi Enter / rời ô; xoá trống → null (về giá danh mục) */
+function MoneyCell({ value, onChange, label, manual }: { value: number; onChange: (v: number | null) => void; label: string; manual?: boolean }) {
+  return <CostCell value={value || null} label={label} clearable check={(v) => lowPrice(v)} placeholder="" onSave={onChange} className={cn("h-7 w-24 bg-transparent px-1 max-sm:w-full", manual ? CELL_MAN : !value && "border-amber-500")} />;
 }
 
 /** Ô chữ: giữ chữ đang gõ trong ô, áp dụng khi Enter / rời ô (tên dòng đổi giữa chừng có thể trùng dòng khác hoặc danh mục) */
@@ -1513,22 +1627,31 @@ function TextCell({ value, label, onCommit, autoFocus, missing }: { value: strin
   );
 }
 
-/** Ô số: áp dụng khi Enter / rời ô; xoá trống → null (về số tự tính / số gốc) */
+/**
+ * Ô số: áp dụng khi Enter / rời ô; xoá trống → null (về số tự tính / số gốc).
+ * Số không dùng được (quá mức, số lẻ ở ô đếm nguyên) → giữ số cũ và viền đỏ, không tự đoán ("2,5" không thành 25).
+ */
 function NumCell({ value, onChange, label, disabled, decimal, max, manual, className }: { value: number; onChange: (v: number | null) => void; label: string; disabled?: boolean; decimal?: boolean; max: number; manual?: boolean; className?: string }) {
   const [text, setText] = useState<string | null>(null);
+  const [bad, setBad] = useState<string | null>(null);
   const commit = () => {
     if (text !== null) {
-      const t = text.trim();
-      const v = decimal ? parseNumText(t) : Number(t.replace(/[^\d]/g, ""));
-      if (!t) onChange(null);
-      else if (v !== null && Number.isFinite(v) && v >= 0 && v <= max && v !== value) onChange(v);
+      const v = parseNumText(text);
+      const error = !text.trim() ? null : v === null ? "Không phải số" : v > max ? `Tối đa ${max.toLocaleString("vi-VN")}` : !decimal && v % 1 ? "Chỉ nhận số nguyên" : null;
+      setBad(error);
+      if (!text.trim()) onChange(null);
+      else if (!error && v !== value) onChange(v);
     }
     setText(null);
   };
   return (
-    <input inputMode={decimal ? "decimal" : "numeric"} aria-label={label} disabled={disabled} value={text ?? value.toLocaleString("vi-VN")}
-      {...selectAllProps} onChange={(e) => setText(e.target.value)} onBlur={commit}
-      onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setText(null); }} className={cn(CELL, "w-12", manual && CELL_MAN, className)} />
+    <>
+      <input inputMode={decimal ? "decimal" : "numeric"} aria-label={label} aria-invalid={!!bad || undefined} disabled={disabled} value={text ?? value.toLocaleString("vi-VN")}
+        {...selectAllProps} onChange={(e) => { setText(e.target.value); setBad(null); }} onBlur={commit}
+        onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setText(null); setBad(null); } }}
+        className={cn(CELL, "w-12", manual && CELL_MAN, bad && "border-destructive ring-1 ring-destructive/30", className)} />
+      {bad && <span role="alert" className="block text-[10px] font-medium text-destructive">{bad}</span>}
+    </>
   );
 }
 

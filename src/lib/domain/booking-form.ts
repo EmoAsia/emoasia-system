@@ -1,3 +1,4 @@
+import { diffDays } from "./dates";
 import type { ID, ISODate, OpsService, ServiceCategory } from "./types";
 
 /**
@@ -32,6 +33,9 @@ export interface FormVersion {
   version: number;
   items: FormSnap[];
   note?: string;
+  /** Số khách lúc gửi (bản trước db/0170 trống) */
+  adults?: number;
+  children?: number;
   fromQuoteId?: ID;
   sentAt: string;
   sentById?: ID;
@@ -128,7 +132,7 @@ const stripAuto = (n?: string) => (n ?? "").replace(/(^| · )Giá NCC [\d.,]+ US
  * Áp 1 bản đã gửi lên Phiếu điều tour (D24 — bảng "Phiếu điều tour khi nhận bản mới").
  * `prev` = bản gửi trước (nếu có): chỉ áp trường thực sự đổi giữa 2 bản, để không ghi đè chỉnh sửa riêng của điều hành.
  * Chưa có bản trước (gửi lần đầu): so thẳng với dòng phiếu (sinh lúc chốt), bỏ qua ghi chú giá NCC tự thêm.
- * `services` = dòng Phiếu điều tour của booking. Dòng có `paid` (đã trả tiền NCC) coi như đã đặt.
+ * `services` = dòng Phiếu điều tour của booking. Dòng có `paid` (đã trả tiền hoặc đang đề nghị thanh toán) coi như đã đặt.
  */
 export function planOpsSync(next: FormSnap[], prev: FormSnap[] | undefined, services: OpsService[], version: number, paid: Set<ID> = new Set()): OpsSyncPlan {
   const plan: OpsSyncPlan = { update: [], insert: [], remove: [], change: [], settled: [], cancel: [] };
@@ -178,9 +182,32 @@ export function formItemFromService(s: Pick<OpsService, FormField | "quoteLineId
   };
 }
 
+type RowKey = { category: string; description: string; date?: string };
+/**
+ * Ghép dòng mới ↔ dòng cũ cùng loại + tên: trùng ngày trước, còn lại ghép ngày gần nhất. Thêm / bớt một ngày giữa tour thì các dòng
+ * phía sau là "đổi ngày", không phải bỏ một loạt rồi thêm một loạt (điều hành sẽ mất NCC, giá, chỗ đã đặt).
+ */
+function matchRows<O extends RowKey>(old: O[], next: RowKey[]): (O | undefined)[] {
+  const name = (x: RowKey) => `${x.category}|${x.description.trim().toLowerCase()}`;
+  const used = new Set<O>();
+  const out: (O | undefined)[] = next.map((n) => {
+    const hit = old.find((x) => !used.has(x) && name(x) === name(n) && (x.date ?? "") === (n.date ?? ""));
+    if (hit) used.add(hit);
+    return hit;
+  });
+  const gap = (x: RowKey, n: RowKey) => (x.date && n.date ? Math.abs(diffDays(x.date, n.date)) : 9999);
+  const pairs = next.flatMap((n, i) => (out[i] ? [] : old.filter((x) => !used.has(x) && name(x) === name(n)).map((x) => ({ i, x, gap: gap(x, n) }))));
+  for (const p of pairs.sort((a, b) => a.gap - b.gap || a.i - b.i)) {
+    if (out[p.i] || used.has(p.x)) continue;
+    out[p.i] = p.x;
+    used.add(p.x);
+  }
+  return out;
+}
+
 /**
  * Đổi revision chính → Booking form cập nhật theo dịch vụ của revision mới:
- * dòng sinh từ báo giá cũ ghép với dòng mới cùng loại + tên + ngày (giữ id, đổi SL / chi tiết…), không ghép được → bỏ;
+ * dòng sinh từ báo giá cũ ghép với dòng mới (`matchRows`, giữ id, đổi ngày / SL / chi tiết…), không ghép được → bỏ;
  * dòng mới không ghép được → thêm. Dòng sales tự thêm (không từ báo giá) giữ nguyên.
  */
 export function planFormFromQuote(current: FormItem[], incoming: Omit<FormSnap, "id" | "sort">[]): {
@@ -189,26 +216,21 @@ export function planFormFromQuote(current: FormItem[], incoming: Omit<FormSnap, 
   remove: ID[];
 } {
   const live = current.filter((x) => !x.removed && x.quoteLineId);
-  const used = new Set<ID>();
-  const update: { id: ID; patch: Partial<FormValues> & { quoteLineId?: ID } }[] = [];
-  const add: Omit<FormSnap, "id" | "sort">[] = [];
-  const key = (x: { category: string; description: string; date?: string }) => `${x.category}|${x.description.trim().toLowerCase()}|${x.date ?? ""}`;
-  for (const n of incoming) {
-    const hit = live.find((x) => !used.has(x.id) && key(x) === key(n));
-    if (!hit) {
-      add.push(n);
-      continue;
-    }
-    used.add(hit.id);
-    const fields = changedFields(hit, n);
-    update.push({ id: hit.id, patch: { ...Object.fromEntries(fields.map((k) => [k, n[k]])), quoteLineId: n.quoteLineId } });
-  }
-  return { update, add, remove: live.filter((x) => !used.has(x.id)).map((x) => x.id) };
+  const hits = matchRows(live, incoming);
+  const used = new Set(hits);
+  return {
+    update: incoming.flatMap((n, i) => {
+      const hit = hits[i];
+      return hit ? [{ id: hit.id, patch: { ...Object.fromEntries(changedFields(hit, n).map((k) => [k, n[k]])), quoteLineId: n.quoteLineId } }] : [];
+    }),
+    add: incoming.filter((_, i) => !hits[i]),
+    remove: live.filter((x) => !used.has(x)).map((x) => x.id),
+  };
 }
 
 /**
  * Tính giá của booking: dịch vụ hiện tại (sinh từ báo giá) so với bản Booking form đã gửi điều hành gần nhất —
- * dòng nào mới, đổi, dòng gửi rồi giờ không còn (cần huỷ). Ghép như planFormFromQuote (loại + tên + ngày).
+ * dòng nào mới, đổi, dòng gửi rồi giờ không còn (cần huỷ). Ghép như planFormFromQuote.
  * Chưa gửi lần nào → null.
  */
 export function diffQuoteVsSent(sent: FormSnap[] | undefined, incoming: Omit<FormSnap, "id" | "sort">[]): {
@@ -217,14 +239,9 @@ export function diffQuoteVsSent(sent: FormSnap[] | undefined, incoming: Omit<For
   counts: { added: number; changed: number; removed: number };
 } | null {
   if (!sent) return null;
-  const key = (x: { category: string; description: string; date?: string }) => `${x.category}|${x.description.trim().toLowerCase()}|${x.date ?? ""}`;
-  const used = new Set<ID>();
-  const kinds = incoming.map((n) => {
-    const hit = sent.find((x) => !used.has(x.id) && key(x) === key(n));
-    if (!hit) return "NEW" as const;
-    used.add(hit.id);
-    return changedFields(hit, n).length ? ("CHANGED" as const) : ("SAME" as const);
-  });
-  const removed = sent.filter((x) => !used.has(x.id));
+  const hits = matchRows(sent, incoming);
+  const used = new Set(hits);
+  const kinds = incoming.map((n, i) => (!hits[i] ? ("NEW" as const) : changedFields(hits[i]!, n).length ? ("CHANGED" as const) : ("SAME" as const)));
+  const removed = sent.filter((x) => !used.has(x));
   return { kinds, removed, counts: { added: kinds.filter((k) => k === "NEW").length, changed: kinds.filter((k) => k === "CHANGED").length, removed: removed.length } };
 }

@@ -49,6 +49,10 @@ export const MESSAGE_VARS: { key: string; label: string }[] = [
   { key: "revision", label: "Số bản báo giá (RV)" },
 ];
 
+/** Mẫu tin chỉ dùng được khi đã có booking (số booking, tiền, đợt thanh toán; hoặc gợi ý cho giai đoạn sau chốt) */
+export const needsBooking = (t: Pick<MessageTemplate, "stage" | "body">): boolean =>
+  (!!t.stage && t.stage !== "LEAD" && t.stage !== "QUOTE") || /\{\{\s*(booking_no|total|paid|balance|next_due_amount|next_due_date)\s*\}\}/i.test(t.body);
+
 /** Tên gọi: bỏ danh xưng, lấy từ đầu tiên ("Ms. Alice Walker" → "Alice") */
 export function firstName(name: string): string {
   // Danh xưng có thể lặp: "Mr & Mrs Smith" → "Smith"
@@ -67,11 +71,14 @@ export interface MessageContext {
   code?: string;
   startDate?: string;
   endDate?: string;
-  pax?: number;
+  /** Số khách, có thể là khoảng "4–6" */
+  pax?: number | string;
   days?: number;
   /** Số tiền (VND) — booking tính bằng USD thì hiện USD theo tỷ giá của booking (db/0150) */
   total?: number;
+  /** Đã thu / còn phải thu quy theo tỷ giá booking (BookingFinance.credited / receivable) */
   paid?: number;
+  balance?: number;
   nextDue?: { amount: number; dueDate: string };
   currency?: "VND" | "USD";
   fxRate?: number;
@@ -83,7 +90,7 @@ export interface MessageContext {
 }
 
 export function messageVars(c: MessageContext): Record<string, string> {
-  const balance = c.total !== undefined ? c.total - (c.paid ?? 0) : undefined;
+  const balance = c.balance ?? (c.total !== undefined ? c.total - (c.paid ?? 0) : undefined);
   const vnd = (n: number) => customerMoney(n, c);
   return {
     first_name: firstName(c.customer),

@@ -146,6 +146,8 @@ export interface SupplierBankAccount {
   currency: "VND" | "USD";
   isDefault: boolean;
   note?: string;
+  /** Người nhập / đổi số gần nhất — không tự xác minh */
+  enteredById?: string;
   verifiedById?: string;
   verifiedAt?: string;
 }

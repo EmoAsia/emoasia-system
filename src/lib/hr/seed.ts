@@ -20,9 +20,7 @@ export async function seedHr(s: Sql) {
   const prev = new Date(Date.UTC(year, Number(cur.slice(5)) - 2, 1)).toISOString().slice(0, 7);
   const soon = (days: number) => new Date(Date.parse(`${today}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
   // Hoa hồng đọc từ booking mẫu; lấy trước khi mở transaction
-  await s.query(
-    "INSERT INTO app.kpi_approval (user_id, month) SELECT id, $1 FROM app.app_user WHERE active AND role IN ('SALES', 'SALES_MANAGER') ON CONFLICT DO NOTHING", [prev]);
-  const sales = await payrollSales(today, s.query);
+  const sales = await payrollSales(today);
 
   await s.tx(async (q) => {
     const holidays = new Set((await loadHolidays(q)).map((h) => h.date));

@@ -1,5 +1,5 @@
--- Nhân sự & lương (12/2026, docs/HR.md): ngày nghỉ việc, lương theo tháng hiệu lực, thử việc, thuế TNCN + bảo hiểm theo tham số có kỳ
--- hiệu lực, ngày lễ, từng khoản hoa hồng / KPI / ngày công đã trả ở kỳ lương nào (mỗi khoản trả đúng một lần, số đổi thì bù trừ kỳ sau).
+-- Nhân sự & lương (12/2026, docs/HR.md): ngày nghỉ việc, lương theo tháng hiệu lực, thử việc, cách tính thuế TNCN, ngày lễ,
+-- từng khoản hoa hồng / KPI / ngày công đã trả ở kỳ lương nào (mỗi khoản trả đúng một lần).
 -- Chỉ thêm cột / bảng, chạy lại được. hr_employee.base_salary / salary_rate / insurance_base / active không dùng nữa (giữ cột).
 
 -- ---------- Hồ sơ ----------
@@ -76,36 +76,6 @@ SELECT v.d::date, v.n FROM (VALUES
   ('2027-04-16', 'Giỗ Tổ Hùng Vương'), ('2027-04-30', 'Ngày Chiến thắng'), ('2027-05-01', 'Quốc tế Lao động'),
   ('2027-07-27', 'Ngày Thương binh – Liệt sĩ'), ('2027-09-02', 'Quốc khánh'), ('2027-09-03', 'Quốc khánh'), ('2027-11-24', 'Ngày Văn hoá Việt Nam')
 ) AS v(d, n) WHERE NOT EXISTS (SELECT 1 FROM "app"."hr_holiday");
-
--- ---------- Tham số thuế, bảo hiểm theo kỳ hiệu lực (nguồn: docs/HR.md) ----------
-CREATE TABLE IF NOT EXISTS "app"."hr_statutory" (
-  "from_month" TEXT NOT NULL,
-  "personal_deduction" DECIMAL(14,2) NOT NULL,
-  "dependent_deduction" DECIMAL(14,2) NOT NULL,
-  -- [[đến mức (null = không giới hạn), %], …] trên thu nhập tính thuế / tháng
-  "tax_brackets" JSONB NOT NULL,
-  -- Khấu trừ thẳng 10% khi mỗi lần trả từ mức này
-  "flat_tax_rate" DECIMAL(5,2) NOT NULL,
-  "flat_tax_from" DECIMAL(14,2) NOT NULL,
-  -- Lương tháng cao nhất tính BHXH, BHYT (20 × mức tham chiếu); BHTN: 20 × lương tối thiểu vùng
-  "insurance_cap" DECIMAL(14,2) NOT NULL,
-  "region_min_wage" DECIMAL(14,2) NOT NULL,
-  -- Tỷ lệ % người lao động / công ty đóng
-  "emp_social" DECIMAL(5,2) NOT NULL, "emp_health" DECIMAL(5,2) NOT NULL, "emp_unemployment" DECIMAL(5,2) NOT NULL,
-  "co_social" DECIMAL(5,2) NOT NULL, "co_health" DECIMAL(5,2) NOT NULL, "co_unemployment" DECIMAL(5,2) NOT NULL,
-  "union_fee" DECIMAL(5,2) NOT NULL,
-  "note" TEXT,
-  CONSTRAINT "hr_statutory_pkey" PRIMARY KEY ("from_month"),
-  CONSTRAINT "hr_statutory_month_chk" CHECK ("from_month" ~ '^\d{4}-(0[1-9]|1[0-2])$')
-);
-ALTER TABLE "app"."hr_statutory" ENABLE ROW LEVEL SECURITY;
-INSERT INTO "app"."hr_statutory"
-SELECT v.m, 15500000, 6200000, '[[10000000,5],[30000000,10],[60000000,20],[100000000,30],[null,35]]'::jsonb, 10, v.flat, v.cap, v.wage, 8, 1.5, 1, 17.5, 3, 1, 2, v.note
-FROM (VALUES
-  ('2026-01', 2000000, 46800000, 5310000, 'Luật 109/2025/QH15, NQ 110/2025/UBTVQH15, NĐ 293/2025/NĐ-CP (vùng I), lương cơ sở 2.340.000'),
-  ('2026-07', 5000000, 50600000, 5310000, 'NĐ 161/2026/NĐ-CP: lương cơ sở 2.530.000; NĐ 253/2026/NĐ-CP: khấu trừ 10% từ 5.000.000'),
-  ('2027-01', 5000000, 50600000, 5700000, 'NĐ 399/2026/NĐ-CP: lương tối thiểu vùng I 5.700.000')
-) AS v(m, flat, cap, wage, note) WHERE NOT EXISTS (SELECT 1 FROM "app"."hr_statutory");
 
 -- ---------- Phiếu lương ----------
 ALTER TABLE "app"."hr_payslip"

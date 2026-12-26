@@ -1,6 +1,7 @@
 import { CORS, exchangeCode, OAuthError, refreshTokens } from "@/lib/auth/oauth";
 import { audit } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
+import { notifyUsers } from "@/lib/data/trip-notify";
 
 /** Token endpoint (OAuth 2.1): đổi mã (PKCE) lấy token, làm mới token — docs/MCP.md */
 export const dynamic = "force-dynamic";
@@ -41,7 +42,8 @@ export async function POST(req: Request) {
       const r = await exchangeCode(q, {
         code: p.get("code") ?? undefined, clientId, clientSecret, redirectUri: p.get("redirect_uri") ?? undefined, codeVerifier: p.get("code_verifier") ?? undefined,
       });
-      await audit(r.userId, "mcp", r.tokenId, "oauth_connect", { clientId });
+      await audit(r.userId, "mcp", r.tokenId, "oauth_connect", { clientId, client: r.app });
+      await notifyUsers(q, [r.userId], undefined, `${r.app} vừa kết nối vào tài khoản của bạn. Không phải bạn thì thu hồi ở Kết nối AI`, "/ai-connect");
       return Response.json(r.tokens, { headers: NO_STORE });
     }
     if (grant === "refresh_token") {

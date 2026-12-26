@@ -31,5 +31,10 @@ export function bookingDocData(d: DB, b: Booking) {
   return { days: perDay, hotels, travellers, flights, owner, sales };
 }
 
+/** Phiếu guide có SĐT + hộ chiếu khách, xác nhận cuối có tên khách + mã đặt chỗ: xong tour thì link tự hết hạn */
+const LINK_DAYS = { guide: 7, voucher: 30 };
+export const docLinkUntil = (kind: "voucher" | "guide", b: Pick<Booking, "endDate">) => addDays(b.endDate, LINK_DAYS[kind]);
+
+/** Booking của link voucher / phiếu guide — kể cả đã huỷ, hết hạn (`docLinkUntil`): trang tự báo thay vì "không tìm thấy" */
 export const findByToken = (d: DB, kind: "voucher" | "guide", token: string) =>
-  /^[a-zA-Z2-9]{24}$/.test(token) ? d.bookings.find((b) => (kind === "voucher" ? b.voucherToken : b.guideToken) === token && b.status !== "CANCELLED") : undefined;
+  /^[a-zA-Z2-9]{24}$/.test(token) ? d.bookings.find((b) => (kind === "voucher" ? b.voucherToken : b.guideToken) === token) : undefined;

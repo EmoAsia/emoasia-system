@@ -13,14 +13,16 @@ import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { NativeSelect } from "@/components/form-field";
+import { AmountInput } from "@/components/money-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { fmtDate } from "@/lib/domain/dates";
 import {
   DOC_MODES, DOC_MODE_LABEL, INSTALLMENT_PART_LABEL, INVOICE_CURRENCIES, INVOICE_GROUPS, INVOICE_GROUP_LABEL,
-  computeInvoice, fmtInv, lineTotal, newInstallmentId, priceGap, toVnd,
-  type CustomerInvoice, type Installment, type InstallmentPart, type InvoiceDocData, type InvoiceLine,
+  computeInvoice, fmtInv, invoiceInCurrency, lineTotal, newInstallmentId, priceGap, toVnd,
+  type CustomerInvoice, type Installment, type InstallmentPart, type InvoiceAdjustment, type InvoiceDocData, type InvoiceLine,
 } from "@/lib/domain/invoice";
 import { DUE_TONE, installmentBadge } from "@/lib/invoice-labels";
 import type { ISODate, Payment, Settings } from "@/lib/domain/types";
@@ -29,10 +31,18 @@ import { cn } from "@/lib/utils";
 
 const money = (n: number) => Math.round(n).toLocaleString("vi-VN");
 
-/** Tạo invoice mới (USD mặc định, hoặc VND) rồi mở trình soạn */
-export function NewInvoiceButton({ bookingId, label = "Tạo invoice", size = "sm", variant = "outline" }: { bookingId: string; label?: string; size?: "sm" | "default"; variant?: "outline" | "default" }) {
+/** Tạo invoice mới rồi mở trình soạn: bấm nút = theo tiền tệ booking, tiền tệ khác nằm trong menu */
+export function NewInvoiceButton({ bookingId, currency, more, label = "Tạo invoice", size = "sm", variant = "outline" }: {
+  bookingId: string;
+  /** Tiền tệ booking */
+  currency: "USD" | "VND";
+  /** Booking đã có invoice: bản mới chỉ gồm phần chưa có invoice */
+  more?: boolean;
+  label?: string; size?: "sm" | "default"; variant?: "outline" | "default";
+}) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const other = currency === "USD" ? "VND" : "USD";
   const go = (cur: "USD" | "VND") =>
     start(async () => {
       const r = await createInvoice(bookingId, cur);
@@ -41,25 +51,22 @@ export function NewInvoiceButton({ bookingId, label = "Tạo invoice", size = "s
       openInvoiceSheet(bookingId, r.id);
     });
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button size={size} variant={variant} disabled={pending}><FilePlus2 /> {label} <ChevronDown className="size-3.5" /></Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem onSelect={() => go("USD")}>Invoice USD</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => go("VND")}>Invoice VND</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <span className="inline-flex items-center">
+      <Button size={size} variant={variant} disabled={pending} className="rounded-r-none" onClick={() => go(currency)}><FilePlus2 /> {label}</Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button size={size} variant={variant} disabled={pending} className="rounded-l-none border-l-0 px-1.5" aria-label="Tiền tệ khác"><ChevronDown className="size-3.5" /></Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => go(other)}>Invoice {other}</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {more && <InfoTip>Invoice mới gồm phần giá bán chưa có trong invoice nào; đã đủ thì là phát sinh ngoài giá bán. Tách theo người trả: sửa invoice đang có còn phần của người thứ nhất, rồi tạo invoice mới cho phần còn lại.</InfoTip>}
+    </span>
   );
 }
 
 type Draft = Pick<CustomerInvoice, "title" | "issuedDate" | "currency" | "fxRate" | "billTo" | "lines" | "depositLandPct" | "depositOtherPct" | "adjustments" | "installments" | "docMode" | "notes">;
-
-const num = (v: string) => {
-  const n = Number(v.replace(/[^\d.]/g, ""));
-  return Number.isFinite(n) ? n : 0;
-};
-const signed = (v: string) => (v.trim().startsWith("-") ? -num(v) : num(v));
 
 export interface InvoiceBookingInfo {
   id: string;
@@ -129,6 +136,15 @@ export function InvoiceEditor({
       }],
     });
   };
+  /** Đổi tiền tệ: quy đơn giá, giảm trừ, số tiền đợt theo tỷ giá trên invoice — không thì $349 thành 349 VND */
+  const changeCurrency = (to: Draft["currency"]) => {
+    if (to === d.currency) return;
+    if (!(d.fxRate > 0)) return void toast.error("Nhập tỉ giá trước khi đổi tiền tệ");
+    if (payments.length && !confirm(`Khách đã trả ${f(calc.received)} cho invoice này. Vẫn đổi sang ${to}?`)) return;
+    const before = d, wasDirty = dirty;
+    set(invoiceInCurrency(d, to));
+    toast.success(`Đã quy đổi theo tỉ giá ${money(d.fxRate)}`, { action: { label: "Hoàn tác", onClick: () => { setD(before); setDirty(wasDirty); } } });
+  };
   const url = token && typeof window !== "undefined" ? `${window.location.origin}/i/${token}` : token ? `/i/${token}` : "";
   const docData: InvoiceDocData = invoiceDocData({ inv: { ...inv, ...d, title: d.title || undefined, billTo: d.billTo?.name ? d.billTo : undefined }, calc }, booking, today, d.docMode);
   const gap = priceGap(otherInvoicesVnd + (inv.status === "VOID" ? 0 : toVnd(d, calc.total)), booking.price);
@@ -162,7 +178,7 @@ export function InvoiceEditor({
       "",
       `Total: ${f(calc.total)}`,
       calc.received ? `Amount received: ${f(calc.received)}` : "",
-      next ? `Next payment: ${next.label} — ${f(next.remaining)} due ${new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", day: "numeric", year: "numeric" }).format(new Date(`${next.dueDate}T00:00:00Z`))}` : calc.balanceDue <= 0.5 ? "Your booking is paid in full." : "",
+      next ? `Next payment: ${next.label} — ${f(next.remaining)} due ${new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", day: "numeric", year: "numeric" }).format(new Date(`${next.dueDate}T00:00:00Z`))}` : calc.paidInFull ? "Your booking is paid in full." : "",
       "",
       !receipt && settings.invoicePaymentInfo ? `Payment details:\n${settings.invoicePaymentInfo}\n` : "",
       receipt ? "" : "Please let us know once the payment is made. Thank you!",
@@ -182,17 +198,17 @@ export function InvoiceEditor({
           <CardHeader>
             <CardTitle className="font-mono text-base">{inv.invoiceNo}<InfoTip>Mỗi invoice cho 1 người trả hoặc 1 phần dịch vụ. Giá theo tiền tệ của invoice; tiền khách trả (USD / VND) tự quy đổi.</InfoTip></CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="@container space-y-4">
             <div className="grid gap-1.5"><Label htmlFor="inv-title">Tiêu đề</Label><Input id="inv-title" value={d.title ?? ""} disabled={!editable} placeholder="Land tour / Airfare – Mr. B…" onChange={(e) => set({ title: e.target.value })} /></div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <div className="grid gap-1.5"><Label htmlFor="inv-date">Ngày xuất</Label><Input id="inv-date" type="date" value={d.issuedDate} disabled={!editable} onChange={(e) => set({ issuedDate: e.target.value })} /></div>
               <div className="grid gap-1.5">
                 <Label htmlFor="inv-cur">Tiền tệ</Label>
-                <select id="inv-cur" className="h-9 rounded-md border bg-card px-2 text-sm" value={d.currency} disabled={!editable} onChange={(e) => set({ currency: e.target.value as Draft["currency"] })}>
+                <select id="inv-cur" className="h-9 rounded-md border bg-card px-2 text-sm" value={d.currency} disabled={!editable} onChange={(e) => changeCurrency(e.target.value as Draft["currency"])}>
                   {INVOICE_CURRENCIES.map((c) => <option key={c}>{c}</option>)}
                 </select>
               </div>
-              <div className="grid gap-1.5"><Label htmlFor="inv-fx">Tỉ giá (VND/USD)</Label><Input id="inv-fx" inputMode="numeric" value={String(d.fxRate)} disabled={!editable} onChange={(e) => set({ fxRate: num(e.target.value) })} /></div>
+              <div className="grid gap-1.5"><Label htmlFor="inv-fx">Tỉ giá (VND/USD)</Label><AmountInput id="inv-fx" value={d.fxRate} disabled={!editable} onValue={(n) => set({ fxRate: n ?? 0 })} /></div>
             </div>
 
             <div className="space-y-2">
@@ -226,11 +242,11 @@ export function InvoiceEditor({
                   l.group !== g ? null : (
                     <div key={i} className="grid grid-cols-[1fr_3rem_3rem_5.5rem_auto] items-center gap-2">
                       <Input aria-label="Dịch vụ" value={l.description} disabled={!editable} placeholder="6-day tour Vietnam / International flight…" onChange={(e) => setLine(i, { description: e.target.value })} />
-                      <Input aria-label="Số khách" inputMode="numeric" value={String(l.pax)} disabled={!editable} onChange={(e) => setLine(i, { pax: num(e.target.value) })} />
-                      <Input aria-label="Khách FOC" inputMode="numeric" value={l.foc ? String(l.foc) : ""} placeholder="0" disabled={!editable} onChange={(e) => setLine(i, { foc: num(e.target.value) || undefined })} />
-                      <Input aria-label={`Đơn giá ${d.currency}`} inputMode="decimal" value={String(l.unitPrice)} disabled={!editable} onChange={(e) => setLine(i, { unitPrice: num(e.target.value) })} />
+                      <AmountInput aria-label="Số khách" value={l.pax} disabled={!editable} onValue={(n) => setLine(i, { pax: n ?? 0 })} />
+                      <AmountInput aria-label="Khách FOC" value={l.foc} placeholder="0" disabled={!editable} onValue={(n) => setLine(i, { foc: n || undefined })} />
+                      <AmountInput aria-label={`Đơn giá ${d.currency}`} currency={d.currency} value={l.unitPrice} disabled={!editable} onValue={(n) => setLine(i, { unitPrice: n ?? 0 })} />
                       <div className="flex w-[6.5rem] items-center justify-end gap-1">
-                        <span className="truncate text-right text-xs tabular-nums text-muted-foreground">{f(lineTotal(l))}</span>
+                        <span className="truncate text-right text-xs tabular-nums text-muted-foreground">{f(lineTotal(l, d.currency))}</span>
                         {editable && <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0" aria-label="Xoá dòng" onClick={() => set({ lines: d.lines.filter((_, j) => j !== i) })}><Trash2 className="size-3.5" /></Button>}
                       </div>
                     </div>
@@ -240,21 +256,19 @@ export function InvoiceEditor({
             ))}
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="grid gap-1.5"><Label htmlFor="inv-dl">Cọc land tour (%)</Label><Input id="inv-dl" inputMode="numeric" value={String(d.depositLandPct)} disabled={!editable} onChange={(e) => set({ depositLandPct: Math.min(100, num(e.target.value)) })} /></div>
-              <div className="grid gap-1.5"><Label htmlFor="inv-do">Cọc dịch vụ khác / vé (%)</Label><Input id="inv-do" inputMode="numeric" value={String(d.depositOtherPct)} disabled={!editable} onChange={(e) => set({ depositOtherPct: Math.min(100, num(e.target.value)) })} /></div>
+              <div className="grid gap-1.5"><Label htmlFor="inv-dl">Cọc land tour (%)</Label><AmountInput id="inv-dl" currency="USD" value={d.depositLandPct} disabled={!editable} onValue={(n) => set({ depositLandPct: Math.min(100, n ?? 0) })} /></div>
+              <div className="grid gap-1.5"><Label htmlFor="inv-do">Cọc dịch vụ khác / vé (%)</Label><AmountInput id="inv-do" currency="USD" value={d.depositOtherPct} disabled={!editable} onValue={(n) => set({ depositOtherPct: Math.min(100, n ?? 0) })} /></div>
             </div>
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1 text-sm font-medium">Giảm trừ / phụ thu<InfoTip>Tính sau Remaining balance. Số âm là giảm trừ (vd. -50), số dương là phụ thu.</InfoTip></span>
+                <span className="flex items-center gap-1 text-sm font-medium">Giảm trừ / phụ thu<InfoTip>Tính sau Remaining balance.</InfoTip></span>
                 {editable && <Button type="button" variant="ghost" size="sm" onClick={() => set({ adjustments: [...d.adjustments, { label: "", amount: 0 }] })}><Plus /> Thêm</Button>}
               </div>
               {d.adjustments.map((a, i) => (
-                <div key={i} className="grid grid-cols-[1fr_7rem_auto] items-center gap-2">
-                  <Input aria-label="Tên khoản" value={a.label} disabled={!editable} placeholder="Offered bank fee" onChange={(e) => set({ adjustments: d.adjustments.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} />
-                  <Input aria-label={`Số tiền ${d.currency} (âm = giảm trừ)`} inputMode="decimal" value={String(a.amount)} disabled={!editable} onChange={(e) => set({ adjustments: d.adjustments.map((x, j) => (j === i ? { ...x, amount: signed(e.target.value) } : x)) })} />
-                  {editable && <Button type="button" variant="ghost" size="icon" className="size-7" aria-label="Xoá khoản" onClick={() => set({ adjustments: d.adjustments.filter((_, j) => j !== i) })}><Trash2 className="size-3.5" /></Button>}
-                </div>
+                <AdjustmentRow key={i} a={a} currency={d.currency} editable={editable}
+                  onChange={(patch) => set({ adjustments: d.adjustments.map((x, j) => (j === i ? { ...x, ...patch } : x)) })}
+                  onRemove={() => set({ adjustments: d.adjustments.filter((_, j) => j !== i) })} />
               ))}
             </div>
 
@@ -303,7 +317,7 @@ export function InvoiceEditor({
                         </div>
                         <div className="grid gap-1">
                           <span className="text-[11px] text-muted-foreground">Số tiền ({d.currency})</span>
-                          <Input aria-label="Số tiền đợt" inputMode="decimal" value={auto ? "" : String(x.amount)} placeholder={`Tự tính: ${s ? f(s.amount) : ""}`} disabled={!editable} onChange={(e) => setInst(x.id, { amount: e.target.value.trim() === "" ? null : num(e.target.value) })} />
+                          <AmountInput aria-label="Số tiền đợt" currency={d.currency} value={x.amount} placeholder={`Tự tính: ${s ? f(s.amount) : ""}`} disabled={!editable} onValue={(n) => setInst(x.id, { amount: n })} />
                           {!auto && s?.settled && <span className="text-xs text-muted-foreground">Chốt theo số đã nhận: {f(s.amount)}</span>}
                           {!auto && editable && (
                             <label className="flex items-center gap-1.5 text-xs text-muted-foreground" title="Khách trả thiếu đợt này thì coi như xong, phần thiếu dồn sang đợt tự tính sau (vd. The rest deposit)">
@@ -319,7 +333,7 @@ export function InvoiceEditor({
             ))}
             {schedGap && <p className="flex items-start gap-1.5 text-xs text-amber-700"><TriangleAlert className="mt-0.5 size-3.5 shrink-0" /> Tổng các đợt ({f(calc.scheduled)}) khác tổng phải trả ({f(calc.total)}) — để 1 đợt “tự tính” để khớp.</p>}
             <div className="rounded-md bg-muted/50 p-3 text-sm tabular-nums">
-              Đã nhận {f(calc.received)} · Còn phải trả {f(Math.max(0, calc.balanceDue))}
+              Đã nhận {f(calc.received)} · Còn phải trả {f(calc.paidInFull ? 0 : calc.balanceDue)}
               {calc.overpaid > 0.5 && <span className="text-amber-700"> · Trả thừa {f(calc.overpaid)}</span>}
             </div>
           </CardContent>
@@ -408,6 +422,27 @@ export function InvoiceEditor({
       <div className="min-w-0 overflow-hidden rounded-xl border bg-white shadow-sm">
         <InvoiceDocument data={docData} settings={settings} />
       </div>
+    </div>
+  );
+}
+
+/** 1 khoản sau Remaining balance: chọn Giảm trừ / Phụ thu rồi ghi số dương (bàn phím số trên điện thoại không có dấu trừ) */
+function AdjustmentRow({ a, currency, editable, onChange, onRemove }: {
+  a: InvoiceAdjustment; currency: Draft["currency"]; editable: boolean;
+  onChange: (patch: Partial<InvoiceAdjustment>) => void; onRemove: () => void;
+}) {
+  const [minus, setMinus] = useState(true); // chỉ dùng khi chưa có số tiền
+  const off = a.amount ? a.amount < 0 : minus;
+  const signed = (n: number, neg: boolean) => (n ? (neg ? -n : n) : 0);
+  return (
+    <div className="grid grid-cols-[6.5rem_1fr_auto] items-center gap-2 @md:grid-cols-[6.5rem_1fr_7rem_auto]">
+      <NativeSelect aria-label="Loại khoản" value={off ? "-" : "+"} disabled={!editable} onChange={(e) => { const neg = e.target.value === "-"; setMinus(neg); onChange({ amount: signed(Math.abs(a.amount), neg) }); }}>
+        <option value="-">Giảm trừ</option>
+        <option value="+">Phụ thu</option>
+      </NativeSelect>
+      <Input aria-label="Tên khoản" className="col-span-2 @md:col-span-1" value={a.label} disabled={!editable} placeholder="Offered bank fee" onChange={(e) => onChange({ label: e.target.value })} />
+      <AmountInput aria-label={`Số tiền ${currency}`} className="col-span-2 @md:col-span-1" currency={currency} value={Math.abs(a.amount)} disabled={!editable} onValue={(n) => onChange({ amount: signed(n ?? 0, off) })} />
+      {editable && <Button type="button" variant="ghost" size="icon" className="size-7" aria-label="Xoá khoản" onClick={onRemove}><Trash2 className="size-3.5" /></Button>}
     </div>
   );
 }
