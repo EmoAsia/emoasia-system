@@ -4,7 +4,7 @@ import type { Flight } from "./flights";
 import { partyText } from "./guests";
 import { invoiceFollowsBooking, invoiceRate, linesFromBooking, sameInvoiceLines, type CustomerInvoice, type InvoiceSplit } from "./invoice";
 import { outOfTour } from "./ops";
-import type { Quote } from "./quote";
+import { childPricedApart, type Quote } from "./quote";
 import { needsReconfirm, shiftDates, type Assignment } from "./resources";
 import type { Booking, ISODate, OpsService, ServiceCategory } from "./types";
 
@@ -294,13 +294,13 @@ export const untold = (lines: ImpactLine[], told: unknown): string[] => {
 };
 
 /** Chương trình chính lệch booking (ngày đến, số ngày, số khách) — trống = khớp */
-export function programMismatch(q: Pick<Quote, "startDate" | "adults" | "children" | "childPct" | "itinerarySource">, programDays: number, b: TripDates & Pax): { program: string; booking: string } | undefined {
+export function programMismatch(q: Pick<Quote, "startDate" | "adults" | "children" | "childPct" | "childAirPct" | "itinerarySource">, programDays: number, b: TripDates & Pax): { program: string; booking: string } | undefined {
   const days = diffDays(b.startDate, b.endDate) + 1;
   // Bản chưa ghi ngày đến lấy theo booking; chương trình là link ngoài thì app không biết số ngày
   const offDate = !!q.startDate && q.startDate !== b.startDate;
   const offDays = q.itinerarySource !== "LINK" && programDays > 0 && programDays !== days;
   // Trẻ em trả giá riêng: cùng tổng số khách mà khác cách chia thì giá cũng khác
-  const split = pax(q) === pax(b) && q.children !== b.children && (q.childPct ?? 100) < 100;
+  const split = pax(q) === pax(b) && q.children !== b.children && childPricedApart(q);
   const offPax = split || pax(q) !== pax(b);
   if (!offDate && !offDays && !offPax) return undefined;
   const say = (start: string | undefined, n: number, p: Pax) => [offDate && `từ ${fmtDate(start)}`, offDays && `${n} ngày`, offPax && (split ? partyText({ adults: p.adults, children: p.children }) : `${pax(p)} khách`)].filter(Boolean).join(", ");

@@ -159,7 +159,10 @@ export interface Booking {
   nationality?: string;
   adults: number;
   children: number;
-  /** Em bé dưới 4 tuổi: không tính vào số khách, có trong danh sách khách (guests.ts) */
+  /** Mốc tuổi lúc tạo booking (db/0194, guests.ts) */
+  childFrom?: number;
+  adultFrom?: number;
+  /** Em bé: không tính vào số khách, có trong danh sách khách (guests.ts) */
   infants?: number;
   /** Ngày chốt (tháng tính KPI); đang giữ chỗ thì là ngày bắt đầu giữ, chốt xong ghi lại */
   closedAt: ISODate;
@@ -446,8 +449,12 @@ export interface Settings {
   depositPercent?: number;
   /** Lãi tour + hoa hồng: RECEIVED (mặc định) = theo VND thực nhận, gồm chênh tỷ giá đã thực hiện; BOOKING = cả tour theo tỷ giá booking */
   profitRate?: ProfitRate;
-  /** Trẻ em 4–9 tuổi trả bao nhiêu % giá land người lớn ở báo giá mới (mặc định 50) */
+  /** Trẻ em trả bao nhiêu % giá land người lớn ở báo giá mới (mặc định 50) */
   childPct?: number;
+  /** Mốc tuổi trẻ em / người lớn và % vé máy bay trẻ em cho báo giá, booking mới (mặc định 4 / 10 / 100) */
+  childFrom?: number;
+  adultFrom?: number;
+  childAirPct?: number;
   /** Thông tin công ty hiện trên chương trình gửi khách */
   companyWhatsapp?: string;
   companyEmail?: string;

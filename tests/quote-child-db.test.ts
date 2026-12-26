@@ -121,3 +121,33 @@ describe("đoàn có khách miễn phí", () => {
     expect(d3.quotes.find((x) => x.id === small.acceptedQuoteId)).toMatchObject({ foc: 0, adults: 10, pricePerPaxUsd: 300 });
   });
 });
+
+describe("mốc tuổi và % vé trẻ em là cấu hình (db/0194)", () => {
+  it("bản mới chụp cấu hình lúc tạo; đổi cấu hình không đổi bản đã có; chốt booking và báo giá trong booking theo mốc đó", async () => {
+    expect(await actAs(admin, () => saveSettings({}, fd({ childFrom: 8, adultFrom: 6 })))).toMatchObject({ fieldErrors: { adultFrom: expect.any(String) } });
+    expect(await actAs(admin, () => saveSettings({}, fd({ childFrom: 3, adultFrom: 12, childAirPct: 75 })))).toMatchObject({ ok: true });
+    const r = (await db()).requests.find((x) => x.customerName === "Mr. Oliver Bennett")!;
+    const old = (await db()).quotes.find((x) => x.requestId === r.id)!;
+    expect(old).toMatchObject({ childFrom: 4, adultFrom: 10, childAirPct: 100 });
+    const mine = async () => (await db()).quotes.filter((x) => x.requestId === r.id).sort((a, b) => b.revision - a.revision);
+    await actAs(admin, () => createQuote({ requestId: r.id }, undefined, undefined, undefined, "blank")).catch(() => undefined);
+    const made = (await mine())[0];
+    expect(made).toMatchObject({ childFrom: 3, adultFrom: 12, childAirPct: 75 });
+    // RV chép từ bản cũ giữ mốc của bản cũ
+    await actAs(admin, () => createQuote({ requestId: r.id }, old.id)).catch(() => undefined);
+    expect((await mine())[0]).toMatchObject({ childFrom: 4, adultFrom: 10, childAirPct: 100 });
+
+    await actAs(admin, () => saveSettings({}, fd({ childFrom: 4, adultFrom: 10, childAirPct: 100 })));
+    const b = await convert(await byId(made.id), { adults: 2, children: 1, startDate: "2027-03-01", endDate: "2027-03-04", landTourVN: 1000, salesId: (await db()).users.find((u) => u.role === "SALES" && u.teams?.includes("SALES" as never))!.id });
+    expect(b).toMatchObject({ childFrom: 3, adultFrom: 12 });
+    await actAs(admin, () => createQuote({ bookingId: b.id }, undefined, undefined, undefined, "blank")).catch(() => undefined);
+    const inBooking = (await db()).quotes.filter((x) => x.bookingId === b.id).sort((a, c) => c.revision - a.revision)[0];
+    expect(inBooking).toMatchObject({ childFrom: 3, adultFrom: 12, childAirPct: 100 });
+  });
+
+  it("đoạn chính sách mẫu dùng biến, không còn số cứng", async () => {
+    const [p] = await q<{ body_en: string }>("SELECT body_en FROM app.content_block WHERE kind = 'POLICY' AND body_en LIKE 'Children%'");
+    expect(p.body_en).toContain("{{child_from}}");
+    expect(p.body_en).not.toMatch(/\d/);
+  });
+});

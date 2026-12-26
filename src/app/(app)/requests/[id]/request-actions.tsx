@@ -14,7 +14,7 @@ import { CustomerPicker, type CustomerPick } from "@/components/customer-picker"
 import { BookingDatesFields, TravelDatesFields } from "@/components/travel-dates-fields";
 import { ActionDialog } from "@/components/action-dialog";
 import { GuestFields, useGuests } from "@/components/guest-fields";
-import { partyText } from "@/lib/domain/guests";
+import { partyText, type Ages } from "@/lib/domain/guests";
 import { LostReasonFields, useLostReason } from "@/components/lost-reason";
 import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
@@ -208,7 +208,7 @@ export function AddDocumentForm({ requestId, bookingId }: { requestId?: string; 
  * Chốt booking. Có báo giá đã gửi → chọn sẵn RV khách đồng ý (không có thì bản gửi mới nhất): giá, ngày, số khách, chương trình,
  * dịch vụ lấy từ RV đó; RV mới ở "Đã gửi" tự thành khách chốt. Hoặc tự nhập giá (vd. số từ Sheet).
  */
-export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, quotes = [], variant, label, usdRate }: {
+export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, quotes = [], variant, label, usdRate, ages }: {
   r: Lead;
   sales: { id: string; name: string }[];
   /** Sales phụ trách (tag trong code) */
@@ -222,6 +222,8 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
   label?: string;
   /** Tỷ giá điền sẵn (Thông số kinh doanh) */
   usdRate: number;
+  /** Mốc tuổi ở Thông số kinh doanh, dùng khi không lấy từ báo giá */
+  ages: Ages;
 }) {
   // ?chot=1: vừa ghi follow-up "Khách đồng ý" → mở sẵn dialog, rồi bỏ tham số khỏi URL
   const autoOpen = useSearchParams().get("chot") === "1";
@@ -350,7 +352,7 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
           <Field label="Quốc tịch" htmlFor="nationality" error={e.nationality}><NationalitySelect id="nationality" defaultValue={r.nationality} /></Field>
           <BookingDatesFields required start={start} setStart={setStart} end={end} setEnd={setEnd} errors={e} />
           <ClosedAtField today={today} start={start} errors={e} />
-          <GuestFields guests={guests} errors={e} />
+          <GuestFields guests={guests} errors={e} ages={q ?? ages} />
           {q && paxNow > 0 && (match ? (
             !matchApplied && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm sm:col-span-2">

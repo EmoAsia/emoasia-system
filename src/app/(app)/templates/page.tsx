@@ -80,7 +80,7 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
           {blocks && (
             <TabsContent value="blocks" className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm text-muted-foreground">Thư viện đoạn nội dung<InfoTip>Các đoạn tiếng Anh dùng lại trong chương trình gửi khách. Đoạn “Mặc định” tự gắn vào báo giá mới và tour mới; sales sửa riêng cho từng khách được.</InfoTip></p>
+                <p className="text-sm text-muted-foreground">Thư viện đoạn nội dung<InfoTip>Các đoạn tiếng Anh dùng lại trong chương trình gửi khách. Đoạn “Mặc định” tự gắn vào báo giá mới và tour mới; sales sửa riêng cho từng khách được. Mốc tuổi viết bằng biến <code>{"{{child_from}}"}</code>, <code>{"{{child_to}}"}</code>, <code>{"{{adult_from}}"}</code>: trang khách điền theo mốc của báo giá.</InfoTip></p>
                 <ContentBlockDialog />
               </div>
               {BLOCK_KINDS.map((k) => (

@@ -5,7 +5,7 @@ import { BLOCK_KIND_EN, depositText, parseDayImages, richBlocks, richInline, sle
 import { excludedList, includedFromLines, includedList, isWholeList } from "@/lib/domain/included";
 import { canConfirmProgram, programStatus } from "@/lib/domain/program-state";
 import { serviceNameEn } from "@/lib/domain/service-name";
-import { headCount, partyEn } from "@/lib/domain/guests";
+import { fillAges, headCount, partyEn } from "@/lib/domain/guests";
 import { guestSplit, hasChildRate, itineraryLink, type Quote } from "@/lib/domain/quote";
 import { LAND_INCL_OVERSEAS, cleanTiers, programPriceTable } from "@/lib/domain/quote-tiers";
 import { catalogCurrency, fmtMoney, singleRow, singleUnit, type PriceRow } from "@/lib/domain/quote-price";
@@ -109,7 +109,7 @@ export async function ProgramView({ d, q, today, preview, names, url }: {
     const n = serviceNameEn(l, l.productId ? nameEn(l.productId) : undefined);
     return n.option ? `${n.name} – ${n.option}` : n.name;
   }))];
-  const byKind = (k: BlockKind) => blocks.filter((x) => x.kind === k).sort((a, c) => a.sort - c.sort);
+  const byKind = (k: BlockKind) => blocks.filter((x) => x.kind === k).sort((a, c) => a.sort - c.sort).map((x) => ({ ...x, bodyEn: fillAges(x.bodyEn, q) }));
   const manual = q.pricingMode === "MANUAL";
   const hasFlight = manual ? (q.priceLines ?? []).some((l) => l.category === "FLIGHT" && l.price > 0) : lines.some((l) => l.category === "FLIGHT");
   const customerName = b?.customerName ?? r?.customerName ?? "";

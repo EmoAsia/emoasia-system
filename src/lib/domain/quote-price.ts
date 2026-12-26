@@ -1,4 +1,4 @@
-import { CHILD_AGE_EN } from "./guests";
+import { childAgeEn, type Ages } from "./guests";
 import { hasChildRate, quoteTotals, singleGuestsOf, type GuestSplit, type PricedQuote, type Quote, type QuoteLine } from "./quote";
 
 /**
@@ -142,7 +142,7 @@ export const payersEn = (g: GuestSplit): string =>
     ...(hasChildRate(g) ? [countEn(g.adults, "adult", "adults"), countEn(g.children, "child", "children")] : [g.foc ? countEn(g.payers, "paying guest", "paying guests") : `${g.payers} pax`]),
     ...(g.foc ? [countEn(g.foc, "free place", "free places")] : []),
   ].join(" + ");
-export const childLabel = (n: number) => `Child (${CHILD_AGE_EN}) × ${n}`;
+export const childLabel = (n: number, ages?: Ages) => `Child (${childAgeEn(ages)}) × ${n}`;
 
 /** Số lượng của dòng giá tay khi khác "/ khách cho cả đoàn" hoặc "/ đoàn × 1" */
 export const lineQtyText = (l: Pick<ManualPriceLine, "per" | "quantity">, pax: number) =>
@@ -196,12 +196,12 @@ export function programPriceRows(
   const who = payersEn(g);
   const group: PriceRow = { label: "Total package", value: fmtMoney(clientTotal, per.currency), sub: `for ${who}`, total: true };
   if (hasChildRate(g)) {
-    // Land và tour nước ngoài: 1 dòng người lớn + 1 dòng trẻ em; vé máy bay ai cũng như nhau. Chỉ có land thì khỏi nhắc tên phần
+    // Mỗi phần 1 dòng người lớn + 1 dòng trẻ em; vé máy bay trẻ em bằng người lớn thì 1 dòng chung. Chỉ có land thì khỏi nhắc tên phần
     const only = !per.overseas && !per.flight;
-    const pair = (label: string, adult: number, kid: number) => (adult > 0 ? [row(`${only ? "Adult" : `${label} – adult`} × ${g.adults}`, adult), { ...row(only ? childLabel(g.children) : `${label} – child (${CHILD_AGE_EN}) × ${g.children}`, kid), instead: true }] : []);
+    const pair = (label: string, adult: number, kid: number) => (adult > 0 ? [row(`${only ? "Adult" : `${label} – adult`} × ${g.adults}`, adult), { ...row(only ? childLabel(g.children, q) : `${label} – child (${childAgeEn(q)}) × ${g.children}`, kid), instead: true }] : []);
     return [
       ...pair(PRICE_LINE_CATEGORY_EN.LAND_VN, per.land, child.land), ...pair(PRICE_LINE_CATEGORY_EN.LAND_INTL, per.overseas, child.overseas),
-      ...each(PRICE_LINE_CATEGORY_EN.FLIGHT, per.flight), ...(single ? [single] : []), group,
+      ...(g.childAirPct < 100 ? pair(PRICE_LINE_CATEGORY_EN.FLIGHT, per.flight, child.flight) : each(PRICE_LINE_CATEGORY_EN.FLIGHT, per.flight)), ...(single ? [single] : []), group,
     ];
   }
   const parts = [...each(PRICE_LINE_CATEGORY_EN.LAND_VN, per.land), ...each(PRICE_LINE_CATEGORY_EN.LAND_INTL, per.overseas), ...each(PRICE_LINE_CATEGORY_EN.FLIGHT, per.flight)];
