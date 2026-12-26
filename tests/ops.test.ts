@@ -60,6 +60,8 @@ describe("bàn giao sales → điều hành", () => {
     const c = handoffChecklist({ booking, travellers: [{ name: "A" }], flights: [], services: [], paid: 0 });
     expect(c.map((x) => `${x.key}:${x.ok}`)).toEqual(["deposit:false", "services:false", "travellers:false", "visa:false", "flights:false"]);
     expect(c.find((x) => x.key === "visa")!.detail).toBe("chưa rõ 1");
+    // Sales đã ghi tiền cọc, Kế toán chưa xác nhận: vẫn chưa xong nhưng nói rõ đang chờ ai
+    expect(handoffChecklist({ booking, travellers: [], flights: [], services: [], paid: 0, awaiting: 5 })[0]).toMatchObject({ ok: false, detail: "chờ kế toán xác nhận" });
     expect(c.find((x) => x.key === "flights")!.detail).toBe("chưa có");
     expect(handoffChecklist({ booking, travellers: [], flights: [{ direction: "DEPARTURE" }], services: [], paid: 0 }).find((x) => x.key === "flights")!.detail).toBe("thiếu chuyến đến");
     expect(c.find((x) => x.key === "travellers")!.detail).toBe("1/3");

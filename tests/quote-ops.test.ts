@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+import { opsServicesForQuote } from "@/lib/data/quote-copy";
+import type { Quote } from "@/lib/domain/quote";
 import type { Product, Supplier } from "@/lib/domain/catalog";
 import { bookingPricesFromQuote, type QuoteLine } from "@/lib/domain/quote";
 import { compareCosts, opsServicesFromQuote, quotedCostByService } from "@/lib/domain/quote-ops";
@@ -32,6 +35,17 @@ describe("báo giá → booking", () => {
       "2027-03-10", new Map(), new Map(), undefined, new Map([[2, "Hội An"]]),
     );
     expect(s.map((x) => x.region)).toEqual(["Hội An", undefined, undefined]);
+  });
+  it("Vùng theo thành phố của dịch vụ khi dịch vụ chỉ ở một nơi: tiễn Nội Bài ngày bay vào Hội An vẫn là Hà Nội", () => {
+    const city = (id: string, nameVi: string) => ({ id, nameVi }) as never;
+    const product = (id: string, cityIds: string[]) => ({ id, name: id, category: "TRANSPORT", unit: "VEHICLE_TRIP", active: true, cityIds }) as Product;
+    const s = opsServicesForQuote(
+      { quoteDays: [{ quoteId: "q", dayNo: 5, cityId: "ha" }], products: [product("noibai", ["hn"]), product("dn-ha", ["dn", "ha"])], suppliers: [], supplierProducts: [], productPrices: [], settings: { usdRate: 25_000 } } as never,
+      { id: "q", adults: 2, children: 0, rooms: 1 } as Quote,
+      [L({ id: "a", dayNo: 5, productId: "noibai", unitCost: 1 }), L({ id: "b", dayNo: 5, productId: "dn-ha", unitCost: 1 })],
+      "2027-02-02", 2, [city("hn", "Hà Nội"), city("dn", "Đà Nẵng"), city("ha", "Hội An")],
+    );
+    expect(s.map((x) => x.region)).toEqual(["Hà Nội", "Hội An"]);
   });
   it("GĐ2: dịch vụ chung → NCC ưu tiên + giá NCC (USD đổi VND); NCC chưa có giá → giữ giá báo", () => {
     const products = new Map<string, Product>([["x", { id: "x", category: "TRANSPORT", name: "Xe sân bay", unit: "VEHICLE_TRIP", active: true }]]);

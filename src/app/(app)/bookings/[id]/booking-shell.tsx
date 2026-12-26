@@ -88,7 +88,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
     : { tone: svc.ok ? "green" : "amber", label: svc.outside ? `Đang điều · ${svc.outside} dịch vụ ngoài ngày tour` : svc.total ? `Đang điều · ${svc.booked}/${svc.total} xác nhận` : OPS_STATUS_LABEL.IN_PROGRESS };
   const pillTitle = `${DEPOSIT_STATE_LABEL[dep]} · Điều hành: ${OPS_STATUS_LABEL[b.opsStatus]}`;
 
-  const panel = await bookingPanel({ user, b, r, paid: f.paid, noteCount, today });
+  const panel = await bookingPanel({ user, b, r, paid: f.paid, awaiting: f.awaiting, noteCount, today });
 
   return (
     <SidePanelFrame sections={panel} initial={parsePanelPref((await cookies()).get(PANEL_COOKIE)?.value)}>
@@ -107,7 +107,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
             <>
               <PanelSheetButton count={noteCount} />
               {editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} priceLocked={!canEditBookingPrice(user, b)} canReassign={canReassignBookingSales(user) && b.opsStatus !== "COMPLETED" && !b.commissionSnapshot} usdRate={d.settings.usdRate} quotesHref={quotesEnabled(d.settings) && canEditBookingQuotes(user, b) ? bookingUrl(b, "quotes") : undefined} />}
-              {sendOk && <SendToOpsButton id={b.id} opsTeam={d.users.filter(isOpsTeam).map((u) => ({ id: u.id, name: u.name }))} defaultOwnerId={b.opsOwnerId} checks={handoffChecks(d, b, f.paid)} />}
+              {sendOk && <SendToOpsButton id={b.id} opsTeam={d.users.filter(isOpsTeam).map((u) => ({ id: u.id, name: u.name }))} defaultOwnerId={b.opsOwnerId} checks={handoffChecks(d, b, f)} />}
               {canMessage && templates.length > 0 && (
                 <SendMessageDialog
                   templates={templates}

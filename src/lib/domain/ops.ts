@@ -86,6 +86,8 @@ export function departureChecklist(input: {
   flights: Pick<Flight, "direction">[];
   services: OpsService[];
   paid: number;
+  /** Tiền sales đã ghi, Kế toán chưa xác nhận */
+  awaiting?: number;
   today: ISODate;
 }): CheckItem[] {
   const { booking: b, travellers, flights, services, paid, today } = input;
@@ -104,7 +106,7 @@ export function departureChecklist(input: {
     { key: "services", label: "Mọi dịch vụ đã được NCC xác nhận", ok: live.length > 0 && open.length === 0 && pending === 0, detail: [open.length && `còn ${open.length}`, pending && `${pending} cần đổi / huỷ`].filter(Boolean).join(", ") || undefined },
     ...(outside ? [{ key: "dates", label: "Dịch vụ trong ngày tour", ok: false, detail: `${outside} dịch vụ ngoài ngày tour` }] : []),
     { key: "holds", label: "Không có giữ chỗ / hạn cọc NCC sắp hết", ok: supplierDepositSoon.length === 0 && !live.some((s) => s.status === "ON_HOLD" && s.holdUntil && diffDays(today, s.holdUntil) <= 2), detail: supplierDepositSoon.length ? `${supplierDepositSoon.length} hạn cọc ≤ 3 ngày` : undefined },
-    { key: "deposit", label: "Đã nhận cọc của khách", ok: paid > 0 },
+    depositCheck(paid, input.awaiting),
     { key: "final", label: "Sales đã gửi xác nhận cuối cho khách", ok: !!b.finalConfirmationAt },
   ];
 }
@@ -172,18 +174,21 @@ export function handoffChecklist(input: {
   /** Chương trình đã chốt có lịch từng ngày (báo giá giá tay không sinh dòng dịch vụ) */
   hasProgram?: boolean;
   paid: number;
+  awaiting?: number;
 }): CheckItem[] {
   const { booking: b, travellers, flights, services, hasProgram, paid } = input;
   const pax = b.adults + b.children;
   const live = services.filter((s) => s.status !== "CANCELLED").length;
   return [
-    { key: "deposit", label: "Đã nhận cọc của khách", ok: paid > 0 },
+    depositCheck(paid, input.awaiting),
     { key: "services", label: "Có dịch vụ / chương trình đã chốt (khách sạn, xe, tour…)", ok: live > 0 || !!hasProgram, detail: live ? `${live} dịch vụ` : hasProgram ? "theo chương trình" : undefined },
     { key: "travellers", label: "Đủ danh sách khách", ok: travellers.length >= pax, detail: `${travellers.length}/${pax}` },
     visaCheck(travellers),
     flightCheck(flights),
   ];
 }
+
+const depositCheck = (paid: number, awaiting = 0): CheckItem => ({ key: "deposit", label: "Đã nhận cọc của khách", ok: paid > 0, detail: paid <= 0 && awaiting > 0 ? "chờ kế toán xác nhận" : undefined });
 
 function flightCheck(flights: Pick<Flight, "direction">[]): CheckItem {
   const arr = flights.some((f) => f.direction === "ARRIVAL");
