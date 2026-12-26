@@ -3,10 +3,10 @@ import { notFound } from "next/navigation";
 import { recordInvoiceView } from "@/app/actions/invoice";
 import { InvoiceDocument } from "@/components/invoice-document";
 import { PrintButton } from "@/components/program/program-client";
+import { customerDoc } from "@/lib/data/invoice-doc";
 import { isOutsideVisitor } from "@/lib/data/program-views";
-import { computeView, db } from "@/lib/data/repo";
+import { db } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
-import { bookingInvoiceCalcs, invoiceDocData } from "@/lib/invoice-view";
 
 export const dynamic = "force-dynamic";
 
@@ -30,16 +30,14 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
   if (!r) notFound();
   const { d, inv, b } = r;
   if (await isOutsideVisitor()) await recordInvoiceView(token);
-  const today = todayISO();
-  // Bản hiện tại (trạng thái các đợt theo tiền đã nhận), dạng Invoice / Receipt theo lần gửi gần nhất
-  const view = bookingInvoiceCalcs(b, d.customerInvoices, d.payments, today).find((x) => x.inv.id === inv.id)!;
   return (
     <main lang="en" className="min-h-svh bg-[#f4f1ea] py-6 print:bg-white print:py-0">
       <div className="mx-auto mb-4 flex max-w-3xl justify-end px-4 print:hidden">
         <PrintButton className="inline-flex items-center gap-2 rounded-full bg-[#11656d] px-4 py-2 text-sm font-medium text-white" />
       </div>
       <div className="px-2 sm:px-4 print:px-0">
-        <InvoiceDocument data={invoiceDocData(view, b, today, undefined, computeView(d, b, today).finance.dues)} settings={d.settings} />
+        {/* Bản hiện tại (trạng thái các đợt theo tiền đã nhận), dạng Invoice / Receipt theo lần gửi gần nhất */}
+        <InvoiceDocument data={customerDoc(d, b, inv.id, todayISO())!.doc} settings={d.settings} />
       </div>
     </main>
   );

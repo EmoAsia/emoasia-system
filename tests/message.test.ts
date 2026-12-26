@@ -23,8 +23,12 @@ import { describe as d2, expect as e2, it as i2 } from "vitest";
 d2("biến tiền theo tiền tệ booking (db/0150)", () => {
   i2("booking USD: tổng / còn lại hiện USD theo tỷ giá booking", () => {
     const v = messageVars({ customer: "Ms. Alice Walker", total: 38_250_000, paid: 12_750_000, currency: "USD", fxRate: 25_500 });
-    e2(v.total).toBe("1,500 USD");
-    e2(v.balance).toBe("1,000 USD");
+    e2(v.total).toBe("$1,500");
+    e2(v.balance).toBe("$1,000");
     e2(messageVars({ customer: "A", total: 45_000_000 }).total).toBe("45,000,000 VND");
+  });
+  i2("có invoice: dùng nguyên số ghi trên invoice, kèm link", () => {
+    const v = messageVars({ customer: "A", total: "$844", paid: "$253", balance: "$591", nextDue: { amount: "$591", dueDate: "2027-01-05" }, invoiceLink: "https://x/i/abc", currency: "VND" });
+    e2(renderTemplate("{{next_due_amount}} due {{next_due_date}} · {{paid}} of {{total}} · {{balance}} · {{invoice_link}}", v)).toBe("$591 due 5 Jan 2027 · $253 of $844 · $591 · https://x/i/abc");
   });
 });
