@@ -61,7 +61,6 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
     customer: b.customerName,
     sales: users.get(b.salesId)?.name,
     bookingNo: b.bookingNo,
-    code: b.code,
     startDate: b.startDate,
     endDate: b.endDate,
     pax: b.adults + b.children,

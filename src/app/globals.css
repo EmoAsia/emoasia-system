@@ -165,8 +165,8 @@
 /* Chương trình gửi khách: in ra PDF khổ A4 từ cùng trang web */
 @media print {
   @page { size: A4; margin: 12mm 12mm 14mm; }
+  body:has(> .program) { background: #fff; }
   .program .no-print { display: none !important; }
-  .program .cover { break-after: page; }
   .program .avoid-break { break-inside: avoid; }
   .program h2 { break-after: avoid; }
   .program section > ol > li:first-child { break-before: avoid; }

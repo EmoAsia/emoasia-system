@@ -112,7 +112,7 @@ describe("nhãn", () => {
 describe("lỗi khi gọi action không làm văng trang", () => {
 
   it("nút bấm dùng useRun, form dùng guard (không useTransition / useActionState trần)", () => {
-    const bare = files.filter((f) => !f.endsWith("use-run.ts") && !f.endsWith("quote-editor.tsx")).flatMap((f) => {
+    const bare = files.filter((f) => !f.endsWith("use-run.ts")).flatMap((f) => {
       const s = fs.readFileSync(f, "utf8");
       return [...(/\buseTransition\(/.test(s) ? [f] : []), ...[...s.matchAll(/useActionState(?:<[^(]*>)?\((?!guard\()/g)].map(() => f)];
     });

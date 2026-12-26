@@ -301,7 +301,7 @@ export function InvoiceEditor({
                   {d.lines.map((l, i) =>
                     l.group !== g ? null : (
                       <div key={i} className={lineGrid}>
-                        <Input className="col-span-full @lg:col-span-1" aria-label="Dịch vụ" value={l.description} disabled={!editable} placeholder="6-day tour Vietnam / International flight…" onChange={(e) => setLine(i, { description: e.target.value })} />
+                        <Input className="col-span-full @lg:col-span-1" aria-label="Dịch vụ" value={l.description} disabled={!editable} placeholder="6-day tour Vietnam / Flights…" onChange={(e) => setLine(i, { description: e.target.value })} />
                         <LineCell label="Khách"><AmountInput aria-label="Số khách" className="px-2" value={l.pax} disabled={!editable} onValue={(n) => setLine(i, { pax: n ?? 0 })} /></LineCell>
                         <LineCell label="FOC"><AmountInput aria-label="Khách FOC" className="px-2" value={l.foc} placeholder="0" disabled={!editable} onValue={(n) => setLine(i, { foc: n || undefined })} /></LineCell>
                         <LineCell label="Đơn giá"><AmountInput aria-label={`Đơn giá ${d.currency}`} className="px-2" currency={d.currency} value={l.unitPrice} disabled={!editable} onValue={(n) => setLine(i, { unitPrice: n ?? 0 })} /></LineCell>

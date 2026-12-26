@@ -38,13 +38,27 @@ export function retripLines(lines: QuoteLine[], days: number, from: TripSize, to
   return { lines: out, kept };
 }
 
-const TITLES = new Set(["miss", "madam", "family", "group"]);
+const TITLES = new Set(["mr", "mrs", "ms", "miss", "dr", "mx", "madam", "family", "group", "and"]);
+const GREETINGS = new Set(["dear", "hi", "hello", ...TITLES]);
+/** Tên ngắn trùng chữ thường gặp trong chương trình ("Ha Long", "May", "An unforgettable…"): chỉ tính khi đứng sau lời chào / danh xưng hoặc cạnh phần tên khác */
+const COMMON = new Set(["an", "ba", "bay", "be", "ha", "hai", "hoi", "hue", "joy", "long", "may", "my", "nam", "phu", "quoc", "sa", "sam", "son", "sun", "the", "van", "will"]);
 
-/** Nội dung còn nhắc tên khách cũ (chữ trong tên dài từ 4 ký tự, đúng cả chữ) — không để lộ sang khách khác */
+/** Nội dung còn nhắc tên khách cũ (đúng cả chữ, viết hoa chữ đầu, kể cả tên ngắn như "Kim", "Bob") — không để lộ sang khách khác */
 export function mentionsName(text: string | undefined | null, customerName: string | undefined): boolean {
   if (!text || !customerName) return false;
-  const words = new Set(foldText(text).split(/[^a-z0-9]+/));
-  return foldText(customerName).split(/[^a-z0-9]+/).some((w) => w.length >= 4 && !TITLES.has(w) && words.has(w));
+  const words = (s: string) => s.match(/[\p{L}\p{N}]+/gu) ?? [];
+  const names = new Set(words(customerName).map(foldText).filter((w) => w.length >= 2 && !TITLES.has(w)));
+  const tokens = words(text);
+  const hit = (i: number) => /^\p{Lu}/u.test(tokens[i] ?? "") && names.has(foldText(tokens[i]));
+  return tokens.some((t, i) => hit(i) && (!COMMON.has(foldText(t)) || GREETINGS.has(foldText(tokens[i - 1] ?? "")) || hit(i - 1) || hit(i + 1)));
+}
+
+/** Bỏ câu chào đầu lời mở đầu ("Dear Ms. Emma, thank you…" → "Thank you…") khi chép sang khách khác; chào bằng biến {{customer}} thì giữ */
+export function stripGreeting(text: string | undefined): string | undefined {
+  const m = text?.match(/^\s*(?:dear|hi|hello|good (?:morning|afternoon|evening))\b[^,!:\n]{0,80}[,!:\n]\s*/i);
+  if (!text || !m || m[0].includes("{{")) return text;
+  const rest = text.slice(m[0].length);
+  return rest ? rest[0].toUpperCase() + rest.slice(1) : undefined;
 }
 
 // ---------------- Popup Tạo báo giá ----------------
@@ -117,6 +131,7 @@ export interface SourcePreview {
   trip?: { now: string; nowPrice: string; old: string; oldPrice: string };
   /** Dịch vụ giữ giá cũ, cần kiểm lại */
   kept: string[];
-  /** Ngày có nội dung còn nhắc tên khách cũ */
+  /** Ngày / đoạn (Bao gồm, chính sách…) có nội dung còn nhắc tên khách cũ */
   nameDays: number[];
+  nameBlocks?: string[];
 }

@@ -5,7 +5,7 @@ import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { invoiceEditorData } from "@/lib/data/invoice-editor";
 import { getBooking, usersMap } from "@/lib/data/repo";
-import { fmtDate } from "@/lib/domain/dates";
+import { fmtDate, vnDay } from "@/lib/domain/dates";
 import { DOC_MODE_LABEL } from "@/lib/domain/invoice";
 import { canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -41,7 +41,7 @@ export default async function InvoiceEditPage({ params, searchParams }: { params
               <Link href={`?`} aria-current={!version ? "page" : undefined} className={cn("rounded-md border px-2 py-0.5 text-xs", !version ? "border-primary bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-muted")}>Hiện tại</Link>
               {inv.versions.map((x) => (
                 <Link key={x.n} href={`?v=${x.n}`} aria-current={version?.n === x.n ? "page" : undefined} className={cn("rounded-md border px-2 py-0.5 text-xs", version?.n === x.n ? "border-primary bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-muted")}>
-                  v{x.n} · {DOC_MODE_LABEL[x.mode]} · {fmtDate(x.sentAt.slice(0, 10))}
+                  v{x.n} · {DOC_MODE_LABEL[x.mode]} · {fmtDate(vnDay(x.sentAt))}
                 </Link>
               ))}
             </nav>

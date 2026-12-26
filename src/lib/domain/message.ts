@@ -35,7 +35,6 @@ export const MESSAGE_VARS: { key: string; label: string }[] = [
   { key: "customer", label: "Tên khách đầy đủ" },
   { key: "sales", label: "Tên sales phụ trách" },
   { key: "booking_no", label: "Số booking (gửi khách)" },
-  { key: "code", label: "Code tour (nội bộ)" },
   { key: "start_date", label: "Ngày bắt đầu" },
   { key: "end_date", label: "Ngày về" },
   { key: "pax", label: "Số khách" },
@@ -71,7 +70,6 @@ export interface MessageContext {
   customer: string;
   sales?: string;
   bookingNo?: string;
-  code?: string;
   startDate?: string;
   endDate?: string;
   /** Số khách, có thể là khoảng "4–6" */
@@ -101,7 +99,8 @@ export function messageVars(c: MessageContext): Record<string, string> {
     customer: c.customer,
     sales: c.sales ?? "EmoAsia Travel",
     booking_no: c.bookingNo ?? "",
-    code: c.code ?? "",
+    // Code tour chỉ dùng nội bộ: mẫu cũ còn {{code}} thì ra số booking
+    code: c.bookingNo ?? "",
     start_date: c.startDate ? enDate(c.startDate) : "",
     end_date: c.endDate ? enDate(c.endDate) : "",
     pax: c.pax ? String(c.pax) : "",
@@ -125,6 +124,18 @@ export function renderTemplate(text: string, vars: Record<string, string>): stri
     const k = x.toLowerCase();
     return vars[k] ? vars[k] : `[${k}]`;
   });
+}
+
+/** Nhãn các chỗ còn trống "[next_due_date]" trong tin đã soạn (biến không có dữ liệu mà chưa điền tay) */
+export function unfilledVars(text: string): string[] {
+  const label = new Map([...MESSAGE_VARS.map((v) => [v.key, v.label] as const), ["code", "Số booking (gửi khách)"] as const]);
+  return [...new Set([...text.matchAll(/\[([a-z_]+)\]/g)].flatMap((m) => label.get(m[1]) ?? []))];
+}
+
+/** Biến lạ trong mẫu tin ({{gõ sai}}) — lưu lại thì khách nhận chữ trong ngoặc */
+export function unknownVars(text: string): string[] {
+  const keys = new Set(MESSAGE_VARS.map((v) => v.key));
+  return [...new Set([...text.matchAll(/\{\{\s*([^{}]*?)\s*\}\}/g)].map((m) => m[1]).filter((k) => !keys.has(k.toLowerCase())))];
 }
 
 /** Chèn link trước lời chào cuối ("Best regards…") nếu có, không thì thêm vào cuối */

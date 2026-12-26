@@ -2,6 +2,7 @@ import { quotesEnabled } from "@/lib/features";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProgramView, programTitle } from "@/components/program/program-view";
+import { serviceNamesEn } from "@/lib/data/program-views";
 import { db } from "@/lib/data/repo";
 import { quoteTrip } from "@/lib/domain/quote-owner";
 import { todayISO } from "@/lib/domain/dates";
@@ -31,5 +32,5 @@ export default async function ProgramPreviewPage({ params }: { params: Promise<{
   if (!q) notFound();
   const { r, b } = quoteTrip(d, q);
   if (q.bookingId ? !b || !canViewBookingQuotes(user, b) : !r || !canViewQuotes(user, r, b)) notFound();
-  return <ProgramView d={d} q={q} today={todayISO()} preview />;
+  return <ProgramView d={d} q={q} today={todayISO()} names={await serviceNamesEn(q.id)} preview />;
 }

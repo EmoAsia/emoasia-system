@@ -158,7 +158,7 @@ describe("invoice khách — liên kết", () => {
     const b = { adults: 6, children: 1, startDate: "2026-12-22", endDate: "2026-12-26", landTourVN: 53_371_500, landTourIntl: 0, airfare: 107_992_500 };
     expect(defaultInvoiceLines(b, 25_500)).toEqual([
       { group: "PACKAGE", description: "5-day tour Vietnam", pax: 7, unitPrice: 299 },
-      { group: "OTHER", description: "International flight", pax: 7, unitPrice: 605 },
+      { group: "OTHER", description: "Flights", pax: 7, unitPrice: 605 },
     ]);
     expect(defaultInvoiceLines(b, 25_500, "VND")[0].unitPrice).toBe(7_624_500);
     expect(invoiceNumber("221226-S7-DENA-5D-7P", 1)).toBe("221226-S7-DENA-5D-7P-INV1");

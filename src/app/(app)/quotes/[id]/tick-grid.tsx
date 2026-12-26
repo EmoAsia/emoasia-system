@@ -11,6 +11,7 @@ import { InfoTip } from "@/components/info-tip";
 import { NumCell as CostCell } from "@/components/num-cell";
 import { useRun } from "@/components/use-run";
 import { lowPrice } from "@/lib/domain/price-edit";
+import { escExitsFull, isTyping } from "@/lib/full-screen-keys";
 import { holidayPatch } from "@/lib/domain/quote-reprice";
 import type { HolidayRate } from "@/lib/domain/transport";
 import { NUM_ERROR, parseNumText, readNum, selectAllProps, showNum } from "@/lib/num-text";
@@ -107,7 +108,7 @@ type RowPatch = Partial<QuoteLine> | ((l: QuoteLine) => Partial<QuoteLine>);
 
 export function TickGrid({
   days, startDate, tripCities, cityName, lines, groups, productsById, autoOf, ctx, editable, priceOf, catalogOf, priceNote, makeKey, catalogCost,
-  setLines, onAdd, onAddManual, onSwap, full, onFull, settings, settingsLabel, tiers, skips = [], onSkips, userName, opsTag, tourMode,
+  setLines, onAdd, onAddManual, onSwap, full, onFull, settings, settingsLabel, saveState, tiers, skips = [], onSkips, userName, opsTag, tourMode,
   onMeal, onOpenDay, summary, onSend, sendLabel, dayPicker, title, booking, footerExtra,
 }: {
   days: QuoteDay[];
@@ -137,6 +138,8 @@ export function TickGrid({
   onSwap: (key: string, p: Product) => void;
   full: boolean;
   onFull: (v: boolean) => void;
+  /** Toàn màn hình che thanh trên → trạng thái tự lưu hiện ở đây */
+  saveState?: React.ReactNode;
   /** Khối Khách & cài đặt giá (mở từ chip trên thanh công cụ) */
   settings?: React.ReactNode;
   /** Chữ tóm tắt trên chip cài đặt */
@@ -212,10 +215,8 @@ export function TickGrid({
   // Phím F: toàn màn hình (khi không gõ trong ô nhập); Esc: thu nhỏ
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
-      if (full && e.key === "Escape" && !gapOpen) onFull(false);
-      if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "f" || e.key === "F")) onFull(!full);
+      if (full && !gapOpen && escExitsFull(e)) onFull(false);
+      if (!isTyping(e.target) && !e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "f" || e.key === "F")) onFull(!full);
     };
     window.addEventListener("keydown", onKey);
     if (full) document.body.style.overflow = "hidden";
@@ -1066,6 +1067,7 @@ export function TickGrid({
     <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
       {full && <Button variant="outline" size="sm" onClick={() => onFull(false)}><Minimize2 /> Thu nhỏ <kbd className="ml-1 rounded border px-1 text-[10px]">Esc</kbd></Button>}
       {full && <span className="font-semibold">{booking ? booking.title : title ? `${title} · Tính giá` : "Tính giá"}</span>}
+      {full && saveState}
       {settings && (
         <button type="button" onClick={() => setSetOpen(!setOpen)} aria-expanded={setOpen}
           className={cn("inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-left text-sm", setOpen ? "border-primary bg-primary/5" : "hover:bg-muted")}>

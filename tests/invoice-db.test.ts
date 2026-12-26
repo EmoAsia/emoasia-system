@@ -128,7 +128,7 @@ describe("mẫu tin nhắc trả tiền", () => {
     await IV.deleteInvoice(id);
     const usd = (await IV.createInvoice(b, "USD")).id!;
     const d = await db(), bk = d.bookings.find((x) => x.id === b)!;
-    const vars = messageVars({ customer: bk.customerName, bookingNo: bk.bookingNo, code: bk.code, sales: "S", ...(await bookingMoneyVars(d, bk, D)) });
+    const vars = messageVars({ customer: bk.customerName, bookingNo: bk.bookingNo, sales: "S", ...(await bookingMoneyVars(d, bk, D)) });
     const t = await body("Payment reminder");
     const text = renderTemplate(`${t.subject}\n${t.body}`, vars);
     expect(text).toContain(`the payment of ${vars.next_due_amount} for your booking ${bk.bookingNo} is due on`);

@@ -4,7 +4,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formState, loadBookingForm } from "@/lib/data/booking-form";
 import { db, quoteParts } from "@/lib/data/repo";
 import { fmtDate } from "@/lib/domain/dates";
-import { QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
+import { BOOKING_QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import { SERVICE_CATEGORY_LABEL, SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import { quotesOfOwner } from "@/lib/domain/quote-owner";
 import { departureChecklist, serviceHealth } from "@/lib/domain/ops";
@@ -40,7 +40,7 @@ export async function TripParts({ user, b }: { user: User; b: Booking }) {
       value: main ? `RV${main.revision}` : doc ? "Link ngoài" : "—",
       ...(main?.datesChangedAt && !main.customerConfirmedAt ? { tone: "amber" as const, state: "Đổi ngày, chờ khách xác nhận lại" }
         : main?.customerConfirmedAt ? { tone: "green" as const, state: "Khách đã xác nhận" }
-        : main ? { tone: "blue" as const, state: QUOTE_STATUS_LABEL[main.status] }
+        : main ? (main.shareToken ? { tone: "blue" as const, state: BOOKING_QUOTE_STATUS_LABEL[main.status] } : { tone: "amber" as const, state: "Chưa gửi khách" })
         : doc ? { tone: "green" as const, state: "Đã có" }
         : { tone: "amber" as const, state: drafts ? "Chưa chọn bản chính" : "Chưa có" }),
     }] : []),
