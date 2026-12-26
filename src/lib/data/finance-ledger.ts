@@ -1,12 +1,13 @@
 import "server-only";
 import { TXN_KIND_LABEL } from "../domain/labels";
-import { ledgerRows, type LedgerRow } from "../domain/finance/txn";
-import { TXN_KINDS, type TxnKind } from "../domain/finance/types";
+import { isLive, ledgerRows, type LedgerRow } from "../domain/finance/txn";
+import { TXN_KINDS, type FinTxn, type TxnKind } from "../domain/finance/types";
 import type { CoreDB as DB } from "./repo";
 
 export interface LedgerFilter {
   /** YYYY-MM, "all" = mọi tháng */
   month: string;
+  /** "none" = giao dịch chưa ghi quỹ */
   accountId?: string;
   /** Người giữ quỹ (giao dịch vào / ra một quỹ của người này) */
   holder?: string;
@@ -17,6 +18,9 @@ export interface LedgerFilter {
   /** Hiện cả giao dịch đã huỷ */
   voided?: boolean;
 }
+
+/** Tiền thật vào / ra mà chưa ghi quỹ (guide chi từ tạm ứng, khoản đang chờ xác nhận thì chưa có quỹ là đúng) */
+export const noFund = (t: FinTxn) => isLive(t) && !t.accountId && t.kind !== "GUIDE_SPEND";
 
 export function parseLedgerFilter(sp: Record<string, string | string[] | undefined>, thisMonth: string): LedgerFilter {
   const one = (k: string) => (Array.isArray(sp[k]) ? sp[k]![0] : (sp[k] as string | undefined)) || undefined;
@@ -52,7 +56,7 @@ export function ledgerView(d: DB, f: LedgerFilter): LedgerView[] {
   const users = new Map(d.users.map((u) => [u.id, u.name]));
   const held = f.holder ? new Set(d.finAccounts.filter((a) => a.holder === f.holder).map((a) => a.id)) : undefined;
   const txns = d.finTxns.filter(
-    (t) => (f.voided || !t.voidedAt) && (f.month === "all" || t.date.startsWith(f.month)) && (!f.accountId || t.accountId === f.accountId || t.toAccountId === f.accountId) && (!f.kind || t.kind === f.kind) && (!held || held.has(t.accountId ?? "") || held.has(t.toAccountId ?? ""))
+    (t) => (f.voided || !t.voidedAt) && (f.month === "all" || t.date.startsWith(f.month)) && (!f.accountId || (f.accountId === "none" ? noFund(t) : t.accountId === f.accountId || t.toAccountId === f.accountId)) && (!f.kind || t.kind === f.kind) && (!held || held.has(t.accountId ?? "") || held.has(t.toAccountId ?? ""))
       && (!f.noInvoice || ((t.kind === "EXPENSE" || t.kind === "INCOME") && !t.hasInvoice)),
   );
   const svcText = (id?: string) => {

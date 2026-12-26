@@ -4,10 +4,11 @@ import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { audit, db, getBooking } from "@/lib/data/repo";
-import { updateRow } from "@/lib/data/rows";
+import { claimForOnlyInvoice } from "@/lib/data/customer-pay";
+import { fromRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
-import { DOC_MODES, INVOICE_CURRENCIES, INVOICE_GROUPS, type CustomerInvoice, type DocMode, type InvoiceVersion } from "@/lib/domain/invoice";
+import { DOC_MODES, INVOICE_CURRENCIES, INVOICE_GROUPS, invoiceRate, linesFromBooking, uninvoiced, type CustomerInvoice, type DocMode, type InvoiceVersion } from "@/lib/domain/invoice";
 import type { Booking, User } from "@/lib/domain/types";
 import { newShareToken } from "@/lib/domain/program";
 import { insertDefaultInvoice, invoiceDefaults } from "@/lib/invoice-create";
@@ -33,17 +34,48 @@ async function loadInvoice(id: string): Promise<{ error?: string; user?: User; b
   return { ...r, inv };
 }
 
-/** Tạo invoice nháp từ giá booking; booking có thể có nhiều invoice (mỗi người trả / mỗi phần dịch vụ) */
-export async function createInvoice(bookingId: string, currency: "USD" | "VND" = "USD"): Promise<{ id?: string; error?: string }> {
+/**
+ * Tạo invoice nháp. Booking chưa có invoice: cả giá tour, theo tiền tệ booking. Đã có: phần giá bán chưa có invoice (tách người trả,
+ * giá vừa tăng), hết rồi thì là phát sinh ngoài giá bán — không chép lại giá tour (khách bị đòi hai lần).
+ */
+export async function createInvoice(bookingId: string, currency?: "USD" | "VND"): Promise<{ id?: string; error?: string }> {
   const { user, b, error } = await load(bookingId);
   if (error || !b) return { error };
   const d = await db();
-  const { id, invoiceNo } = await insertDefaultInvoice((await sql()).query, b, invoiceDefaults(d.settings, d.quotes.find((x) => x.id === b.acceptedQuoteId)), {
-    existingNos: d.customerInvoices.map((x) => x.invoiceNo), userId: user.id, currency,
+  const defaults = invoiceDefaults(d.settings, d.quotes.find((x) => x.id === b.acceptedQuoteId));
+  const cur = currency ?? b.currency ?? "VND";
+  const { id, invoiceNo } = await (await sql()).tx(async (q) => {
+    // Khoá booking: hai người cùng tạo thì người sau thấy invoice của người trước
+    await q("SELECT id FROM app.booking WHERE id = $1 FOR UPDATE", [b.id]);
+    // Khoản khách đã trả mà chưa ghi invoice thuộc invoice đang có, gán hẳn trước khi có invoice thứ hai
+    await claimForOnlyInvoice(q, b.id);
+    const all = (await q("SELECT invoice_no, status, lines, currency, fx_rate, deposit_land_pct, deposit_other_pct FROM app.customer_invoice WHERE booking_id = $1", [b.id])).map((x) => fromRow<CustomerInvoice>(x));
+    const active = all.filter((x) => x.status !== "VOID");
+    const rest = active.length ? uninvoiced(b, active, b.currency === "USD" && b.fxRate ? b.fxRate : d.settings.usdRate, cur) : undefined;
+    return insertDefaultInvoice(q, b, defaults, {
+      existingNos: all.map((x) => x.invoiceNo), userId: user.id, currency: cur,
+      extra: !active.length ? undefined : rest ? { kind: "REST", amount: rest } : { kind: "EXTRA" },
+    });
   });
   await audit(user.id, "booking", b.id, "invoice.create", { invoiceNo });
   touch();
   return { id };
+}
+
+/** Khoản khách trả thuộc invoice nào — không đổi số tiền nên người ghi thanh toán của booking sửa được cả khi đã xác nhận */
+export async function assignPaymentInvoice(txnId: string, invoiceId: string | null): Promise<{ ok?: boolean; error?: string }> {
+  await requireUser();
+  const d = await db();
+  const t = d.finTxns.find((x) => x.id === txnId && !x.voidedAt && (x.kind === "CUSTOMER_IN" || x.kind === "CUSTOMER_REFUND"));
+  if (!t?.bookingId) return { error: "Không tìm thấy khoản thanh toán" };
+  const { user, b, error } = await load(t.bookingId);
+  if (error || !b) return { error };
+  const inv = invoiceId ? d.customerInvoices.find((x) => x.id === invoiceId && x.bookingId === b.id && x.status !== "VOID") : undefined;
+  if (invoiceId && !inv) return { error: "Invoice không còn hiệu lực — tải lại trang" };
+  await (await sql()).query("UPDATE app.fin_txn SET invoice_id = $2, updated_at = now() WHERE id = $1 AND voided_at IS NULL", [t.id, inv?.id ?? null]);
+  await audit(user.id, "booking", b.id, "invoice.assign_payment", { txnId: t.id, amount: t.amount, from: d.customerInvoices.find((x) => x.id === t.invoiceId)?.invoiceNo ?? null, to: inv?.invoiceNo ?? null });
+  touch();
+  return { ok: true };
 }
 
 const money = z.number().min(-1_000_000_000_000).max(1_000_000_000_000);
@@ -104,6 +136,20 @@ export async function saveInvoice(id: string, input: z.input<typeof SaveSchema>)
     updatedAt: new Date(),
   });
   await audit(user.id, "booking", inv.bookingId, "invoice.update", { invoiceNo: inv.invoiceNo });
+  touch();
+  return { ok: true };
+}
+
+/** Giá bán / số khách / số ngày của booking đổi sau khi lập invoice: dựng lại dòng theo booking, giữ dòng sales tự thêm */
+export async function syncInvoiceWithBooking(id: string): Promise<{ ok?: boolean; error?: string }> {
+  const { user, b, inv, error } = await loadInvoice(id);
+  if (error || !inv || !b || !user) return { error };
+  if (inv.status === "VOID") return { error: "Invoice đã huỷ" };
+  const d = await db();
+  const lines = linesFromBooking(inv, b, invoiceDefaults(d.settings, d.quotes.find((x) => x.id === b.acceptedQuoteId)).single);
+  if (!lines.length) return { error: "Booking chưa có giá bán" };
+  await updateRow((await sql()).query, "customer_invoice", id, { lines: JSON.stringify(lines), fxRate: invoiceRate(inv, b), updatedAt: new Date() });
+  await audit(user.id, "booking", b.id, "invoice.sync", { invoiceNo: inv.invoiceNo, before: inv.lines, after: lines });
   touch();
   return { ok: true };
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef, useState } from "react";
 import { Field } from "@/components/form-field";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -65,7 +66,10 @@ export function tripDays(start: string, end: string): number | undefined {
   return re.test(start) && re.test(end) && end >= start ? diffDays(start, end) + 1 : undefined;
 }
 
-/** Ngày đến / Ngày về của booking (lưu cả hai) + Số ngày chỉ hiện, tự tính từ hai ngày */
+/**
+ * Ngày đến / Ngày về của booking (lưu cả hai) + Số ngày. Đổi ngày đến thì ngày về chạy theo, giữ số ngày (dời cả tour là việc
+ * thường gặp nhất); đổi ngày về hoặc số ngày thì tour dài / ngắn lại.
+ */
 export function BookingDatesFields({
   idPrefix = "",
   start,
@@ -87,18 +91,35 @@ export function BookingDatesFields({
 }) {
   const id = (s: string) => `${idPrefix}${s}`;
   const n = tripDays(start, end);
+  // Ô ngày đến có lúc trống khi đang gõ lại → nhớ số ngày gần nhất
+  const last = useRef(n);
+  if (n) last.current = n;
+  const [typing, setTyping] = useState<string>();
   const star = required ? " *" : "";
+  const pickStart = (v: string) => {
+    setStart(v);
+    const e = last.current ? travelEnd(v, last.current) : "";
+    if (e) setEnd(e);
+  };
+  const pickDays = (v: string) => {
+    setTyping(v);
+    const e = travelEnd(start, v);
+    if (e) setEnd(e);
+  };
   return (
     <>
       <Field label={`Ngày đến${star}`} htmlFor={id("startDate")} error={errors.startDate}>
-        <Input id={id("startDate")} name="startDate" type="date" readOnly={readOnly} value={start} onChange={(ev) => setStart(ev.target.value)} />
+        <Input id={id("startDate")} name="startDate" type="date" readOnly={readOnly} value={start} onChange={(ev) => pickStart(ev.target.value)} />
       </Field>
       <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-4">
         <Field label={`Ngày về${star}`} htmlFor={id("endDate")} error={errors.endDate} className="min-w-0">
           <Input id={id("endDate")} name="endDate" type="date" readOnly={readOnly} value={end} min={start || undefined} onChange={(ev) => setEnd(ev.target.value)} />
         </Field>
         <Field label="Số ngày" htmlFor={id("tripDays")}>
-          <Input id={id("tripDays")} value={n ?? ""} placeholder="—" readOnly tabIndex={-1} className="bg-muted/50 tabular-nums" />
+          <Input
+            id={id("tripDays")} value={typing ?? n ?? ""} placeholder="—" inputMode="numeric" maxLength={2} disabled={!start} className="tabular-nums"
+            onChange={(ev) => pickDays(ev.target.value.replace(/\D/g, ""))} onBlur={() => setTyping(undefined)}
+          />
         </Field>
       </div>
     </>

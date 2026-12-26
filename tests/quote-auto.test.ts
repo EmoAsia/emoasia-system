@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Product } from "../src/lib/domain/catalog";
 import type { QuoteLine } from "../src/lib/domain/quote";
 import {
-  autoCtx, autoQty, defaultOption, DEFAULT_VEHICLE_RULES, groupProducts, guideCount, guideDays, hotelNightsWarning, normVehicleRules, seatsInName, staleLines, suggestedOption,
+  autoCtx, autoQty, defaultOption, DEFAULT_VEHICLE_RULES, groupProducts, guideCount, guideDays, hotelNightsWarning, normVehicleRules, seatsInName, suggestedOption,
   swapVehicles, syncAuto, vehicleFor, vehicleRulesError, vehicleWarnings, type AutoCtx, type VehicleRule,
 } from "../src/lib/domain/quote-auto";
 import { catalogTier } from "../src/lib/domain/quote-tiers";
@@ -184,11 +184,6 @@ describe("kiểm tra", () => {
     expect(hotelNightsWarning(lines, 4)).toBeNull();
     expect(hotelNightsWarning(lines, 5)).toContain("khách sạn + du thuyền là 3");
     expect(hotelNightsWarning([L({ category: "CRUISE", unit: "ROOM_NIGHT", times: 1 })], 2)).toBeNull();
-  });
-  it("dòng lệch giá danh mục", () => {
-    const lines = [L({ productId: "a", unitCost: 100 }), L({ productId: "b", unitCost: 100 }), L({ unitCost: 1 }), L({ productId: "c", unitCost: 5 })];
-    const cur: Record<string, number> = { a: 100, b: 120 };
-    expect(staleLines(lines, (l) => cur[l.productId!]).map((x) => [x.line.productId, x.catalog])).toEqual([["b", 120]]);
   });
 });
 

@@ -102,7 +102,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             <CardContent className="px-0">
               <Table>
                 <TableHeader>
-                  <TableRow><TableHead className="px-6">Code</TableHead><TableHead>Nhận</TableHead><TableHead>Ngày đi</TableHead><TableHead>Sales</TableHead><TableHead>Giai đoạn</TableHead><TableHead className="pr-6 text-right">Giá bán</TableHead></TableRow>
+                  <TableRow><TableHead className="px-6">Code</TableHead><TableHead>Nhận</TableHead><TableHead>Ngày đến</TableHead><TableHead>Sales</TableHead><TableHead>Giai đoạn</TableHead><TableHead className="pr-6 text-right">Giá bán</TableHead></TableRow>
                 </TableHeader>
                 <TableBody>
                   {rows.map(({ r, b, stage, price }) => (

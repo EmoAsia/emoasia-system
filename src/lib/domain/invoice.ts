@@ -10,9 +10,9 @@
  * Hàm thuần, có test (tests/invoice.test.ts).
  */
 import { addDays, diffDays } from "./dates";
-import { bookingToVnd } from "./finance";
+import { bookingToVnd, sellingPrice } from "./finance/price";
 import type { Booking, ID, ISODate, Payment } from "./types";
-import type { DueState, PaymentDue } from "./schedule";
+import type { DueState } from "./schedule";
 
 export const INVOICE_GROUPS = ["PACKAGE", "OTHER"] as const;
 export type InvoiceGroup = (typeof INVOICE_GROUPS)[number];
@@ -182,6 +182,8 @@ export interface InstallmentStatus extends Omit<Installment, "amount" | "dueDate
   dueDate: ISODate;
   covered: number;
   remaining: number;
+  /** Khách đã báo trả, chờ Kế toán xác nhận (trang khách: "Payment being verified") */
+  verifying?: boolean;
   /** Ngày khoản tiền làm đủ đợt này */
   paidOn?: ISODate;
   state: DueState;
@@ -271,18 +273,6 @@ export function invoicePayments<P extends { invoiceId?: ID }>(inv: Pick<Customer
   return bookingPayments.filter((p) => p.invoiceId === inv.id || (!p.invoiceId && activeInvoices === 1));
 }
 
-/** Lịch thu dự kiến (VND) của booking từ các invoice còn hiệu lực — cho Hôm nay, công nợ, dòng tiền */
-export function invoiceDues(
-  inv: Pick<CustomerInvoice, "id" | "bookingId" | "invoiceNo" | "status" | "currency" | "fxRate">,
-  calc: Pick<InvoiceCalc, "installments">,
-  multi: boolean,
-): PaymentDue[] {
-  if (inv.status === "VOID") return [];
-  return calc.installments
-    .filter((x) => x.amount > 0)
-    .map((x) => ({ id: `${inv.id}:${x.id}`, bookingId: inv.bookingId, label: multi ? `${x.label} · ${inv.invoiceNo}` : x.label, dueDate: x.dueDate, amount: toVnd(inv, x.amount) }));
-}
-
 // ---------- Tạo mới ----------
 
 /** Phụ thu phòng đơn đã nằm trong giá land của booking: số khách + mức / khách */
@@ -319,6 +309,48 @@ export function defaultInvoiceLines(
   if (b.airfare > 0) lines.push({ group: "OTHER", description: "International flight", pax, unitPrice: per(b.airfare) });
   return lines;
 }
+
+/** Đổi tiền tệ invoice: quy đơn giá, giảm trừ / phụ thu, số tiền đợt cố định theo tỉ giá invoice (USD 2 số lẻ; USD có số lẻ ra VND thì làm tròn nghìn) */
+export function invoiceInCurrency<T extends Pick<CustomerInvoice, "currency" | "fxRate" | "lines" | "adjustments" | "installments">>(inv: T, to: InvoiceCurrency): T {
+  if (inv.currency === to) return inv;
+  const conv = (n: number) => (to === "USD" ? Math.round((n / inv.fxRate) * 100) / 100 : Number.isInteger(n) ? Math.round(n * inv.fxRate) : Math.round((n * inv.fxRate) / 1000) * 1000);
+  return {
+    ...inv, currency: to,
+    lines: inv.lines.map((l) => ({ ...l, unitPrice: conv(l.unitPrice) })),
+    adjustments: inv.adjustments.map((a) => ({ ...a, amount: conv(a.amount) })),
+    installments: inv.installments.map((x) => (x.amount == null ? x : { ...x, amount: conv(x.amount) })),
+  };
+}
+
+/** Phần giá bán chưa có trong invoice nào (theo tiền tệ invoice sắp tạo); undefined = đã đủ, chỉ lệch làm tròn */
+export function uninvoiced(b: Parameters<typeof defaultInvoiceLines>[0], others: Pick<CustomerInvoice, "lines" | "currency" | "fxRate" | "depositLandPct" | "depositOtherPct">[], fxRate: number, currency: InvoiceCurrency): number | undefined {
+  const price = sellingPrice(b);
+  // Cùng tiền tệ thì so đúng số, khác thì qua VND (booking USD: tỷ giá booking)
+  const rate = (cur: InvoiceCurrency, fx: number) => (cur === "VND" ? 1 : b.currency === "USD" ? b.fxRate || 1 : fx || 1);
+  const left = price - others.reduce((t, x) => t + invoiceTotals(x).subtotal * rate(x.currency, x.fxRate), 0);
+  if (left <= priceTolerance(price)) return undefined;
+  const v = left / rate(currency, fxRate);
+  return currency === "USD" ? Math.round(v * 100) / 100 : Math.round(v);
+}
+
+type InvoiceBasis = Parameters<typeof defaultInvoiceLines>[0];
+
+/** Tỷ giá invoice theo booking: booking tính bằng USD dùng tỷ giá booking, không thì giữ tỷ giá của invoice */
+export const invoiceRate = (inv: Pick<CustomerInvoice, "fxRate">, b: Pick<Booking, "currency" | "fxRate">) => (b.currency === "USD" && b.fxRate ? b.fxRate : inv.fxRate);
+
+/** Dòng app tự sinh từ giá booking (defaultInvoiceLines); còn lại là dòng sales tự thêm */
+const isAutoLine = (l: Pick<InvoiceLine, "description">) => /^(\d+-day tour Vietnam|Single supplement|Land tour \(international\)|International flight)$/.test(l.description);
+
+/** Dòng invoice dựng lại theo giá, số khách, số ngày hiện tại của booking; giữ dòng sales tự thêm */
+export const linesFromBooking = (inv: Pick<CustomerInvoice, "lines" | "currency" | "fxRate">, b: InvoiceBasis, single?: InvoiceSingle): InvoiceLine[] =>
+  [...defaultInvoiceLines(b, invoiceRate(inv, b), inv.currency, single), ...inv.lines.filter((l) => !isAutoLine(l))];
+
+const lineKey = (l: InvoiceLine) => [l.group, l.description, l.pax, l.foc || 0, l.unitPrice].join("|");
+export const sameInvoiceLines = (a: InvoiceLine[], b: InvoiceLine[]) => a.length === b.length && a.every((l, i) => lineKey(l) === lineKey(b[i]));
+
+/** Invoice còn đúng bản app tự sinh từ booking (chưa ai sửa dòng, giảm trừ) → đổi giá booking thì tính lại được */
+export const invoiceFollowsBooking = (inv: Pick<CustomerInvoice, "lines" | "currency" | "fxRate" | "adjustments">, b: InvoiceBasis, single?: InvoiceSingle) =>
+  !inv.adjustments?.length && sameInvoiceLines(inv.lines, defaultInvoiceLines(b, inv.fxRate, inv.currency, single));
 
 /** Số invoice: <code booking>-INV<n> */
 export const invoiceNumber = (code: string, n: number) => `${code}-INV${n}`;
@@ -363,8 +395,11 @@ export interface InvoiceVersion {
   data: InvoiceDocData;
 }
 
+/** Lệch dưới mức này (VND) giữa invoice và giá bán chỉ là làm tròn */
+export const priceTolerance = (bookingPrice: number) => Math.max(100_000, bookingPrice * 0.005);
+
 /** So tổng các invoice (quy VND) với giá bán booking; trả về chênh lệch nếu đáng kể */
 export function priceGap(invoicesVnd: number, bookingPrice: number): number | undefined {
   const gap = invoicesVnd - bookingPrice;
-  return Math.abs(gap) > Math.max(100_000, bookingPrice * 0.005) ? gap : undefined;
+  return Math.abs(gap) > priceTolerance(bookingPrice) ? gap : undefined;
 }

@@ -1,10 +1,10 @@
 import { addDays, diffDays } from "./dates";
-import { scheduleStatus, type PaymentDue } from "./schedule";
-import type { Booking, ISODate } from "./types";
+import type { ArDue } from "./receivable";
+import type { ISODate } from "./types";
 
 /**
  * Báo cáo tài chính cho quản lý:
- * - Công nợ phải thu theo tuổi nợ (theo hạn của từng đợt thu; booking chưa có lịch → hạn = ngày khởi hành)
+ * - Công nợ phải thu theo tuổi nợ (theo hạn của từng đợt thu — receivable.ts)
  * - Phải trả nhà cung cấp (theo ngày dùng dịch vụ)
  * - Dự báo dòng tiền theo tuần
  */
@@ -30,27 +30,19 @@ export interface Receivable {
   label: string;
   dueDate: ISODate;
   amount: number;
+  /** Khách đã báo trả, chờ Kế toán xác nhận */
+  waiting: boolean;
   daysOverdue: number;
   bucket: AgingBucket;
 }
 
-export function receivables(
-  b: Pick<Booking, "id" | "status" | "startDate">,
-  price: number,
-  paid: number,
-  dues: PaymentDue[],
-  today: ISODate,
-): Receivable[] {
-  if (b.status === "CANCELLED" || price - paid <= 0.5) return [];
-  const own = dues.filter((d) => d.bookingId === b.id);
-  const planned = own.reduce((t, d) => t + d.amount, 0);
-  // Giá thay đổi sau khi lập lịch: phần chưa có trong lịch tính hạn = ngày khởi hành
-  const all: PaymentDue[] = planned < price - 0.5 ? [...own, { id: "rest", bookingId: b.id, label: own.length ? "Chưa lên lịch" : "Toàn bộ", dueDate: b.startDate, amount: price - planned }] : own;
-  return scheduleStatus(all, paid, today)
-    .filter((d) => d.remaining > 0.5)
+/** Các đợt khách còn phải trả kèm tuổi nợ; đợt đang chờ Kế toán xác nhận chưa tính là quá hạn */
+export function receivables(dues: ArDue[], today: ISODate): Receivable[] {
+  return dues
+    .filter((d) => d.state !== "PAID")
     .map((d) => {
-      const daysOverdue = Math.max(0, diffDays(d.dueDate, today));
-      return { bookingId: b.id, label: d.label, dueDate: d.dueDate, amount: d.remaining, daysOverdue, bucket: agingBucket(daysOverdue) };
+      const daysOverdue = d.waiting ? 0 : Math.max(0, diffDays(d.dueDate, today));
+      return { bookingId: d.bookingId, label: d.label, dueDate: d.dueDate, amount: d.remaining, waiting: d.waiting, daysOverdue, bucket: agingBucket(daysOverdue) };
     });
 }
 

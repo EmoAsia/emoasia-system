@@ -8,7 +8,7 @@ import { catalogCurrency, fmtMoney, singleRow, singleUnit, type PriceRow } from 
 import { messageVars, waDigits } from "@/lib/domain/message";
 import { lineDays } from "@/lib/domain/tick-grid";
 import { cn } from "@/lib/utils";
-import { quoteTrip, quotesOfOwner } from "@/lib/domain/quote-owner";
+import { newerQuote, quoteTrip } from "@/lib/domain/quote-owner";
 import { ConfirmBox, PrintButton, TierTable, type TierRow } from "./program-client";
 
 const en = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...o }).format(new Date(`${iso}T00:00:00Z`));
@@ -89,7 +89,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
   const stay = stays(days, start);
   const validUntil = quoteValidUntil(q.validUntil, q.sentAt, d.settings.quoteValidDays ?? 14);
   const expired = isExpired(validUntil, today);
-  const newer = quotesOfOwner(d.quotes, q).filter((x) => x.revision > q.revision && (x.status === "SENT" || x.status === "ACCEPTED")).at(-1);
+  const newer = newerQuote(d, q);
   const whatsapp = sales?.whatsapp || d.settings.companyWhatsapp;
   const email = sales?.email ?? d.settings.companyEmail;
   const depositPct = q.depositPercent ?? d.settings.depositPercent ?? 30;
@@ -137,8 +137,11 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
   // ---- Xác nhận ----
   const cancelled = b?.status === "CANCELLED";
   const confirmedAt = cancelled ? undefined : q.customerConfirmedAt;
+  // Ngày tour đổi sau khi khách xác nhận: chương trình đã sang ngày mới, khách xác nhận lại ngay trên link cũ
+  const reconfirm = !cancelled && !!q.datesChangedAt && !q.customerConfirmedAt && !newer;
   const disabledReason =
-    cancelled ? "This trip has been cancelled — please contact your travel consultant if you have any questions."
+    reconfirm ? undefined
+    : cancelled ? "This trip has been cancelled — please contact your travel consultant if you have any questions."
     : q.status === "ACCEPTED" && !q.customerConfirmedAt ? "✓ This itinerary is booked — thank you! Your travel consultant will keep you updated."
     : newer ? "A newer version of this itinerary is available — please review and confirm the latest version."
     : expired ? "This quotation has expired — please contact us to re-confirm prices before confirming."
@@ -181,6 +184,11 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
           </div>
         </div>
         {cancelled && <div className="bg-rose-50 px-4 py-2 text-center text-sm font-medium text-rose-800">This booking has been cancelled. Please contact your travel consultant if you have any questions.</div>}
+        {reconfirm && start && end && (
+          <div className="bg-gold px-4 py-2 text-center text-sm text-inverse">
+            Your travel dates are now <b>{dateRange(start, end)}</b>. <a className="font-semibold underline" href="#confirm">Please review and confirm</a>
+          </div>
+        )}
         {newer && !cancelled && (
           <div className="bg-gold px-4 py-2 text-center text-sm text-inverse">
             This version (RV{q.revision}) has been updated.{" "}

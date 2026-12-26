@@ -22,7 +22,7 @@ beforeAll(async () => {
   const d = await db();
   const x = d.quotes.find((y) => y.shareToken === token)!;
   qid = x.id;
-  bid = d.requests.find((r) => r.id === x.requestId)!.bookingId!;
+  bid = x.bookingId!;
 }, 120_000);
 beforeEach(async () => {
   await q("UPDATE app.quote SET customer_confirmed_at = NULL, status = 'SENT', valid_until = '2099-01-01' WHERE id = $1", [qid]);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  computeInvoice, defaultInvoiceLines, fmtInv, fmtUsd, invoiceDues, invoiceNumber, invoicePayments, invoiceTotals, nextInvoiceNumber, priceGap, receivedUsd,
+  computeInvoice, defaultInvoiceLines, fmtInv, fmtUsd, invoiceInCurrency, invoiceNumber, invoicePayments, invoiceTotals, nextInvoiceNumber, priceGap, receivedUsd, uninvoiced,
   type Installment, type InvoiceLine,
 } from "@/lib/domain/invoice";
 
@@ -94,16 +94,6 @@ describe("invoice khách — liên kết", () => {
     expect(invoicePayments({ id: "A" }, ps, 1).map((p) => p.id)).toEqual(["1", "2"]);
     expect(invoicePayments({ id: "A" }, ps, 2).map((p) => p.id)).toEqual(["1"]);
   });
-  it("lịch thu VND cho Hôm nay / công nợ; invoice huỷ không tính", () => {
-    const inv = { id: "A", bookingId: "b", invoiceNo: "X-INV1", status: "SENT" as const, currency: "USD" as const, fxRate: 25_000 };
-    const calc = computeInvoice({ ...base, fxRate: 25_000, lines: [{ group: "PACKAGE", description: "x", pax: 1, unitPrice: 1000 }], depositLandPct: 20, installments: [] }, ctx());
-    expect(invoiceDues(inv, calc, false)).toEqual([
-      { id: "A:dep1", bookingId: "b", label: "Deposit", dueDate: "2026-11-04", amount: 5_000_000 },
-      { id: "A:bal", bookingId: "b", label: "Remaining balance", dueDate: "2026-12-22", amount: 20_000_000 },
-    ]);
-    expect(invoiceDues({ ...inv, status: "VOID" }, calc, false)).toEqual([]);
-    expect(invoiceDues(inv, calc, true)[0].label).toBe("Deposit · X-INV1");
-  });
   it("đã nhận USD (tương thích)", () => {
     expect(receivedUsd([
       { kind: "DEPOSIT", amount: 119_824_500, currency: "USD", originalAmount: 4699 },
@@ -121,6 +111,21 @@ describe("invoice khách — liên kết", () => {
     expect(invoiceNumber("221226-S7-DENA-5D-7P", 1)).toBe("221226-S7-DENA-5D-7P-INV1");
     expect(nextInvoiceNumber("C", ["C-INV1", "C-INV3"])).toBe("C-INV4");
     expect(nextInvoiceNumber("C", ["C-INV2"])).toBe("C-INV3");
+  });
+  it("đổi tiền tệ invoice: quy cả đơn giá, giảm trừ, đợt cố định; đợt tự tính giữ nguyên", () => {
+    const inv = { currency: "USD" as const, fxRate: 25_500, lines: [{ group: "PACKAGE" as const, description: "x", pax: 2, unitPrice: 349 }, { group: "PACKAGE" as const, description: "y", pax: 3, unitPrice: 333.33 }], adjustments: [{ label: "fee", amount: -50 }], installments: [{ id: "a", part: "DEPOSIT" as const, label: "D", amount: 200 }, { id: "b", part: "BALANCE" as const, label: "B", amount: null }] };
+    const v = invoiceInCurrency(inv, "VND");
+    expect([v.currency, v.lines.map((l) => l.unitPrice), v.adjustments[0].amount, v.installments.map((x) => x.amount)]).toEqual(["VND", [8_899_500, 8_500_000], -1_275_000, [5_100_000, null]]);
+    expect(invoiceInCurrency({ ...v, lines: [v.lines[0]] }, "USD").lines[0].unitPrice).toBe(349);
+    expect(invoiceInCurrency(inv, "USD")).toBe(inv);
+  });
+  it("phần giá bán chưa có invoice: cùng tiền tệ so đúng số, lệch làm tròn thì coi là đủ", () => {
+    const b = { adults: 2, children: 0, startDate: "2026-12-22", endDate: "2026-12-26", landTourVN: 1000, landTourIntl: 0, airfare: 0, currency: "USD" as const, fxRate: 25_500 };
+    const inv = (total: number, p: object = {}) => ({ ...base, currency: "USD" as const, fxRate: 25_000, lines: [{ group: "PACKAGE" as const, description: "x", pax: 1, unitPrice: total }], ...p });
+    expect(uninvoiced(b, [inv(600)], 25_500, "USD")).toBe(400);
+    expect(uninvoiced(b, [inv(600)], 25_500, "VND")).toBe(400 * 25_500);
+    expect(uninvoiced(b, [inv(600), inv(400)], 25_500, "USD")).toBeUndefined();
+    expect(uninvoiced(b, [inv(998)], 25_500, "USD")).toBeUndefined();
   });
   it("cảnh báo lệch giá booking", () => {
     expect(priceGap(100_000_000, 100_000_000)).toBeUndefined();

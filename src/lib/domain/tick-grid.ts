@@ -56,28 +56,6 @@ export function lineDays(l: Pick<QuoteLine, "dayNo" | "category" | "unit" | "tim
   return out.length ? out : [l.dayNo];
 }
 
-/**
- * Dòng theo đêm (khách sạn / tàu) vừa đổi ngày hoặc số đêm: trước đó đang đúng giá danh mục → lấy giá danh mục theo các đêm mới.
- * Giá sửa tay giữ nguyên. Trả về chính mảng cũ nếu không có gì đổi.
- */
-export function repriceNights<L extends GridLine & Pick<QuoteLine, "unitCost">>(before: L[], after: L[], catalogOf: (l: L) => number | undefined): L[] {
-  if (before === after) return after;
-  const byKey = new Map(before.map((l) => [l.key, l]));
-  let changed = false;
-  const out = after.map((l) => {
-    if (!l.productId || !isNightly(l)) return l;
-    // Dòng tách / dời ngày có key mới → so với dòng cũ cùng dịch vụ, cùng giá
-    const old = byKey.get(l.key) ?? before.find((x) => x.productId === l.productId && x.unitCost === l.unitCost);
-    if (!old || old.productId !== l.productId || old.unitCost !== l.unitCost || (old.dayNo === l.dayNo && old.times === l.times)) return l;
-    if (catalogOf(old) !== old.unitCost) return l;
-    const c = catalogOf(l);
-    if (c === undefined || c === l.unitCost) return l;
-    changed = true;
-    return { ...l, unitCost: c };
-  });
-  return changed ? out : after;
-}
-
 /** Khoá gộp hàng: cùng sản phẩm danh mục; dòng tự nhập theo `rowId`, không có thì theo nhóm + tên (chưa có tên = hàng riêng) */
 export const rowKeyOf = (l: Pick<GridLine, "productId" | "category" | "name" | "key" | "rowId">) =>
   l.productId ? `p:${l.productId}` : l.rowId ? `r:${l.rowId}` : l.name.trim() ? `m:${l.category}:${l.name.trim().toLowerCase()}` : `r:${l.key}`;
@@ -118,6 +96,13 @@ export function gridRows<L extends GridLine>(lines: L[], nDays: number): GridRow
   }
   for (const r of map.values()) r.days.sort((a, b) => a - b);
   return [...map.values()];
+}
+
+/** Dịch vụ danh mục đã có trong ngày đó (hoặc đã tính Cả tour) — thêm nữa là tính tiền 2 lần */
+export function hasOnDay(lines: Pick<QuoteLine, "dayNo" | "productId" | "category" | "unit" | "times">[], productId: string | null | undefined, dayNo: number | null | undefined, nDays: number): "day" | "whole" | false {
+  const same = productId ? lines.filter((l) => l.productId === productId) : [];
+  if (same.some((l) => !l.dayNo)) return "whole";
+  return dayNo && same.some((l) => lineDays(l, nDays).includes(dayNo)) ? "day" : false;
 }
 
 /** Chuỗi ngày liên tiếp: [1,2,3,6] → [[1,3],[6,6]] */
