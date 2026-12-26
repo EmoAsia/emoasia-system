@@ -689,7 +689,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           <Card>
             <CardHeader>
               <CardTitle>Ăn uống · Lưu ý · Ghi chú</CardTitle>
-              {/* Sửa ở Booking form › Danh sách khách (một chỗ sửa) — phiếu điều tour chỉ hiện để xem / in */}
+              {/* Sửa ở mục Danh sách khách (một chỗ sửa) — phiếu điều tour chỉ hiện để xem / in */}
               <CardAction className="print:hidden"><Button asChild size="sm" variant="outline"><Link href={bookingUrl(b, "travellers")}>{canEditTravellers(user, b) ? "Sửa" : "Xem"}</Link></Button></CardAction>
             </CardHeader>
             <CardContent className="grid gap-3 text-sm sm:grid-cols-2">
