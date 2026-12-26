@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Copy, Link2, Pencil, Plus, ShieldCheck, Trash2, Webhook } from "lucide-react";
@@ -111,11 +112,11 @@ function RemoveButton({ c }: { c: IntegrationChannel }) {
     : `Xoá trang ${c.name}? Trang chưa có hội thoại nào; token và URL webhook bị xoá. Nhớ tắt webhook trên Pancake.`;
   return (
     <Button variant="ghost" size={keep ? "sm" : "icon"} className={cn("h-8 text-rose-700", !keep && "w-8")} aria-label={keep ? undefined : `Xoá ${c.name}`} disabled={pending}
-      onClick={() => confirm(text) && start(async () => {
+      onClick={() => confirmDialog(text, "Tiếp tục").then((ok) => { if (ok) start(async () => {
         const r = await removeChannel(c.id);
         if (r.error) toast.error(r.error);
         else toast.success(r.retired ? "Đã ngừng dùng trang" : "Đã xoá");
-      })}>
+      }); })}>
       {keep ? "Ngừng dùng" : <Trash2 className="size-4" />}
     </Button>
   );

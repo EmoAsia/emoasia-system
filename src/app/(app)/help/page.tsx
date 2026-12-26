@@ -13,12 +13,13 @@ const A = ({ href, children }: { href: string; children: React.ReactNode }) => <
 
 const SALES: Step[] = [
   { title: "Đầu ngày", body: <><A href="/">Dashboard</A> có số tháng của mình và danh sách <b>Khách cần liên hệ</b>. Bấm một con số để mở đúng danh sách đó. Chuông góc phải báo việc mới, số tự cập nhật.</> },
-  { title: "Request", body: <>Khách nhắn Pancake: mở <A href="/leads">Pancake Leads</A>, tạo request hoặc gắn vào request đang có. Mở <A href="/requests">Requests</A> xem việc tiếp của từng khách. Liên hệ xong bấm <b>Đã follow-up</b> ngay trên dòng, app tự hẹn lần sau; khách có phản hồi thì bấm <b>Ghi</b>. Bấm vào hạn để dời ngày.</> },
+  { title: "Request", body: <>Khách nhắn Pancake: mở <A href="/leads">Pancake Leads</A>, tạo request hoặc gắn vào request đang có. Mở <A href="/requests">Requests</A> xem việc tiếp của từng khách. Liên hệ xong bấm <b>Đã follow-up</b> ngay trên dòng, app tự hẹn lần sau; khách có phản hồi thì bấm <b>Ghi</b>. Tick nhiều dòng để ghi cùng lúc, bấm sao để đưa vào tab Ưu tiên.</> },
   { title: "Báo giá", body: <>Trong request, mục <b>Itinerary &amp; Pricing</b>: tạo từ tour mẫu, bản cũ hoặc bản trống; soạn chương trình ở tab Itinerary, tick dịch vụ ở tab Pricing. Bấm <b>Gửi báo giá</b> để khoá bản đó và lấy link gửi khách. App báo khi khách mở link hoặc xác nhận.</> },
   { title: "Chốt booking", body: <>Khách đồng ý thì bấm <b>Tạo booking</b> trong request. Khách quen, đối tác không qua request: <A href="/bookings">Bookings</A> › <b>Tạo booking</b>.</> },
-  { title: "Tiền khách", body: <>Booking › <b>Tài chính › Thu</b>: soạn invoice, gửi link cho khách, ghi tiền khi khách trả. Khoản sales ghi chờ Kế toán xác nhận rồi mới tính vào đã thu.</> },
-  { title: "Booking form", body: <>Ba phần sales chuẩn bị trước khi giao: <b>Dịch vụ</b>, <b>Danh sách khách</b> (hộ chiếu, chuyến bay, ăn uống), <b>Rooming</b>. Bấm <b>Gửi điều hành</b> và chọn người phụ trách; hộp thoại cho biết còn thiếu gì.</> },
-  { title: "Khách đổi yêu cầu", body: <>Sửa ở Booking form rồi bấm <b>Gửi cập nhật</b>: dịch vụ chưa đặt tự đổi theo, dịch vụ đã đặt được đánh dấu để điều hành xử lý với nhà cung cấp. Đổi ngày, số khách ở nút <b>Sửa</b> của booking.</> },
+  { title: "Tiền khách", body: <>Booking › <b>Tài chính › Thu</b>: soạn invoice, gửi link cho khách, bấm <b>Ghi tiền về</b> khi khách trả. Khoản sales ghi chờ Kế toán xác nhận rồi mới tính vào đã thu.</> },
+  { title: "Booking form", body: <>Ba phần sales chuẩn bị trước khi giao: <b>Dịch vụ</b>, <b>Danh sách khách</b> (dán cả bảng từ Google Sheets; hộ chiếu, chuyến bay, ăn uống), <b>Rooming</b>. Bấm <b>Gửi điều hành</b> và chọn người phụ trách; hộp thoại cho biết còn thiếu gì.</> },
+  { title: "Khách đổi yêu cầu", body: <>Sửa ở Booking form rồi bấm <b>Gửi cập nhật</b>: dịch vụ chưa đặt tự đổi theo, dịch vụ đã đặt được đánh dấu để điều hành xử lý với nhà cung cấp. Đổi ngày, số khách ở nút <b>Sửa</b> của booking; app báo trước những phần bị ảnh hưởng.</> },
+  { title: "Khách huỷ", body: <>Booking › nút <b>⋯</b> › <b>Huỷ booking</b>: chọn lý do, nhập phí huỷ giữ lại. Điều hành nhận việc huỷ với nhà cung cấp, phần tiền phải trả lại hiện ở mục Tài chính. Huỷ nhầm thì <b>Khôi phục</b>.</> },
   { title: "Hoa hồng", body: <><A href="/reports/commission">Hoa hồng &amp; KPI</A>: tạm tính khi chốt, chốt số khi tour đã hoàn tất.</> },
 ];
 
@@ -26,15 +27,16 @@ const OPS: Step[] = [
   { title: "Nhận booking", body: <>Sales gửi điều hành thì chuông báo. <A href="/">Dashboard</A> có khối Điều hành và <b>Việc cần làm</b>; <A href="/bookings">Bookings</A> lọc sẵn bằng nút <b>Cần xử lý</b>, xem dạng <A href="/bookings?view=calendar">Calendar</A> hoặc <A href="/bookings?view=board">Board</A>.</> },
   { title: "Phiếu điều tour", body: <>Dịch vụ chia theo loại như sheet cũ. Sửa số lượng, đơn giá, tình trạng, hạn ngay trên bảng; tick nhiều dòng để đổi cùng lúc. Gửi yêu cầu cho nhà cung cấp bằng link, họ trả lời là app cập nhật.</> },
   { title: "Sales đổi sau khi gửi", body: <>Dòng ghi <b>Cần đổi</b> hoặc <b>Cần huỷ</b>: làm việc với nhà cung cấp xong bấm Đã đổi / Đã huỷ. Còn dòng này thì chưa hoàn tất tour được.</> },
-  { title: "Thanh toán nhà cung cấp", body: <>Tick dịch vụ ở phiếu điều tour hoặc <A href="/operations/payables">Trả nhà cung cấp</A>, bấm <b>Đề nghị TT</b>. Kế toán lập lệnh, chi xong app tự ghi vào sổ.</> },
+  { title: "Thanh toán nhà cung cấp", body: <>Tick dịch vụ ở phiếu điều tour rồi bấm <b>Đề nghị TT</b>, hoặc mở <A href="/operations/payables">Trả nhà cung cấp</A>, bấm vào một nhà cung cấp để gộp nhiều booking rồi <b>Gửi kế toán</b>. Kế toán chi xong app tự ghi vào sổ.</> },
+  { title: "Tiền guide", body: <>Booking › <b>Tài chính › Chi</b> › <b>Tạm ứng guide</b>: app điền sẵn vé và ăn. Tour về thì mở <b>Quyết toán guide</b>, nhập thực chi từng dòng, app tính số hoàn ứng hoặc trả thêm.</> },
   { title: "Hỏi khách", body: <>Sales là người liên hệ khách. Ghi ở <b>Internal notes</b>, gõ <b>@tên</b> để người đó nhận thông báo.</> },
   { title: "Kết thúc tour", body: <>Nhập đủ chi phí thực tế rồi bấm <b>Hoàn tất tour</b> ở phiếu điều tour. Sau đó ngày, số khách, giá bị khoá; muốn sửa thì mở lại và ghi lý do.</> },
 ];
 
 const ACC: Step[] = [
-  { title: "Tiền khách về", body: <><A href="/cash">Thu chi</A>: đối chiếu sao kê từng khoản sales báo, chọn quỹ rồi bấm <b>Xác nhận</b>. Không thấy tiền thì bấm <b>Chưa thấy tiền</b>, sales được báo. Chỉ khoản đã xác nhận mới tính vào đã thu và số dư quỹ.</> },
+  { title: "Tiền khách về", body: <><A href="/cash">Thu chi</A>: bấm <b>Đối chiếu</b> từng khoản sales báo, so với sao kê, chọn quỹ rồi <b>Xác nhận</b>; <b>Xử lý lần lượt</b> đi hết danh sách bằng phím Y, N. Không thấy tiền thì bấm <b>Chưa thấy tiền</b>, sales được báo. Chỉ khoản đã xác nhận mới tính vào đã thu và số dư quỹ.</> },
   { title: "Đề nghị thanh toán", body: <>Cũng ở <A href="/cash">Thu chi</A>: tick đề nghị của điều hành, lập lệnh trên ngân hàng rồi bấm <b>Đã lập lệnh</b>; ngân hàng duyệt xong bấm <b>Đã chi</b>. Từ chối phải ghi lý do.</> },
-  { title: "Công nợ nhà cung cấp", body: <><A href="/operations/payables">Trả nhà cung cấp</A>: số còn phải trả theo từng nhà cung cấp, quá hạn lên trước.</> },
+  { title: "Công nợ nhà cung cấp", body: <><A href="/operations/payables">Trả nhà cung cấp</A>: mỗi nhà cung cấp một dòng kèm tuổi nợ, quá hạn lên trước. Bấm vào dòng, tick khoản cần trả rồi <b>Ghi đã trả</b>. Thiếu hoá đơn có danh sách riêng.</> },
   { title: "Sổ và báo cáo", body: <><A href="/finance">Tài chính</A>: sổ thu chi, công nợ khách, lãi từng tour, báo cáo tháng, quỹ và danh mục thu chi.</> },
 ];
 

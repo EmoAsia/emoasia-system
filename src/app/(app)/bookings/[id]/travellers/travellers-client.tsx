@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { NationalitySelect } from "@/components/nationality-select";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -58,7 +59,7 @@ export function TravellerDialog({ bookingId, t }: { bookingId: string; t?: Trave
 export function DeleteTravellerButton({ bookingId, travellerId, name }: { bookingId: string; travellerId: string; name: string }) {
   const [pending, start] = useRun();
   return (
-    <Button variant="ghost" size="icon" className="size-7 print:hidden" aria-label={`Xoá ${name}`} disabled={pending} onClick={() => confirm(`Xoá ${name} khỏi danh sách đoàn?`) && start(() => deleteTraveller(bookingId, travellerId))}>
+    <Button variant="ghost" size="icon" className="size-7 print:hidden" aria-label={`Xoá ${name}`} disabled={pending} onClick={() => confirmDialog(`Xoá ${name} khỏi danh sách đoàn?`, "Xoá").then((ok) => { if (ok) start(() => deleteTraveller(bookingId, travellerId)); })}>
       <Trash2 className="size-3.5" />
     </Button>
   );
@@ -147,7 +148,7 @@ export function FlightDialog({ bookingId, travellers, f }: { bookingId: string; 
 export function DeleteFlightButton({ bookingId, flightId, flightNo }: { bookingId: string; flightId: string; flightNo: string }) {
   const [pending, start] = useRun();
   return (
-    <Button variant="ghost" size="icon" className="size-7 print:hidden" aria-label={`Xoá chuyến ${flightNo}`} disabled={pending} onClick={() => confirm(`Xoá chuyến bay ${flightNo}?`) && start(() => deleteFlight(bookingId, flightId))}>
+    <Button variant="ghost" size="icon" className="size-7 print:hidden" aria-label={`Xoá chuyến ${flightNo}`} disabled={pending} onClick={() => confirmDialog(`Xoá chuyến bay ${flightNo}?`, "Xoá").then((ok) => { if (ok) start(() => deleteFlight(bookingId, flightId)); })}>
       <Trash2 className="size-3.5" />
     </Button>
   );

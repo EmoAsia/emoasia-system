@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { Pencil, Plus, Printer, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createPayroll, deletePayroll, payPayroll, recalcPayroll, savePayslip, setPayrollStatus, unpayPayroll } from "@/app/actions/hr-payroll";
@@ -39,7 +40,7 @@ export function PayrollStatusButtons({ id, status, title, people, net, warnings,
   if (status === "DRAFT")
     return (
       <div className="flex gap-2">
-        <Button size="sm" variant="ghost" disabled={pending} onClick={() => confirm("Xoá bảng lương nháp này? Khoản nhập tay và ô đã sửa mất theo.") && run(() => deletePayroll(id), "Đã xoá", () => router.push("/hr/payroll"))}>Xoá nháp</Button>
+        <Button size="sm" variant="ghost" disabled={pending} onClick={() => confirmDialog("Xoá bảng lương nháp này? Khoản nhập tay và ô đã sửa mất theo.", "Xoá nháp").then((ok) => { if (ok) run(() => deletePayroll(id), "Đã xoá", () => router.push("/hr/payroll")); })}>Xoá nháp</Button>
         <ActionDialog
           trigger={<Button size="sm" disabled={pending}>Chốt bảng lương</Button>}
           title={`Chốt ${title}`}
@@ -57,10 +58,10 @@ export function PayrollStatusButtons({ id, status, title, people, net, warnings,
       </div>
     );
   if (status === "PAID")
-    return <Button size="sm" variant="outline" disabled={pending} onClick={() => confirm(book ? "Bỏ đã trả? Khoản chi lương đã ghi ở Thu chi bị huỷ." : "Bỏ đã trả?") && run(() => unpayPayroll(id), "Đã bỏ đã trả")}>Bỏ đã trả</Button>;
+    return <Button size="sm" variant="outline" disabled={pending} onClick={() => confirmDialog(book ? "Bỏ đã trả? Khoản chi lương đã ghi ở Thu chi bị huỷ." : "Bỏ đã trả?", "Bỏ đã trả").then((ok) => { if (ok) run(() => unpayPayroll(id), "Đã bỏ đã trả"); })}>Bỏ đã trả</Button>;
   return (
     <div className="flex gap-2">
-      <Button size="sm" variant="outline" disabled={pending} onClick={() => confirm("Mở lại bảng lương? Nhân viên không xem được phiếu cho tới khi chốt lại.") && run(() => setPayrollStatus(id, "DRAFT"), "Đã mở lại")}>Mở lại</Button>
+      <Button size="sm" variant="outline" disabled={pending} onClick={() => confirmDialog("Mở lại bảng lương? Nhân viên không xem được phiếu cho tới khi chốt lại.", "Mở lại").then((ok) => { if (ok) run(() => setPayrollStatus(id, "DRAFT"), "Đã mở lại"); })}>Mở lại</Button>
       <ActionDialog
         trigger={<Button size="sm" disabled={pending}>Đã trả lương</Button>}
         title={`Trả ${title}`}

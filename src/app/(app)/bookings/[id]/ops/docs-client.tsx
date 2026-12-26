@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { InfoTip } from "@/components/info-tip";
 import { useId, useState } from "react";
 import { Check, Copy, Download, ExternalLink, FileCheck2, Link2, Link2Off, Save, Send } from "lucide-react";
@@ -34,7 +35,7 @@ export function BookingLinkRow({ bookingId, kind, token, title, hint, warn, canE
           </Button>
           <Button size="sm" variant="ghost" asChild><a href={`/${path}/${t}`} target="_blank" rel="noreferrer"><ExternalLink /> Mở</a></Button>
           {canEdit && (
-            <Button size="sm" variant="ghost" aria-label="Tắt link" disabled={pending} onClick={() => confirm("Tắt link? Link cũ sẽ không mở được nữa.") && start(async () => { const r = await revokeBookingLink(bookingId, kind); if (r.error) toast.error(r.error); else setT(undefined); })}>
+            <Button size="sm" variant="ghost" aria-label="Tắt link" disabled={pending} onClick={() => confirmDialog("Tắt link? Link cũ sẽ không mở được nữa.", "Tắt link").then((ok) => { if (ok) start(async () => { const r = await revokeBookingLink(bookingId, kind); if (r.error) toast.error(r.error); else setT(undefined); }); })}>
               <Link2Off />
             </Button>
           )}

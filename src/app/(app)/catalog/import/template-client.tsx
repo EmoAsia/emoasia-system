@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { useRef, useState } from "react";
 import { CheckCircle2, FileSpreadsheet, Upload } from "lucide-react";
 import { toast } from "sonner";
@@ -90,7 +91,7 @@ export function TemplateImport() {
                   <label className="flex items-center gap-2 text-sm">
                     <input type="checkbox" name="confirm" className="size-4" /> Đã xem kết quả chạy thử
                   </label>
-                  <Button type="button" disabled={pending || total("create") + total("update") + total("deactivate") === 0} onClick={() => confirm(`Nhập ${preview.fileName}: tạo ${total("create")}, sửa ${total("update")}, ngưng ${total("deactivate")} dòng?`) && run("import")}>
+                  <Button type="button" disabled={pending || total("create") + total("update") + total("deactivate") === 0} onClick={() => confirmDialog(`Nhập ${preview.fileName}: tạo ${total("create")}, sửa ${total("update")}, ngưng ${total("deactivate")} dòng?`, "Nhập").then((ok) => { if (ok) run("import"); })}>
                     <Upload /> {pending ? "Đang nhập…" : `Nhập (tạo ${total("create")} · sửa ${total("update")} · ngưng ${total("deactivate")})`}
                   </Button>
                 </>

@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog, promptDialog } from "@/components/confirm-dialog";
 import { InfoTip } from "@/components/info-tip";
 import { zoneVehicleWarnings } from "@/lib/domain/vehicle-zones";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1126,6 +1127,11 @@ export function QuoteEditor({
           </SetFld>
         )}
         <SetFld label="Em bé" info={AGE_INFO.infants}><NumInput aria-label="Em bé" value={h.infants ?? 0} disabled={!editable} onChange={(v) => setGuests({ infants: Math.round(v) })} className="h-9 w-16" /></SetFld>
+        {!manual && pax > 1 && (
+          <SetFld label="Khách miễn phí" className="w-32" hint={split.foc ? `${split.payers} khách trả tiền` : undefined} info="Trưởng đoàn, FOC: đã nằm trong số người lớn, vẫn tính vốn nhưng không trả tiền. Giá / khách chia cho người trả tiền.">
+            <NumInput aria-label="Khách miễn phí" value={h.foc ?? 0} disabled={!editable} onChange={(v) => setHeader({ foc: Math.min(h.adults - 1, Math.round(v)) })} className="h-9 w-16" />
+          </SetFld>
+        )}
         {!manual && <SetFld label="Phòng"><NumInput aria-label="Số phòng" value={h.rooms} disabled={!editable} onChange={(v) => setHeader({ rooms: Math.round(v) })} className="h-9 w-16" /></SetFld>}
         <SetFld label="Ghi chú nội bộ" className="min-w-56 flex-1">
           <Input aria-label="Ghi chú nội bộ" value={h.note ?? ""} disabled={!editable} onChange={(e) => setHeader({ note: e.target.value })} className="h-9" />
@@ -1169,11 +1175,6 @@ export function QuoteEditor({
               <NumInput aria-label="Khách ở phòng đơn" value={h.singleGuests ?? 0} disabled={!editable} onChange={(v) => { const n = Math.min(pax, Math.round(v)); setHeader({ singleGuests: n, ...(n > 0 && !h.singleSupplement && ssSuggest > 0 ? { singleSupplement: ssSuggest } : {}) }); }} className="h-9 w-16" />
             </SetFld>
           </>
-        )}
-        {!manual && pax > 1 && (
-          <SetFld label="Khách miễn phí" className="w-40" hint={split.foc ? `${split.payers} khách trả tiền` : undefined} info="Trưởng đoàn, FOC: đã nằm trong số người lớn, vẫn tính vốn nhưng không trả tiền. Giá / khách chia cho người trả tiền.">
-            <NumInput aria-label="Khách miễn phí" value={h.foc ?? 0} disabled={!editable} onChange={(v) => setHeader({ foc: Math.min(h.adults - 1, Math.round(v)) })} className="h-9 w-16" />
-          </SetFld>
         )}
       </div>
     </div>
@@ -1404,7 +1405,7 @@ export function QuoteEditor({
                   <DropdownMenuContent align="end" className="w-auto whitespace-nowrap">
                     <DropdownMenuItem onSelect={() => run(async () => { if (dirty && !(await save(true))) return; const r = await duplicateTour(tourMode.tour.id); if (r?.error) toast.error(r.error); })}><Copy /> Chép tour</DropdownMenuItem>
                     {tm.active && <DropdownMenuItem onSelect={() => setTour({ active: false })}><Ban /> Ngưng dùng</DropdownMenuItem>}
-                    <DropdownMenuItem variant="destructive" onSelect={() => run(async () => { if (!confirm(`Xoá hẳn tour “${h.title || tourMode.tour.name}”?`)) return; setDirty(false); dirtyRef.current = false; const r = await deleteTour(tourMode.tour.id); if (r?.error) toast.error(r.error); })}><Trash2 /> Xoá tour</DropdownMenuItem>
+                    <DropdownMenuItem variant="destructive" onSelect={() => run(async () => { if (!(await confirmDialog(`Xoá hẳn tour “${h.title || tourMode.tour.name}”?`, "Xoá tour"))) return; setDirty(false); dirtyRef.current = false; const r = await deleteTour(tourMode.tour.id); if (r?.error) toast.error(r.error); })}><Trash2 /> Xoá tour</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
                 {!tm.active && (
@@ -1447,7 +1448,7 @@ export function QuoteEditor({
                   <DropdownMenuItem
                     onSelect={() =>
                       run(async () => {
-                        const name = prompt("Tên tour mẫu:", h.title ?? "");
+                        const name = await promptDialog("Tên tour mẫu", "Lưu", h.title ?? "");
                         if (name === null) return;
                         if (dirty && editable && !(await save(true))) return;
                         const r = await saveQuoteAsTour(quote.id, name);
@@ -1464,7 +1465,7 @@ export function QuoteEditor({
                   </DropdownMenuItem>
                 )}
                 {editable && (
-                  <DropdownMenuItem variant="destructive" onSelect={() => run(async () => { if (!confirm(`Xoá bản nháp RV${quote.revision}?`)) return; const r = await deleteQuote(quote.id); if (r?.error) toast.error(r.error); })}>
+                  <DropdownMenuItem variant="destructive" onSelect={() => run(async () => { if (!(await confirmDialog(`Xoá bản nháp RV${quote.revision}?`, "Xoá bản nháp"))) return; const r = await deleteQuote(quote.id); if (r?.error) toast.error(r.error); })}>
                     <Trash2 /> Xoá bản nháp
                   </DropdownMenuItem>
                 )}
@@ -2035,7 +2036,7 @@ function UseTourButton({ tourId, options, beforeUse }: { tourId: string; options
           {list.map((o) => (
             <button key={o.id} type="button" disabled={pending} onClick={() => start(async () => {
               if (!(await beforeUse())) return;
-              if (!confirm(`Tạo bản báo giá mới cho ${o.label} từ tour này?`)) return;
+              if (!(await confirmDialog(`Tạo bản báo giá mới cho ${o.label} từ tour này?`, "Tạo báo giá"))) return;
               const r = await useTourForRequest(tourId, o.id);
               if (r?.error) toast.error(r.error);
             })} className="block w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-50">{o.label}</button>
@@ -2496,7 +2497,7 @@ function ShareButton({ quoteId, token, onChange, viewCount, lastViewedAt, draft 
               size="sm"
               disabled={pending}
               onClick={() => start(async () => {
-                if (!confirm("Tắt link? Khách mở link cũ sẽ không xem được nữa.")) return;
+                if (!(await confirmDialog("Tắt link? Khách mở link cũ sẽ không xem được nữa.", "Tắt link"))) return;
                 const r = await unshareQuote(quoteId);
                 if (r.error) toast.error(r.error);
                 else onChange(undefined);
@@ -2513,7 +2514,7 @@ function ShareButton({ quoteId, token, onChange, viewCount, lastViewedAt, draft 
               size="sm"
               disabled={pending}
               onClick={() => start(async () => {
-                if (draft && !confirm("Tạo link cho bản nháp? Khách sẽ thấy mọi chỉnh sửa tiếp theo của bản này.")) return;
+                if (draft && !(await confirmDialog("Tạo link cho bản nháp? Khách sẽ thấy mọi chỉnh sửa tiếp theo của bản này.", "Tạo link"))) return;
                 const r = await shareQuote(quoteId);
                 if ("error" in r && r.error) toast.error(r.error);
                 else onChange(r.token);

@@ -92,7 +92,7 @@ export function BookingsCalendar({ rows, today, month: picked, filters }: { rows
                       style={{ left: `calc(${((s - 1) / nDays) * 100}% + 2px)`, width: `calc(${((e - s + 1) / nDays) * 100}% - 4px)` }}
                       title={[`${b.customerName} · ${b.pax} khách · ${BOOKING_COLUMN_LABEL[b.col]}`, `${fmtDate(b.startDate)} → ${fmtDate(b.endDate)}`, b.cutOffDate && `Cut-off: ${fmtDate(b.cutOffDate)}`, b.otherNotes && `Lưu ý: ${b.otherNotes}`, b.note && `Ghi chú: ${b.note}`].filter(Boolean).join("\n")}
                     >
-                      {b.customerName} · {b.pax} khách
+                      <span className="truncate">{b.customerName} · {b.pax} khách</span>
                     </TourBar>
                   </div>
                 </div>

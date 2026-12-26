@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { Fragment, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, Search } from "lucide-react";
@@ -78,9 +79,9 @@ export function StdRates({ vehicles, rates, routes, edit, cities, segments, othe
     .sort((a, b) => (a.sort ?? 1e9) - (b.sort ?? 1e9) || a.name.localeCompare(b.name, "vi")), [routes, q, more, anySorted, off]); // eslint-disable-line react-hooks/exhaustive-deps
   const hidden = live.filter((r) => r.sort === null).length;
   const segName = new Map(segments.map((x) => [x.id, x.label]));
-  const toByKm = (r: StdRouteRow) => {
+  const toByKm = async (r: StdRouteRow) => {
     const lines = vehicles.filter((v) => r.prices[v.id] !== undefined).map((v) => `${v.name}: ${fmt(r.prices[v.id])} → ${r.byKm[v.id] === undefined ? "chưa có giá" : fmt(r.byKm[v.id])}`);
-    if (confirm(`Đổi “${r.name}” sang tính theo km? Giá trọn đang có sẽ bị xoá.\n\n${lines.join("\n")}`)) save({ kind: "byKm", routeId: r.id });
+    if (await confirmDialog(`Đổi “${r.name}” sang tính theo km? Giá trọn đang có sẽ bị xoá.\n\n${lines.join("\n")}`, "Đổi sang theo km")) save({ kind: "byKm", routeId: r.id });
   };
   const regions = REGIONS.filter((r) => ["NORTH", "CENTRAL", "SOUTH", "PHU_QUOC"].includes(r) || rates[r] || routes.some((x) => x.region === r));
   const n = cols.length + 3;

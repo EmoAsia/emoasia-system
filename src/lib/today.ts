@@ -229,7 +229,7 @@ export function todayTasks({ user, today, requests, bookings, finance, quotes = 
       if (b.opsStatus === "IN_PROGRESS" && !b.opsOwnerId && can(user, "ops.edit_all")) {
         tasks.push({
           key: `own-${b.id}`, kind: "ops_unassigned", urgency: days(b.startDate) <= 14 ? 0 : 2, due: b.startDate, href: `/bookings/${b.id}/ops`,
-          title: label(b.customerName, b.code), detail: `Chưa có điều hành phụ trách · khởi hành ${fmtDay(b.startDate)}`,
+          title: label(b.customerName, b.code), detail: `Chưa có điều hành phụ trách · khách đến ${fmtDay(b.startDate)}`,
         });
       }
       if (b.opsOwnerId && b.opsOwnerId !== user.id && user.role === "OPERATOR") continue;
@@ -262,7 +262,7 @@ export function todayTasks({ user, today, requests, bookings, finance, quotes = 
         if (miss.length) {
           tasks.push({
             key: `chk-${b.id}`, kind: "checklist", urgency: days(b.startDate) <= 3 ? 0 : 1, due: b.startDate, href: `/bookings/${b.id}/ops`,
-            title: label(b.customerName, b.code), detail: `Khởi hành ${fmtDay(b.startDate)} · còn thiếu ${miss.length} mục`, items: miss.map((m) => m.label),
+            title: label(b.customerName, b.code), detail: `Khách đến ${fmtDay(b.startDate)} · còn thiếu ${miss.length} mục`, items: miss.map((m) => m.label),
           });
         }
       }
@@ -285,7 +285,7 @@ export function todayTasks({ user, today, requests, bookings, finance, quotes = 
       if (!b.cutOffDate && b.opsStatus === "IN_PROGRESS" && days(b.startDate) >= 0 && days(b.startDate) <= 30) {
         tasks.push({
           key: `nocod-${b.id}`, kind: "cutoff", urgency: days(b.startDate) <= 7 ? 0 : 1, due: b.startDate, href: `/bookings/${b.id}/ops`,
-          title: label(b.customerName, b.code), detail: `Chưa nhập ngày cut-off — khởi hành ${fmtDay(b.startDate)}`,
+          title: label(b.customerName, b.code), detail: `Chưa nhập ngày cut-off — khách đến ${fmtDay(b.startDate)}`,
         });
       }
       // Cut-off (COD): hạn chốt với NCC — nhắc trước CUTOFF_DAYS ngày tới khi tour khởi hành
@@ -294,14 +294,14 @@ export function todayTasks({ user, today, requests, bookings, finance, quotes = 
         tasks.push({
           key: `cod-${b.id}`, kind: "cutoff", urgency: c <= 1 ? 0 : 1, due: b.cutOffDate, href: `/bookings/${b.id}/ops`,
           title: label(b.customerName, b.code),
-          detail: c < 0 ? `Đã quá cut-off ${fmtDay(b.cutOffDate)} — khởi hành ${fmtDay(b.startDate)}` : `Cut-off ${c === 0 ? "hôm nay" : fmtDay(b.cutOffDate)} — chốt dịch vụ với NCC`,
+          detail: c < 0 ? `Đã quá cut-off ${fmtDay(b.cutOffDate)} — khách đến ${fmtDay(b.startDate)}` : `Cut-off ${c === 0 ? "hôm nay" : fmtDay(b.cutOffDate)} — chốt dịch vụ với NCC`,
         });
       }
       // Tour sắp đi mà chi phí vẫn chỉ là 1 dòng tổng import từ sheet (chưa có chi tiết dịch vụ)
       if (b.opsStatus !== "COMPLETED" && days(b.startDate) >= 0 && days(b.startDate) <= 14 && svs.length > 0 && svs.every(isImportCostLine)) {
         tasks.push({
           key: `imp-${b.id}`, kind: "import_cost", urgency: days(b.startDate) <= 3 ? 0 : 2, due: b.startDate, href: `/bookings/${b.id}/ops`,
-          title: label(b.customerName, b.code), detail: `Khởi hành ${fmtDay(b.startDate)} · chi phí vẫn là tổng từ sheet — nhập dịch vụ chi tiết (hoặc giữ nếu còn điều trên sheet)`,
+          title: label(b.customerName, b.code), detail: `Khách đến ${fmtDay(b.startDate)} · chi phí vẫn là tổng từ sheet — nhập dịch vụ chi tiết (hoặc giữ nếu còn điều trên sheet)`,
         });
       }
       const f = finance.get(b.id);
@@ -353,7 +353,7 @@ export function todayTasks({ user, today, requests, bookings, finance, quotes = 
         if (miss.length) {
           tasks.push({
             key: `gi-${b.id}`, kind: "guest_info", urgency: n <= 7 ? 0 : 1, due: b.startDate, href: bookingUrl(b, "travellers"),
-            title: label(b.customerName, b.code), detail: `Khởi hành ${fmtDay(b.startDate)} · xin khách: ${miss.join(", ")}`,
+            title: label(b.customerName, b.code), detail: `Khách đến ${fmtDay(b.startDate)} · xin khách: ${miss.join(", ")}`,
           });
         }
       }
@@ -361,7 +361,7 @@ export function todayTasks({ user, today, requests, bookings, finance, quotes = 
         const final = !b.finalConfirmationAt && b.opsStatus !== "NOT_SENT";
         tasks.push({
           key: `dep-${b.id}`, kind: "departing", urgency: final ? 1 : 2, due: b.startDate, href: final ? `/bookings/${b.id}/ops` : tripHref(b),
-          title: label(b.customerName, b.code), detail: `Khởi hành ${n === 0 ? "hôm nay" : `sau ${n} ngày`} — ${final ? "gửi xác nhận cuối cho khách rồi đánh dấu ở Phiếu điều tour, nhắc khách" : "nhắc khách"}`,
+          title: label(b.customerName, b.code), detail: `Khách đến ${n === 0 ? "hôm nay" : `sau ${n} ngày`} — ${final ? "gửi xác nhận cuối cho khách rồi đánh dấu ở Phiếu điều tour, nhắc khách" : "nhắc khách"}`,
         });
       }
       const after = diffDays(b.endDate, today);

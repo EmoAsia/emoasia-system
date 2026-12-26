@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { textMatcher } from "@/lib/search-text";
 import { cn } from "@/lib/utils";
+import { promptDialog } from "@/components/confirm-dialog";
 import { SelectionBar } from "@/components/lean";
 import { PIN, PinnedHScroll } from "@/components/sticky-hscroll";
 import { inPeriod, periodOptions, periodRange, type PeriodDir, type PeriodKey } from "@/lib/domain/period";
@@ -449,8 +450,8 @@ export function DataTable<T>({
           ))}
           <DropdownMenuSeparator />
           <DropdownMenuItem
-            onSelect={() => {
-              const name = window.prompt("Tên bộ lọc (vd: Quá hạn follow-up của tôi)")?.trim();
+            onSelect={async () => {
+              const name = await promptDialog("Tên bộ lọc", "Lưu");
               if (!name) return;
               saveViews([...views.filter((x) => x.name !== name), { name, state: { sorting, filters, visibility, query, period: per, quick } }].slice(-10));
             }}
@@ -523,6 +524,8 @@ export function DataTable<T>({
   );
 
   /** Ô lọc theo cột + thời gian: hàng ngang trên thanh lọc, hoặc xếp dọc trong ngăn Lọc của điện thoại */
+  const perText = !period || !perField ? "" : (([v, l]) => (period.fields.length > 1 ? l : `${perField.label}: ${v === "" ? "mọi lúc" : l.toLowerCase()}`))(
+    custom ? ["custom", "Tuỳ chọn…"] : [per.key ?? "", periodOptions(perField.dir ?? "past").find((o) => o.value === per.key)?.label ?? "Mọi lúc"]);
   const filterBar = (stack: boolean) => (
     <>
       {facets.filter((f, i) => stack || i < 2 || moreOpen || (table.getColumn(f.columnId)?.getFilterValue() ?? "__all") !== "__all").map((f) => (
@@ -532,7 +535,8 @@ export function DataTable<T>({
           onValueChange={(v) => table.getColumn(f.columnId)?.setFilterValue(v === "__all" ? undefined : v)}
         >
           <SelectTrigger size="sm" aria-label={`Lọc ${f.label}`} className={stack ? "w-full" : "min-w-36"}>
-            <SelectValue placeholder={f.label} />
+            {/* Chữ truyền sẵn: có ngay trong HTML đầu tiên, không để ô trống tới khi trang chạy xong */}
+              <SelectValue>{f.options.find((o) => o.value === table.getColumn(f.columnId)?.getFilterValue())?.label ?? `${f.label}: tất cả`}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="__all">{f.label}: tất cả</SelectItem>
@@ -548,7 +552,7 @@ export function DataTable<T>({
         <>
           {period.fields.length > 1 && (
             <Select value={perField.key} onValueChange={(v) => setPer((p) => ({ ...p, field: v }))}>
-              <SelectTrigger size="sm" aria-label="Lọc thời gian theo" className={cn(stack && "w-full")}><SelectValue /></SelectTrigger>
+              <SelectTrigger size="sm" aria-label="Lọc thời gian theo" className={cn(stack && "w-full")}><SelectValue>{perField.label}</SelectValue></SelectTrigger>
               <SelectContent>
                 {period.fields.map((f) => <SelectItem key={f.key} value={f.key}>{f.label}</SelectItem>)}
               </SelectContent>
@@ -558,7 +562,7 @@ export function DataTable<T>({
             value={custom ? "custom" : (per.key ?? "__all")}
             onValueChange={(v) => setPer((p) => ({ ...p, key: v === "__all" ? undefined : v === "custom" ? `custom:${period.today}:${period.today}` : (v as PeriodKey) }))}
           >
-            <SelectTrigger size="sm" aria-label="Thời gian" className={cn(stack && "w-full")}><SelectValue /></SelectTrigger>
+            <SelectTrigger size="sm" aria-label="Thời gian" className={cn(stack && "w-full")}><SelectValue>{perText}</SelectValue></SelectTrigger>
             <SelectContent>
               <SelectItem value="__all">{period.fields.length > 1 ? "Mọi lúc" : `${perField.label}: mọi lúc`}</SelectItem>
               {periodOptions(perField.dir ?? "past").map((o) => <SelectItem key={o.value} value={o.value}>{period.fields.length > 1 ? o.label : `${perField.label}: ${o.label.toLowerCase()}`}</SelectItem>)}
@@ -647,7 +651,8 @@ export function DataTable<T>({
             Xoá lọc <X />
           </Button>
         )}
-        <div className="ml-auto flex items-center gap-2">
+        <div className={cn("ml-auto flex items-center gap-2", pagerTop && "max-md:w-full")}>
+          {pagerTop && <span className="mr-auto text-sm text-muted-foreground md:hidden">{count}</span>}
           {todoItems && <TodoMenu items={todoItems} total={todoTotal} active={quick} onPick={(k: string) => ctl.toggleQuick(k)} />}
           {toolbar}
         </div>
@@ -657,8 +662,8 @@ export function DataTable<T>({
       {!summaryTop && summary?.(baseRows, ctl)}
 
       {pagerTop && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-          <div className="flex items-center max-md:hidden">{pagerStart}</div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground max-md:hidden">
+          <div className="flex items-center">{pagerStart}</div>
           <div className="ml-auto flex items-center gap-3">
             {count}
             {pages}

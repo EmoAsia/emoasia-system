@@ -125,16 +125,16 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
       <PageBody>
         <FinanceNav tabs={tabs} active="txns" />
 
-        <section aria-label="Số dư quỹ" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <section aria-label="Số dư quỹ" className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
           {balances.map((b) => (
-            <Link key={b.account.id} href={`/finance/txns?m=all&acc=${b.account.id}`} className={cn("rounded-lg border p-3 hover:bg-muted/40", f.accountId === b.account.id && "border-primary")}>
+            <Link key={b.account.id} href={`/finance/txns?m=all&acc=${b.account.id}`} className={cn("rounded-lg border bg-card p-3 hover:bg-muted/40", f.accountId === b.account.id && "border-primary")}>
               <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span>{FIN_ACCOUNT_KIND_LABEL[b.account.kind]}{b.account.holder && <> · {b.account.holder}</>}</span>
                 {!b.account.active && <span>ngưng dùng</span>}
               </div>
               <div className="font-medium">{b.account.name}</div>
               <div className={cn("text-lg font-semibold tabular-nums", b.balance < 0 && "text-rose-700")}>{moneyCur(b.balance, b.account.currency)}</div>
-              <div className="text-xs text-muted-foreground">Đầu kỳ {showNum(b.opening, b.account.currency)}{b.account.openingDate && <> ngày {fmtDate(b.account.openingDate)}</>} · thu {showNum(b.inflow, b.account.currency)} · chi {showNum(b.outflow, b.account.currency)}</div>
+              <div className="text-xs text-muted-foreground max-sm:hidden">Đầu kỳ {showNum(b.opening, b.account.currency)}{b.account.openingDate && <> ngày {fmtDate(b.account.openingDate)}</>} · thu {showNum(b.inflow, b.account.currency)} · chi {showNum(b.outflow, b.account.currency)}</div>
             </Link>
           ))}
           {balances.length === 0 && <p className="text-sm text-muted-foreground sm:col-span-2">Chưa có quỹ — Quản lý thêm quỹ và số dư đầu kỳ ở tab Quỹ & danh mục.</p>}

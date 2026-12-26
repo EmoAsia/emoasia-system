@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
 import { FinanceNav } from "./_lib/finance-nav";
 import { ArTable, arRowsOf } from "./_lib/ar-table";
@@ -7,10 +6,6 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
-import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { UrlTabs } from "@/components/url-tabs";
-import { pickTab } from "@/lib/tabs";
 import { allBookingViews } from "@/lib/data/repo";
 import { guideCover } from "@/lib/domain/finance/guide";
 import { isOutstanding, supplierLines } from "@/lib/domain/supplier-ledger";
@@ -25,11 +20,9 @@ export const metadata = { title: "Tài chính" };
 export const dynamic = "force-dynamic";
 
 
-const TABS = ["ar", "cash"] as const;
-
-export default async function FinancePage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+export default async function FinancePage() {
   const { d, today, tabs } = await financePage("overview");
-  const tab = pickTab((await searchParams).tab, TABS);
+  const debts = tabs.includes("debts");
   const views = await allBookingViews(today);
   const users = new Map(d.users.map((u) => [u.id, u]));
   const byId = new Map(d.bookings.map((b) => [b.id, b]));
@@ -59,73 +52,55 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     <>
       <PageHeader
         title="Tài chính"
-        info="Phải trả NCC chi tiết từng khoản (và ghi đã trả) ở Trả nhà cung cấp."
-        actions={
-          <>
-            <Button asChild variant="outline" size="sm"><Link href="/operations/payables">Trả nhà cung cấp</Link></Button>
-          </>
-        }
       />
       <PageBody>
         <FinanceNav tabs={tabs} active="overview" />
-        <div className={cn("grid gap-4 sm:grid-cols-2", cash.funds ? "xl:grid-cols-5" : "xl:grid-cols-4")}>
+        <div className={cn("grid grid-cols-2 gap-2.5 sm:gap-4", cash.funds ? "xl:grid-cols-5" : "xl:grid-cols-4")}>
           {cash.funds > 0 && <StatCard label="Tiền đang có" value={moneyShort(cash.total)} tone={cash.total < 0 ? "bad" : undefined} hint={cash.usd ? <>{moneyShort(cash.vnd)} VND + {showNum(cash.usd, "USD")} USD</> : `${cash.funds} quỹ`} info="Tổng số dư các quỹ, USD quy theo tỷ giá Thông số; không gồm tiền trả trước ở NCC và khoản chưa ghi quỹ." />}
-          <StatCard label="Khách còn phải trả" value={moneyShort(arTotal)} hint={`${arRows.length} booking`} />
-          <StatCard label="Quá hạn thu" value={moneyShort(arTotal - byBucket.get("CURRENT")!)} tone={arTotal - byBucket.get("CURRENT")! > 0 ? "bad" : "good"} hint={`${arRows.filter((r) => r.worst > 0).length} booking quá hạn`} />
-          <StatCard label="Còn phải trả NCC" value={moneyShort(apTotal)} hint={<>Quá hạn {moneyShort(apOverdue)}</>} tone={apOverdue > 0 ? "warn" : undefined} />
+          <StatCard href={debts ? "/finance/debts" : undefined} label="Khách còn phải trả" value={moneyShort(arTotal)} hint={`${arRows.length} booking`} />
+          <StatCard href="/bookings?tab=all&quick=overdue" label="Quá hạn thu" value={moneyShort(arTotal - byBucket.get("CURRENT")!)} tone={arTotal - byBucket.get("CURRENT")! > 0 ? "bad" : "good"} hint={`${arRows.filter((r) => r.worst > 0).length} booking quá hạn`} />
+          <StatCard href="/operations/payables" label="Còn phải trả NCC" value={moneyShort(apTotal)} hint={<>Quá hạn {moneyShort(apOverdue)}</>} tone={apOverdue > 0 ? "warn" : undefined} />
           <StatCard label="30 ngày tới (thu − chi)" value={moneyShort(in30 - out30)} tone={in30 - out30 < 0 ? "bad" : "good"} hint={<>Thu {moneyShort(in30)} · Chi {moneyShort(out30)} · đang giữ của khách {moneyShort(holding)}</>} />
         </div>
 
-        <UrlTabs value={tab} first={TABS[0]}>
-          <TabsList>
-            <TabsTrigger value="ar">Công nợ phải thu</TabsTrigger>
-            <TabsTrigger value="cash">Dòng tiền 8 tuần</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="ar" className="space-y-4">
-            <ArTable rows={arRows} byBucket={byBucket} total={arTotal} users={users} bookings={byId} />
-          </TabsContent>
-
-
-          <TabsContent value="cash">
-            <Card>
-              <CardHeader>
-                <CardTitle>Dòng tiền dự kiến<InfoTip>Thu = các đợt khách còn phải trả theo hạn · Chi = phải trả NCC theo ngày dịch vụ. Khoản quá hạn tính vào tuần này. {cash.funds ? "Số dư dự kiến = tiền đang có + thu − chi luỹ kế." : "Luỹ kế tính từ hôm nay, chưa gồm số dư tài khoản."}</InfoTip></CardTitle>
-              </CardHeader>
-              <CardContent className="px-0">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="pl-6">Tuần</TableHead>
-                      <TableHead className="w-[40%]">Thu / Chi</TableHead>
-                      <TableHead className="text-right">Thu</TableHead>
-                      <TableHead className="text-right">Chi</TableHead>
-                      <TableHead className="text-right">Chênh lệch</TableHead>
-                      <TableHead className="pr-6 text-right">{cash.funds ? "Số dư dự kiến" : "Luỹ kế"}</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {weeks.map((w, i) => (
-                      <TableRow key={w.start}>
-                        <TableCell className="pl-6 whitespace-nowrap">{i === 0 ? "Tuần này" : `${fmtDate(w.start).slice(0, 5)} – ${fmtDate(w.end).slice(0, 5)}`}</TableCell>
-                        <TableCell>
-                          <div className="space-y-1" aria-hidden>
-                            <div className="h-2 rounded bg-emerald-500" style={{ width: `${(w.inflow / maxFlow) * 100}%` }} />
-                            <div className="h-2 rounded bg-rose-400" style={{ width: `${(w.outflow / maxFlow) * 100}%` }} />
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums text-emerald-700 dark:text-emerald-400">{moneyShort(w.inflow)}</TableCell>
-                        <TableCell className="text-right tabular-nums text-rose-700 dark:text-rose-400">{moneyShort(w.outflow)}</TableCell>
-                        <TableCell className={cn("text-right tabular-nums", w.net < 0 && "text-rose-700")}>{moneyShort(w.net)}</TableCell>
-                        <TableCell className={cn("pr-6 text-right font-medium tabular-nums", w.cumulative < 0 && "text-rose-700")}>{moneyShort(w.cumulative)}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-          </TabsContent>
-        </UrlTabs>
+        <Card>
+          <CardHeader>
+            <CardTitle>Dòng tiền dự kiến<InfoTip>Thu = các đợt khách còn phải trả theo hạn · Chi = phải trả NCC theo ngày dịch vụ. Khoản quá hạn tính vào tuần này. {cash.funds ? "Số dư dự kiến = tiền đang có + thu − chi luỹ kế." : "Luỹ kế tính từ hôm nay, chưa gồm số dư tài khoản."}</InfoTip></CardTitle>
+          </CardHeader>
+          <CardContent className="px-0">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="pl-6">Tuần</TableHead>
+                  <TableHead className="w-[40%]">Thu / Chi</TableHead>
+                  <TableHead className="text-right">Thu</TableHead>
+                  <TableHead className="text-right">Chi</TableHead>
+                  <TableHead className="text-right">Chênh lệch</TableHead>
+                  <TableHead className="pr-6 text-right">{cash.funds ? "Số dư dự kiến" : "Luỹ kế"}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {weeks.map((w, i) => (
+                  <TableRow key={w.start}>
+                    <TableCell className="pl-6 whitespace-nowrap">{i === 0 ? "Tuần này" : `${fmtDate(w.start).slice(0, 5)} – ${fmtDate(w.end).slice(0, 5)}`}</TableCell>
+                    <TableCell>
+                      <div className="space-y-1" aria-hidden>
+                        <div className="h-2 rounded bg-emerald-500" style={{ width: `${(w.inflow / maxFlow) * 100}%` }} />
+                        <div className="h-2 rounded bg-rose-400" style={{ width: `${(w.outflow / maxFlow) * 100}%` }} />
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums text-emerald-700 dark:text-emerald-400">{moneyShort(w.inflow)}</TableCell>
+                    <TableCell className="text-right tabular-nums text-rose-700 dark:text-rose-400">{moneyShort(w.outflow)}</TableCell>
+                    <TableCell className={cn("text-right tabular-nums", w.net < 0 && "text-rose-700")}>{moneyShort(w.net)}</TableCell>
+                    <TableCell className={cn("pr-6 text-right font-medium tabular-nums", w.cumulative < 0 && "text-rose-700")}>{moneyShort(w.cumulative)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+        {/* Có tab Công nợ thì danh sách nằm ở đó */}
+        {!debts && <ArTable rows={arRows} byBucket={byBucket} total={arTotal} users={users} bookings={byId} />}
       </PageBody>
     </>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -81,10 +82,10 @@ export function OptionsGrid({
     else setExtra((x) => [...x, { ...slot, key }]);
     setDialog(null);
   };
-  const dropColumn = (s: Slot) => {
+  const dropColumn = async (s: Slot) => {
     const n = rowsOf(s);
     if (!n) return setExtra((x) => x.filter((y) => y.key !== s.key));
-    if (confirm(`Xoá cột ${SEASON_LABEL[s.season]} ${dm(s.validFrom)}–${dm(s.validTo)}? Giá của ${n} ${noun} trong cột này sẽ bị bỏ.`)) column(s, { kind: "delete" }, "Đã xoá cột giá");
+    if (await confirmDialog(`Xoá cột ${SEASON_LABEL[s.season]} ${dm(s.validFrom)}–${dm(s.validTo)}? Giá của ${n} ${noun} trong cột này sẽ bị bỏ.`, "Xoá cột")) column(s, { kind: "delete" }, "Đã xoá cột giá");
   };
 
   const save = (entries: { productId: string; slot: PriceSlot; cost: number | null }[], after?: () => void) => {

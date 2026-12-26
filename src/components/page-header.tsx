@@ -25,8 +25,8 @@ export function PageHeader({
   const back = crumbs.at(-1);
   return (
     // Điện thoại: không dính (thanh ngang + đầu trang che mất 1/6 màn)
-    <header className="sticky top-12 z-30 flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur max-md:static md:h-14 md:min-h-14 md:flex-nowrap md:py-0 print:static">
-      <Breadcrumb className="min-w-0 flex-[1_1_8rem] md:max-w-[45%] md:flex-none">
+    <header className={cn("sticky top-12 z-30 flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur max-md:static md:h-14 md:min-h-14 md:flex-nowrap md:py-0 print:static", bodyTitle && !back && "max-md:hidden")}>
+      <Breadcrumb className="min-w-0 flex-[1_1_7rem] md:max-w-[45%] md:flex-none">
         <BreadcrumbList className="flex-nowrap">
           {crumbs.map((c) => (
             <Fragment key={c.href}>

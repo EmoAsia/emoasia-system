@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm-dialog";
 import { InfoTip } from "@/components/info-tip";
 import { gapMoney } from "@/lib/booking-money";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -160,10 +161,10 @@ export function InvoiceEditor({
     });
   };
   /** Đổi tiền tệ: quy đơn giá, giảm trừ, số tiền đợt theo tỷ giá trên invoice — không thì $349 thành 349 VND */
-  const changeCurrency = (to: Draft["currency"]) => {
+  const changeCurrency = async (to: Draft["currency"]) => {
     if (to === d.currency) return;
     if (!(d.fxRate > 0)) return void toast.error("Nhập tỷ giá trước khi đổi tiền tệ");
-    if (payments.length && !confirm(`Khách đã trả ${f(calc.received)} cho invoice này. Vẫn đổi sang ${to}?`)) return;
+    if (payments.length && !(await confirmDialog(`Khách đã trả ${f(calc.received)} cho invoice này. Vẫn đổi sang ${to}?`, "Đổi tiền tệ"))) return;
     const before = d, wasDirty = dirty;
     set(invoiceInCurrency(d, to));
     toast.success(`Đã quy đổi theo tỷ giá ${money(d.fxRate)}`, { action: { label: "Hoàn tác", onClick: () => { setD(before); setDirty(wasDirty); } } });
@@ -441,8 +442,8 @@ export function InvoiceEditor({
               <DropdownMenuItem onSelect={copyLink}><Copy /> Sao chép link khách</DropdownMenuItem>
               <DropdownMenuItem asChild><a href={`/i/${inv.token}`} target="_blank" rel="noreferrer"><ExternalLink /> Mở như khách</a></DropdownMenuItem>
               {editable && (deletable
-                ? <DropdownMenuItem variant="destructive" onSelect={() => confirm("Xoá invoice nháp này?") && remove()}><Trash2 /> Xoá invoice</DropdownMenuItem>
-                : <DropdownMenuItem variant="destructive" onSelect={() => confirm("Huỷ invoice này? Invoice vẫn được giữ để tra cứu, link khách hiện “Cancelled”, không còn tính vào lịch thu. Tiền khách đã gán cho invoice này chuyển về “chưa gán” (khôi phục thì gán lại).") && doVoid(true)}><Ban /> Huỷ invoice</DropdownMenuItem>)}
+                ? <DropdownMenuItem variant="destructive" onSelect={() => confirmDialog("Xoá invoice nháp này?", "Xoá invoice").then((ok) => { if (ok) remove(); })}><Trash2 /> Xoá invoice</DropdownMenuItem>
+                : <DropdownMenuItem variant="destructive" onSelect={() => confirmDialog("Huỷ invoice này? Invoice vẫn được giữ để tra cứu, link khách hiện “Cancelled”, không còn tính vào lịch thu. Tiền khách đã gán cho invoice này chuyển về “chưa gán” (khôi phục thì gán lại).", "Huỷ invoice").then((ok) => { if (ok) doVoid(true); })}><Ban /> Huỷ invoice</DropdownMenuItem>)}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

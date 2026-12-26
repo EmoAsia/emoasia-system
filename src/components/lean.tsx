@@ -53,11 +53,11 @@ export function Metric({
 }) {
   const body = (
     <>
-      <div className="flex items-center gap-1 text-xs text-muted-foreground">{label}</div>
+      <div className={cn("flex items-center gap-1 text-xs text-muted-foreground", info && "pr-6")}>{label}</div>
       <div className={cn("truncate text-xl font-semibold tracking-tight tabular-nums", metricToneCls(tone))}>
         {value}{unit && <small className="ml-1 text-xs font-medium text-muted-foreground">{unit}</small>}
       </div>
-      {hint && <div className="truncate text-xs text-muted-foreground">{hint}</div>}
+      {hint && <div className="text-xs text-muted-foreground sm:truncate">{hint}</div>}
       {children}
     </>
   );

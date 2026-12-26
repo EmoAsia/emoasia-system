@@ -160,7 +160,7 @@ export default async function HomePage() {
   ];
 
   const companyBlock = company && (
-    <Section key="company" title={`${mShort(month)} · cả công ty`} action={overviewLink}>
+    <Section key="company" title={`Tháng ${Number(month.slice(5))} · cả công ty`} action={overviewLink}>
       <div className="space-y-3">
         <Figures f={company.f} month={month} q={{}} req={seeReq}>{intakeTiles}</Figures>
         {company.rows.length > 0 && <SalesTable rows={company.rows} total={company.f} users={users} month={month} seeReq={seeReq} />}
@@ -179,7 +179,7 @@ export default async function HomePage() {
         <Metric href="/cash?tab=order" label="Đề nghị TT chờ lập lệnh" value={cash.order.n} tone={cash.order.late ? "bad" : undefined}
           hint={cash.order.n ? <>{moneyShort(cash.order.total)}{cash.order.late > 0 && <span className="text-rose-700"> · {cash.order.late} quá hạn</span>}</> : undefined} />
         <Metric href="/cash?tab=bank" label="Chờ ngân hàng duyệt" value={cash.bank.n} hint={cash.bank.n ? moneyShort(cash.bank.total) : undefined} />
-        <Metric href="/operations/payables" label="Trả NCC 7 ngày tới" value={moneyShort(cash.week)} tone={cash.late > 0 ? "bad" : undefined} hint={cash.late > 0 ? <span className="text-rose-700">quá hạn {moneyShort(cash.late)}</span> : undefined} />
+        <Metric href={`/operations/payables?v=${cash.week > 0 || !cash.late ? "week" : "late"}`} label="Trả NCC 7 ngày tới" value={moneyShort(cash.week)} tone={cash.late > 0 ? "bad" : undefined} hint={cash.late > 0 ? <span className="text-rose-700">quá hạn {moneyShort(cash.late)}</span> : undefined} />
         <Metric href={list("/bookings", { quick: "overdue" })} label="Khách nợ quá hạn" value={cash.overdue.count} unit="booking" tone={cash.overdue.count ? "bad" : undefined} hint={cash.overdue.count ? moneyShort(cash.overdue.amount) : undefined} />
         {cash.guides.n > 0 && <Metric href="/finance/debts" label="Guide chưa quyết toán" value={cash.guides.n} unit="chuyến" hint={`đang giữ ${moneyShort(cash.guides.held)}`} />}
       </MetricRow>
@@ -196,7 +196,7 @@ export default async function HomePage() {
         </div>
 
         {mine && (
-          <Section title={`${mShort(month)} của tôi`} info="Chỉ tính booking / request bạn là sales chính; hoa hồng gồm cả phần sales hỗ trợ">
+          <Section title={`Tháng ${Number(month.slice(5))} của tôi`} info="Chỉ tính booking / request bạn là sales chính; hoa hồng gồm cả phần sales hỗ trợ">
             <div className="space-y-3">
               <Figures f={mine.f} month={month} q={{ "f.salesId": user.id }} req={seeReq}>
                 <KpiMetric {...mine.kpi} />
@@ -221,7 +221,7 @@ export default async function HomePage() {
         )}
 
         {marketing && (
-          <Section title={`${mShort(month)} · request`} action={overviewLink}>
+          <Section title={`Tháng ${Number(month.slice(5))} · request`} action={overviewLink}>
             <MetricRow>
               <Metric href={monthHref("/requests", month, "receivedAt")} label="Request nhận" value={marketing.received} hint={marketing.winRate === null ? undefined : `chốt ${pct(marketing.winRate)}`} />
               {intakeTiles}
