@@ -5,7 +5,7 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { ToneBadge } from "@/components/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
+import { fmtDate, fmtMonth, todayISO, vnDay } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
 import { canManageHR } from "@/lib/hr/access";
 import { LEAVE_STATUS_LABEL, isEmployed, leaveBalance, leaveTypeText, type Leave } from "@/lib/hr/domain";
@@ -132,7 +132,7 @@ export default async function MyHrPage({ searchParams }: { searchParams: Promise
               {mySlips.map(({ p, pr }) => (
                 <li key={p.id}>
                   <Link href={`/hr/payslips/${p.id}`} className="flex items-center justify-between gap-2 py-2.5 text-sm">
-                    <span><b className="font-medium">{fmtMonth(pr.month)}</b><span className="block text-xs text-muted-foreground">{pr.paidAt ? `Đã trả ${fmtDate(pr.paidAt.slice(0, 10))}` : "Đã chốt, chưa trả"}</span></span>
+                    <span><b className="font-medium">{fmtMonth(pr.month)}</b><span className="block text-xs text-muted-foreground">{pr.paidAt ? `Đã trả ${fmtDate(vnDay(pr.paidAt))}` : "Đã chốt, chưa trả"}</span></span>
                     <span className="font-medium tabular-nums">{money(p.net)}đ</span>
                   </Link>
                 </li>
@@ -158,7 +158,7 @@ export default async function MyHrPage({ searchParams }: { searchParams: Promise
                         <TableCell className="text-right tabular-nums">{money(p.gross)}</TableCell>
                         <TableCell className="text-right tabular-nums">{money(p.totalDeductions)}</TableCell>
                         <TableCell className="text-right font-medium tabular-nums">{money(p.net)}</TableCell>
-                        <TableCell>{pr.paidAt ? fmtDate(pr.paidAt.slice(0, 10)) : "—"}</TableCell>
+                        <TableCell>{pr.paidAt ? fmtDate(vnDay(pr.paidAt)) : "—"}</TableCell>
                         <TableCell className="text-right"><Link href={`/hr/payslips/${p.id}`} className="text-sm underline">Phiếu lương</Link></TableCell>
                       </TableRow>
                     ))}

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { db } from "@/lib/data/repo";
-import { fmtDate, fmtMonth } from "@/lib/domain/dates";
+import { fmtDate, fmtMonth, vnDay } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
 import { canManageHR } from "@/lib/hr/access";
 import { DEPARTMENT_LABEL, leaveTypeText, type Department } from "@/lib/hr/domain";
@@ -81,7 +81,7 @@ export default async function PayslipPage({ params }: { params: Promise<{ id: st
             {settings.companyName && <div className="font-semibold">{settings.companyName}</div>}
             {settings.companyAddress && <div className="text-xs text-muted-foreground">{settings.companyAddress}</div>}
             <div className="mt-2 text-lg font-bold tracking-wide">PHIẾU LƯƠNG / PAYSLIP</div>
-            <div className="text-muted-foreground">Tháng / Month: {fmtMonth(pr.month)}{pr.paidAt ? ` · Ngày trả / Paid: ${fmtDate(pr.paidAt.slice(0, 10))}` : ""}</div>
+            <div className="text-muted-foreground">Tháng / Month: {fmtMonth(pr.month)}{pr.paidAt ? ` · Ngày trả / Paid: ${fmtDate(vnDay(pr.paidAt))}` : ""}</div>
           </div>
           <table className="w-full border-collapse">
             <tbody>

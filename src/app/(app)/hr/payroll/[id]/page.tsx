@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { fundOptionsOf } from "@/lib/data/funds";
 import { db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
-import { fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
+import { fmtDate, fmtMonth, todayISO, vnDay } from "@/lib/domain/dates";
 import { financeEnabled } from "@/lib/features";
 import { money, moneyShort } from "@/lib/format";
 import { canEditPay, canManageHR } from "@/lib/hr/access";
@@ -59,7 +59,7 @@ export default async function PayrollPage({ params }: { params: Promise<{ id: st
         crumbs={[{ href: "/hr", label: "Nhân sự" }, { href: "/hr/payroll", label: "Bảng lương" }]}
         actions={
           <>
-            <ToneBadge t={st.tone}>{st.label}{pr.status === "PAID" && pr.paidAt ? ` ${fmtDate(pr.paidAt.slice(0, 10))}` : ""}</ToneBadge>
+            <ToneBadge t={st.tone}>{st.label}{pr.status === "PAID" && pr.paidAt ? ` ${fmtDate(vnDay(pr.paidAt))}` : ""}</ToneBadge>
             <Button asChild size="sm" variant="outline"><a href={`/api/hr/payroll/${pr.id}`}><Download /> Excel</a></Button>
             {draft && <RecalcButton id={pr.id} />}
             <PayrollStatusButtons

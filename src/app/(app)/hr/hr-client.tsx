@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useRun as useSafeRun } from "@/components/use-run";
-import { fmtDate, fmtMonth } from "@/lib/domain/dates";
+import { fmtDate, fmtMonth, vnDay } from "@/lib/domain/dates";
 import {
   DEPARTMENT_LABEL, DEPARTMENTS, LEAVE_LIMIT, LEAVE_TYPES, holidaysIn, leaveTypeText, workingDays, type Employee, type LeaveAdjustment, type LeaveType, type SalaryLevel,
 } from "@/lib/hr/domain";
@@ -198,7 +198,7 @@ export function AdjustmentDialog({ employee, year, rows }: { employee: { id: str
               {rows.map((a) => (
                 <li key={a.id} className="flex items-center gap-2 px-3 py-1.5">
                   <b className="w-12 shrink-0 tabular-nums">{a.days > 0 ? "+" : ""}{num(a.days)}</b>
-                  <span className="min-w-0 flex-1">{a.note}<span className="block text-xs text-muted-foreground">{a.year}{a.createdAt ? ` · ${fmtDate(a.createdAt.slice(0, 10))}` : ""}{a.by ? ` · ${a.by}` : ""}</span></span>
+                  <span className="min-w-0 flex-1">{a.note}<span className="block text-xs text-muted-foreground">{a.year}{a.createdAt ? ` · ${fmtDate(vnDay(a.createdAt))}` : ""}{a.by ? ` · ${a.by}` : ""}</span></span>
                   <Button type="button" size="icon" variant="ghost" className="size-7" disabled={pending} aria-label={`Xoá ${a.note ?? "điều chỉnh"}`} onClick={() => confirm("Xoá điều chỉnh này?") && run(() => deleteLeaveAdjustment(a.id), "Đã xoá")}><Trash2 /></Button>
                 </li>
               ))}
