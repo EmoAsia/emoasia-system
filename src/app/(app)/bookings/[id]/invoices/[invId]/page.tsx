@@ -5,7 +5,7 @@ import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { invoiceEditorData } from "@/lib/data/invoice-editor";
 import { getBooking, usersMap } from "@/lib/data/repo";
-import { fmtDate, vnDay } from "@/lib/domain/dates";
+import { fmtDate, vnDay, fmtDateTime } from "@/lib/domain/dates";
 import { DOC_MODE_LABEL } from "@/lib/domain/invoice";
 import { canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -13,8 +13,6 @@ import { cn } from "@/lib/utils";
 import { InvoiceEditor } from "../invoice-client";
 
 export const metadata = { title: "Invoice" };
-
-const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 export default async function InvoiceEditPage({ params, searchParams }: { params: Promise<{ id: string; invId: string }>; searchParams: Promise<{ v?: string }> }) {
   const { id, invId } = await params;
@@ -34,7 +32,7 @@ export default async function InvoiceEditPage({ params, searchParams }: { params
           <Link href={data.editor.backHref} className="text-muted-foreground hover:text-foreground hover:underline">← Invoice</Link>
           <span className="font-mono font-semibold">{inv.invoiceNo}</span>
           <ToneBadge t={data.badge.tone}>{data.badge.text}</ToneBadge>
-          {inv.viewCount > 0 && <span className="text-muted-foreground">Khách đã mở {inv.viewCount} lần · lần cuối {inv.lastViewedAt ? timeFmt.format(new Date(inv.lastViewedAt)) : ""}</span>}
+          {inv.viewCount > 0 && <span className="text-muted-foreground">Khách đã mở {inv.viewCount} lần · lần cuối {inv.lastViewedAt ? fmtDateTime(inv.lastViewedAt) : ""}</span>}
           {inv.versions.length > 0 && (
             <nav aria-label="Các bản đã gửi" className="flex flex-wrap items-center gap-1.5">
               <span className="text-muted-foreground">Bản đã gửi:</span>
@@ -50,7 +48,7 @@ export default async function InvoiceEditPage({ params, searchParams }: { params
         {version ? (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground print:hidden">
-              Bản v{version.n} ({DOC_MODE_LABEL[version.mode]}) gửi lúc {timeFmt.format(new Date(version.sentAt))}{version.sentById ? ` bởi ${users.get(version.sentById)?.name ?? ""}` : ""} — đúng như khách nhận lúc đó.{" "}
+              Bản v{version.n} ({DOC_MODE_LABEL[version.mode]}) gửi lúc {fmtDateTime(version.sentAt)}{version.sentById ? ` bởi ${users.get(version.sentById)?.name ?? ""}` : ""} — đúng như khách nhận lúc đó.{" "}
               <Button asChild variant="link" size="sm" className="h-auto p-0"><Link href="?">Về bản hiện tại</Link></Button>
             </p>
             <div className="mx-auto max-w-3xl overflow-hidden rounded-xl border bg-white shadow-sm">

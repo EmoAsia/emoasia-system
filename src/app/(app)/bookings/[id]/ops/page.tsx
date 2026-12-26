@@ -24,7 +24,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { bookingView, db, getBooking, usersMap, withQuotes } from "@/lib/data/repo";
 import { docLinkUntil, emergencyPhone } from "@/lib/booking-docs";
-import { addDays, diffDays, fmtDate, todayISO, vnDay } from "@/lib/domain/dates";
+import { addDays, diffDays, fmtDate, todayISO, vnDay, fmtDateTime } from "@/lib/domain/dates";
 import { canCompleteOps, overpaidOf, serviceAmount, unpriced } from "@/lib/domain/finance";
 import { fundOptionsOf, payFunds, prepaidFunds } from "@/lib/data/funds";
 import { guideAdvances, guideCover, isUnsettled } from "@/lib/domain/finance/guide";
@@ -201,7 +201,6 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const showPick = editable || canPick;
   const payable = new Set(payPicks.map((p) => p.serviceId));
   const rowPicks = showPick ? sortedServices.filter((s) => editable || payable.has(s.id)).map((s) => ({ serviceId: s.id, label: s.description, amount: s.status === "CANCELLED" ? 0 : serviceAmount(s), off: s.status === "CANCELLED" })) : [];
-  const reqTime = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
   /** Gửi NCC từ menu của dòng: cả nhóm dòng còn mở của NCC đó đi chung 1 yêu cầu */
   const sendProps = (s: OpsService) => {
@@ -294,8 +293,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
       hasPay: paid > 0 || covered > 0.5 || (!!st && st.status !== "PAID"),
       pay: (
         <>
-          {over > 0 ? <div className="text-amber-700">NCC phải hoàn {money(over)}</div> : paid > 0 && (paid >= amt ? <div className="text-emerald-700" title={`Đã chi ${money(paid)}`}>✓ Đã chi</div> : <div>Đã chi {money(paid)}</div>)}
-          {st && st.status !== "PAID" && <div className={cn("text-xs", st.status === "REJECTED" ? "text-rose-700" : "text-amber-700")} title={st.reason}>{PAY_REQ_STATUS_LABEL[st.status]}{st.status !== "REJECTED" && ` · ${money(st.amount)}`}</div>}
+          {over > 0 ? <div className="text-amber-700">NCC phải hoàn {money(over)}</div> : paid > 0 && (paid >= amt ? <div className="text-emerald-700" title={`Đã chi ${money(paid)}`}>✓ Đã chi</div> : <div>Đã chi <span className="whitespace-nowrap">{money(paid)}</span></div>)}
+          {st && st.status !== "PAID" && <div className={cn("text-xs", st.status === "REJECTED" ? "text-rose-700" : "text-amber-700")} title={st.reason}>{PAY_REQ_STATUS_LABEL[st.status]}{st.status !== "REJECTED" && <> · <span className="whitespace-nowrap">{money(st.amount)}</span></>}</div>}
           {covered > 0.5 && <div className="text-xs text-sky-700" title="Guide đang giữ tiền cho khoản này, chờ quyết toán guide">Guide giữ {money(covered)}</div>}
           {!paid && covered <= 0.5 && !(st && st.status !== "PAID") && <span className="text-muted-foreground">—</span>}
         </>
@@ -507,7 +506,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                           {showPick && <TableCell className="pl-3 print:hidden"><PaySelectBox id={s.id} label={s.description} /></TableCell>}
                           <TableCell className={cn("whitespace-nowrap tabular-nums print:whitespace-nowrap!", !showPick && "pl-3")}>{c.date}</TableCell>
                           <TableCell className="min-w-48 whitespace-normal print:min-w-0">{c.name}<div className={cn("mt-0.5 text-xs", NCC_SUB)}>{c.payee}</div></TableCell>
-                          <TableCell className={cn("max-w-52 text-sm whitespace-normal", NCC_COL)}>{c.payee}</TableCell>
+                          <TableCell className={cn("max-w-52 min-w-32 text-sm whitespace-normal print:min-w-0", NCC_COL)}>{c.payee}</TableCell>
                           <TableCell className="text-right tabular-nums">{c.qty}</TableCell>
                           <TableCell className="text-right tabular-nums">{c.price}</TableCell>
                           {quotedBy && (
@@ -516,7 +515,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                             </TableCell>
                           )}
                           <TableCell className="max-w-48 min-w-32 whitespace-normal">{c.status}{c.hasPay && <div className={cn("mt-0.5 text-xs tabular-nums", FULL_SUB)}>{c.pay}</div>}</TableCell>
-                          <TableCell className={cn("text-sm whitespace-nowrap tabular-nums", FULL_COL)}>{c.pay}</TableCell>
+                          <TableCell className={cn("max-w-36 text-sm whitespace-normal tabular-nums", FULL_COL)}>{c.pay}</TableCell>
                           <TableCell className="whitespace-nowrap text-right @max-[54rem]/svc:w-12 @max-[54rem]/svc:px-1 @max-[54rem]/svc:whitespace-normal print:hidden">{c.actions}</TableCell>
                         </TableRow>
                       );
@@ -600,7 +599,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                       <div className="font-medium">{g.supplierName}</div>
                       <div className="text-xs text-muted-foreground">
                         {done}/{g.services.length} đã xác nhận{waiting.length > 0 && <> · {waiting.length} chờ NCC</>}{open.length > 0 && <> · {open.length} chưa gửi</>}
-                        {last && <> · gửi {reqTime.format(new Date(last.createdAt))}{last.respondedAt ? " · NCC đã trả lời" : last.viewedAt ? " · NCC đã mở link" : " · NCC chưa mở"}</>}
+                        {last && <> · gửi {fmtDateTime(last.createdAt)}{last.respondedAt ? " · NCC đã trả lời" : last.viewedAt ? " · NCC đã mở link" : " · NCC chưa mở"}</>}
                       </div>
                     </div>
                     {editable && g.supplierName !== "Chưa có nhà cung cấp" && !guideIdOf(g.key) && open.length + resend > 0 && (

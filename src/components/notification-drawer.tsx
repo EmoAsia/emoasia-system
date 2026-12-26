@@ -12,8 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { guard, toastActionError, useRun } from "@/components/use-run";
 import { cn } from "@/lib/utils";
-
-const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+import { fmtDateTime } from "@/lib/domain/dates";
 type Tab = "unread" | "all" | "mention";
 
 /**
@@ -102,7 +101,7 @@ function Row({ it, onRead, onOpen }: { it: PanelItem; onRead: () => void; onOpen
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-start gap-2">
           <b className="flex-1 font-medium">{it.head}</b>
-          <time className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{timeFmt.format(new Date(it.at))}</time>
+          <time className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{fmtDateTime(it.at)}</time>
         </div>
         {it.body && <p className="line-clamp-3 whitespace-pre-wrap text-muted-foreground">{it.body.replace(/@\[([^\]]+)\]\([^)]*\)/g, "@$1")}</p>}
         <div className="flex flex-wrap gap-1.5 pt-0.5">

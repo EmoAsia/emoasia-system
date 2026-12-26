@@ -12,11 +12,10 @@ import { db } from "@/lib/data/repo";
 import { LOG_TYPES, logText, type LogRow } from "@/lib/domain/audit-log";
 import { isAdmin } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
+import { fmtDateTime } from "@/lib/domain/dates";
 
 export const metadata = { title: "Nhật ký" };
 export const dynamic = "force-dynamic";
-
-const fmtTs = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const day = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
 
 /** Quản trị › Nhật ký (chỉ Quản trị): đăng nhập, phân quyền, đăng nhập thay, cài đặt, xuất dữ liệu, ngân hàng NCC, link công khai, AI */
@@ -81,7 +80,7 @@ export default async function AdminLogPage({ searchParams }: { searchParams: Pro
               {rows.length === 0 && <TableRow><TableCell colSpan={5} className="py-8 text-center text-muted-foreground">Không có dòng nào.</TableCell></TableRow>}
               {rows.map((r) => (
                 <TableRow key={r.id}>
-                  <TableCell className="pl-4 align-top text-xs whitespace-normal text-muted-foreground tabular-nums md:whitespace-nowrap">{fmtTs.format(new Date(r.at))}</TableCell>
+                  <TableCell className="pl-4 align-top text-xs whitespace-normal text-muted-foreground tabular-nums md:whitespace-nowrap">{fmtDateTime(r.at)}</TableCell>
                   <TableCell className="align-top whitespace-normal">{nameOf(r.userId)}</TableCell>
                   <TableCell className="hidden align-top md:table-cell"><ToneBadge t={alarm(r) ? "red" : "gray"}>{label(r)}</ToneBadge></TableCell>
                   <TableCell className="align-top whitespace-normal">

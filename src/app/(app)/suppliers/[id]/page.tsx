@@ -16,7 +16,7 @@ import { supplierExtras } from "@/lib/data/suppliers";
 import { transportData } from "@/lib/data/transport";
 import { SupplierTariffsPanel } from "../../catalog/transport/tariff-panel";
 import { PRODUCT_CATEGORY_LABEL, REGION_LABEL, UNIT_LABEL, isAutoPriced, supplierPriceFor } from "@/lib/domain/catalog";
-import { todayISO } from "@/lib/domain/dates";
+import { todayISO, fmtDateTime } from "@/lib/domain/dates";
 import { monthEnd } from "@/lib/domain/finance/reports";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import { isLive } from "@/lib/domain/finance/txn";
@@ -53,7 +53,6 @@ export const dynamic = "force-dynamic";
 
 const TABS = ["info", "services", "transport", "contracts", "payables", "log"] as const;
 const dmy = (d?: string) => (d ? d.split("-").reverse().join("/") : "—");
-const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const CONTRACT_TONE = { FUTURE: "blue", ACTIVE: "green", EXPIRING: "amber", EXPIRED: "red", INACTIVE: "gray" } as const;
 const CONTRACT_LABEL = { FUTURE: "Chưa hiệu lực", ACTIVE: "Đang hiệu lực", EXPIRING: "Sắp hết hạn", EXPIRED: "Hết hạn", INACTIVE: "Ngưng" } as const;
 
@@ -229,7 +228,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
                         <div className="font-medium">{b.bankName} · <span className="font-mono">{manageBank ? b.accountNo : maskAccount(b.accountNo)}</span> {b.isDefault && <ToneBadge t="blue">Mặc định</ToneBadge>}</div>
                         <div className="text-xs text-muted-foreground">{[b.accountName, b.branch, b.currency].filter(Boolean).join(" · ")}</div>
                       </div>
-                      {b.verified ? <ToneBadge t="green">Đã xác minh {timeFmt.format(new Date(b.verified)).split(" ")[0]}</ToneBadge> : <ToneBadge t="amber">Chưa xác minh</ToneBadge>}
+                      {b.verified ? <ToneBadge t="green">Đã xác minh {fmtDateTime(b.verified).split(" ")[0]}</ToneBadge> : <ToneBadge t="amber">Chưa xác minh</ToneBadge>}
                       {manageBank && <BankActions supplierId={s.id} b={b} />}
                     </div>
                   ))}
@@ -435,7 +434,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
                     return (
                       <li key={h.id}>
                         <div>{label}</div>
-                        <div className="text-xs text-muted-foreground">{timeFmt.format(new Date(h.createdAt))} · {users.get(h.userId ?? "") ?? "Hệ thống"}</div>
+                        <div className="text-xs text-muted-foreground">{fmtDateTime(h.createdAt)} · {users.get(h.userId ?? "") ?? "Hệ thống"}</div>
                       </li>
                     );
                   })}

@@ -12,13 +12,12 @@ import { recentBatches } from "@/lib/import/catalog-template-write";
 import { canExportCatalog, canImportCatalog } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { GuideCsvImport, TemplateImport } from "./template-client";
+import { fmtDateTime } from "@/lib/domain/dates";
 
 const TAB_LABEL = { ...TEMPLATE_TAB_LABEL, ...SIMPLE_NAMES };
 export const metadata = { title: "Import / xuất danh mục" };
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
-
-const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 export default async function CatalogImportPage() {
   const user = await requireUser();
@@ -61,7 +60,7 @@ export default async function CatalogImportPage() {
                   <TableBody>
                     {batches.map((b) => (
                       <TableRow key={b.id}>
-                        <TableCell className="pl-4 whitespace-nowrap">{timeFmt.format(new Date(b.createdAt))}</TableCell>
+                        <TableCell className="pl-4 whitespace-nowrap">{fmtDateTime(b.createdAt)}</TableCell>
                         <TableCell className="max-w-56 truncate" title={b.fileName}>{b.fileName ?? "—"}</TableCell>
                         <TableCell>{users.get(b.createdById ?? "") ?? "—"}</TableCell>
                         <TableCell className="pr-4 text-sm">

@@ -16,8 +16,7 @@ import { Label } from "@/components/ui/label";
 import { useRun } from "@/components/use-run";
 import type { LinkableChat } from "@/lib/integrations/link";
 import { cn } from "@/lib/utils";
-
-const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+import { fmtDateTime } from "@/lib/domain/dates";
 
 /** Gọi hàm tìm sau khi ngừng gõ 300ms */
 export function useChatSearch<T>(fn: (q: string) => Promise<T[]>, enabled: boolean) {
@@ -59,7 +58,7 @@ export function ChatRow({ c, action, muted }: { c: LinkableChat; action: React.R
         <div className="text-xs text-muted-foreground">
           {c.channelName} · {c.type === "COMMENT" ? "comment" : "inbox"}
           {[c.phone, c.email].filter(Boolean).map((x) => ` · ${x}`)}
-          {c.lastCustomerMessageAt && ` · ${timeFmt.format(new Date(c.lastCustomerMessageAt))}`}
+          {c.lastCustomerMessageAt && ` · ${fmtDateTime(c.lastCustomerMessageAt)}`}
         </div>
         {c.snippet && <p className="line-clamp-1 text-xs">{c.snippet}</p>}
       </div>

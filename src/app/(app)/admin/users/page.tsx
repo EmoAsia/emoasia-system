@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
 import { isRetiredEmail, seatWork } from "@/lib/domain/account-handover";
-import { todayISO } from "@/lib/domain/dates";
+import { todayISO, fmtDateTime } from "@/lib/domain/dates";
 import { ROLE_LABEL, TEAM_LABEL } from "@/lib/domain/labels";
 import { money, pct } from "@/lib/format";
 import { isAdmin, isSalesTeam } from "@/lib/rbac";
@@ -66,7 +66,7 @@ export default async function AdminUsersPage() {
                       {u.loginMethods.includes("password") && (
                         <ToneBadge t={u.hasPassword ? "violet" : "amber"}>{u.hasPassword ? (u.mustChangePassword ? "Mật khẩu tạm" : "Mật khẩu") : "Chưa đặt mật khẩu"}</ToneBadge>
                       )}
-                      {u.lastLoginAt && <div className="mt-1 text-xs text-muted-foreground">Đăng nhập {new Date(u.lastLoginAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</div>}
+                      {u.lastLoginAt && <div className="mt-1 text-xs text-muted-foreground">Đăng nhập {fmtDateTime(u.lastLoginAt)}</div>}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{(u.teams ?? []).includes("SALES") ? `${pct(u.rateSolo * 100)} / ${pct(u.ratePairMain * 100)} / ${pct(u.ratePairSub * 100)}` : "—"}</TableCell>
                     <TableCell className="text-right tabular-nums">{(u.teams ?? []).includes("SALES") ? money(u.kpiTarget) : "—"}</TableCell>

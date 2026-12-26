@@ -5,11 +5,10 @@ import { listSessions } from "@/lib/auth/session";
 import { deviceName } from "@/lib/domain/device";
 import { impersonation, requireUser } from "@/lib/session";
 import { SignOutDeviceButton } from "./device-client";
+import { fmtDateTime } from "@/lib/domain/dates";
 
 export const metadata = { title: "Mật khẩu & thiết bị" };
 export const dynamic = "force-dynamic";
-
-const fmtTs = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const METHOD: Record<string, string> = { password: "Mật khẩu", google: "Google", demo: "Chọn nhanh" };
 
 /** Của riêng mình: thiết bị đang đăng nhập (đăng xuất từ xa) + đổi mật khẩu */
@@ -36,7 +35,7 @@ export default async function AccountPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 font-medium">{deviceName(s.userAgent)}{s.current && <Pill tone="green">Thiết bị này</Pill>}</div>
                     <div className="text-xs text-muted-foreground tabular-nums">
-                      Dùng lần cuối {fmtTs.format(new Date(s.lastSeenAt))} · Đăng nhập {fmtTs.format(new Date(s.createdAt))} bằng {METHOD[s.method] ?? s.method}{s.ip ? ` · ${s.ip}` : ""}
+                      Dùng lần cuối {fmtDateTime(s.lastSeenAt)} · Đăng nhập {fmtDateTime(s.createdAt)} bằng {METHOD[s.method] ?? s.method}{s.ip ? ` · ${s.ip}` : ""}
                     </div>
                   </div>
                   {!s.current && <SignOutDeviceButton id={s.id} label="Đăng xuất" />}

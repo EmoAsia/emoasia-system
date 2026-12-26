@@ -228,13 +228,14 @@ export function RefCell({ value, field = "bookingRef", ...ref }: Ref & { value?:
   const skip = useRef(false);
   return (
     <>
-    <input
+    {/* textarea: tên lái xe + SĐT + biển số dài hơn ô thì xuống dòng, không bị cắt */}
+    <textarea
+      rows={1}
       key={value ?? ""}
       aria-label={`${SMALL[field].label} · ${ref.label}`}
       defaultValue={value}
       placeholder={SMALL[field].placeholder}
       maxLength={200}
-      autoComplete="off"
       disabled={pending}
       onKeyDown={(e) => {
         if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
@@ -243,9 +244,9 @@ export function RefCell({ value, field = "bookingRef", ...ref }: Ref & { value?:
       onBlur={(e) => {
         const el = e.currentTarget;
         if (skip.current) { skip.current = false; return; }
-        if (el.value.trim() !== (value ?? "")) save({ [field]: el.value }, () => { el.value = value ?? ""; });
+        if (el.value.trim() !== (value ?? "")) save({ [field]: el.value.replace(/\s+/g, " ") }, () => { el.value = value ?? ""; });
       }}
-      className={cn("-mx-1 h-6 w-full max-w-44 rounded border border-transparent bg-transparent px-1 text-xs outline-none placeholder:text-muted-foreground/70 hover:border-input focus:border-ring focus:bg-card focus:ring-2 focus:ring-ring/30 print:hidden")}
+      className={cn("-mx-1 block min-h-6 field-sizing-content w-full max-w-44 resize-none rounded border border-transparent bg-transparent px-1 py-0.5 text-xs leading-4 outline-none placeholder:text-muted-foreground/70 hover:border-input focus:border-ring focus:bg-card focus:ring-2 focus:ring-ring/30 print:hidden")}
     />
     {value && <span className="hidden print:block">{value}</span>}
     </>
