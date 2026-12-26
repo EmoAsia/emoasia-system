@@ -274,6 +274,7 @@ function readCell(col: TripColumn, raw: string, c: Ctx, users: Users): { s: stri
     case "money": {
       const n = parseMoney(t);
       if (n === null) { c.err(`${col.key}: số không đọc được "${t}"`); return undefined; }
+      if (n < 0) { c.err(`${col.key}: không nhận số âm "${t}"`); return undefined; }
       if (col.kind === "int" && !Number.isInteger(n)) { c.err(`${col.key}: phải là số nguyên "${t}"`); return undefined; }
       return { s: num(n), v: n };
     }

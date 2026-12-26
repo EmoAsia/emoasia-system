@@ -93,10 +93,23 @@ describe("số trên chuông và menu", () => {
   });
 });
 
+const files: string[] = [];
+const walk = (dir: string) => { for (const f of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, f.name); if (f.isDirectory()) walk(p); else if (/\.tsx?$/.test(p)) files.push(p); } };
+walk("src");
+
+describe("nhãn", () => {
+  it("ngày của tour chỉ dùng Ngày đến / Ngày về, không dùng Ngày đi (từng nghĩa ngược nhau giữa các màn)", () => {
+    const bad = files.filter((f) => !f.includes("/lib/import/")).flatMap((f) => fs.readFileSync(f, "utf8").split("\n")
+      .filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l) && /["`>]Ngày đi["`<]|· đi (\$\{|\{)/.test(l)).map((l) => `${f}: ${l.trim().slice(0, 80)}`));
+    expect(bad).toEqual([]);
+  });
+
+  it("hướng dẫn nhanh không dạy theo màn / tab đã gỡ", () => {
+    expect(fs.readFileSync("src/app/(app)/help/page.tsx", "utf8")).not.toMatch(/Hôm nay|Operation notes|Activity log|giá tay/);
+  });
+});
+
 describe("lỗi khi gọi action không làm văng trang", () => {
-  const files: string[] = [];
-  const walk = (dir: string) => { for (const f of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, f.name); if (f.isDirectory()) walk(p); else if (/\.tsx?$/.test(p)) files.push(p); } };
-  walk("src");
 
   it("nút bấm dùng useRun, form dùng guard (không useTransition / useActionState trần)", () => {
     const bare = files.filter((f) => !f.endsWith("use-run.ts") && !f.endsWith("quote-editor.tsx")).flatMap((f) => {
