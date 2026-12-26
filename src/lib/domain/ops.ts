@@ -182,6 +182,9 @@ export interface CheckItem {
   detail?: string;
 }
 
+/** Nội dung NCC đang thấy ở dòng dịch vụ (ngày, giờ, số lượng, tên). Trả lời từ trang mở sẵn mà nội dung đã đổi thì không nhận — NCC xác nhận ngày cũ mà app ghi vào ngày mới */
+export const askedKey = (s: Pick<OpsService, "date" | "checkOut" | "startTime" | "quantity" | "description">) => [s.date ?? "", s.checkOut ?? "", s.startTime ?? "", Number(s.quantity), s.description].join("|");
+
 /** Vé máy bay / tàu, du thuyền: NCC cần số hộ chiếu từng khách */
 export const needsPassport = (s: Pick<OpsService, "category" | "description">) => s.category === "FLIGHT" || /cruise|du thuyền|tàu/i.test(s.description);
 

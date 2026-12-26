@@ -228,7 +228,10 @@ describe("link chương trình khách đang giữ", () => {
     expect(m.datesChangedAt).toBeTruthy();
     expect(m.startDate).toBe(addDays(D0, 7));
     await q("UPDATE app.quote SET valid_until = '2020-01-01' WHERE id = $1", [m.id]);
-    expect(await confirmProgram({ token: t.token, name: "Trip Again" })).toEqual({ ok: true });
+    // Trang khách mở từ trước còn ghi ngày cũ: không ghi nhận nhầm là đồng ý ngày mới
+    expect((await confirmProgram({ token: t.token, name: "Old page", startDate: D0 })).error).toMatch(/dates have just been updated/);
+    expect((await main(t.id)).customerConfirmedAt).toBeUndefined();
+    expect(await confirmProgram({ token: t.token, name: "Trip Again", startDate: addDays(D0, 7) })).toEqual({ ok: true });
     expect((await main(t.id)).customerConfirmName).toBe("Trip Again");
   });
 });
