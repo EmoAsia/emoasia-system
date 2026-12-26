@@ -123,6 +123,9 @@ describe("khách nhắn từ link chương trình", () => {
     expect(st({ ...d, bookings: d.bookings.map((x) => (x.id === b.id ? { ...x, status: "CANCELLED" as const } : x)) })).toBe("CANCELLED");
     expect(st(d, { ...y, customerConfirmedAt: undefined, datesChangedAt: "2026-12-01T00:00:00.000Z", validUntil: "2020-01-01" })).toBe("RECONFIRM");
     expect(st({ ...d, quotes: [...d.quotes, { ...y, id: "newer", revision: y.revision + 1, status: "SENT" as const }] })).toBe("REPLACED");
+    // Link chào giá cũ của request (đã bỏ) dẫn khách sang bản của booking
+    const old = d.quotes.find((x) => x.shareToken === DEMO_TOKENS.quoteRv1)!;
+    expect(programStatus(d, old, todayISO())).toMatchObject({ state: "REPLACED", newer: { id: y.id } });
   });
 });
 

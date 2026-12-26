@@ -289,6 +289,10 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     const q = mkCatalogQuote(b6b, 1, { title: "12D Vietnam from North to South", viewCount: 0 });
     const route = ["Hanoi", "Sapa", "Sapa", "Hanoi", "Ninh Binh", "Lan Ha Bay", "Hue", "Hoi An", "Hoi An", "Can Tho", "Ho Chi Minh City"];
     db.quoteDays = db.quoteDays.filter((d) => d.quoteId !== q.id);
+    // Dịch vụ của bản mẫu 4 ngày về đúng chặng: khách sạn đêm 1, Ninh Bình ngày 5, tàu ngày 6
+    db.quoteLines = db.quoteLines.map((l) => (l.quoteId !== q.id ? l : l.category === "HOTEL" ? { ...l, times: 1 } : l.category === "JOIN_TOUR" ? { ...l, dayNo: 5 } : l.category === "CRUISE" ? { ...l, dayNo: 6 } : l.dayNo === 4 ? { ...l, dayNo: 12 } : l));
+    const t = quoteTotals(q, db.quoteLines.filter((l) => l.quoteId === q.id));
+    Object.assign(q, { totalCost: t.totalCost, totalPrice: t.totalPrice, pricePerPax: t.pricePerPax, pricePerPaxUsd: t.pricePerPaxUsd });
     db.quoteDays.push(...[...route, undefined].map((place, i) => ({
       id: id("qd"), quoteId: q.id, dayNo: i + 1, overnight: place, meals: i ? "B" : undefined,
       title: !i ? "Hanoi arrival" : !place ? "Departure from Ho Chi Minh City" : place === route[i - 1] ? `A full day in ${place}` : `${route[i - 1]} – ${place}`,

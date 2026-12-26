@@ -26,7 +26,7 @@ export function programStatus(d: ProgramDb & { payments: Payment[] }, q: Quote, 
   const agreed = q.status === "ACCEPTED" || !!q.customerConfirmedAt;
   const state: ProgramState =
     b?.status === "CANCELLED" ? "CANCELLED"
-    : newer && (withCustomer || agreed) ? "REPLACED"
+    : newer && q.status !== "DRAFT" ? "REPLACED"
     : withCustomer && q.datesChangedAt && !q.customerConfirmedAt ? "RECONFIRM"
     : agreed ? (b && amountPaid(d.payments.filter((p) => p.bookingId === b.id)) > 0 ? "BOOKED" : "CONFIRMED")
     : !withCustomer ? "CLOSED"

@@ -1047,7 +1047,7 @@ export function QuoteEditor({
   const pctInput = (v: number, set: (n: number) => void, warn?: boolean, label?: string) => (
     <span className="flex items-center gap-1"><NumInput aria-label={label} value={v} step={0.5} disabled={!editable} onChange={(x) => set(Math.min(90, x))} className={cn("h-9 w-16", warn && "border-amber-500")} />%</span>
   );
-  /** Tour mẫu: ngày đi, khách, phòng chỉ để xem thử giá — không lưu vào tour nên không tính là có thay đổi */
+  /** Tour mẫu: ngày đến, khách, phòng chỉ để xem thử giá — không lưu vào tour nên không tính là có thay đổi */
   const setPreview = (patch: Partial<Pick<Header, "startDate" | "adults" | "rooms">>) =>
     setH((x) => ({ ...x, ...patch, ...(patch.adults ? { rooms: Math.ceil(patch.adults / 2), marginLand: minMarginFor(patch.adults, margins) } : {}) }));
   const settingsPanel = tourMode ? (
@@ -1059,8 +1059,8 @@ export function QuoteEditor({
         </label>
       )}
       <div className="flex flex-wrap items-start gap-x-4 gap-y-3 sm:border-l sm:pl-4">
-        <span className="flex h-9 items-center gap-1 self-end text-sm font-medium">Xem thử giá<InfoTip>Không lưu vào tour: số lượng, giá vốn tính theo ngày đi và số khách này. Báo giá chép từ tour tính lại theo chuyến của khách.</InfoTip></span>
-        <SetFld label="Ngày đi"><Input type="date" aria-label="Ngày đi" value={h.startDate ?? ""} onChange={(e) => setPreview({ startDate: e.target.value || undefined })} className="h-9 w-36" /></SetFld>
+        <span className="flex h-9 items-center gap-1 self-end text-sm font-medium">Xem thử giá<InfoTip>Không lưu vào tour: số lượng, giá vốn tính theo ngày đến và số khách này. Báo giá chép từ tour tính lại theo chuyến của khách.</InfoTip></span>
+        <SetFld label="Ngày đến"><Input type="date" aria-label="Ngày đến" value={h.startDate ?? ""} onChange={(e) => setPreview({ startDate: e.target.value || undefined })} className="h-9 w-36" /></SetFld>
         <SetFld label="Số khách"><NumInput aria-label="Số khách" value={h.adults} min={1} onChange={(v) => setPreview({ adults: Math.max(1, v) })} className="h-9 w-16" /></SetFld>
         <SetFld label="Phòng"><NumInput aria-label="Số phòng" value={h.rooms} onChange={(v) => setPreview({ rooms: v })} className="h-9 w-16" /></SetFld>
       </div>
@@ -1203,9 +1203,12 @@ export function QuoteEditor({
     );
   };
   /** Tab Chương trình: thẻ Phần chung dưới trình soạn ngày (mockup) — tóm tắt + giá gửi khách */
+  /** Tour không có đoạn loại này: báo giá chép từ tour lấy đoạn mặc định của thư viện */
+  const fromLibrary = (k: BlockKind) => !!tourMode && library.some((x) => x.kind === k && x.isDefault && x.active);
+  const hasKind = (k: BlockKind) => blocks.some((b) => b.kind === k) || fromLibrary(k);
   const blockPreview = (k: BlockKind) => {
     const bs = blocks.filter((b) => b.kind === k);
-    return bs.length ? bs.map((b) => b.title).filter(Boolean).join(" · ") || `${bs.length} đoạn` : "chưa có";
+    return bs.length ? bs.map((b) => b.title).filter(Boolean).join(" · ") || `${bs.length} đoạn` : fromLibrary(k) ? "mặc định của thư viện" : "chưa có";
   };
   const studioSide = (
     <section aria-label="Phần chung" className="rounded-xl border bg-card">
@@ -1216,8 +1219,8 @@ export function QuoteEditor({
         {[
           { label: tourMode ? "Lời giới thiệu tour" : "Tên tour · lời mở đầu", detail: [h.title || "chưa có tên tour", h.introEn ? null : "chưa có mở đầu"].filter(Boolean).join(" · "), ok: !!h.title && !!h.introEn },
           { label: BLOCK_KIND_LABEL.INCLUDED, detail: incItems.map((x) => x.title || x.bodyEn).join(" · ") || "chưa có", ok: incItems.length > 0 && !incItems.some((x) => x.outdated) },
-          { label: BLOCK_KIND_LABEL.EXCLUDED, detail: blockPreview("EXCLUDED"), ok: blocks.some((b) => b.kind === "EXCLUDED") },
-          { label: `${BLOCK_KIND_LABEL.BEFORE_YOU_GO} · ${BLOCK_KIND_LABEL.POLICY}`, detail: [blockPreview("BEFORE_YOU_GO"), blockPreview("POLICY")].join(" · "), ok: blocks.some((b) => b.kind === "POLICY") },
+          { label: BLOCK_KIND_LABEL.EXCLUDED, detail: blockPreview("EXCLUDED"), ok: hasKind("EXCLUDED") },
+          { label: `${BLOCK_KIND_LABEL.BEFORE_YOU_GO} · ${BLOCK_KIND_LABEL.POLICY}`, detail: [blockPreview("BEFORE_YOU_GO"), blockPreview("POLICY")].join(" · "), ok: hasKind("POLICY") },
           ...(tourMode ? [{ label: "Gợi ý thời điểm · nhãn tìm kiếm", detail: [tm.seasonNote, tm.tags].filter(Boolean).join(" · ") || "chưa có", ok: !!(tm.seasonNote || tm.tags) }] : []),
         ].map((x) => (
           <li key={x.label} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 sm:flex-nowrap">
