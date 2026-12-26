@@ -1,3 +1,4 @@
+import { cancelFeeOf } from "@/lib/domain/cancel-policy";
 import { Lock } from "lucide-react";
 import { cookies } from "next/headers";
 import { PanelSheetButton, SidePanelFrame } from "@/components/side-panel";
@@ -17,10 +18,8 @@ import { messageVars } from "@/lib/domain/message";
 import { serviceHealth } from "@/lib/domain/ops";
 import { bookingStage, nextStep } from "@/lib/domain/trip";
 import type { Booking, User } from "@/lib/domain/types";
-import { canMessageCustomer, canChangeCode, canEditBookingPrice, canEditBookingQuotes, canEditBookingSales, canReassignBookingSales, isOpsTeam, isSalesTeam } from "@/lib/rbac";
+import { canMessageCustomer, canChangeCode, canEditBookingSales, canEditClosedAt, canReassignBookingSales, isOpsTeam, isSalesTeam } from "@/lib/rbac";
 import { tripBarProps } from "@/lib/trip-bar-data";
-import { quotesEnabled } from "@/lib/features";
-import { bookingUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
 import { TripActivity } from "../../_trip/activity";
 import { bookingPanel } from "./booking-panel";
@@ -108,7 +107,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
           actions={
             <>
               <PanelSheetButton count={noteCount} />
-              {editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} priceLocked={!canEditBookingPrice(user, b)} canReassign={canReassignBookingSales(user) && b.opsStatus !== "COMPLETED" && !b.commissionSnapshot} usdRate={d.settings.usdRate} quotesHref={quotesEnabled(d.settings) && canEditBookingQuotes(user, b) ? bookingUrl(b, "quotes") : undefined} />}
+              {editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} closedAtLocked={!canEditClosedAt(user, b)} canReassign={canReassignBookingSales(user) && b.opsStatus !== "COMPLETED" && !b.commissionSnapshot} usdRate={d.settings.usdRate} />}
               {holding && editBk && <ConfirmHoldButton id={b.id} today={today} sent={b.opsStatus !== "NOT_SENT"} variant={sendOk ? "outline" : undefined} />}
               {sendOk && <SendToOpsButton id={b.id} opsTeam={d.users.filter(isOpsTeam).map((u) => ({ id: u.id, name: u.name }))} defaultOwnerId={b.opsOwnerId} checks={handoffChecks(d, b, f)} />}
               {canMessage && templates.length > 0 && (
@@ -128,7 +127,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
             <>
               <Pill tone={pill.tone} title={pillTitle}>{pill.label}</Pill>
               {b.status === "CANCELLED" && b.cancelReason && <span className="text-xs text-muted-foreground">{b.cancelledAt && `${fmtDate(b.cancelledAt)} · `}{CANCEL_REASON_LABEL[b.cancelReason]}</span>}
-              {b.opsStatus !== "NOT_SENT" && <span className="text-muted-foreground" title="Đã gửi điều hành: code & giá bán đã khoá"><Lock className="size-3.5" /><span className="sr-only">code & giá đã khoá</span></span>}
+              {b.opsStatus !== "NOT_SENT" && <span className="text-muted-foreground" title="Đã gửi điều hành: code tour đã khoá"><Lock className="size-3.5" /><span className="sr-only">code tour đã khoá</span></span>}
               {issues.length > 0 && <span className="text-xs text-amber-700">⚠ {issues.map((i) => CODE_ISSUE_LABEL[i]).join(" · ")}</span>}
             </>
           }
@@ -146,11 +145,14 @@ function cancelInfo(d: CoreDB, b: Booking, today: string): CancelInfo {
   const services = rowsOf(d.services, "bookingId", b.id);
   const paidFor = new Set(services.filter((s) => rowsOf(d.supplierPayments, "opsServiceId", s.id).length).map((s) => s.id));
   const plan = cancelPlan(services, b.opsStatus !== "NOT_SENT", (id) => paidFor.has(id));
+  // Chỉ dịch vụ NCC đã xác nhận mới có phí huỷ
+  const fees = plan.ask.filter((s) => s.status === "BOOKED").map((s) => cancelFeeOf(s, d.suppliers.find((x) => x.id === s.supplierId)?.cancelPolicy, 0, today)), known = fees.filter((x) => x.why);
   const waiting = rowsOf(d.finTxns, "bookingId", b.id).filter((t) => t.kind === "CUSTOMER_IN" && isAwaitingConfirm(t) && !t.flagNote).reduce((t, x) => t + inBookingCurrency(b, x), 0);
   const cancelledWithSupplier = new Set((b.cancelUndo ?? []).filter((u) => !u.dropped).map((u) => u.id));
   return {
     id: b.id, currency: b.currency ?? "VND", cancelled: b.status === "CANCELLED",
     received: cancelMoney(b, rowsOf(d.payments, "bookingId", b.id)).paid + waiting,
+    supplierFee: { total: known.reduce((t, x) => t + x.fee, 0), known: known.length, unknown: fees.length - known.length },
     ask: plan.ask.length, drop: plan.drop.length, rebook: services.filter((s) => s.status === "CANCELLED" && cancelledWithSupplier.has(s.id)).length,
     reason: b.cancelReason, note: b.cancelNote, fee: b.cancelFee,
     hold: isHolding(b) ? { until: b.holdUntil!, start: b.startDate, today, request: !!b.requestId } : undefined,

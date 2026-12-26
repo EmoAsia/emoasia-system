@@ -298,7 +298,7 @@ function auditText(a: AuditEntry, { currency: bookingCurrency, showPrice, users 
         ? <>Cập nhật giá bán theo RV{String(dt.revision)}: {moneyCur(before, cur)} → <b>{moneyCur(sum(dt.after), cur)}</b></>
         : <>Giữ giá bán <b>{moneyCur(before, cur)}</b> (RV{String(dt.revision)}: {moneyCur(Number(dt.quoteTotal), cur)})</>;
     }
-    case "booking.send_to_ops": return "Gửi điều hành (khoá code & giá)";
+    case "booking.send_to_ops": return "Gửi điều hành (khoá code)";
     case "booking.ops_completed": return <><b>Hoàn tất tour</b></>;
     case "booking.settled": return <><b>{dt.again ? "Quyết toán lại" : "Quyết toán"}</b> tour</>;
     case "booking.unsettled": return "Bỏ quyết toán";

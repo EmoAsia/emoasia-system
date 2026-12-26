@@ -1,4 +1,5 @@
 import { addDays } from "./dates";
+import type { CancelTier } from "./cancel-policy";
 import { isTet, nearTet, sameDayYearsAgo } from "./tet";
 import type { ISODate } from "./types";
 
@@ -66,6 +67,8 @@ export interface Supplier {
   paymentMethod?: "PREPAY" | "ON_SERVICE" | "AFTER_SERVICE" | "MONTHLY";
   paymentDays?: number;
   depositPct?: number;
+  /** Chính sách huỷ theo mốc ngày (cancel-policy.ts); trống = chưa có */
+  cancelPolicy?: CancelTier[] | null;
   rating?: number;
   /** Hạng sao khách sạn / du thuyền (1–6) — khác `rating` (đánh giá nội bộ) */
   star?: number;

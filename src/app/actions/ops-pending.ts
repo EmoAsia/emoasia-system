@@ -97,12 +97,12 @@ export async function resolveChange(bookingId: string, serviceId: string, input:
   return { notice: res.value };
 }
 
-/** Huỷ booking: NCC đồng ý huỷ hết, không mất phí → bấm một lần thay vì từng dòng */
-export async function resolveCancels(bookingId: string, serviceIds: string[]): Promise<{ error?: string; count?: number }> {
+/** Huỷ booking: NCC đã huỷ hết → bấm một lần thay vì từng dòng, mỗi dòng kèm phí huỷ đã xem ở hộp xác nhận */
+export async function resolveCancels(bookingId: string, items: { id: string; fee: number }[]): Promise<{ error?: string; count?: number }> {
   await requireUser();
   let count = 0;
-  for (const id of serviceIds.slice(0, 200)) {
-    const r = await resolveCancel(bookingId, id, 0);
+  for (const { id, fee } of items.slice(0, 200)) {
+    const r = await resolveCancel(bookingId, id, fee);
     if (r.error && r.error !== DONE_ALREADY) return count ? { error: `Đã huỷ ${count} dịch vụ, dừng lại: ${r.error}` } : r;
     if (!r.error) count++;
   }

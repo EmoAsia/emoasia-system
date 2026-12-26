@@ -42,6 +42,14 @@ export function profitInfo(b: Booking, f: BookingFinance): string | undefined {
   return `${b.status === "CANCELLED" ? "Phí huỷ" : "Giá bán"} ${money(f.sold)}đ − chi phí ${money(f.cost)}đ, ${parts.join(", ")}`;
 }
 
+type Sale = Pick<Booking, "landTourVN" | "landTourIntl" | "airfare" | "currency" | "fxRate">;
+/** Đổi giá bán, cho tin báo và nhật ký: "giá bán 2,000 USD → 2,200 USD"; không đổi = undefined */
+export function saleChange(a: Sale, b: Sale): string | undefined {
+  const text = (x: Sale) => moneyCur(sellingPriceRaw(x), x.currency), rate = a.currency === "USD" && b.currency === "USD" && a.fxRate !== b.fxRate;
+  const parts = (["landTourVN", "landTourIntl", "airfare"] as const).some((k) => a[k] !== b[k]) || (a.currency ?? "VND") !== (b.currency ?? "VND");
+  return [parts && (text(a) === text(b) ? `giá bán ${text(b)} (chia lại land tour, vé máy bay)` : `giá bán ${text(a)} → ${text(b)}`), rate && `tỷ giá ${money(a.fxRate)} → ${money(b.fxRate)}`].filter(Boolean).join(", ") || undefined;
+}
+
 /** Tổng invoice lệch giá bán, theo tiền tệ booking ("lệch −247 USD"); `gap`, `priceVnd` quy VND (`priceGap`) */
 export function gapMoney(b: Pick<Booking, "currency" | "fxRate">, gap: number, priceVnd: number): { gap: string; text: string } {
   const m = (vnd: number) => moneyCur(vndToBooking(b, vnd), b.currency);

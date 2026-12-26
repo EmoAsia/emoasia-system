@@ -279,7 +279,7 @@ export function impactText(i: TripImpact): ImpactLine[] {
   add(i.quantities, `${i.quantities} dịch vụ tính theo khách đổi số lượng${i.quantitiesUnsent ? ", bấm Gửi cập nhật ở Booking form để điều hành nhận" : ""}`, i.quantitiesUnsent, true);
   add(i.hotels || i.vehicles, `Kiểm lại ${[i.hotels && `số phòng (${i.hotels} khách sạn)`, i.vehicles && `loại xe (${i.vehicles} dòng)`].filter(Boolean).join(", ")}`, true);
   add(i.programPax, `RV${i.programPax?.revision} vẫn tính cho ${i.programPax?.pax} khách`, true);
-  add(i.samePrice, "Giá bán giữ nguyên, tính lại bằng RV mới hoặc nhờ Quản lý sửa", true, true);
+  add(i.samePrice, "Giá bán giữ nguyên, kiểm lại theo số khách mới", true, true);
   add(i.invoicesSynced.length, `Invoice nháp ${i.invoicesSynced.join(", ")} tính lại theo booking`, false, true);
   add(i.invoicesOff.length, `Invoice ${i.invoicesOff.join(", ")} giữ nguyên, kiểm lại số tiền`, true, true);
   add(i.installments, `${i.installments} đợt thanh toán lấy hạn theo ngày đến mới`, false, true);
