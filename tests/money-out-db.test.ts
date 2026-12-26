@@ -21,6 +21,7 @@ import { guideAdvances, guideCover, guideSettle } from "@/lib/domain/finance/gui
 import { monthlyReport, tourProfit } from "@/lib/domain/finance/reports";
 import { fundBalances } from "@/lib/domain/finance/txn";
 import { outstandingBySupplier, supplierOverpaid } from "@/lib/domain/supplier-ledger";
+import { IMPORT_COST_DESCRIPTION } from "@/lib/domain/suppliers";
 import type { User } from "@/lib/domain/types";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -105,7 +106,7 @@ describe("sửa dịch vụ đã trả tiền / đang đề nghị", () => {
     const b = await booking(), x = await service(b, 10 * M), y = await service(b, 2 * M);
     await as(U.acc, () => pay(b, x, 3 * M));
     S.user = U.ops;
-    expect(await BK.patchServices(b, [x, y], { status: "CANCELLED" })).toMatchObject({ count: 1, paidSkipped: [expect.stringContaining("DV")] });
+    expect(await BK.patchServices(b, [x, y], { status: "CANCELLED" })).toMatchObject({ count: 1, skipped: [expect.stringMatching(/DV.*đã trả tiền/)] });
     expect(await BK.patchServices(b, [x], { status: "CANCELLED", cancelFee: M })).toMatchObject({ count: 1, refund: 2 * M });
     const f = (await view(b)).finance;
     expect([f.cost, f.supplierPaid, f.supplierDue, f.supplierOver]).toEqual([M, 3 * M, 0, 2 * M]);
@@ -324,5 +325,27 @@ describe("huỷ khoản tiền", () => {
     expect(await as(U.acc, () => FI.voidTxn({ id: t.id }, "ghi trùng"))).toMatchObject({ ok: true });
     expect(await q("SELECT 1 FROM app.notification WHERE user_id = $1 AND booking_id = $2 AND text LIKE '%Huỷ tiền khách%ghi trùng%'", [U.sales.id, b])).toHaveLength(1);
     expect(tourProfit((await db()).bookings.find((x) => x.id === b)!, (await view(b)).finance).paid).toBe(0);
+  });
+});
+
+describe("dòng không phải nợ NCC, hoá đơn NCC", () => {
+  it("chi phí chuẩn của booking import, NCC từ chối: vẫn vào chi phí tour, không vào nợ NCC, không trả thẳng được", async () => {
+    const b = await booking(), std = await service(b, 8 * M, { category: "OTHER", description: IMPORT_COST_DESCRIPTION, supplier_id: null, supplier_name: null });
+    await service(b, 3 * M, { status: "DECLINED" }); await service(b, 2 * M);
+    const f = (await view(b)).finance, d = await db();
+    expect([f.cost, f.supplierDue]).toEqual([13 * M, 2 * M]);
+    expect(outstandingBySupplier(d.services, d.supplierPayments, d.bookings.filter((x) => x.id === b)).reduce((t, g) => t + g.total, 0)).toBe(f.supplierDue);
+    S.user = U.acc;
+    expect((await OD.paySupplierBatch({ date: D, items: [{ serviceId: std, amount: 8 * M }], accountId: bank })).error).toContain("NCC / guide");
+  });
+
+  it("một hoá đơn cho nhiều dịch vụ cùng NCC, Kế toán ghi được; khác NCC thì không", async () => {
+    const [a, b] = [await booking(), await booking()], xs = [await service(a, M), await service(b, M)], other = await service(a, M, { supplier_id: sup2, supplier_name: "ZO NCC hai" });
+    S.user = U.sales; expect((await OD.setInvoices(xs, "HD1", D)).error).toBeTruthy();
+    S.user = U.acc;
+    expect((await OD.setInvoices([...xs, other], "HD1", D)).error).toContain("1 nhà cung cấp");
+    expect(await OD.setInvoices(xs, "HD1", D)).toEqual({ count: 2 });
+    expect((await db()).services.filter((s) => xs.includes(s.id)).map((s) => [s.invoiceNo, s.invoiceReceivedAt])).toEqual([["HD1", D], ["HD1", D]]);
+    expect((await OD.setInvoices(xs, "HD2", D)).error).toContain("vừa được ghi");
   });
 });

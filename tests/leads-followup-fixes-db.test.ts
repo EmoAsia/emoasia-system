@@ -184,7 +184,7 @@ describe("thông báo", () => {
     const rq = await insert("supplier_request", { bookingId: id, supplierName: "NCC", token, message: "m", createdById: off });
     const sv = await insert("ops_service", { bookingId: id, category: "OTHER", description: "Vé", status: "REQUESTED", supplierRequestId: rq, unitPrice: 0, quantity: 1 });
     expect(await supplierRespond({ token, serviceId: sv, reply: "CONFIRM" })).toEqual({ ok: true });
-    const got = (await q("SELECT user_id FROM app.notification WHERE booking_id = $1 AND kind = 'SUPPLIER_REPLY' AND text IS NULL", [id])).map((x) => x.user_id);
+    const got = (await q("SELECT user_id FROM app.notification WHERE booking_id = $1 AND kind = 'SUPPLIER_REPLY' AND text LIKE 'NCC xác nhận: Vé%'", [id])).map((x) => x.user_id);
     expect(got).toContain(mgr);
     expect(got).not.toContain(off);
   });

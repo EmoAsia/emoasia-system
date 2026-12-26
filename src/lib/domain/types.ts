@@ -157,6 +157,8 @@ export interface Booking {
   nationality?: string;
   adults: number;
   children: number;
+  /** Em bé dưới 4 tuổi: không tính vào số khách, có trong danh sách khách (guests.ts) */
+  infants?: number;
   closedAt: ISODate;
   startDate: ISODate;
   endDate: ISODate;
@@ -296,6 +298,8 @@ export interface OpsService {
   /** Ngày / check-in */
   date?: ISODate;
   checkOut?: ISODate;
+  /** Giờ đón / bắt đầu, "HH:MM" */
+  startTime?: string;
   region?: string;
   description: string;
   /** SL + hạng phòng / loại xe */
@@ -303,6 +307,8 @@ export interface OpsService {
   status: ServiceStatus;
   bookingRef?: string;
   contactInfo?: string;
+  /** Lái xe của dòng xe: tên · SĐT · biển số (khách và guide thấy) */
+  driverInfo?: string;
   unitPrice: number;
   quantity: number;
   /** Hoá đơn VAT của NCC cho dịch vụ này; trống = chưa rõ */
@@ -321,6 +327,8 @@ export interface OpsService {
   /** Ghi chú NCC gửi lại khi trả lời */
   supplierNote?: string;
   supplierRequestId?: ID;
+  /** Đã gọi lại NCC chốt lịch trước ngày đi */
+  reconfirmedAt?: string;
   /** Hoá đơn NCC (O3) */
   invoiceNo?: string;
   invoiceReceivedAt?: ISODate;
@@ -407,6 +415,8 @@ export interface Settings {
   fundHolders?: string[];
   /** % land tour gợi ý cho đợt cọc khi tạo lịch thanh toán (mặc định 30) */
   depositPercent?: number;
+  /** Trẻ em 4–9 tuổi trả bao nhiêu % giá land người lớn ở báo giá mới (mặc định 50) */
+  childPct?: number;
   /** Thông tin công ty hiện trên chương trình gửi khách */
   companyWhatsapp?: string;
   companyEmail?: string;
@@ -422,6 +432,8 @@ export interface Settings {
   vehicleRules?: { maxPax: number | null; seats: number; count: number }[];
   /** Báo giá có hiệu lực bao nhiêu ngày kể từ lúc gửi (mặc định 14) */
   quoteValidDays?: number;
+  /** Hạn chốt dịch vụ với NCC: số ngày trước ngày đến (mặc định 7) */
+  serviceCutoffDays?: number;
   /** Feature flags bật/tắt ở Quản trị › Tính năng (không cần deploy) */
   features?: { quotes?: boolean; chatReply?: boolean; mcp?: boolean; finance?: boolean; releaseMenu?: boolean; emailSend?: boolean };
   /** AI (MCP) theo vai trò: Đọc / Ghi — src/lib/mcp/access.ts */

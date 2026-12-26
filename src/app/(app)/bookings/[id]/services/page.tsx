@@ -139,6 +139,7 @@ export default async function BookingFormPage({ params, searchParams }: { params
                   r={r}
                   labels={showLabels}
                   svc={svcBy.get(r.item.id)}
+                  received={sent && !!last?.items.some((x) => x.id === r.item.id)}
                   draft={isDraft}
                   menu={isDraft && edit ? <FormRowMenu dialog={dialog} s={r.item} removed={r.kind === "REMOVED" && removedIds.has(r.item.id)} /> : undefined}
                   showMenuCol={isDraft && edit}
@@ -200,17 +201,19 @@ function qty(x: FormSnap) {
   return requestQuantityText(x.category, x.quantity, x.date, x.checkOut);
 }
 function when(x: FormSnap) {
-  return `${fmtDate(x.date).slice(0, 5) || "—"}${x.checkOut ? ` → ${fmtDate(x.checkOut).slice(0, 5)}` : ""}`;
+  return `${fmtDate(x.date).slice(0, 5) || "—"}${x.startTime ? ` ${x.startTime}` : ""}${x.checkOut ? ` → ${fmtDate(x.checkOut).slice(0, 5)}` : ""}`;
 }
 
 /** Khung hẹp: mỗi dòng thành thẻ — tên + menu, rồi ngày · số lượng, tình trạng đặt · NCC, ghi chú */
 const CARD = "@max-3xl:grid @max-3xl:grid-cols-[auto_minmax(0,1fr)_auto] @max-3xl:gap-x-3 @max-3xl:gap-y-1 @max-3xl:px-4 @max-3xl:py-2.5 @max-3xl:*:p-0";
 
-function FormRow({ r, labels, svc, draft, menu, showMenuCol }: { r: FormDiffRow; labels: boolean; svc?: OpsService; draft: boolean; menu?: React.ReactNode; showMenuCol: boolean }) {
+function FormRow({ r, labels, svc, received, draft, menu, showMenuCol }: { r: FormDiffRow; labels: boolean; svc?: OpsService; /** Đã có trong bản điều hành đang làm theo */ received: boolean; draft: boolean; menu?: React.ReactNode; showMenuCol: boolean }) {
   const x = r.item;
   const b = r.before;
   const lab = labels ? LABEL[r.kind] : undefined;
   const removed = r.kind === "REMOVED";
+  // Dòng điều hành đã nhận mà không còn trên phiếu = điều hành đã bỏ
+  const dropped = !svc && received && !removed;
   const bookedSvc = svc && svc.status !== "PENDING";
   return (
     <TableRow className={cn(CARD, labels && r.kind === "NEW" && "bg-emerald-50/60", labels && removed && "bg-rose-50/60")}>
@@ -227,7 +230,7 @@ function FormRow({ r, labels, svc, draft, menu, showMenuCol }: { r: FormDiffRow;
       </TableCell>
       <TableCell className={cn("align-top whitespace-nowrap @max-3xl:order-3", removed && "text-muted-foreground line-through")}>
         {when(x)}
-        {b && <Old r={r} f={["date", "checkOut"]}>{when(b)}</Old>}
+        {b && <Old r={r} f={["date", "checkOut", "startTime"]}>{when(b)}</Old>}
       </TableCell>
       <TableCell className={cn("align-top whitespace-nowrap @max-3xl:order-3 @max-3xl:col-span-2", r.fields.includes("quantity") && "font-semibold", removed && "text-muted-foreground line-through")}>
         {qty(x)}
@@ -245,6 +248,8 @@ function FormRow({ r, labels, svc, draft, menu, showMenuCol }: { r: FormDiffRow;
             </Pill>
             {svc.supplierName && <div className="text-xs text-muted-foreground">{svc.supplierName}</div>}
           </>
+        ) : dropped ? (
+          <Pill tone="red">Điều hành đã bỏ</Pill>
         ) : (
           <span className="text-muted-foreground">—</span>
         )}

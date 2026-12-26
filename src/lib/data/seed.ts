@@ -111,6 +111,7 @@ const SETTINGS: Settings = {
   minMarginGroup20: 12,
   requestSources: ["FB Ads", "Fanpage", "Whatsapp", "Website", "Email", "Tripadvisor", "Giới thiệu", "Khách cũ", "B2B"],
   depositPercent: 30,
+  childPct: 50,
   features: { quotes: true, chatReply: true, finance: true, emailSend: true },
   companyName: "EMOASIA TRAVEL",
   companyAddress: "31 Khuc Hao, Danang, Vietnam",
@@ -172,9 +173,9 @@ export function createSeed(today = todayISO()): DB {
   );
 
   // ---------- Báo giá RV1 (đã gửi, khách xem) + RV2 (khách xác nhận qua link) ----------
-  const it = demoItinerary(db, start, pax);
-  // Gia đình 2 người lớn + 2 trẻ em; cộng lời land tour 22% (trên mức tối thiểu 17%)
-  const head = { ...it.head, adults: 2, children: 2, marginLand: 22 };
+  const it = demoItinerary(db, start, { adults: 2, children: 2, childPct: 50 });
+  // Gia đình 2 người lớn + 2 trẻ em (trả 50%, ngủ chung); cộng lời land tour 22% (trên mức tối thiểu 17%)
+  const head = { ...it.head, marginLand: 22 };
   const { days, lines } = it;
   const mkQuote = (rev: 1 | 2, ls: Omit<QuoteLine, "id" | "quoteId">[], extra: Partial<Quote>) => {
     const qid = id("quo");
@@ -219,7 +220,7 @@ export function createSeed(today = todayISO()): DB {
     cutOffDate: addDays(today, 3),
     flightsInfo: "Cả nhà đi chung 1 PNR, 4 kiện hành lý ký gửi",
     visaInfo: "Hộ chiếu Úc — khách tự làm e-visa",
-    dietary: "1 khách ăn chay (con gái 12 tuổi)",
+    dietary: "1 khách ăn chay (con gái 8 tuổi)",
     otherNotes: "Sinh nhật chồng khách ngày 3 — chuẩn bị bánh kem trên du thuyền",
   };
   db.bookings.push(b);
@@ -230,7 +231,7 @@ export function createSeed(today = todayISO()): DB {
   // Invoice gửi khách (đòi cọc) — đã gửi, khách đã mở; đợt cọc tự tính, phần còn lại vào ngày đến
   const inv1: CustomerInvoice = {
     id: id("inv"), bookingId: b.id, invoiceNo: invoiceNumber(b.bookingNo, 1), issuedDate: confirmed, currency: "USD", fxRate: SETTINGS.usdRate,
-    lines: defaultInvoiceLines(b, SETTINGS.usdRate), depositLandPct: 30, depositOtherPct: 100,
+    lines: defaultInvoiceLines(b, SETTINGS.usdRate, "USD", { childPct: 50 }), depositLandPct: 30, depositOtherPct: 100,
     installments: defaultInstallments(confirmed, start), adjustments: [], docMode: "INVOICE", versions: [],
     notes: "Prices include all services as per the confirmed program (RV2).", status: "SENT", token: DEMO_TOKENS.invoice, sentAt: at(confirmed, "04:00"),
     viewCount: 2, firstViewedAt: at(confirmed, "11:10"), lastViewedAt: at(addDays(confirmed, 1), "06:20"), createdById: me,

@@ -160,7 +160,7 @@ export async function peekEntity(href: string): Promise<PeekData | null> {
       href: `/suppliers/${s.id}`, kind: "supplier", title: s.name, sub: [s.code, s.phone].filter(Boolean).join(" · "), status: s.active === false ? "Ngưng" : "",
       facts, todo: [], notes: [],
       copy: s.phone ? [{ label: "SĐT", value: s.phone }] : undefined,
-      links: [{ label: "Công nợ", href: `/suppliers/${s.id}?tab=payables` }, { label: "Booking", href: `/suppliers/${s.id}?tab=bookings` }],
+      links: canEditOps(user) || can(user, "finance.view_all") ? [{ label: "Công nợ", href: `/suppliers/${s.id}?tab=payables` }] : undefined,
     };
   }
   const c = d.customers.find((x) => x.id === m[2]);

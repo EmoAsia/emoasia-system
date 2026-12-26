@@ -58,7 +58,8 @@ describe("báo giá → booking", () => {
     const link = (supplierId: string, preferred: boolean) => ({ id: supplierId, supplierId, productId: "x", preferred, active: true });
     const s = opsServicesFromQuote(line, "2027-03-10", products, suppliers, { links: [link("a", true), link("b", false)], prices: [price], usdRate: 25_000, pax: 2 });
     expect(s[0]).toMatchObject({ supplierId: "a", supplierName: "Xe A", unitPrice: 1_000_000 });
-    expect(s[0].note).toContain("40 USD");
+    // Giá NCC không ghi vào ghi chú: ghi chú đi thẳng sang tin gửi NCC, phiếu guide
+    expect(s[0].note).toBeUndefined();
     const t = opsServicesFromQuote(line, "2027-03-10", products, suppliers, { links: [link("a", false), link("b", true)], prices: [price], usdRate: 25_000 });
     expect(t[0]).toMatchObject({ supplierId: "b", unitPrice: 1_200_000 });
     // Bảng giá truyền vào gồm cả dịch vụ khác của cùng NCC: không được lấy nhầm (đắt hơn, hiệu lực trùng)

@@ -25,7 +25,7 @@ export const CANCEL_REASON_LABEL: Record<CancelReason, string> = {
 };
 
 /** Ngày, số khách, giá bán: khoá với mọi vai trò khi số liệu đã chốt (hoàn tất) hoặc booking đã huỷ */
-export const SALE_FIELDS = ["startDate", "endDate", "adults", "children", "landTourVN", "landTourIntl", "airfare", "currency", "fxRate", "closedAt"] as const;
+export const SALE_FIELDS = ["startDate", "endDate", "adults", "children", "infants", "landTourVN", "landTourIntl", "airfare", "currency", "fxRate", "closedAt"] as const;
 export function saleLock(b: Pick<Booking, "status" | "opsStatus">): string | undefined {
   if (b.opsStatus === "COMPLETED") return "Tour đã hoàn tất — mở lại tour trước khi sửa";
   if (b.status === "CANCELLED") return "Booking đã huỷ — khôi phục trước khi sửa";
@@ -41,6 +41,14 @@ export function cancelPlan<S extends Pick<OpsService, "id" | "status" | "categor
   const untouched = (s: S) => !sent || ((s.selfBooked || s.status === "PENDING" || s.status === "DECLINED") && !hasMoney(s.id));
   return { drop: live.filter(untouched), ask: live.filter((s) => !untouched(s)) };
 }
+
+export const CUTOFF_DAYS = 7;
+/** Hạn chốt dịch vụ mặc định: N ngày trước ngày đến; booking chốt sát ngày thì từ hôm nay (không vừa tạo đã báo quá hạn). Tour đã qua thì thôi */
+export const defaultCutOff = (startDate: ISODate, today: ISODate, days = CUTOFF_DAYS): ISODate | undefined => {
+  if (startDate < today) return undefined;
+  const d = addDays(startDate, -days);
+  return d < today ? today : d;
+};
 
 export const CLOSED_AT_BACK_DAYS = 7;
 /** Ngày chốt quyết định tháng tính KPI: không ghi trước cho tương lai; sales chỉ lùi vài ngày (quên nhập), quản lý lùi tự do */

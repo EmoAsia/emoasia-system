@@ -60,7 +60,7 @@ export interface GridSummary {
   single?: { guests: number; cost: number };
   pax: number;
   /** Tiền khách trả theo tiền tệ báo khách ("USD 588") + số VND tương đương khi báo USD */
-  price: { perPax: string; total: string; perPaxVnd?: string; totalVnd?: string };
+  price: { perPax: string; /** Giá trẻ em khi khác người lớn (`perPax` là giá người lớn) */ child?: string; total: string; perPaxVnd?: string; totalVnd?: string };
   /** Giá / khách tách theo phần khi có vé máy bay / tour nước ngoài: "Land 263 · Vé MB 31" */
   parts?: string;
   profit: number;
@@ -1112,7 +1112,7 @@ export function TickGrid({
       {!sum.fromPrices && (
         <button type="button" onClick={() => setFootOpen(!footOpen)} aria-expanded={footOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left sm:hidden">
           {footOpen ? <ChevronDown className="size-4 shrink-0" /> : <ChevronUp className="size-4 shrink-0" />}
-          <span className="truncate"><b className="tabular-nums">{sum.price.perPax}</b><span className="text-xs opacity-80 max-[430px]:hidden"> / khách</span> · lãi <b className={cn("tabular-nums", profitCls)}>{pctText}</b></span>
+          <span className="truncate"><b className="tabular-nums">{sum.price.perPax}</b><span className="text-xs opacity-80 max-[430px]:hidden"> / {sum.price.child ? "người lớn" : "khách"}</span> · lãi <b className={cn("tabular-nums", profitCls)}>{pctText}</b></span>
         </button>
       )}
       {bk && bk.soldUsd > 0 && (
@@ -1137,7 +1137,8 @@ export function TickGrid({
           {stat(`Tổng vốn · ${sum.pax} khách`, money(sum.cost), !!bk?.costDelta && `(${bk.costDelta > 0 ? "+" : "−"}${money(Math.abs(bk.costDelta))} so bản chính)`, { cls: fold })}
           {stat("Tổng bán", sum.price.total, sum.price.totalVnd, { cls: fold })}
           {stat("Lãi", <span className={profitCls}>{money(sum.profit)} · {pctText}</span>, undefined, { cls: fold, title: `Lãi trên giá bán. Lãi land đặt ${sum.marginLand}%${markupText(sum.marginLand) ? ` (= ${markupText(sum.marginLand)} vốn)` : ""}, mức chuẩn đoàn ${sum.pax} khách ${sum.minMargin}%` })}
-          {!bk?.soldUsd && stat("Giá / khách", sum.price.perPax, sum.parts ?? sum.price.perPaxVnd, { cls: "max-sm:hidden", title: sum.price.perPaxVnd })}
+          {!bk?.soldUsd && stat(sum.price.child ? "Giá người lớn" : "Giá / khách", sum.price.perPax, sum.parts ?? sum.price.perPaxVnd, { cls: "max-sm:hidden", title: sum.price.perPaxVnd })}
+          {sum.price.child && stat("Giá trẻ em", sum.price.child, undefined, { cls: fold })}
         </>
       )}
       {tiers && (

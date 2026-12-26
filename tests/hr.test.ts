@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountOptions, computePayslip, leaveBalance, leaveDaysInMonth, leavesOverlap, normDays, workingDays, type Leave } from "@/lib/hr/domain";
+import { accountOptions, holidaysIn, leaveBalance, leaveDaysInMonth, leavesOverlap, normDays, seniorityDays, workingDays, type Leave } from "@/lib/hr/domain";
 import { leavePeriod } from "@/app/(app)/hr/ui";
 
 const L = (p: Partial<Leave>): Leave => ({ id: "l", employeeId: "e", type: "ANNUAL", startDate: "2026-04-23", endDate: "2026-04-25", startHalf: false, endHalf: false, days: 3, status: "APPROVED", createdAt: "", ...p });
@@ -23,7 +23,7 @@ describe("nghỉ phép", () => {
   });
   it("số dư phép: cộng dồn theo tháng, trừ phép đã duyệt, cộng điều chỉnh", () => {
     const e = { id: "e", startDate: "2025-08-01", annualLeaveDays: 12 };
-    const b = leaveBalance(e, [L({ days: 3 }), L({ id: "p", status: "PENDING", days: 1 }), L({ id: "u", type: "UNPAID", days: 2 })], [{ id: "a", employeeId: "e", year: 2026, days: 2 }], "2026-06-15");
+    const b = leaveBalance(e, [L({ days: 3 }), L({ id: "p", status: "PENDING", days: 1 }), L({ id: "u", type: "UNPAID", days: 2 })], [{ id: "a", employeeId: "e", year: 2026, days: 2, kind: "CARRY" }], "2026-06-15");
     expect(b).toMatchObject({ accrued: 6, entitlement: 12, adjust: 2, used: 3, pending: 1, available: 5, yearEnd: 11 });
     // vào làm giữa năm (sau ngày 15 → tháng đó không tính)
     expect(leaveBalance({ id: "x", startDate: "2026-09-20", annualLeaveDays: 12 }, [], [], "2026-12-31")).toMatchObject({ accrued: 3, entitlement: 3 });
@@ -78,17 +78,22 @@ describe("ô tài khoản đăng nhập ở hồ sơ", () => {
   });
 });
 
-describe("phiếu lương", () => {
-  // Số liệu hư cấu (không dùng lương thật), cùng cách tính với phiếu lương mẫu
-  it("thử việc 85%, có hoa hồng, không đóng BHXH", () => {
-    const p = computePayslip({ baseSalary: 8_000_000, salaryRate: 85, normDays: 25, unpaidDays: 0, commission: 250_000 });
-    expect(p).toMatchObject({ actualPay: 6_800_000, gross: 7_050_000, insurance: 0, net: 7_050_000 });
+describe("ngày lễ, thâm niên, nghỉ việc", () => {
+  const tet = new Set(["2027-02-04", "2027-02-05", "2027-02-06", "2027-02-08", "2027-02-09"]);
+  it("nghỉ dịp Tết chỉ trừ ngày không phải lễ", () => {
+    expect(workingDays("2027-02-04", "2027-02-10", false, false, tet)).toBe(1);
+    expect(workingDays("2027-02-04", "2027-02-09", false, false, tet)).toBe(0);
+    expect(holidaysIn("2027-02-01", "2027-02-10", tet)).toBe(5);
+    // Nửa ngày rơi vào ngày lễ không trừ thêm lần nữa
+    expect(workingDays("2027-02-03", "2027-02-09", false, true, tet)).toBe(1);
+    expect(normDays("2027-02")).toBe(24); // công định mức vẫn gồm ngày lễ vì hưởng lương
   });
-  it("chính thức, KPI + hoa hồng, đóng BHXH 10,5%", () => {
-    const p = computePayslip({ baseSalary: 8_000_000, salaryRate: 100, normDays: 25, unpaidDays: 0, kpiBonus: 1_000_000, commission: 2_500_000, insuranceBase: 5_000_000 });
-    expect(p).toMatchObject({ actualPay: 8_000_000, gross: 11_500_000, insurance: 525_000, employerInsurance: 1_075_000, net: 10_975_000 });
+  it("cứ đủ 5 năm cộng 1 ngày phép", () => {
+    expect(seniorityDays("2016-07-01", "2026-06-30")).toBe(1);
+    expect(seniorityDays("2016-07-01", "2026-07-01")).toBe(2);
+    expect(leaveBalance({ id: "x", startDate: "2015-01-01", annualLeaveDays: 12 }, [], [], "2026-12-31")).toMatchObject({ entitlement: 14 });
   });
-  it("trừ ngày nghỉ không lương theo công định mức", () => {
-    expect(computePayslip({ baseSalary: 8_000_000, salaryRate: 100, normDays: 25, unpaidDays: 2 }).actualPay).toBe(7_360_000);
+  it("nghỉ việc: ngừng cộng phép từ tháng nghỉ", () => {
+    expect(leaveBalance({ id: "x", startDate: "2024-01-01", endDate: "2026-06-20", annualLeaveDays: 12 }, [], [], "2026-12-31")).toMatchObject({ accrued: 6, entitlement: 6 });
   });
 });

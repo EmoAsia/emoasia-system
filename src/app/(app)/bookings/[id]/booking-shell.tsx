@@ -11,6 +11,7 @@ import { handoffChecks } from "@/lib/data/handoff";
 import { markTripRead } from "@/lib/data/notifications";
 import { bookingMoneyVars } from "@/lib/data/trip-message";
 import { computeView, db, type CoreDB } from "@/lib/data/repo";
+import { headCount } from "@/lib/domain/guests";
 import { CODE_ISSUE_LABEL, checkTourCode } from "@/lib/domain/code";
 import { diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { messageVars } from "@/lib/domain/message";
@@ -63,7 +64,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
     bookingNo: b.bookingNo,
     startDate: b.startDate,
     endDate: b.endDate,
-    pax: b.adults + b.children,
+    pax: headCount(b),
     days: diffDays(b.startDate, b.endDate) + 1,
     ...(await bookingMoneyVars(d, b, today)),
   });
@@ -92,10 +93,10 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
 
   return (
     <SidePanelFrame sections={panel} initial={parsePanelPref((await cookies()).get(PANEL_COOKIE)?.value)}>
-      <PageHeader
-        title={b.customerName}
-        crumbs={[{ href: "/bookings", label: "Bookings" }]}
-      />
+      {/* Bản in của từng mục có tiêu đề riêng */}
+      <div className="contents print:hidden">
+        <PageHeader title={b.customerName} crumbs={[{ href: "/bookings", label: "Bookings" }]} />
+      </div>
       <PageBody>
         <AutoRefresh watch={`trip:${b.id}${r ? `,${r.id}` : ""}`} />
         <TripBar

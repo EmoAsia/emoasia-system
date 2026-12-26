@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import type { PanelSection } from "@/components/side-panel";
 import { db } from "@/lib/data/repo";
+import { partyText } from "@/lib/domain/guests";
 import { diffDays, fmtDate } from "@/lib/domain/dates";
 import { departureChecklist } from "@/lib/domain/ops";
 import type { Booking, Lead, User } from "@/lib/domain/types";
@@ -26,8 +27,10 @@ export async function bookingPanel({ user, b, r, paid, awaiting, noteCount, toda
 
 async function checklistOf(b: Booking, paid: number, awaiting: number, today: string) {
   const d = await db();
+  const supplierPaid = new Map<string, number>();
+  for (const p of d.supplierPayments) supplierPaid.set(p.opsServiceId, (supplierPaid.get(p.opsServiceId) ?? 0) + p.amount);
   return departureChecklist({
-    booking: b, paid, awaiting, today,
+    booking: b, paid, awaiting, supplierPaid, today,
     travellers: d.travellers.filter((t) => t.bookingId === b.id),
     flights: d.flights.filter((x) => x.bookingId === b.id),
     services: d.services.filter((s) => s.bookingId === b.id),
@@ -74,7 +77,7 @@ async function GuestPanel({ user, b, r }: { user: User; b: Booking; r?: Lead }) 
   const rows: [string, React.ReactNode][] = [
     ["Phone", b.phone ?? r?.phone ?? "—"],
     ["Email", <span key="e" className="break-all">{b.email ?? r?.email ?? "—"}</span>],
-    ["Số khách", `${b.adults} người lớn${b.children ? ` + ${b.children} trẻ em` : ""}`],
+    ["Số khách", partyText(b)],
     ["Bay đến", arr ? `${arr.flightNo} ${arr.arrAirport} · ${dm(arr.arrDate)} ${arr.arrTime ?? ""}` : "—"],
     ["Bay về", dep ? `${dep.flightNo} ${dep.depAirport} · ${dm(dep.depDate)} ${dep.depTime ?? ""}` : "—"],
     ["Ăn uống", b.dietary || "—"],

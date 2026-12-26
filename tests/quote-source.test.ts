@@ -29,9 +29,9 @@ describe("bản báo giá so với chuyến hiện tại", () => {
   const q = { adults: 4, children: 1, startDate: "2027-03-10" };
   it("request ghi khoảng khách: bản nằm trong khoảng thì không phải đã đổi, ngoài khoảng thì lấy số ít nhất", () => {
     expect(tripDiffers(q, { pax: 4, paxMax: 6 })).toBe(false);
-    expect(tripPeople(q, { pax: 4, paxMax: 6 })).toEqual({ adults: 4, children: 1 });
+    expect(tripPeople(q, { pax: 4, paxMax: 6 })).toEqual({ adults: 4, children: 1, infants: 0 });
     expect(tripDiffers(q, { pax: 6, paxMax: 8 })).toBe(true);
-    expect(tripPeople(q, { pax: 6, paxMax: 8 })).toEqual({ adults: 6, children: 0 });
+    expect(tripPeople(q, { pax: 6, paxMax: 8 })).toEqual({ adults: 6, children: 0, infants: 0 });
   });
   it("booking ghi rõ người lớn / trẻ em; chỗ chưa ghi thì không tính là khác", () => {
     expect(tripDiffers(q, { pax: 5, adults: 5, children: 0 })).toBe(true);

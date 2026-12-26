@@ -132,7 +132,7 @@ function quickFilters(today: string, meId: string): QuickFilter<BookingRow>[] {
     { key: "deposit", label: "Chưa cọc", test: (r) => live(r) && r.depositState === "NONE" && r.opsStatus !== "COMPLETED" },
     { key: "overdue", label: "Quá hạn thu", test: (r) => live(r) && r.overdue > 0 },
     { key: "cutoff", label: "Quá cut-off", test: (r) => live(r) && !!r.cutOffDate && r.cutOffDate < today && r.opsStatus !== "COMPLETED" },
-    { key: "noops", label: "Chưa giao điều hành", test: (r) => live(r) && r.opsOwnerId === "none" && r.endDate >= today },
+    { key: "noops", label: "Chưa giao điều hành", test: (r) => live(r) && r.opsStatus === "IN_PROGRESS" && r.opsOwnerId === "none" && r.endDate >= today },
     { key: "mine", label: "Của tôi", test: (r) => r.salesId === meId || r.opsOwnerId === meId },
     // Link từ Dashboard / Tổng quan (?quick=receivable) — không có chip riêng
     { key: "receivable", label: "Còn phải thu", test: (r) => r.receivable > 0 },
@@ -142,7 +142,7 @@ function quickFilters(today: string, meId: string): QuickFilter<BookingRow>[] {
     { key: "unclosed", label: "Đã về, chưa hoàn tất", test: (r) => live(r) && r.endDate <= today && r.opsStatus !== "COMPLETED" },
     { key: "margin", label: "Cần kiểm tra margin", test: (r) => marginToCheck(r, r.marginFlag, today) },
     { key: "pending", label: "Dịch vụ chưa xác nhận", test: (r) => live(r) && r.servicesPending > 0 },
-    { key: "supplierdue", label: "Còn trả NCC", test: (r) => live(r) && r.supplierDue > 0 },
+    { key: "supplierdue", label: "Còn trả NCC", test: (r) => r.supplierDue > 0.5 },
     { key: "notsent", label: "Chưa gửi điều hành", test: (r) => live(r) && r.opsStatus === "NOT_SENT" && r.endDate >= today },
   ];
 }

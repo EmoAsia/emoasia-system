@@ -1,6 +1,6 @@
 import { guideDays, swapVehicles, syncAuto, type ProductGroup, type VehicleRule } from "./quote-auto";
-import { quoteTotals, singleGuestsOf, toUsd, type PricedQuote, type Quote, type QuoteLine } from "./quote";
-import { PRICE_LINE_CATEGORY_EN, fmtMoney, lineQtyText, manualRate, manualTotals, programPriceRows, singleRow, singleUnit, type ManualPriceLine, type PriceRow, type QuoteCurrency } from "./quote-price";
+import { bedGuests, focFor, guestSplit, hasChildRate, quoteTotals, singleGuestsOf, toUsd, type PricedQuote, type Quote, type QuoteLine } from "./quote";
+import { PRICE_LINE_CATEGORY_EN, childLabel, fmtMoney, lineQtyText, manualRate, manualTotals, payersEn, programPriceRows, singleRow, singleUnit, type ManualPriceLine, type PriceRow, type QuoteCurrency } from "./quote-price";
 
 /**
  * Giá theo cỡ nhóm (đợt 2): ngoài nhóm đang báo (adults + children), báo giá có thể kèm giá land tour / khách
@@ -8,6 +8,7 @@ import { PRICE_LINE_CATEGORY_EN, fmtMoney, lineQtyText, manualRate, manualTotals
  * - Từ danh mục: app tự tính lại theo danh mục (giá theo khoảng khách, số lượng, phòng, % lợi nhuận tối thiểu theo cỡ nhóm);
  *   sales sửa tay được (auto = false).
  * - Giá tay: sales tự nhập giá land tour / khách cho từng cỡ nhóm.
+ * Giá cỡ nhóm là giá người lớn của đoàn không có trẻ em; đoàn từ cỡ đang báo trở lên giữ số khách miễn phí (`focFor`).
  */
 export interface PaxTier {
   pax: number;
@@ -28,6 +29,8 @@ type CatalogQuote = PricedQuote & Pick<Quote, "rooms">;
 
 export interface CatalogTierResult {
   pax: number;
+  /** Số khách trả tiền (trừ khách miễn phí) */
+  payers: number;
   /** Giá / khách gồm cả vé máy bay, USD */
   pricePerPaxUsd: number;
   /** Land tour (gồm tour nước ngoài) / khách, USD */
@@ -61,8 +64,8 @@ export function catalogTier(
   const { repick = () => undefined, vehicleRules: vehicles } = opts;
   const pax0 = Math.max(1, q.adults + q.children);
   const gd = guideDays(lines);
-  const from = { pax: pax0, rooms: Math.max(1, q.rooms), days: 1, guideDays: gd, vehicles, singles: singleGuestsOf(q) };
-  const synced = syncAuto(lines, from, { pax: n, rooms: n === pax0 ? from.rooms : Math.max(1, Math.ceil(n / 2)), days: 1, guideDays: gd, vehicles });
+  const from = { pax: pax0, beds: bedGuests(q), rooms: Math.max(1, q.rooms), days: 1, guideDays: gd, vehicles, singles: singleGuestsOf(q) };
+  const synced = syncAuto(lines, from, { pax: n, rooms: n === from.beds ? from.rooms : Math.max(1, Math.ceil(n / 2)), days: 1, guideDays: gd, vehicles });
   // Cỡ nhóm dùng loại xe khác: giá xe mới theo danh mục, giữ tỉ lệ sales đã cộng / bớt (vd. +30% dịp lễ) — không thì nhóm đông thiếu phần đó
   const swapped = opts.groupOf ? swapVehicles(synced, opts.groupOf, pax0, n, (l, p) => repick({ ...l, productId: p.id }, n), vehicles, (l) => repick(l, pax0)) : synced;
   const missing: string[] = [];
@@ -79,9 +82,10 @@ export function catalogTier(
   });
   const marginLand = opts.minMargin ? shiftMargin(q.marginLand, pax0, n, opts.minMargin) : q.marginLand;
   // Cỡ nhóm luôn lưu USD; báo khách VND thì quy lại lúc hiện (programPriceTable)
-  const t = quoteTotals({ ...q, currency: "USD", adults: n, children: 0, marginLand, singleGuests: 0 }, scaled);
+  const t = quoteTotals({ ...q, currency: "USD", adults: n, children: 0, foc: focFor(q, n), marginLand, singleGuests: 0 }, scaled);
   return {
     pax: n,
+    payers: t.guests.payers,
     pricePerPaxUsd: t.per.total,
     landPerPaxUsd: t.per.land + t.per.overseas,
     overseasPerPaxUsd: t.per.overseas,
@@ -99,7 +103,7 @@ export const shiftMargin = (marginLand: number, from: number, to: number, minMar
 
 /** % lợi nhuận trên giá bán khi sales sửa tay giá land / khách (USD) của 1 cỡ nhóm từ danh mục */
 export function overrideMargin(r: CatalogTierResult, landPerPaxUsd: number, usdRate: number): number | null {
-  const sell = (landPerPaxUsd + r.flightPerPaxUsd) * r.pax * usdRate;
+  const sell = (landPerPaxUsd + r.flightPerPaxUsd) * r.payers * usdRate;
   return sell > 0 ? ((sell - r.totalCost) / sell) * 100 : null;
 }
 
@@ -158,18 +162,20 @@ export interface MainSplit {
   overseasPerPax: number;
   /** Vé máy bay / khách — đơn vị hiển thị */
   flightPerPax: number;
+  /** Cả đoàn phải trả (gồm giá trẻ em, phụ thu phòng đơn) — đơn vị hiển thị */
+  groupTotal: number;
 }
 
-/** Tách giá nhóm đang báo thành land / khách và vé máy bay / khách theo tiền tệ báo khách */
+/** Tách giá người lớn của nhóm đang báo thành land / khách và vé máy bay / khách theo tiền tệ báo khách */
 export function mainSplit(q: AnyQuote, catalogLines: QuoteLine[]): MainSplit {
   const pax = Math.max(1, q.adults + q.children);
   if (q.pricingMode === "MANUAL") {
     const t = manualTotals(q, q.priceLines ?? []);
     const flightPerPax = t.byCategory.FLIGHT / pax;
-    return { pax, currency: t.currency, landPerPax: t.perPax - flightPerPax, overseasPerPax: t.byCategory.LAND_INTL / pax, flightPerPax };
+    return { pax, currency: t.currency, landPerPax: t.perPax - flightPerPax, overseasPerPax: t.byCategory.LAND_INTL / pax, flightPerPax, groupTotal: t.total };
   }
-  const { per } = quoteTotals(q, catalogLines);
-  return { pax, currency: per.currency, landPerPax: per.land + per.overseas, overseasPerPax: per.overseas, flightPerPax: per.flight };
+  const { per, clientTotal } = quoteTotals(q, catalogLines);
+  return { pax, currency: per.currency, landPerPax: per.land + per.overseas, overseasPerPax: per.overseas, flightPerPax: per.flight, groupTotal: clientTotal };
 }
 
 // ---------------- Chốt booking theo cỡ nhóm ----------------
@@ -182,23 +188,24 @@ export interface TierBookingPrice {
 }
 
 /**
- * Giá điền sẵn (VND) khi chốt booking với số khách = 1 cỡ nhóm khác nhóm đang báo: đúng giá / khách đã gửi × số khách.
+ * Giá điền sẵn (VND) khi chốt booking với số khách = 1 cỡ nhóm khác nhóm đang báo: đúng giá / khách đã gửi × số khách trả tiền.
  * Tour nước ngoài (trong giá land) và vé máy bay / khách lấy như nhóm đang báo (`main` = giá chia ô của nhóm đang báo).
  */
 export function tierBookingPrices(
   q: AnyQuote & { paxTiers?: PaxTier[] },
   main: { landTourVN: number; landTourIntl: number; airfare: number },
 ): TierBookingPrice[] {
-  const pax0 = Math.max(1, q.adults + q.children);
+  const g = guestSplit(q);
   const rate = q.pricingMode === "MANUAL" ? manualRate(q) : q.usdRate || 0;
   // Khách ở phòng đơn vẫn trả phụ thu khi chốt ở cỡ nhóm khác
   const single = singleGuestsOf(q) * singleUnit(q) * (q.pricingMode !== "MANUAL" && q.currency === "VND" ? 1 : rate);
-  return cleanTiers(q.paxTiers ?? [], pax0)
+  return cleanTiers(q.paxTiers ?? [], g.pax)
     .filter((t) => t.price > 0)
     .map((t) => {
-      const land = Math.round(t.price * rate) * t.pax;
-      const landTourIntl = Math.min(Math.round((main.landTourIntl / pax0) * t.pax), land);
-      return { pax: t.pax, landTourVN: Math.round(land - landTourIntl + single), landTourIntl, airfare: Math.round((main.airfare / pax0) * t.pax) };
+      const n = t.pax - focFor(q, t.pax);
+      const land = Math.round(t.price * rate) * n;
+      const landTourIntl = Math.min(Math.round((main.landTourIntl / g.shares) * n), land);
+      return { pax: t.pax, landTourVN: Math.round(land - landTourIntl + single), landTourIntl, airfare: Math.round((main.airfare / g.payers) * n) };
     });
 }
 
@@ -232,6 +239,9 @@ export function programPriceTable(q: AnyQuote & { paxTiers?: PaxTier[] }, catalo
     ...(t.main ? { highlight: true, sub: "your group" } : {}),
   }));
   if (os) rows.push({ label: PRICE_LINE_CATEGORY_EN.LAND_INTL, value: `${fmtMoney(os, cur)} / person` });
+  // Trẻ em của nhóm đang báo: 1 dòng, đã gồm tour nước ngoài
+  const split = guestSplit(q), kids = hasChildRate(split), who = payersEn(split);
+  if (kids) { const { child } = quoteTotals(q, catalogLines), v = child.land + child.overseas; rows.push({ label: childLabel(split.children), value: v > 0 ? `${fmtMoney(v, cur)} / person` : "Free", instead: true }); }
   let flight = 0;
   if (q.pricingMode === "MANUAL") {
     for (const l of (q.priceLines ?? []).filter((x) => x.category === "FLIGHT" && x.price > 0)) {
@@ -243,14 +253,14 @@ export function programPriceTable(q: AnyQuote & { paxTiers?: PaxTier[] }, catalo
     flight = m.flightPerPax;
   }
   const single = singleRow(q);
-  if (single) {
-    rows.push(single, { label: `Total package – group of ${pax}`, value: fmtMoney((m.landPerPax + flight) * pax + singleUnit(q) * singleGuestsOf(q), cur), sub: `for ${pax} pax`, total: true });
+  if (single) rows.push(single);
+  if (single || kids) {
+    rows.push({ label: `Total package – group of ${pax}`, value: fmtMoney(m.groupTotal, cur), sub: `for ${who}`, total: true });
   } else if (flight > 0 || os) {
-    const per = m.landPerPax + flight;
-    rows.push({ label: `Total package – group of ${pax}`, value: `${fmtMoney(per, cur)} / person`, sub: `${fmtMoney(per * pax, cur)} for ${pax} pax`, total: true });
+    rows.push({ label: `Total package – group of ${pax}`, value: `${fmtMoney(m.landPerPax + flight, cur)} / person`, sub: `${fmtMoney(m.groupTotal, cur)} for ${who}`, total: true });
   } else {
     const main = rows.find((r) => r.highlight)!;
-    main.sub = `your group · ${fmtMoney(m.landPerPax * pax, cur)} for ${pax} pax`;
+    main.sub = `your group · ${fmtMoney(m.groupTotal, cur)} for ${who}`;
   }
   return rows;
 }

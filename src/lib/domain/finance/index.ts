@@ -1,6 +1,7 @@
 import { diffDays } from "../dates";
 import type { CustomerInvoice } from "../invoice";
 import { customerAr, type CustomerAr } from "../receivable";
+import { owesSupplier } from "../suppliers";
 import type { Booking, ISODate, OpsService, Payment, Settings, SupplierPayment } from "../types";
 import { bookingToVnd, sellingPrice, type BookingMoney } from "./price";
 
@@ -10,14 +11,22 @@ export function serviceAmount(s: Pick<OpsService, "unitPrice" | "quantity">): nu
   return (s.unitPrice || 0) * (s.quantity || 0);
 }
 
+/**
+ * Dịch vụ là khoản phải trả NCC — một quy tắc cho Chi của booking, Trả NCC, Công nợ, Bookings, Tổng quan:
+ * booking đã gửi điều hành (chưa gửi = sales mới dự kiến, chưa đặt với NCC) và dịch vụ còn phải trả (`owesSupplier`: không huỷ, NCC không
+ * từ chối, không phải dòng Chi phí chuẩn import). Dịch vụ chưa được NCC xác nhận vẫn tính (dự trù tiền ra), màn trả tiền không tick sẵn.
+ * Huỷ booking không tự huỷ dịch vụ: phần điều hành chưa huỷ với NCC vẫn là nợ.
+ */
+export const countsAsSupplierCost = (s: Pick<OpsService, "status" | "description" | "supplierId" | "resourceId">, b: Pick<Booking, "opsStatus"> | undefined): boolean => !!b && b.opsStatus !== "NOT_SENT" && owesSupplier(s);
+
 /** Chi phí = Σ dịch vụ trong Phiếu điều tour (gồm giá vốn vé MB), bỏ dịch vụ Huỷ (D6, D9, D11) */
 export function opsCost(services: OpsService[]): number {
   return services.filter((s) => s.status !== "CANCELLED").reduce((t, s) => t + serviceAmount(s), 0);
 }
 
-/** Phần NCC phải hoàn của 1 dịch vụ: đã trả nhiều hơn số phải trả (dịch vụ huỷ = 0, phí huỷ là dòng riêng) */
+/** Phần NCC phải hoàn của 1 dịch vụ: đã trả nhiều hơn số phải trả (dịch vụ huỷ / NCC từ chối = 0, phí huỷ là dòng riêng) */
 export function overpaidOf(s: Pick<OpsService, "status" | "unitPrice" | "quantity">, paid: number): number {
-  const over = paid - (s.status === "CANCELLED" ? 0 : serviceAmount(s));
+  const over = paid - (s.status === "CANCELLED" || s.status === "DECLINED" ? 0 : serviceAmount(s));
   return over > 0.5 ? over : 0;
 }
 
@@ -117,7 +126,7 @@ export function bookingFinance(
   for (const p of supplierPayments) if (ids.has(p.opsServiceId)) paidOf.set(p.opsServiceId, (paidOf.get(p.opsServiceId) ?? 0) + p.amount);
   const supplierPaid = [...paidOf.values()].reduce((t, n) => t + n, 0);
   // Còn phải trả tính theo từng dịch vụ (như màn Trả NCC): tiền trả thừa / tiền của dịch vụ đã huỷ không bù cho NCC khác
-  const supplierDue = services.reduce((t, s) => t + (s.status === "CANCELLED" ? 0 : Math.max(0, serviceAmount(s) - (paidOf.get(s.id) ?? 0) - (extras.cover?.get(s.id) ?? 0))), 0);
+  const supplierDue = services.reduce((t, s) => t + (countsAsSupplierCost(s, b) ? Math.max(0, serviceAmount(s) - (paidOf.get(s.id) ?? 0) - (extras.cover?.get(s.id) ?? 0)) : 0), 0);
   const supplierOver = services.reduce((t, s) => t + overpaidOf(s, paidOf.get(s.id) ?? 0), 0);
   return {
     price,
@@ -142,13 +151,20 @@ export function bookingFinance(
   };
 }
 
-/** Hoàn tất tour được không: không còn dịch vụ Pending và đã có ít nhất 1 dịch vụ (booking huỷ thì không còn dịch vụ nào cũng được). */
-export function canCompleteOps(services: OpsService[], cancelled = false): { ok: boolean; reason?: string } {
-  if (!cancelled && services.every((s) => s.status === "CANCELLED")) return { ok: false, reason: "Chưa có dịch vụ nào" };
+/** Dòng sống còn giá 0 (không phải khách tự đặt / phí huỷ): thường là quên nhập giá → lãi và hoa hồng chốt cao hơn thật */
+export const unpriced = (s: OpsService) => s.status !== "CANCELLED" && !s.selfBooked && s.category !== "CANCELLATION" && serviceAmount(s) <= 0;
+
+/**
+ * Hoàn tất tour được không: không còn dịch vụ Pending và đã có ít nhất 1 dịch vụ (booking huỷ thì không còn dịch vụ nào cũng được).
+ * `zero` = tên dịch vụ chưa có giá, phải xác nhận miễn phí / đã gồm mới hoàn tất được.
+ */
+export function canCompleteOps(services: OpsService[], cancelled = false): { ok: boolean; reason?: string; zero: string[] } {
+  const zero = services.filter(unpriced).map((s) => s.description);
+  if (!cancelled && services.every((s) => s.status === "CANCELLED")) return { ok: false, reason: "Chưa có dịch vụ nào", zero };
   // D24: bản Booking form mới đổi / bỏ dòng đã đặt → phải xử lý với NCC trước
   const todo = services.filter((s) => s.pendingAction && s.status !== "CANCELLED").length;
-  if (todo > 0) return { ok: false, reason: `Còn ${todo} dịch vụ Cần đổi / Cần huỷ với NCC` };
+  if (todo > 0) return { ok: false, reason: `Còn ${todo} dịch vụ Cần đổi / Cần huỷ với NCC`, zero };
   const pending = services.filter((s) => s.status !== "BOOKED" && s.status !== "CANCELLED").length;
-  if (pending > 0) return { ok: false, reason: `Còn ${pending} dịch vụ chưa được NCC xác nhận` };
-  return { ok: true };
+  if (pending > 0) return { ok: false, reason: `Còn ${pending} dịch vụ chưa được NCC xác nhận`, zero };
+  return { ok: true, zero };
 }

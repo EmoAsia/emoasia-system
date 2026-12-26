@@ -28,7 +28,7 @@ function navFor(user: User, d: CoreDB, badges: Record<string, number>): NavGroup
   const acc: NavGroup = { label: "Kế toán", items: [] };
   // D26: Thu chi — tiền về chờ xác nhận / đề nghị thanh toán (Kế toán, Quản lý, Quản trị)
   if (can(user, "finance.manage")) acc.items.push({ href: "/cash", label: "Thu chi", icon: "wallet" });
-  if (can(user, "ops.edit")) acc.items.push({ href: "/operations/payables", label: "Trả nhà cung cấp", icon: "receipt" });
+  if (can(user, "ops.edit") || can(user, "finance.manage")) acc.items.push({ href: "/operations/payables", label: "Trả nhà cung cấp", icon: "receipt" });
   if (can(user, "finance.view_all")) acc.items.push({ href: "/finance", label: "Tài chính", icon: "bank" });
 
   // Danh mục

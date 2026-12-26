@@ -150,6 +150,10 @@ export interface ProductPrice {
 
 export const PAX_TYPES = ["ALL", "ADULT", "CHILD", "INFANT"] as const;
 export type PaxType = (typeof PAX_TYPES)[number];
+/** Loại khách chọn được khi nhập giá: giá trẻ em tính theo % của báo giá (`quote.childPct`), không theo giá riêng từng dịch vụ */
+export const PRICE_PAX_TYPES: readonly PaxType[] = ["ALL", "ADULT"];
+/** Lựa chọn ở form giá; dòng cũ đang là Trẻ em / Em bé thì vẫn hiện đúng */
+export const paxTypeOptions = (cur?: PaxType): PaxType[] => [...PRICE_PAX_TYPES, ...(cur && !PRICE_PAX_TYPES.includes(cur) ? [cur] : [])];
 export const PAX_TYPE_LABEL: Record<PaxType, string> = { ALL: "Mọi khách", ADULT: "Người lớn", CHILD: "Trẻ em", INFANT: "Em bé" };
 
 /** NCC nào cung cấp dịch vụ chung nào (D22 §3.6) */

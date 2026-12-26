@@ -2,6 +2,7 @@
  * Giao dịch tiền (`fin_txn`) — hàm thuần: đổi sang dạng cũ cho các màn đang đọc `Payment` / `SupplierPayment`,
  * số dư quỹ, sổ thu chi (lô trả gộp = 1 dòng), tạm ứng guide.
  */
+import { addDays } from "../dates";
 import type { ID, ISODate, Payment, SupplierPayment } from "../types";
 import type { FinAccount, FinTxn, TxnKind } from "./types";
 
@@ -113,7 +114,8 @@ export function ledgerRows(txns: FinTxn[]): LedgerRow[] {
     }
     rows.push(row(t.id, [t]));
   }
-  for (const [id, ts] of batches) rows.push(row(`batch:${id}`, ts));
+  // Đề nghị / lô chỉ có 1 khoản: hiện như giao dịch thường (tên dịch vụ, không phải "Trả gộp 1 khoản")
+  for (const [id, ts] of batches) rows.push(ts.length > 1 ? row(`batch:${id}`, ts) : row(ts[0].id, ts));
   return rows.sort((a, b) => b.date.localeCompare(a.date) || (b.txns[0].createdAt ?? "").localeCompare(a.txns[0].createdAt ?? ""));
 }
 
@@ -123,11 +125,33 @@ function row(key: string, ts: FinTxn[]): LedgerRow {
   const amount = (live.length ? live : ts).reduce((s, x) => s + x.amount, 0);
   return {
     key, date: t.date, kind: t.kind, accountId: t.accountId, toAccountId: t.toAccountId, amount, signed: TXN_SIGN[t.kind] * amount, txns: ts,
-    batchId: ts.length > 1 || key.startsWith("batch:") ? t.batchId : undefined,
+    batchId: ts.length > 1 ? t.batchId : undefined,
     bookingIds: [...new Set(ts.map((x) => x.bookingId).filter((x): x is ID => !!x))],
     voided: ts.every((x) => !!x.voidedAt),
     awaiting: live.length === 0 && ts.some(isAwaitingConfirm),
   };
+}
+
+/** Dòng sổ của một quỹ: tiền vào (+) / ra (−) theo tiền tệ quỹ, số dư sau dòng đó. 0 = không đổi số dư (đã huỷ, chờ xác nhận, trước ngày mở quỹ) */
+export type FundRow<R> = R & { delta: number; balance: number };
+
+/**
+ * Sổ quỹ để đối sao kê: các dòng của quỹ trong kỳ, cũ → mới, kèm số dư luỹ kế; đầu kỳ + thu − chi = cuối kỳ = thẻ quỹ (`fundBalances`).
+ * `rows`: mọi dòng của quỹ trong kỳ; `txns`: mọi giao dịch (để tính số dư đầu kỳ); không có `from` = từ ngày mở quỹ.
+ */
+export function fundLedger<R extends Pick<LedgerRow, "date" | "txns">>(rows: R[], txns: FinTxn[], a: FinAccount, usdRate: number, from?: ISODate, to?: ISODate) {
+  // Quỹ mở sau kỳ đang xem: chưa có số dư nào
+  const opening = a.openingDate && to && a.openingDate > to ? 0 : from ? fundBalances([a], txns, usdRate, addDays(from, -1))[0].balance : a.openingBalance;
+  let balance = opening, inflow = 0, outflow = 0;
+  const out = [...rows]
+    .sort((x, y) => x.date.localeCompare(y.date) || (x.txns[0].createdAt ?? "").localeCompare(y.txns[0].createdAt ?? ""))
+    .map((r): FundRow<R> => {
+      const delta = r.txns.reduce((t, x) => t + effectOn(x, a, usdRate), 0);
+      balance += delta;
+      if (delta > 0) inflow += delta; else outflow -= delta;
+      return { ...r, delta, balance };
+    });
+  return { opening, inflow, outflow, closing: balance, rows: out };
 }
 
 /** Tháng tính lãi lỗ của Chi / Thu khác: tháng ghi nhận nếu có, không thì tháng của ngày giao dịch */

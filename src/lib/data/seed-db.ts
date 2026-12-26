@@ -111,14 +111,14 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await insertMany(q, "product_price", seed.productPrices.map(remap));
     await insertMany(q, "supplier_product", seed.supplierProducts.map(remap));
     await insertMany(q, "request", seed.requests.map((r) => ({ ...remap(r), priority: !!r.priority, bookingId: undefined })));
-    await insertMany(q, "booking", seed.bookings.map((b) => ({ ...remap(b), currency: b.currency ?? "VND", fxRate: b.fxRate ?? 1, acceptedQuoteId: undefined, cancelUndo: b.cancelUndo?.map((x) => ({ ...x, id: uuid(x.id)! })), closeSnapshot: b.closeSnapshot ? JSON.stringify(b.closeSnapshot) : undefined })));
+    await insertMany(q, "booking", seed.bookings.map((b) => ({ ...remap(b), infants: b.infants ?? 0, currency: b.currency ?? "VND", fxRate: b.fxRate ?? 1, acceptedQuoteId: undefined, cancelUndo: b.cancelUndo?.map((x) => ({ ...x, id: uuid(x.id)! })), closeSnapshot: b.closeSnapshot ? JSON.stringify(b.closeSnapshot) : undefined })));
     await insertMany(q, "supplier_request", seed.supplierRequests.map(remap));
     for (const r of seed.requests.filter((x) => x.bookingId)) {
       await q("UPDATE app.request SET booking_id = $1 WHERE id = $2", [uuid(r.bookingId), uuid(r.id)]);
     }
     await insertMany(q, "resource", seed.resources.map(remap));
     await insertMany(q, "resource_assignment", seed.assignments.map(remap));
-    await insertMany(q, "quote", seed.quotes.map((x) => ({ ...remap({ ...x, viewCount: x.viewCount ?? 0, showPrice: x.showPrice ?? true }), singleGuests: x.singleGuests ?? 0, pricingMode: x.pricingMode ?? "CATALOG", itinerarySource: x.itinerarySource ?? "BUILDER", currency: x.currency ?? "USD", priceLines: JSON.stringify(x.priceLines ?? []), paxTiers: JSON.stringify(x.paxTiers ?? []) })));
+    await insertMany(q, "quote", seed.quotes.map((x) => ({ ...remap({ ...x, viewCount: x.viewCount ?? 0, showPrice: x.showPrice ?? true }), singleGuests: x.singleGuests ?? 0, infants: x.infants ?? 0, foc: x.foc ?? 0, pricingMode: x.pricingMode ?? "CATALOG", itinerarySource: x.itinerarySource ?? "BUILDER", currency: x.currency ?? "USD", priceLines: JSON.stringify(x.priceLines ?? []), paxTiers: JSON.stringify(x.paxTiers ?? []) })));
     await insertMany(q, "quote_day", seed.quoteDays.map(remap));
     await insertMany(q, "quote_line", seed.quoteLines.map((l) => ({ ...remap(l), dayNo: l.dayNo ?? null })));
     for (const b of seed.bookings.filter((x) => x.acceptedQuoteId)) {
@@ -220,9 +220,8 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
       open: pick((r) => r.status === "QUOTED" || r.status === "FOLLOW_UP"), lost: pick((r) => r.status === "LOST"),
     });
   });
-  // Nhân sự mẫu (lương hư cấu) — tạo lại sau khi có tài khoản
-  const { seedHr } = await import("../hr/seed");
-  await seedHr(s);
+  // Nhân sự mẫu (lương tính từ booking mẫu) nạp ở lần đọc đầu tiên — src/lib/hr/repo.ts
+  (globalThis as { hrSeeded?: unknown }).hrSeeded = undefined;
   return true;
 }
 

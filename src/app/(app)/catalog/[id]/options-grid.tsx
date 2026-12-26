@@ -15,7 +15,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input";
 import { YearPills } from "@/components/year-price";
 import { useRun } from "@/components/use-run";
-import { DAY_TYPES, DAY_TYPE_LABEL, PAX_TYPES, PAX_TYPE_LABEL, SEASONS, SEASON_LABEL, type DayType, type PaxType, type Season } from "@/lib/domain/catalog";
+import { DAY_TYPES, DAY_TYPE_LABEL, PAX_TYPE_LABEL, paxTypeOptions, SEASONS, SEASON_LABEL, type DayType, type PaxType, type Season } from "@/lib/domain/catalog";
 import { compareSlots, parsePasted, slotKey, type PriceSlot } from "@/lib/domain/catalog-grid";
 import { lowPrice } from "@/lib/domain/price-edit";
 import { readNum, showNum } from "@/lib/num-text";
@@ -279,7 +279,7 @@ function SlotDialog({ kind, from: base, year, allowUsd, pending, onClose, onSubm
           {kind === "add" && (
             <Field label="Loại khách" htmlFor="slot-pax">
               <NativeSelect id="slot-pax" value={paxType} onChange={(e) => setPaxType(e.target.value as PaxType)}>
-                {PAX_TYPES.map((x) => <option key={x} value={x}>{PAX_TYPE_LABEL[x]}</option>)}
+                {paxTypeOptions(base?.paxType).map((x) => <option key={x} value={x}>{PAX_TYPE_LABEL[x]}</option>)}
               </NativeSelect>
             </Field>
           )}

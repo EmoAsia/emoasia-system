@@ -1,17 +1,14 @@
+import { isClosed, monthTours } from "./finance/reports";
+import type { BookingFinance } from "./finance";
 import { isJunk } from "./lost";
 import { isWon } from "./request-list";
-import type { RequestStatus } from "./types";
+import type { Booking, ISODate, RequestStatus } from "./types";
 
 /** Số liệu tháng cho trang Tổng quan — hàm thuần để so với tháng trước */
 
-interface BookingLike {
-  status: string;
-  closedAt: string;
-}
 interface ViewLike {
-  booking: BookingLike;
-  finance: { price: number; profit: number };
-  commission: { month: string };
+  booking: Booking;
+  finance: BookingFinance;
 }
 interface RequestLike {
   id: string;
@@ -29,19 +26,21 @@ export interface MonthFigures {
   endingCount: number;
   revenueEnding: number;
   profitEnding: number;
+  /** Trong số tour kết thúc: chưa Hoàn tất tour, số còn tạm tính */
+  estimated: number;
 }
 
-/** Doanh thu chốt (theo ngày chốt) và doanh thu / lợi nhuận tour kết thúc (theo tháng hoa hồng) */
-export function monthFigures(views: ViewLike[], month: string): MonthFigures {
-  const active = views.filter((v) => v.booking.status !== "CANCELLED");
-  const closed = active.filter((v) => v.booking.closedAt.startsWith(month));
-  const ending = active.filter((v) => v.commission.month === month);
+/** Doanh thu chốt (theo ngày chốt) và doanh thu / lãi các tour tính vào tháng — đúng số ở Lãi tour, gồm phí huỷ giữ lại */
+export function monthFigures(views: ViewLike[], month: string, today: ISODate): MonthFigures {
+  const closed = views.filter((v) => v.booking.status !== "CANCELLED" && v.booking.closedAt.startsWith(month));
+  const tours = monthTours(views, month, today);
   return {
     closedCount: closed.length,
     revenueClosed: closed.reduce((t, v) => t + v.finance.price, 0),
-    endingCount: ending.length,
-    revenueEnding: ending.reduce((t, v) => t + v.finance.price, 0),
-    profitEnding: ending.reduce((t, v) => t + v.finance.profit, 0),
+    endingCount: tours.length,
+    revenueEnding: tours.reduce((t, x) => t + x.revenue, 0),
+    profitEnding: tours.reduce((t, x) => t + x.profit, 0),
+    estimated: tours.filter((x) => !isClosed(x.booking)).length,
   };
 }
 

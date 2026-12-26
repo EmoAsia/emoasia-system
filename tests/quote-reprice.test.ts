@@ -158,7 +158,7 @@ describe("số phòng, cabin, % lãi theo số khách", () => {
     expect(qty(5, 4, 2)).toEqual([3, 3]); // + 2 nửa cabin của khách phòng đơn = 4
     expect(qty(6, 2)).toEqual([3, 2]); // phòng gia đình 3 người, cabin vẫn 2 người
     expect(costCabins(3, 2)).toBe(1.5);
-    const ops = opsServicesFromQuote([L({ category: "CRUISE", unit: "PAX", perPax: 2, quantity: 3, unitCost: 1 })], "2027-01-01", new Map(), new Map(), undefined, undefined, { pax: 5, rooms: 4, singles: 2 });
+    const ops = opsServicesFromQuote([L({ category: "CRUISE", unit: "PAX", perPax: 2, quantity: 3, unitCost: 1 })], "2027-01-01", new Map(), new Map(), undefined, undefined, { beds: 5, rooms: 4, singles: 2 });
     expect(ops[0].quantity).toBe(4);
   });
   it("mọi cỡ đoàn 1–12: vốn tàu không thấp hơn số cabin thật", () => {
@@ -181,7 +181,8 @@ describe("số phòng, cabin, % lãi theo số khách", () => {
   it("đổi số khách giữ phần sales thêm so với mức chuẩn", () => {
     const min = (n: number) => (n >= 10 ? 15 : 17);
     expect([shiftMargin(17, 2, 12, min), shiftMargin(20, 2, 12, min), shiftMargin(15, 12, 2, min)]).toEqual([15, 18, 17]);
-    expect([shiftRooms(1, 2, 5), shiftRooms(3, 4, 6), shiftRooms(2, 6, 9), shiftRooms(0, 2, 4)]).toEqual([3, 4, 4, 0]);
+    const of = (n: number) => ({ adults: n, children: 0 });
+    expect([shiftRooms(1, of(2), of(5)), shiftRooms(3, of(4), of(6)), shiftRooms(2, of(6), of(9)), shiftRooms(0, of(2), of(4))]).toEqual([3, 4, 4, 0]);
   });
 });
 

@@ -18,7 +18,7 @@ import { sql, type Query } from "@/lib/data/sql";
 import { writeNewRequest } from "@/lib/data/trip-writes";
 import { deleteFollowUpEntry, lockRequest, newBatch, saveState, writeFollowUp } from "@/lib/data/request-state";
 import { notifyBookingSales, notifyOps, notifyRequestAssigned, notifySales, notifySharedCustomer } from "@/lib/data/trip-notify";
-import { closedAtError } from "@/lib/domain/booking-state";
+import { closedAtError, defaultCutOff } from "@/lib/domain/booking-state";
 import { buildTourCode, codeEq, salesTag } from "@/lib/domain/code";
 import { customerPatch, searchCustomers, tripProfilePatch, withoutContactConflicts } from "@/lib/domain/customer";
 import {
@@ -388,6 +388,8 @@ const ConvertSchema = z
     closedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày chốt"),
     adults: z.coerce.number().int().min(1, "Ít nhất 1 người lớn"),
     children: z.coerce.number().int().min(0),
+    /** Không gửi (kết nối AI) = theo báo giá */
+    infants: z.preprocess((x) => (x === "" || x == null ? undefined : x), z.coerce.number().int().min(0).optional()),
     landTourVN: z.preprocess(stripThousands, z.coerce.number().min(0)),
     landTourIntl: z.preprocess(stripThousands, z.coerce.number().min(0)),
     airfare: z.preprocess(stripThousands, z.coerce.number().min(0)),
@@ -454,7 +456,9 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
   const currency = v.currency ?? "VND";
   const fxRate = currency === "USD" ? v.fxRate ?? settings.usdRate : 1;
   const { quoteId: _qid, ...rest } = v;
-  const bookingData = { ...rest, currency, fxRate };
+  const bookingData = { ...rest, infants: v.infants ?? quote?.infants ?? 0, currency, fxRate };
+  // Số khách / ngày đến lúc chốt khác báo giá → dịch vụ, giá vốn, số khách miễn phí tính lại theo chuyến thật
+  const trip = quote && quoteForTrip(d, quote, { adults: v.adults, children: v.children, infants: bookingData.infants, startDate: v.startDate }, bookingData);
   const cities = await citiesData();
   const s = await sql();
   let codeTaken = false;
@@ -469,6 +473,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
       // Lời nhắn khách gửi kèm lúc xác nhận (ăn chay, loại giường…) → Lưu ý khác: điều hành, phiếu guide đều thấy
       otherNotes: quote?.customerConfirmNote ? `Khách nhắn: ${quote.customerConfirmNote}` : undefined,
       email: r.email,
+      cutOffDate: defaultCutOff(v.startDate, todayISO(), settings.serviceCutoffDays),
       status: "ACTIVE",
       opsStatus: "NOT_SENT",
     });
@@ -479,14 +484,12 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
     const cus = r.customerId ? d.customers.find((c) => c.id === r.customerId) : undefined;
     if (cus) await updateRow(q, "customer", cus.id, customerPatch(cus, { nationality: v.nationality }, "fill"));
     // Invoice nháp INV1 từ giá booking: lịch thu (cọc + còn lại) để nhắc trên Hôm nay; sales sửa / gửi ở tab Thanh toán
-    await insertDefaultInvoice(q, { ...bookingData, id }, invoiceDefaults(settings, quote), { existingNos: d.customerInvoices.map((x) => x.invoiceNo), userId: user.id });
-    if (quote) {
+    await insertDefaultInvoice(q, { ...bookingData, id }, invoiceDefaults(settings, trip?.quote), { existingNos: d.customerInvoices.map((x) => x.invoiceNo), userId: user.id });
+    if (quote && trip) {
       // Báo giá được chốt (lịch sử chào giá của request); các bản đã gửi / từng chốt khác coi như không dùng
       await updateRow(q, "quote", quote.id, { status: "ACCEPTED" });
       await q("UPDATE app.quote SET status = 'DECLINED' WHERE request_id = $1 AND booking_id IS NULL AND id <> $2 AND status IN ('SENT', 'ACCEPTED')", [r.id, quote.id]);
       // Chép thành chương trình của booking (bản chính); từ đây sửa chương trình ở booking, request giữ nguyên lịch sử
-      // Số khách / ngày đến lúc chốt khác báo giá → dịch vụ, giá vốn tính lại theo chuyến thật
-      const trip = quoteForTrip(d, quote, { adults: v.adults, children: v.children, startDate: v.startDate }, bookingData);
       const copy = await copyQuoteTo(q, d, { ...trip.quote, status: "ACCEPTED" }, { bookingId: id }, trip.lines);
       await updateRow(q, "booking", id, { acceptedQuoteId: copy.id });
       // Bản giá tay không có dịch vụ danh mục → không sinh dòng Phiếu điều tour

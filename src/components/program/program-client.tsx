@@ -28,7 +28,7 @@ export interface TierRow {
 }
 
 /** Bảng giá theo cỡ nhóm; ≥ 7 cỡ thì chỉ hiện 3 dòng quanh cỡ của đoàn + "See all sizes" (bản in luôn đủ) */
-export function TierTable({ rows, showAll }: { rows: TierRow[]; showAll?: boolean }) {
+export function TierTable({ rows, showAll, unit }: { rows: TierRow[]; showAll?: boolean; unit: string }) {
   const [all, setAll] = useState(!!showAll);
   const me = Math.max(0, rows.findIndex((r) => r.me));
   const collapse = rows.length >= 7 && !all;
@@ -40,7 +40,7 @@ export function TierTable({ rows, showAll }: { rows: TierRow[]; showAll?: boolea
         <thead>
           <tr className="text-[11.5px] text-muted-foreground">
             <th className="px-2.5 py-1.5 text-left font-medium">Group size</th>
-            <th className="px-2.5 py-1.5 text-right font-medium">Per person</th>
+            <th className="px-2.5 py-1.5 text-right font-medium">{unit}</th>
           </tr>
         </thead>
         <tbody>

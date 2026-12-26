@@ -1,6 +1,6 @@
 "use server";
 
-import { missingPayee } from "@/lib/domain/suppliers";
+import { missingPayee, payeeKey, supplierKey } from "@/lib/domain/suppliers";
 import { randomBytes, randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -15,7 +15,7 @@ import { docLinkUntil } from "@/lib/booking-docs";
 import { serviceAmount } from "@/lib/domain/finance";
 import { newShareToken } from "@/lib/domain/program";
 import type { Booking, User } from "@/lib/domain/types";
-import { canEditTravellers, canManageFinance, canOperateBooking, canSeeBooking } from "@/lib/rbac";
+import { canEditTravellers, canManageFinance, canMarkFinalConfirmation, canOperateBooking, canSeeBooking } from "@/lib/rbac";
 import { notifyOps } from "@/lib/data/trip-notify";
 import { notifyUnverifiedPay, unverifiedBankSuppliers } from "@/lib/data/supplier-pay-guard";
 import { requireUser } from "@/lib/session";
@@ -56,8 +56,26 @@ export async function setInvoice(bookingId: string, serviceId: string, invoiceNo
   if (!sv) return { error: "Không tìm thấy dịch vụ" };
   if (receivedAt && !date.test(receivedAt)) return { error: "Ngày không hợp lệ" };
   await updateRow((await sql()).query, "ops_service", serviceId, { invoiceNo: invoiceNo.trim().slice(0, 100) || null, invoiceReceivedAt: receivedAt || null });
+  await audit(user.id, "ops_service", serviceId, "invoice", { ids: [serviceId], invoiceNo: invoiceNo.trim(), receivedAt });
   touch();
   return { ok: true };
+}
+
+/** Một hoá đơn NCC cho nhiều dịch vụ (khách sạn, nhà xe thường xuất gộp cả tháng) — danh sách Thiếu hoá đơn ở Trả NCC */
+export async function setInvoices(serviceIds: string[], invoiceNo: string, receivedAt: string): Promise<{ error?: string; count?: number }> {
+  const user = await requireUser();
+  const p = z.object({ ids: z.array(z.string().uuid()).min(1, "Chọn ít nhất 1 dịch vụ").max(200), no: z.string().trim().max(100), at: z.string().regex(date, "Chọn ngày nhận").refine((v) => v <= todayISO(), "Ngày nhận không sau hôm nay") }).safeParse({ ids: serviceIds, no: invoiceNo, at: receivedAt });
+  if (!p.success) return { error: p.error.issues[0]?.message };
+  const d = await db();
+  const svs = d.services.filter((x) => p.data.ids.includes(x.id)), bk = new Map(d.bookings.map((b) => [b.id, b]));
+  if (new Set(svs.map((x) => payeeKey(x) ?? supplierKey(x.supplierName ?? ""))).size !== 1) return { error: "Một hoá đơn chỉ gồm dịch vụ của 1 nhà cung cấp" };
+  const no = svs.map((x) => bk.get(x.bookingId)).find((b) => !b || !canSeeBooking(user, b) || !(canOperateBooking(user, b) || canManageFinance(user)));
+  if (no) return { error: `Booking ${no.bookingNo} bạn không phụ trách` };
+  const done = await (await sql()).query<{ id: string }>("UPDATE app.ops_service SET invoice_no = $2, invoice_received_at = $3 WHERE id = ANY($1::uuid[]) AND invoice_received_at IS NULL RETURNING id", [svs.map((x) => x.id), p.data.no || null, p.data.at]);
+  if (!done.length) return { error: "Các dịch vụ này vừa được ghi hoá đơn — tải lại trang" };
+  await audit(user.id, "ops_service", done[0].id, "invoice", { ids: done.map((x) => x.id), invoiceNo: p.data.no, receivedAt: p.data.at });
+  touch();
+  return { count: done.length };
 }
 
 const BatchSchema = z.object({
@@ -120,8 +138,8 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
   return { ok: true, count: p.data.items.length, total };
 }
 
-/** Tạo / tắt link: phiếu guide do điều hành; xác nhận cuối thêm sales của booking (người gửi khách) */
-const canBookingLink = (user: User, b: Booking, kind: "voucher" | "guide") => canOperateBooking(user, b) || (kind === "voucher" && user.role === "SALES" && b.salesId === user.id);
+/** Tạo / tắt link: phiếu guide do điều hành; xác nhận cuối thêm người gửi khách (sales chính, sales hỗ trợ, quản lý) */
+const canBookingLink = (user: User, b: Booking, kind: "voucher" | "guide") => canOperateBooking(user, b) || (kind === "voucher" && canMarkFinalConfirmation(user, b));
 
 /** Bật link xác nhận cuối (khách) hoặc phiếu guide; trả về mã link */
 export async function createBookingLink(bookingId: string, kind: "voucher" | "guide") {
@@ -137,6 +155,20 @@ export async function createBookingLink(bookingId: string, kind: "voucher" | "gu
   await audit(user.id, "booking", bookingId, kind === "voucher" ? "voucher_link" : "guide_link", {});
   touch();
   return { ok: true, token };
+}
+
+/** Link phiếu guide của 1 phân công: người đó chỉ thấy ngày mình đi. Gỡ phân công thì link tắt theo */
+export async function createGuideLink(bookingId: string, assignmentId: string): Promise<{ error?: string; token?: string }> {
+  const user = await requireUser();
+  const b = await getBooking(bookingId);
+  if (!b || !canOperateBooking(user, b)) return { error: "Bạn không có quyền" };
+  if (docLinkUntil("guide", b) < todayISO()) return { error: `Link này chỉ mở được tới ${fmtDate(docLinkUntil("guide", b))} — tour đã kết thúc` };
+  // Hai người cùng bấm: giữ link đầu tiên
+  const [r] = await (await sql()).query<{ t: string }>("UPDATE app.resource_assignment SET guide_token = coalesce(guide_token, $3) WHERE id = $1 AND booking_id = $2 RETURNING guide_token AS t", [assignmentId, bookingId, newShareToken((n) => randomBytes(n))]);
+  if (!r) return { error: "Phân công vừa bị gỡ, tải lại trang" };
+  await audit(user.id, "booking", bookingId, "guide_link", { assignmentId });
+  touch();
+  return { token: r.t };
 }
 
 export async function revokeBookingLink(bookingId: string, kind: "voucher" | "guide") {

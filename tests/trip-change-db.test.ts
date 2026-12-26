@@ -300,13 +300,15 @@ describe("Booking form v2 và giá theo RV", () => {
     expect(await span(t.id)).toEqual([]);
   });
 
-  it("bấm đúp Gửi điều hành / Gửi cập nhật: một bản v1, các bản sau không trùng số", async () => {
+  it("bấm đúp Gửi điều hành / Gửi cập nhật: một bản v1, mỗi thay đổi một bản", async () => {
     const t = await trip({ send: false });
     const first = await Promise.all([1, 2, 3].map(() => actAs(sales, () => B.sendToOps(t.id, opsU))));
     expect(first.filter((x) => x.ok)).toHaveLength(1);
     expect((await loadBookingForm(t.id)).versions).toHaveLength(1);
+    await actAs(sales, () => F.saveFormNote(t.id, "Đoàn đi chậm"));
     const next = await Promise.all([1, 2].map(() => actAs(sales, () => F.sendFormUpdate(t.id))));
-    expect(next.map((x) => x.version).sort()).toEqual([2, 3]);
+    expect(next.filter((x) => x.version === 2)).toHaveLength(1);
+    expect(next.filter((x) => x.error)).toHaveLength(1);
   });
 
   it("RV mới có thêm dịch vụ: phiếu có sẵn NCC + giá NCC; giá bán theo RV kéo invoice nháp theo", async () => {

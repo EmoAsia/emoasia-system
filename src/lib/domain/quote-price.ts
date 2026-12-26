@@ -1,4 +1,5 @@
-import { quoteTotals, singleGuestsOf, type PricedQuote, type Quote, type QuoteLine } from "./quote";
+import { CHILD_AGE_EN } from "./guests";
+import { hasChildRate, quoteTotals, singleGuestsOf, type GuestSplit, type PricedQuote, type Quote, type QuoteLine } from "./quote";
 
 /**
  * Giá báo khách của 1 bản báo giá (đợt 1 "giá tay"):
@@ -128,7 +129,18 @@ export interface PriceRow {
   sub?: string;
   /** Nhóm đang báo trong bảng giá theo cỡ nhóm */
   highlight?: boolean;
+  /** Giá thay cho giá người lớn (trẻ em), không phải khoản cộng thêm */
+  instead?: boolean;
 }
+
+const countEn = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** Ai trả tiền trong tổng đoàn: "4 pax", "2 adults + 1 child", "15 paying guests + 1 free place" */
+export const payersEn = (g: GuestSplit): string =>
+  [
+    ...(hasChildRate(g) ? [countEn(g.adults, "adult", "adults"), countEn(g.children, "child", "children")] : [g.foc ? countEn(g.payers, "paying guest", "paying guests") : `${g.payers} pax`]),
+    ...(g.foc ? [countEn(g.foc, "free place", "free places")] : []),
+  ].join(" + ");
+export const childLabel = (n: number) => `Child (${CHILD_AGE_EN}) × ${n}`;
 
 /** Số lượng của dòng giá tay khi khác "/ khách cho cả đoàn" hoặc "/ đoàn × 1" */
 export const lineQtyText = (l: Pick<ManualPriceLine, "per" | "quantity">, pax: number) =>
@@ -175,11 +187,23 @@ export function programPriceRows(
   }
   // CATALOG
   const t = quoteTotals(q, catalogLines);
-  const { per, clientTotal } = t;
+  const { per, child, guests: g, clientTotal } = t;
   if (!per.total) return [];
-  const each = (label: string, v: number): PriceRow[] => (v > 0 ? [{ label, value: `${fmtMoney(v, per.currency)} / person` }] : []);
+  const row = (label: string, v: number): PriceRow => ({ label, value: v > 0 ? `${fmtMoney(v, per.currency)} / person` : "Free" });
+  const each = (label: string, v: number): PriceRow[] => (v > 0 ? [row(label, v)] : []);
+  const who = payersEn(g);
+  const group: PriceRow = { label: "Total package", value: fmtMoney(clientTotal, per.currency), sub: `for ${who}`, total: true };
+  if (hasChildRate(g)) {
+    // Land và tour nước ngoài: 1 dòng người lớn + 1 dòng trẻ em; vé máy bay ai cũng như nhau. Chỉ có land thì khỏi nhắc tên phần
+    const only = !per.overseas && !per.flight;
+    const pair = (label: string, adult: number, kid: number) => (adult > 0 ? [row(`${only ? "Adult" : `${label} – adult`} × ${g.adults}`, adult), { ...row(only ? childLabel(g.children) : `${label} – child (${CHILD_AGE_EN}) × ${g.children}`, kid), instead: true }] : []);
+    return [
+      ...pair(PRICE_LINE_CATEGORY_EN.LAND_VN, per.land, child.land), ...pair(PRICE_LINE_CATEGORY_EN.LAND_INTL, per.overseas, child.overseas),
+      ...each(PRICE_LINE_CATEGORY_EN.FLIGHT, per.flight), ...(single ? [single] : []), group,
+    ];
+  }
   const parts = [...each(PRICE_LINE_CATEGORY_EN.LAND_VN, per.land), ...each(PRICE_LINE_CATEGORY_EN.LAND_INTL, per.overseas), ...each(PRICE_LINE_CATEGORY_EN.FLIGHT, per.flight)];
-  if (single) return [...parts, single, { label: "Total package", value: fmtMoney(clientTotal, per.currency), sub: `for ${paxText}`, total: true }];
-  const total: PriceRow = { label: "Total package", value: `${fmtMoney(per.total, per.currency)} / person`, sub: `${fmtMoney(clientTotal, per.currency)} for ${paxText}`, total: true };
+  if (single) return [...parts, single, group];
+  const total: PriceRow = { label: "Total package", value: `${fmtMoney(per.total, per.currency)} / person`, sub: `${fmtMoney(clientTotal, per.currency)} for ${who}`, total: true };
   return parts.length > 1 ? [...parts, total] : [total];
 }

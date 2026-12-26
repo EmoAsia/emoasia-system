@@ -1,7 +1,7 @@
 import { addDays } from "./domain/dates";
 import { isExpired, quoteValidUntil } from "./domain/program";
 import { quotesOfOwner } from "./domain/quote-owner";
-import { bookingPricesFromQuote, type Quote, type QuoteDay, type QuoteLine } from "./domain/quote";
+import { bookingPricesFromQuote, childPctOf, priceUnit, type Quote, type QuoteDay, type QuoteLine } from "./domain/quote";
 import { bookingPricesFromManual } from "./domain/quote-price";
 import { tierBookingPrices } from "./domain/quote-tiers";
 
@@ -16,13 +16,16 @@ export function quoteForBooking(q: Quote, days: QuoteDay[], lines: QuoteLine[]) 
     id: q.id,
     revision: q.revision,
     /** Giá đã báo khách + khách đã đồng ý bản này chưa (ô Nguồn giá) */
-    priceText: q.currency === "VND" ? (q.pricePerPax > 0 ? `${Math.round(q.pricePerPax).toLocaleString("vi-VN")}đ/khách` : "") : q.pricePerPaxUsd > 0 ? `USD ${q.pricePerPaxUsd.toLocaleString("en-US")}/khách` : "",
+    priceText: q.currency === "VND" ? (q.pricePerPax > 0 ? `${Math.round(q.pricePerPax).toLocaleString("vi-VN")}đ/${priceUnit(q)}` : "") : q.pricePerPaxUsd > 0 ? `USD ${q.pricePerPaxUsd.toLocaleString("en-US")}/${priceUnit(q)}` : "",
     agreed: q.customerConfirmedAt ? ("khách xác nhận" as const) : q.status === "ACCEPTED" ? ("khách chốt" as const) : undefined,
     manual: q.pricingMode === "MANUAL",
     startDate: q.startDate,
     endDate: q.startDate ? addDays(q.startDate, n - 1) : undefined,
     adults: q.adults,
     children: q.children,
+    infants: q.infants ?? 0,
+    /** Trẻ em trả giá riêng (dưới 100% người lớn): đổi cách chia người lớn / trẻ em thì tổng cũng đổi */
+    childRate: childPctOf(q) < 100,
     landTourVN: p.landTourVN,
     landTourIntl: p.landTourIntl,
     airfare: p.airfare,
