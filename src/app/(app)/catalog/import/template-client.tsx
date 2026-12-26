@@ -4,7 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import { CheckCircle2, FileSpreadsheet, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { previewTemplateImport, runTemplateImport, type TemplatePreview } from "@/app/actions/catalog-template";
-import { previewCatalogImport, runCatalogImport, type CatalogPreview } from "@/app/actions/catalog-import";
+import { previewGuideImport, runGuideImport, type GuidePreview } from "@/app/actions/guide-import";
 import { InfoTip } from "@/components/info-tip";
 import { ToneBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -205,24 +205,23 @@ export function TemplateImport() {
 /** Danh bạ guide từ CSV tab GUIDE cũ (không thuộc mẫu danh mục) — không nhập CCCD / ngày sinh / địa chỉ / STK */
 export function GuideCsvImport() {
   const form = useRef<HTMLFormElement>(null);
-  const [preview, setPreview] = useState<CatalogPreview | null>(null);
+  const [preview, setPreview] = useState<GuidePreview | null>(null);
   const [pending, start] = useTransition();
   const run = (kind: "preview" | "import") =>
     start(async () => {
       const fd = new FormData(form.current!);
       if (kind === "preview") {
-        const r = await previewCatalogImport(fd);
+        const r = await previewGuideImport(fd);
         if (!r.ok) return void toast.error(r.error);
         setPreview(r);
       } else {
-        const r = await runCatalogImport(fd);
+        const r = await runGuideImport(fd);
         if (!r.ok) return void toast.error(r.error);
         setPreview(null);
         form.current?.reset();
-        toast.success(`Guide: thêm ${r.guides.inserted}, cập nhật ${r.guides.updated}, ngưng ${r.guides.deactivated}`);
+        toast.success(`Guide: thêm ${r.inserted}, cập nhật ${r.updated}, ngưng ${r.deactivated}`);
       }
     });
-  const g = preview?.counts.guides;
   return (
     <Card>
       <CardHeader>
@@ -235,11 +234,12 @@ export function GuideCsvImport() {
             <Input id="f-guides" name="guides" type="file" accept=".csv,text/csv" onChange={() => setPreview(null)} />
           </div>
           <Button type="button" variant="outline" disabled={pending} onClick={() => run("preview")}><FileSpreadsheet /> Chạy thử</Button>
-          {preview && g && (
+          {preview && (
             <div className="flex w-full flex-wrap items-center gap-3 rounded-lg border p-3 text-sm">
-              <span>Thêm {g.insert} · cập nhật {g.update} · giữ {g.keepManual} đã có · ngưng {g.deactivate} · bỏ {preview.strippedPersonal} ô thông tin cá nhân</span>
+              <span>Thêm {preview.insert} · cập nhật {preview.update} · giữ {preview.keepManual} đã có · ngưng {preview.deactivate} · bỏ {preview.strippedPersonal} ô thông tin cá nhân</span>
               <label className="flex items-center gap-2"><input type="checkbox" name="confirm" className="size-4" /> Đã xem</label>
               <Button type="button" size="sm" disabled={pending} onClick={() => run("import")}><Upload /> Nhập guide</Button>
+              {preview.issues.length > 0 && <ul className="max-h-40 w-full overflow-y-auto text-xs text-muted-foreground">{preview.issues.map((i, k) => <li key={k}>Dòng {i.line}: {i.message}</li>)}</ul>}
             </div>
           )}
         </form>

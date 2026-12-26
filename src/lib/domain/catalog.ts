@@ -326,7 +326,7 @@ export const standardPrices = <P extends Pick<ProductPrice, "supplierId">>(price
 
 /**
  * Giá của một NCC cho dịch vụ (điều tour, D22 §3.7): dịch vụ của chính NCC đó → giá chuẩn của dịch vụ;
- * dịch vụ chung → dòng giá riêng của NCC. Hết giá thì lấy giá cũ của chính NCC kèm `oldYear`, như giá chuẩn. NCC chưa từng có giá → undefined (giữ giá vốn lúc báo giá).
+ * dịch vụ chung → dòng giá riêng của NCC; không có / hết hạn → undefined: về giá chuẩn, không lấy giá cũ của NCC (CATALOG.md).
  */
 export function supplierPriceFor(
   prices: ProductPrice[],
@@ -337,7 +337,7 @@ export function supplierPriceFor(
   oldPct?: number,
 ): EffectivePrice | undefined {
   if (product.supplierId === supplierId) return effectivePrice(prices, product.unit, date, pax, { oldPct });
-  return effectivePrice(prices, product.unit, date, pax, { supplierId, oldPct });
+  return priceFor(prices, product.unit, date, pax, { supplierId });
 }
 
 /** Giá đổi ra VND (giá USD × tỉ giá) — điều tour ghi VND, ghi chú giá gốc */
@@ -357,9 +357,9 @@ export interface CostOpts { usdRate: number; pax?: number; nights?: number; oldP
  * Giá vốn danh mục của 1 dòng báo giá, VND (giá USD × tỉ giá). Ở nhiều đêm có giá khác nhau (cuối tuần, giao mùa)
  * → bình quân / đêm, để đơn giá × số đêm đúng tổng các đêm. Dịch vụ chưa từng có giá → undefined (không đoán).
  * `oldYear`: có đêm phải lấy giá cũ (năm cũ nhất đang dùng); `noTet`: có đêm Tết mà giá đang dùng không phải giá Tết;
- * `tariff`: xe chưa có định mức, đang lấy giá nhà xe.
+ * `tariff`: xe chưa có định mức, đang lấy giá nhà xe; `noVat`: giá ghi rõ chưa gồm VAT (chưa ghi rõ thì không nhắc).
  */
-export function catalogCostInfo(prices: ProductPrice[], unit: Unit, date: ISODate, o: CostOpts): { cost: number; oldYear?: number; noTet?: boolean; tariff?: boolean } | undefined {
+export function catalogCostInfo(prices: ProductPrice[], unit: Unit, date: ISODate, o: CostOpts): { cost: number; oldYear?: number; noTet?: boolean; tariff?: boolean; noVat?: boolean } | undefined {
   const ps = nightlyPrices(prices, unit, date, o.pax, o.nights, o.oldPct);
   if (ps.some((p) => !p)) return undefined;
   const costs = ps.map((p) => priceVnd(p!, o.usdRate));
@@ -369,6 +369,7 @@ export function catalogCostInfo(prices: ProductPrice[], unit: Unit, date: ISODat
     ...(years.length ? { oldYear: Math.min(...years) } : {}),
     ...(ps.some((p, i) => p!.season !== "TET" && isTet(i ? addDays(date, i) : date)) ? { noTet: true } : {}),
     ...(ps.some((p) => p!.tariffId) ? { tariff: true } : {}),
+    ...(ps.some((p) => p!.vatIncluded === false) ? { noVat: true } : {}),
   };
 }
 export const catalogCost = (prices: ProductPrice[], unit: Unit, date: ISODate, o: CostOpts): number | undefined => catalogCostInfo(prices, unit, date, o)?.cost;

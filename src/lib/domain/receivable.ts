@@ -10,7 +10,7 @@
  */
 import { diffDays } from "./dates";
 import { bookingRate, sellingPrice, type BookingMoney } from "./finance/price";
-import { paymentInCurrency, priceTolerance, type CustomerInvoice, type InstallmentPart, type InvoiceCurrency } from "./invoice";
+import { paymentInCurrency, priceTolerance, roundInv, type CustomerInvoice, type InstallmentPart, type InvoiceCurrency } from "./invoice";
 import { coveredDues, isSmallRest, type DueStatus } from "./schedule";
 import type { Booking, ID, ISODate, Payment } from "./types";
 import { bookingInvoiceCalcs } from "../invoice-view";
@@ -46,7 +46,6 @@ type ArBooking = Pick<Booking, "id" | "status" | "startDate" | "landTourVN" | "l
 export const vndPerUnit = (b: BookingMoney, inv: Pick<CustomerInvoice, "currency" | "fxRate">) =>
   inv.currency === "VND" ? 1 : b.currency === "USD" ? bookingRate(b) : inv.fxRate || 1;
 
-const roundMoney = (cur: InvoiceCurrency, n: number) => (cur === "USD" ? Math.round(n * 100) / 100 : Math.round(n));
 const signed = (p: Payment) => (p.kind === "REFUND" ? -p.amount : p.amount);
 
 export function customerAr(b: ArBooking, invoices: CustomerInvoice[], payments: Payment[], today: ISODate, waiting: Payment[] = [], soonDays = 7): CustomerAr {
@@ -127,7 +126,7 @@ export function customerAr(b: ArBooking, invoices: CustomerInvoice[], payments: 
   const out = dues.map(({ rate, ...x }): ArDue => {
     const days = diffDays(today, x.dueDate);
     const done = x.remaining <= 0.5;
-    return { ...x, owed: roundMoney(x.currency, x.remaining / rate), waiting: paidSoon.has(x.id), state: done ? "PAID" : days < 0 ? "OVERDUE" : x.covered > 0 ? "PARTIAL" : days <= soonDays ? "DUE_SOON" : "UPCOMING" };
+    return { ...x, owed: roundInv(x.currency, x.remaining / rate), waiting: paidSoon.has(x.id), state: done ? "PAID" : days < 0 ? "OVERDUE" : x.covered > 0 ? "PARTIAL" : days <= soonDays ? "DUE_SOON" : "UPCOMING" };
   });
   const late = out.filter((x) => x.state === "OVERDUE" && !x.waiting);
   const sum = (xs: ArDue[]) => Math.round(xs.reduce((t, x) => t + x.remaining, 0));

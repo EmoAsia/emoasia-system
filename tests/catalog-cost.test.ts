@@ -25,6 +25,10 @@ describe("giá vốn danh mục theo từng đêm", () => {
     expect(catalogCostInfo([price({ validTo: "2027-04-30" })], "ROOM_NIGHT", "2027-04-30", { usdRate: 25_000, nights: 2 })?.oldYear).toBe(2027);
     expect(catalogCost([], "ROOM_NIGHT", "2027-04-30", { usdRate: 25_000, nights: 2 })).toBeUndefined();
   });
+  it("giá ghi rõ chưa gồm VAT thì nhắc; chưa ghi rõ thì không", () => {
+    const info = (vatIncluded?: boolean) => catalogCostInfo([price({ vatIncluded })], "ROOM_NIGHT", THU, { usdRate: 25_000 })?.noVat;
+    expect([info(false), info(true), info()]).toEqual([true, undefined, undefined]);
+  });
   it("giá USD đổi ra VND", () => {
     expect(catalogCost([price({ cost: 100, currency: "USD" })], "ROOM_NIGHT", THU, { usdRate: 25_500, nights: 2 })).toBe(2_550_000);
   });

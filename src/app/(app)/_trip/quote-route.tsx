@@ -15,6 +15,7 @@ import { saleLock } from "@/lib/domain/booking-state";
 import { canMessageCustomer, canEditSupplierRates, canManageCatalog, canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canManageTours, canViewBookingQuotes, canViewQuotes } from "@/lib/rbac";
 import { activeTourCount } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
+import { transportHolidayInfo } from "@/lib/data/transport";
 import { fmtDate } from "@/lib/domain/dates";
 import { bookingQuoteUrl, bookingUrl, leadQuoteUrl, leadUrl } from "@/lib/trip-nav";
 import { requireUser } from "@/lib/session";
@@ -163,6 +164,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
           canSaveAsTour={canManageTours(user) && canEdit}
           catalogEdit={editable ? { all: canManageCatalog(user), supplier: canEditSupplierRates(user) } : undefined}
           bookingCtx={bookingCtx}
+          transportHolidays={editable || q.status === "DRAFT" ? await transportHolidayInfo() : undefined}
           trip={tripNow(own, r, b)}
           opsServices={inBooking
             ? d.services.filter((x) => x.bookingId === b!.id).map((x) => ({ quoteLineId: x.quoteLineId, productId: x.productId, description: x.description, date: x.date, status: x.status, pendingAction: x.pendingAction }))
