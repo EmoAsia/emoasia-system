@@ -25,8 +25,9 @@ import { prepaidFunds } from "@/lib/data/funds";
 import { allBookingViews, computeView, db } from "@/lib/data/repo";
 import { insertRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
-import { receivables } from "@/lib/domain/cashflow";
+import { openReceivables } from "@/lib/domain/cashflow";
 import { overdueDues, salesFigures } from "@/lib/domain/dashboard";
+import { isHolding, isSale } from "@/lib/domain/booking-state";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import { opsCost } from "@/lib/domain/finance";
 import { guideAdvances, guideCover, guideSettle } from "@/lib/domain/finance/guide";
@@ -79,9 +80,10 @@ async function screens(id: string) {
   expect((await allBookingViews(D)).find((x) => x.booking.id === id)!.finance).toEqual(f);
 
   // Khách còn nợ: Dashboard sales · Dashboard kế toán · Tài chính, Công nợ · Tổng quan booking / Thu
-  const ar = receivables(f.dues, D);
-  near(ar.reduce((t, x) => t + x.amount, 0), f.receivable, "Công nợ khách ↔ booking");
-  near(salesFigures([v], [], D.slice(0, 7), D).receivable, f.receivable, "Dashboard ↔ booking");
+  // Đang giữ chỗ (khách chưa chốt): trang booking vẫn hiện số phải trả, các màn tổng hợp chưa tính là nợ
+  const ar = openReceivables([v], D), owed = isHolding(b) ? 0 : f.receivable;
+  near(ar.reduce((t, x) => t + x.amount, 0), owed, "Công nợ khách ↔ booking");
+  near(salesFigures([v], [], D.slice(0, 7), D).receivable, owed, "Dashboard ↔ booking");
   near(overdueDues([v]).amount, ar.filter((x) => x.daysOverdue > 0).reduce((t, x) => t + x.amount, 0), "Quá hạn Dashboard ↔ Công nợ");
   // Đã thu = tiền khách trong sổ thu chi = theo tỷ giá hợp đồng + chênh tỷ giá
   near(f.paid, sum(["CUSTOMER_IN"]) - sum(["CUSTOMER_REFUND"]), "Đã thu ↔ Sổ thu chi");
@@ -106,7 +108,7 @@ async function screens(id: string) {
     near(ov.profitEnding, tour.profit, "Tổng quan ↔ Lãi tour: lãi");
   }
   near(tour.profit, f.profit, "Lãi tour ↔ booking");
-  if (b.status !== "CANCELLED") near(v.commission.profit, v.commission.noCost ? 0 : f.profit, "Hoa hồng ↔ booking");
+  if (isSale(b)) near(v.commission.profit, v.commission.noCost ? 0 : f.profit, "Hoa hồng ↔ booking");
 
   // Tiền thật ra / vào quỹ = lãi + chênh tỷ giá + các khoản còn treo
   const held = guideAdvances(txns).reduce((t, g) => t + g.outstanding, 0);

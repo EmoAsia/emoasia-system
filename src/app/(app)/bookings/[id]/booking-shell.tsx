@@ -26,9 +26,10 @@ import { TripActivity } from "../../_trip/activity";
 import { bookingPanel } from "./booking-panel";
 import { EditBookingDialog, SendToOpsButton } from "./booking-actions";
 import { BookingMoreMenu, type CancelInfo } from "./booking-cancel";
+import { ConfirmHoldButton } from "./booking-hold";
 import { Pill, type PillTone } from "@/components/lean";
 import { OPS_STATUS_LABEL } from "@/lib/domain/labels";
-import { CANCEL_REASON_LABEL, DEPOSIT_STATE_LABEL, cancelPlan, depositState } from "@/lib/domain/booking-state";
+import { CANCEL_REASON_LABEL, DEPOSIT_STATE_LABEL, cancelPlan, depositState, holdLate, isHolding, saleLabel } from "@/lib/domain/booking-state";
 import { cancelMoney, inBookingCurrency } from "@/lib/domain/finance";
 import { isAwaitingConfirm } from "@/lib/domain/finance/txn";
 import { rowsOf } from "@/lib/data/core-cache";
@@ -72,7 +73,8 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
     .filter((u) => isSalesTeam(u) || u.id === b.salesId || u.id === b.supportSalesId)
     .map((u) => ({ id: u.id, name: isSalesTeam(u) ? u.name : `${u.name} (không còn trong team Sales)`, tag: u.codeTag, salesCode: u.salesCode }));
   // Gửi điều hành: nút ở đầu trang khi chưa gửi
-  const sendOk = step.kind === "send_to_ops" && editBk;
+  const sendOk = step.kind === "send_to_ops" && b.opsStatus === "NOT_SENT" && editBk;
+  const holding = isHolding(b);
   // Đang đi: ngày thứ mấy của chuyến
   const tripDay = today >= b.startDate && today <= b.endDate && b.status !== "CANCELLED" ? { n: diffDays(b.startDate, today) + 1, of: diffDays(b.startDate, b.endDate) + 1 } : undefined;
   const noteCount = d.internalNotes.filter((n) => n.bookingId === b.id).length + d.opsLogs.filter((l) => l.bookingId === b.id && l.manual).length;
@@ -81,12 +83,13 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
   const dep = depositState(f);
   const pill: { tone: PillTone; label: string } =
     b.status === "CANCELLED" ? { tone: "red", label: "Đã huỷ" }
+    : holding ? { tone: holdLate(b.holdUntil!, today) && dep !== "WAITING" ? "red" : "amber", label: `${saleLabel(b, dep, today)} · ${b.opsStatus === "NOT_SENT" ? "chưa gửi điều hành" : svc.total ? `${svc.booked}/${svc.total} dịch vụ xác nhận` : "đang điều"}` }
     : b.opsStatus === "COMPLETED" ? { tone: "green", label: "Hoàn tất tour" }
     : b.opsStatus === "NOT_SENT" ? { tone: dep === "PAID" ? "gray" : "amber", label: dep === "PAID" ? "Chưa gửi điều hành" : `${DEPOSIT_STATE_LABEL[dep]} · chưa gửi điều hành` }
     : tripDay ? { tone: "blue", label: `Đang đi · ngày ${tripDay.n}/${tripDay.of}` }
     : f.ended ? { tone: "amber", label: "Đã kết thúc · chưa hoàn tất" }
     : { tone: svc.ok ? "green" : "amber", label: svc.outside ? `Đang điều · ${svc.outside} dịch vụ ngoài ngày tour` : svc.total ? `Đang điều · ${svc.booked}/${svc.total} xác nhận` : OPS_STATUS_LABEL.IN_PROGRESS };
-  const pillTitle = `${DEPOSIT_STATE_LABEL[dep]} · Điều hành: ${OPS_STATUS_LABEL[b.opsStatus]}`;
+  const pillTitle = `${saleLabel(b, dep, today)} · Điều hành: ${OPS_STATUS_LABEL[b.opsStatus]}`;
 
   const panel = await bookingPanel({ user, b, r, paid: f.paid, awaiting: f.awaiting, noteCount, today });
 
@@ -106,6 +109,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
             <>
               <PanelSheetButton count={noteCount} />
               {editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} priceLocked={!canEditBookingPrice(user, b)} canReassign={canReassignBookingSales(user) && b.opsStatus !== "COMPLETED" && !b.commissionSnapshot} usdRate={d.settings.usdRate} quotesHref={quotesEnabled(d.settings) && canEditBookingQuotes(user, b) ? bookingUrl(b, "quotes") : undefined} />}
+              {holding && editBk && <ConfirmHoldButton id={b.id} today={today} sent={b.opsStatus !== "NOT_SENT"} variant={sendOk ? "outline" : undefined} />}
               {sendOk && <SendToOpsButton id={b.id} opsTeam={d.users.filter(isOpsTeam).map((u) => ({ id: u.id, name: u.name }))} defaultOwnerId={b.opsOwnerId} checks={handoffChecks(d, b, f)} />}
               {canMessage && templates.length > 0 && (
                 <SendMessageDialog
@@ -117,7 +121,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
                   target={{ bookingId: b.id }}
                 />
               )}
-              {editBk && b.opsStatus !== "COMPLETED" && <BookingMoreMenu c={cancelInfo(d, b)} />}
+              {editBk && b.opsStatus !== "COMPLETED" && <BookingMoreMenu c={cancelInfo(d, b, today)} />}
             </>
           }
           badges={
@@ -138,7 +142,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
 }
 
 /** Số liệu cho hộp thoại Huỷ / Khôi phục (hậu quả báo trước khi bấm) */
-function cancelInfo(d: CoreDB, b: Booking): CancelInfo {
+function cancelInfo(d: CoreDB, b: Booking, today: string): CancelInfo {
   const services = rowsOf(d.services, "bookingId", b.id);
   const paidFor = new Set(services.filter((s) => rowsOf(d.supplierPayments, "opsServiceId", s.id).length).map((s) => s.id));
   const plan = cancelPlan(services, b.opsStatus !== "NOT_SENT", (id) => paidFor.has(id));
@@ -149,6 +153,7 @@ function cancelInfo(d: CoreDB, b: Booking): CancelInfo {
     received: cancelMoney(b, rowsOf(d.payments, "bookingId", b.id)).paid + waiting,
     ask: plan.ask.length, drop: plan.drop.length, rebook: services.filter((s) => s.status === "CANCELLED" && cancelledWithSupplier.has(s.id)).length,
     reason: b.cancelReason, note: b.cancelNote, fee: b.cancelFee,
+    hold: isHolding(b) ? { until: b.holdUntil!, start: b.startDate, today, request: !!b.requestId } : undefined,
   };
 }
 

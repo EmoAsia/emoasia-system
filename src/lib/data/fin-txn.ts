@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { FinTxn } from "../domain/finance/types";
 import { fmtDate } from "../domain/dates";
+import { closeHold, reopenHold } from "./booking-hold";
 import { insertRow, nullify, updateRow } from "./rows";
 import { DEFAULT_USD_RATE } from "../domain/finance/types";
 import { PayError } from "./pay-guard";
@@ -65,6 +66,7 @@ export async function recordTxn(q: Query, t: TxnInput): Promise<string> {
   if (!t.fxRate && (t.currency ?? "VND") === "VND" && accs.some((a) => a.currency === "USD")) t = { ...t, fxRate: await usdRateNow(q) };
   for (const a of accs) if (a.supplier_id) await assertPrepaid(q, t, a.id, a.supplier_id);
   await insertRow(q, "fin_txn", { ...t, id, currency: t.currency ?? "VND", amount: Math.round(t.amount * 100) / 100 });
+  if (t.kind === "CUSTOMER_IN" && !t.needsConfirm && t.bookingId) await closeHold(q, t.bookingId, { userId: t.createdById, date: t.date, paid: true });
   return id;
 }
 
@@ -156,5 +158,6 @@ export async function voidTxns(q: Query, ids: string[], userId: string, reason?:
     const { name, balance } = await prepaidBalance(q, a.id);
     if (balance < -0.5) throw new PayError(`${name}: tiền này đã dùng để trả NCC — huỷ khoản trả trước`);
   }
+  for (const id of uniq(live.filter((x) => x.kind === "CUSTOMER_IN").map((x) => x.booking_id))) await reopenHold(q, id, userId);
   return r.length;
 }

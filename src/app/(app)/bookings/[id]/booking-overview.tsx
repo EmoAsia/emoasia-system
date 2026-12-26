@@ -1,3 +1,4 @@
+import { holdText } from "@/lib/domain/booking-state";
 import { Contact } from "@/components/contact";
 import Link from "next/link";
 import { ArrowRight, Banknote, Calculator, FileText, Folder, Map as MapIcon, Receipt } from "lucide-react";
@@ -175,7 +176,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
               ...(b.dietary ? [["Ăn uống", b.dietary] as Row] : []),
               ...(b.otherNotes ? [["Lưu ý", <span key="n" className="text-amber-700">{b.otherNotes}</span>] as Row] : []),
               ...(b.note ? [["Ghi chú", <span key="bn" className="whitespace-pre-line">{b.note}</span>] as Row] : []),
-              ["Ngày chốt", fmtDate(b.closedAt)],
+              ["Ngày chốt", b.holdUntil ? `Chưa chốt · ${holdText(b.holdUntil, today).toLowerCase()}` : fmtDate(b.closedAt)],
             ]} />
           </Section>
         </div>

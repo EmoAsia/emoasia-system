@@ -15,7 +15,7 @@ import { OpsStatusBadge, ToneBadge } from "@/components/status-badge";
 import type { CommissionState } from "@/lib/domain/commission";
 import { diffDays, fmtDate, fmtMonth } from "@/lib/domain/dates";
 import type { MarginFlag } from "@/lib/domain/finance";
-import { DEPOSIT_STATES, DEPOSIT_STATE_LABEL, type DepositState } from "@/lib/domain/booking-state";
+import { DEPOSIT_STATES, DEPOSIT_STATE_LABEL, holdLate, isHolding, isSale, saleLabel, type DepositState } from "@/lib/domain/booking-state";
 import { BOOKING_STATUS_LABEL, OPS_STATUS_LABEL } from "@/lib/domain/labels";
 import { OPS_STATUSES, type BookingCurrency, type BookingStatus, type OpsStatus } from "@/lib/domain/types";
 import { money, moneyShort, pct } from "@/lib/format";
@@ -34,7 +34,10 @@ export interface BookingRow {
   salesName: string;
   supportSalesId: string;
   supportName: string;
+  /** "" khi đang giữ chỗ (chưa chốt) */
   closedAt: string;
+  /** Hạn giữ chỗ, "" = booking đã chốt */
+  holdUntil: string;
   startDate: string;
   endDate: string;
   pax: number;
@@ -89,8 +92,8 @@ export interface BookingRow {
   commission: number | null;
 }
 
-/** Dòng Tổng không cộng booking huỷ (giá bán đó không còn thu), trừ khi đang xem riêng tab Huỷ */
-const counted = (rows: BookingRow[]) => (rows.some(live) ? rows.filter(live) : rows);
+/** Dòng Tổng không cộng booking huỷ (giá bán đó không còn thu) và booking giữ chỗ (chưa bán), trừ khi chỉ đang xem các booking đó */
+const counted = (rows: BookingRow[]) => (rows.some(isSale) ? rows.filter(isSale) : rows.some(live) ? rows.filter(live) : rows);
 const total = (rows: BookingRow[], k: keyof BookingRow) => counted(rows).reduce((t, r) => t + (Number(r[k]) || 0), 0);
 const sum = (k: keyof BookingRow) => (rows: BookingRow[]) => money(total(rows, k));
 
@@ -127,14 +130,15 @@ function inTab(r: BookingRow, tab: TabId, today: string): boolean {
 const live = (r: BookingRow) => r.status !== "CANCELLED";
 function quickFilters(today: string, meId: string): QuickFilter<BookingRow>[] {
   return [
-    { key: "deposit", label: "Chưa cọc", test: (r) => live(r) && r.depositState === "NONE" && r.opsStatus !== "COMPLETED" },
+    { key: "hold", label: "Giữ chỗ", test: isHolding },
+    { key: "deposit", label: "Chưa cọc", test: (r) => isSale(r) && r.depositState === "NONE" && r.opsStatus !== "COMPLETED" },
     { key: "overdue", label: "Quá hạn thu", test: (r) => live(r) && r.overdue > 0 },
     { key: "cutoff", label: "Quá cut-off", test: (r) => live(r) && !!r.cutOffDate && r.cutOffDate < today && r.opsStatus !== "COMPLETED" },
     { key: "noops", label: "Chưa giao điều hành", test: (r) => opsGroup.unassigned(r, today) },
     { key: "mine", label: "Của tôi", test: (r) => r.salesId === meId || r.opsOwnerId === meId },
     // Link từ Dashboard / Tổng quan (?quick=receivable) — không có chip riêng
-    { key: "receivable", label: "Còn phải thu", test: (r) => r.receivable > 0 },
-    { key: "live", label: "Không tính huỷ", test: live },
+    { key: "receivable", label: "Còn phải thu", test: (r) => isSale(r) && r.receivable > 0 },
+    { key: "live", label: "Đã chốt, không tính huỷ", test: isSale },
     { key: "soon", label: "Đến trong 7 ngày", test: (r) => opsGroup.soon(r, today) },
     { key: "running", label: "Đang đi", test: (r) => opsGroup.running(r, today) },
     { key: "cutoffsvc", label: "Quá cut-off, còn DV chưa xác nhận", test: (r) => opsGroup.cutoffLate(r, r.servicesPending, today) },
@@ -155,6 +159,8 @@ function todoItems({ rows, today, showFinance, meId, cancelled }: { rows: Bookin
     out.push({ key, label, count: q[key].length, tone, hint });
   };
   if (!cancelled) {
+    const late = q.hold.filter((r) => holdLate(r.holdUntil, today)).length;
+    chip("hold", "Giữ chỗ", late ? "bad" : "warn", late ? `${late} quá hạn` : undefined);
     chip("deposit", "Chưa cọc", "warn", nextDeposit ? `gần nhất đến ${ddmm(nextDeposit)}` : undefined);
     if (showFinance) chip("overdue", "Quá hạn thu", "bad", moneyShort(total(q.overdue, "overdue")));
     chip("cutoff", "Quá cut-off", "bad", cutoffPending ? `${cutoffPending} DV chưa xác nhận` : undefined);
@@ -168,6 +174,7 @@ function todoItems({ rows, today, showFinance, meId, cancelled }: { rows: Bookin
 function stage(r: BookingRow, today: string): { label: string; tone: PillTone; rank: number } {
   const col = bookingColumn(r, today);
   if (!col) return { label: "Đã huỷ", tone: "gray", rank: 9 };
+  if (col === "HOLD") return { label: saleLabel(r, r.depositState, today), tone: holdLate(r.holdUntil, today) && r.depositState !== "WAITING" ? "red" : "amber", rank: 1 };
   if (col === "COMPLETED") return { label: "Hoàn tất", tone: "green", rank: 8 };
   if (col === "ENDED") return { label: "Chưa hoàn tất", tone: "amber", rank: 7 };
   if (col === "TRAVELING") return { label: "Đang đi", tone: "violet", rank: 6 };
@@ -230,6 +237,8 @@ function DepositCell({ r, today }: { r: BookingRow; today: string }) {
   }
   if (r.status === "CANCELLED" || r.depositState === "PAID") return <div className="text-right text-muted-foreground">—</div>;
   if (r.depositState === "WAITING") return <div className="text-right text-xs whitespace-nowrap text-amber-700">{r.awaiting > 0 && <div className="text-sm tabular-nums">{money(r.awaiting)}</div>}chờ xác nhận</div>;
+  // Đang giữ chỗ: hạn đã ở nhãn tình trạng
+  if (r.holdUntil) return <div className="text-right text-muted-foreground">—</div>;
   const late = !!r.depositDue && r.depositDue < today;
   return (
     <div className="text-right whitespace-nowrap">
@@ -296,12 +305,12 @@ function BookingCard({ r, today, showFinance }: { r: BookingRow; today: string; 
   );
 }
 
-/** Trạng thái booking = tình trạng cọc, hoặc Đã huỷ */
-type StatusKey = DepositState | "CANCELLED";
-const STATUS_KEYS: StatusKey[] = [...DEPOSIT_STATES, "CANCELLED"];
-const STATUS_LABEL: Record<StatusKey, string> = { ...DEPOSIT_STATE_LABEL, CANCELLED: BOOKING_STATUS_LABEL.CANCELLED };
-const STATUS_TONE: Record<StatusKey, PillTone> = { NONE: "amber", WAITING: "amber", PAID: "blue", CANCELLED: "gray" };
-const statusKey = (r: BookingRow): StatusKey => (r.status === "CANCELLED" ? "CANCELLED" : r.depositState);
+/** Trạng thái booking = Giữ chỗ, tình trạng cọc, hoặc Đã huỷ */
+type StatusKey = DepositState | "HOLD" | "CANCELLED";
+const STATUS_KEYS: StatusKey[] = ["HOLD", ...DEPOSIT_STATES, "CANCELLED"];
+const STATUS_LABEL: Record<StatusKey, string> = { ...DEPOSIT_STATE_LABEL, HOLD: "Giữ chỗ", CANCELLED: BOOKING_STATUS_LABEL.CANCELLED };
+const STATUS_TONE: Record<StatusKey, PillTone> = { HOLD: "amber", NONE: "amber", WAITING: "amber", PAID: "blue", CANCELLED: "gray" };
+const statusKey = (r: BookingRow): StatusKey => (r.status === "CANCELLED" ? "CANCELLED" : r.holdUntil ? "HOLD" : r.depositState);
 
 type GroupKey = "time" | "sales" | "none";
 const GROUP_KEYS: GroupKey[] = ["time", "sales", "none"];
@@ -439,7 +448,7 @@ export function BookingsTable({
         ) : <span className="text-muted-foreground">—</span>,
     },
     // ── Ẩn mặc định ──
-    { accessorKey: "closedAt", header: "Ngày chốt", filterFn: monthFilter, meta: { label: "Ngày chốt" }, cell: ({ getValue }) => fmtDate(getValue() as string) },
+    { accessorKey: "closedAt", header: "Ngày chốt", filterFn: monthFilter, meta: { label: "Ngày chốt" }, cell: ({ getValue }) => fmtDate(getValue() as string) || <span className="text-muted-foreground">—</span> },
     { accessorKey: "nationality", header: "Quốc tịch", meta: { label: "Quốc tịch" } },
     {
       id: "stage",

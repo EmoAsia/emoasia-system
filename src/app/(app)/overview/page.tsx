@@ -1,3 +1,4 @@
+import { isSale } from "@/lib/domain/booking-state";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
@@ -271,7 +272,7 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
   const finOn = financeEnabled(d.settings);
   const prev = prevPeriod(month, today);
   const views = (await allBookingViews(today)).filter((v) => canSeeBooking(user, v.booking));
-  const active = views.filter((v) => v.booking.status !== "CANCELLED");
+  const active = views.filter((v) => isSale(v.booking));
   const cur = monthFigures(views, month, today);
   // Tour về trong tháng: tháng này đã gồm cả tour sắp về nên so trọn tháng trước
   const last = monthFigures(views, shiftMonth(month, -1), today), lastLabel = `T${Number(shiftMonth(month, -1).slice(5))}`;

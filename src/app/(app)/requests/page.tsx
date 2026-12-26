@@ -1,3 +1,4 @@
+import { holdLate, holdText, isHolding } from "@/lib/domain/booking-state";
 import { quotesEnabled } from "@/lib/features";
 import { tourOptions } from "@/lib/data/tours";
 import { notFound } from "next/navigation";
@@ -93,6 +94,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
       bookingNo: b?.bookingNo ?? "",
       bookingCode: b?.code ?? "",
       bookingCancelled: b?.status === "CANCELLED",
+      holdUntil: b && isHolding(b) ? b.holdUntil! : "",
       canFollowUp: !["WON", "LOST"].includes(r.status) && canEditRequest(user, r),
       canAssign: !r.bookingId && can(user, "request.assign") && canEditRequest(user, r),
       noReplyStreak: noReplyStreak(fus),
@@ -166,7 +168,10 @@ async function BoardView({ user, rows, today, s, salesOptions }: { user: User; r
       who: showSales ? r.salesName : undefined,
       whoMissing: !r.salesId,
       quote,
-      flags: act?.tone ? [{ icon: "fu", text: `${act.label} · ${act.due}`, tone: act.tone }] : [],
+      flags: [
+        ...(r.holdUntil ? [{ icon: "warn" as const, text: holdText(r.holdUntil, today), tone: holdLate(r.holdUntil, today) ? "red" as const : "amber" as const }] : []),
+        ...(act?.tone && !r.holdUntil ? [{ icon: "fu" as const, text: `${act.label} · ${act.due}`, tone: act.tone }] : []),
+      ],
       // canFollowUp = còn mở + người xem sửa được request
       drag: r.canFollowUp && !r.bookingId && user.role !== "MARKETING" ? { status: r.status } : undefined,
     };

@@ -1,6 +1,6 @@
 "use server";
 
-import { SALE_FIELDS, closedAtError, fxDriftText, saleLock } from "@/lib/domain/booking-state";
+import { SALE_FIELDS, closedAtError, fxDriftText, isHolding, saleLock } from "@/lib/domain/booking-state";
 import { codeEq } from "@/lib/domain/code";
 import { stripThousands } from "@/lib/domain/money-text";
 import { notifyUnverifiedPay, unverifiedBankSuppliers } from "@/lib/data/supplier-pay-guard";
@@ -29,7 +29,7 @@ import { assertPayable, guardedServiceUpdate, lockServices, PayError, servicePai
 import { sql } from "@/lib/data/sql";
 import { conflictNotice } from "@/lib/data/customers";
 import { tripProfilePatch } from "@/lib/domain/customer";
-import { addDays, diffDays, todayISO } from "@/lib/domain/dates";
+import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { BOOKING_CURRENCIES } from "@/lib/domain/types";
 import { canCompleteOps } from "@/lib/domain/finance";
 import {
@@ -229,7 +229,9 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
     if (!now || now.status !== b.status || now.opsStatus !== b.opsStatus || EDIT_KEYS.some((k) => !sameVal(editOf(now)[k], cur[k]))) throw new PayError("Booking vừa được người khác sửa — đóng và mở lại form");
     impact = await applyTripChange(tq, b, v, { shift, cat: d });
     await updateRow(tq, "booking", b.id, patch);
-    if (b.requestId && Object.keys(contact).length) await updateRow(tq, "request", b.requestId, contact);
+    // Giữ chỗ: request còn đang theo nên chuyển sales thì request đi cùng
+    const req = { ...contact, ...(isHolding(now) && mainId !== b.salesId ? { salesId: mainId } : {}) };
+    if (b.requestId && Object.keys(req).length) await updateRow(tq, "request", b.requestId, req);
     if (cus && Object.keys(cusPatch).length) await updateRow(tq, "customer", cus.id, cusPatch);
     if (mainId !== b.salesId) {
       await sendNotice(tq, b, user.id, [mainId], `${user.name} chuyển booking ${v.code} (${v.customerName}) cho bạn phụ trách`, "BOOKING_CHANGED");
@@ -275,11 +277,11 @@ export async function sendToOps(id: string, ownerId: string): Promise<FormState>
     await updateRow(t, "booking", b.id, { opsStatus: "IN_PROGRESS", sentToOpsAt: todayISO(), opsOwnerId: owner.id });
     // D24: Booking form v1 — điều hành làm theo bản đã gửi
     await sendFormVersion(t, b.id, user.id, fill);
-    await insertRow(t, "ops_log", { bookingId: b.id, date: todayISO(), content: `Sales gửi điều hành (${user.name}) · phụ trách: ${owner.name}`, byId: user.id });
+    await insertRow(t, "ops_log", { bookingId: b.id, date: todayISO(), content: `Sales gửi điều hành (${user.name}) · phụ trách: ${owner.name}${isHolding(b) ? ` · giữ chỗ tới ${fmtDate(b.holdUntil)}` : ""}`, byId: user.id });
     if (owner.id !== user.id) {
       await insertRow(t, "notification", {
         userId: owner.id, actorId: user.id, kind: "OPS_ASSIGNED", bookingId: b.id, requestId: b.requestId,
-        text: `Booking mới gửi điều hành: ${b.code} — ${b.customerName}, đến ${b.startDate.split("-").reverse().join("/")} (từ ${user.name})`,
+        text: `Booking mới gửi điều hành: ${b.code} — ${b.customerName}, đến ${b.startDate.split("-").reverse().join("/")}${isHolding(b) ? `, giữ chỗ tới ${fmtDate(b.holdUntil)}` : ""} (từ ${user.name})`,
       });
     }
   });
@@ -931,7 +933,7 @@ export async function completeOps(bookingId: string, opts: { /** Đã xem các d
   if (!b || !canOperateBooking(user, b)) return { error: "Chỉ điều hành phụ trách / Ops Manager / Quản lý được hoàn tất tour" };
   if (b.opsStatus !== "IN_PROGRESS") return { error: b.opsStatus === "COMPLETED" ? "Tour đã hoàn tất" : "Booking chưa gửi điều hành" };
   const d = await db();
-  const check = canCompleteOps(d.services.filter((s) => s.bookingId === b.id), b.status === "CANCELLED");
+  const check = canCompleteOps(d.services.filter((s) => s.bookingId === b.id), b);
   if (!check.ok) return { error: check.reason };
   if (check.zero.length && !opts.zeroOk) return { error: `Chưa có giá: ${check.zero.join(", ")}. Nhập giá, hoặc xác nhận các dòng này miễn phí / đã gồm` };
   const v = computeView(d, { ...b, opsStatus: "COMPLETED" });

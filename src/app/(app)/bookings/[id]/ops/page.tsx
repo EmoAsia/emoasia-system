@@ -136,7 +136,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const program = d.documents.filter((x) => x.bookingId === b.id && x.kind === "PROGRAM").at(-1);
   const ops = canOperateBooking(user, b);
   const editable = ops && b.opsStatus === "IN_PROGRESS";
-  const check = canCompleteOps(services, b.status === "CANCELLED");
+  const check = canCompleteOps(services, b);
   const pr = await payRequestsData();
   const requested = requestedByService(pr.requests, pr.lines);
   const requestedTotal = services.reduce((t, s) => t + (requested.get(s.id) ?? 0), 0);

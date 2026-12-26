@@ -6,11 +6,25 @@
 
 | Hiện trên màn | Lấy từ | Code |
 |---|---|---|
+| Giữ chỗ · hạn dd/mm | `hold_until` có giá trị | `isHolding` — `src/lib/domain/booking-state.ts` |
 | Chưa cọc · Cọc chờ xác nhận · Đã cọc | tiền khách đã xác nhận (`paid`), khoản sales báo chưa xác nhận (`awaiting`, bỏ khoản "Chưa thấy tiền") | `depositState` — `src/lib/domain/booking-state.ts` |
 | Chưa gửi điều hành · Đang điều · Hoàn tất | `ops_status` | `bookingColumn` — `booking-list.ts` |
 | Đang đi · Đã về | ngày đến / ngày về | `bookingColumn` |
 
 Huỷ khoản cọc duy nhất thì booking tự về Chưa cọc; khách trả đủ một lần cũng là Đã cọc. Khoản chờ xác nhận không bị báo Quá hạn thu.
+
+## Giữ chỗ (db/0187)
+
+Điều hành thường phải giữ phòng / tàu trước khi khách cọc. Hộp thoại *Tạo booking* (từ request hoặc tạo tay) có ô tick **Giữ chỗ** (tắt sẵn): thay ô Ngày chốt bằng *Giữ chỗ tới ngày* (từ hôm nay, không sau ngày đến). Booking giữ chỗ vẫn gửi điều hành, đặt NCC, soạn invoice, gửi chương trình như thường, nhưng **chưa phải booking chốt**:
+
+- **Một hàm quyết định doanh số**: `isSale(b)` = không huỷ và không giữ chỗ. Doanh thu chốt, booking chốt, KPI, thưởng, hoa hồng, còn phải thu, công nợ, dòng tiền dự kiến, Lãi tour, khách cũ / khách mới, MCP `receivables` đều hỏi hàm này; chỗ mới tính doanh số cũng phải dùng, không so `status` trực tiếp. Đợt thanh toán của booking giữ chỗ không bao giờ là Quá hạn (`customerAr`).
+- **Request gốc** không thành Đã chốt: giữ trạng thái đang theo, hẹn follow-up = hạn giữ (đã hẹn sớm hơn thì giữ), hiện *Đang giữ chỗ* ở Requests. Không đóng được request khi booking còn giữ.
+- **Hết giữ chỗ** (`closeHold`, `src/lib/data/booking-hold.ts`): có tiền khách đã xác nhận (gọi trong `recordTxn` và bước Kế toán xác nhận; ngày chốt = ngày tiền về), hoặc bấm **Chốt** ở đầu trang booking (ngày chốt = hôm đó). Request thành Đã chốt, điều hành được báo. Khoản sales mới báo chưa làm hết giữ chỗ.
+- **Gia hạn**: menu ⋯. Hẹn của request và hạn cọc trên invoice nháp dời theo (`moveHold`). Dời ngày đến sớm hơn hạn giữ thì hạn giữ lùi về ngày đến (`capHold`, trong `applyTripChange` nên sửa booking, dời tour, import đều đúng).
+- **Huỷ khoản tiền đã làm booking tự chốt** (ghi nhầm booking) mà không còn khoản nào đã xác nhận: booking trở lại giữ chỗ với hạn cũ, request đang theo lại, sales và điều hành được báo (`reopenHold`, gọi trong `voidTxns`). Sales đã bấm Chốt, đã đến ngày hoặc tour đã hoàn tất thì giữ nguyên.
+- **Sắp / quá hạn**: *Giữ chỗ* trong Khách cần liên hệ của sales (trước 3 ngày), *Nhả chỗ* trong Việc cần làm của điều hành (từ ngày quá hạn, khi còn dịch vụ đang giữ / đặt). Khách đã báo trả, chờ Kế toán thì thôi nhắc. App không tự huỷ.
+- **Huỷ** dùng luồng huỷ bên dưới; request trở lại đang mở, hẹn hôm nay, đóng hay theo tiếp do sales. Khôi phục thì trở lại giữ chỗ (tiền đã xác nhận trong lúc huỷ thì thành booking chốt).
+- Chưa chốt thì không Hoàn tất tour được. Bookings: lọc *Giữ chỗ* ở Cần xử lý hoặc bộ lọc Booking; Board có cột Giữ chỗ.
 
 ## Huỷ booking
 

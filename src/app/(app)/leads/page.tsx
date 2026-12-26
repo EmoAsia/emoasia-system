@@ -1,3 +1,4 @@
+import { HOLD_REQUEST_LABEL, isHolding } from "@/lib/domain/booking-state";
 import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { PageHeader } from "@/components/page-header";
@@ -163,7 +164,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
               id: linked.id,
               code: linked.code ?? "",
               name: linked.customerName,
-              status: linkedBooking ? (linkedBooking.status === "CANCELLED" ? "Booking đã huỷ" : linkedBooking.endDate < todayISO() ? "Đã đi" : "Đã chốt booking") : REQUEST_STATUS_LABEL[linked.status],
+              status: linkedBooking ? (linkedBooking.status === "CANCELLED" ? "Booking đã huỷ" : isHolding(linkedBooking) ? HOLD_REQUEST_LABEL : linkedBooking.endDate < todayISO() ? "Đã đi" : "Đã chốt booking") : REQUEST_STATUS_LABEL[linked.status],
               salesName,
               lost: linked.status === "LOST",
             }

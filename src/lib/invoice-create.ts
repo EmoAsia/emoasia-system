@@ -2,7 +2,7 @@ import "server-only";
 import { todayISO } from "./domain/dates";
 import { defaultInstallments, defaultInvoiceLines, nextInvoiceNumber, type InvoiceCurrency, type InvoiceLine, type InvoiceSplit } from "./domain/invoice";
 import { guestSplit, singleGuestsOf, toUsd, type Quote } from "./domain/quote";
-import type { Booking, Settings } from "./domain/types";
+import type { Booking, ISODate, Settings } from "./domain/types";
 import { insertRow } from "./data/rows";
 import type { Query } from "./data/sql";
 
@@ -29,7 +29,7 @@ export async function insertDefaultInvoice(
   q: Query,
   b: Pick<Booking, "id" | "startDate" | "endDate" | "adults" | "children" | "landTourVN" | "landTourIntl" | "airfare" | "currency" | "fxRate"> & { bookingNo?: string },
   settings: Pick<Settings, "usdRate" | "depositPercent"> & { split?: InvoiceSplit },
-  opts: { existingNos: string[]; userId?: string; currency?: InvoiceCurrency; title?: string; extra?: ExtraInvoice },
+  opts: { existingNos: string[]; userId?: string; currency?: InvoiceCurrency; title?: string; extra?: ExtraInvoice; /** Hạn cọc khi giữ chỗ = hạn giữ */ depositDue?: ISODate },
 ): Promise<{ id: string; invoiceNo: string }> {
   const issued = todayISO();
   const currency = opts.currency ?? b.currency ?? "VND";
@@ -49,7 +49,7 @@ export async function insertDefaultInvoice(
     lines: JSON.stringify(opts.extra ? extraLines(opts.extra) : defaultInvoiceLines(b, fxRate, currency, settings.split)),
     depositLandPct: settings.depositPercent ?? 30,
     depositOtherPct: 100,
-    installments: JSON.stringify(defaultInstallments(issued, b.startDate)),
+    installments: JSON.stringify(defaultInstallments(issued, b.startDate).map((x) => (opts.depositDue && x.part === "DEPOSIT" ? { ...x, dueDate: opts.depositDue } : x))),
     createdById: opts.userId,
   });
   return { id, invoiceNo };

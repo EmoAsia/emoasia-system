@@ -9,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { allBookingViews } from "@/lib/data/repo";
 import { guideCover } from "@/lib/domain/finance/guide";
 import { isOutstanding, supplierLines } from "@/lib/domain/supplier-ledger";
-import { cashflowWeeks, receivables, type Receivable } from "@/lib/domain/cashflow";
+import { cashflowWeeks, openReceivables, type Receivable } from "@/lib/domain/cashflow";
 import { diffDays, fmtDate } from "@/lib/domain/dates";
 import { cashOnHand } from "@/lib/domain/finance/txn";
 import { moneyShort } from "@/lib/format";
@@ -28,7 +28,7 @@ export default async function FinancePage() {
   const byId = new Map(d.bookings.map((b) => [b.id, b]));
 
   // Phải thu
-  const ar: Receivable[] = views.flatMap((v) => receivables(v.finance.dues, today));
+  const ar: Receivable[] = openReceivables(views, today);
   const { rows: arRows, byBucket, total: arTotal } = arRowsOf(ar);
   const holding = views.reduce((t, v) => t + (v.booking.status !== "CANCELLED" ? Math.max(0, v.finance.holding) : 0), 0);
 

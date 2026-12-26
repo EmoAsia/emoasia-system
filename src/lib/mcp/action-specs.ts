@@ -81,6 +81,7 @@ const CONVERT_FIELDS = [
   req("code", "mã booking (≥ 5 ký tự)"), req("customerName"), req("startDate", DATE), req("endDate", DATE), req("closedAt", `ngày chốt ${DATE}`),
   req("adults", "từ 10 tuổi"), f("children", "4–9 tuổi"), f("infants", "em bé dưới 4 tuổi, không tính vào số khách"), f("currency", "tiền tệ giá bán: USD | VND (bỏ trống = VND)", { auto: true }), f("fxRate", "tỷ giá VND / 1 USD khi currency = USD (bỏ trống = theo Thông số)"), f("landTourVN", "giá land tour VN (theo currency); 3 ô giá phải có ít nhất một ô > 0"), f("landTourIntl", "giá tour nước ngoài (theo currency)"), f("airfare", "vé máy bay (theo currency)"),
   f("supportSalesId", "id sales hỗ trợ"), f("nationality"), f("quoteId", "id báo giá khách chốt"),
+  f("holdUntil", `chỉ giữ chỗ tới ngày ${DATE} (không sau ngày đến): chưa tính doanh số; trống = chốt luôn`),
 ];
 const BOOKING_FIELDS = [
   req("code"), req("customerName"), f("phone"), f("email"), f("nationality"), req("startDate", DATE), req("endDate", DATE), req("closedAt", DATE),
@@ -171,6 +172,8 @@ export const ACTION_SPECS = {
   link_request_booking: { group: "Request", desc: "Nối request với booking có sẵn.", args: [requestId, bookingId] },
 
   // ---- Booking
+  confirm_booking_hold: { group: "Booking", desc: "Chốt booking đang giữ chỗ (khách đồng ý, chưa cọc): ngày chốt = hôm nay, tính doanh số.", args: [bookingId] },
+  extend_booking_hold: { group: "Booking", desc: "Đổi hạn giữ chỗ của booking.", args: [bookingId], fields: [req("holdUntil", DATE)] },
   update_booking: {
     group: "Booking", desc: "Sửa thông tin booking (như form Sửa booking). Đổi ngày đến + ngày về: dịch vụ, Booking form, chương trình, phân công dời theo, dịch vụ đã đặt về Chưa đặt; chỉ đổi ngày đến thì giữ ngày dịch vụ (shift = 1 để dời).", args: [bookingId], fields: [...BOOKING_FIELDS, f("shift", "đổi ngày đến: 1 = dời dịch vụ theo, 0 = giữ ngày; bỏ trống = tự suy", { values: ["1", "0"], auto: true })],
     prefill: (d, a) => pick(byId(d.bookings, a.bookingId), names(BOOKING_FIELDS)),
