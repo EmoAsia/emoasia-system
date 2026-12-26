@@ -27,7 +27,8 @@ import { cn } from "@/lib/utils";
 export const metadata = { title: "Công nợ · Tài chính" };
 export const dynamic = "force-dynamic";
 
-export default async function DebtsPage() {
+export default async function DebtsPage({ searchParams }: { searchParams: Promise<{ all?: string }> }) {
+  const { all } = await searchParams;
   const { user, d, tabs, today } = await financePage("debts");
   const views = (await allBookingViews(today)).filter((v) => canSeeBooking(user, v.booking));
   const users = new Map(d.users.map((u) => [u.id, u]));
@@ -58,7 +59,7 @@ export default async function DebtsPage() {
 
         <section className="space-y-3">
           <h2 className="text-base font-semibold">Khách</h2>
-          <ArTable rows={ar.rows} byBucket={ar.byBucket} total={ar.total} users={users} bookings={bookings} />
+          <ArTable rows={ar.rows} byBucket={ar.byBucket} total={ar.total} users={users} bookings={bookings} moreHref={all ? undefined : "/finance/debts?all=1"} />
         </section>
 
         {owedBack.length > 0 && (

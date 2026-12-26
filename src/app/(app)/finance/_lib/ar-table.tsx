@@ -30,8 +30,12 @@ export function arRowsOf(ar: Receivable[]): { rows: ArRow[]; byBucket: Map<Aging
   return { rows, byBucket, total: ar.reduce((t, x) => t + x.amount, 0) };
 }
 
+/** Vài năm dữ liệu là vài trăm dòng: hiện trước phần cần đòi */
+const AR_SHOWN = 50;
+
 /** Bảng công nợ phải thu (tuổi nợ theo booking) */
-export function ArTable({ rows, byBucket, total, users, bookings }: { rows: ArRow[]; byBucket: Map<AgingBucket, number>; total: number; users: Map<string, User>; bookings: Map<string, Booking> }) {
+export function ArTable({ rows, byBucket, total, users, bookings, moreHref }: { /** Có thì chỉ hiện các booking quá hạn lâu nhất, phần còn lại mở bằng link này */ moreHref?: string; rows: ArRow[]; byBucket: Map<AgingBucket, number>; total: number; users: Map<string, User>; bookings: Map<string, Booking> }) {
+  const shown = moreHref ? rows.slice(0, AR_SHOWN) : rows, rest = rows.slice(shown.length);
   return (
     <>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
@@ -56,7 +60,7 @@ export function ArTable({ rows, byBucket, total, users, bookings }: { rows: ArRo
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {rows.map((r) => {
+                    {shown.map((r) => {
                       const b = bookings.get(r.id)!;
                       const worst = r.xs.find((x) => x.daysOverdue === r.worst)!;
                       return (
@@ -78,6 +82,7 @@ export function ArTable({ rows, byBucket, total, users, bookings }: { rows: ArRo
                         </TableRow>
                       );
                     })}
+                    {rest.length > 0 && <TableRow><TableCell colSpan={5} className="pl-4"><Link href={moreHref!} scroll={false} className="font-medium text-primary hover:underline">Xem thêm {rest.length} booking</Link> <span className="text-muted-foreground tabular-nums">· {money(rest.reduce((t, r) => t + r.total, 0))}</span></TableCell></TableRow>}
                     {rows.length === 0 && <TableRow><TableCell colSpan={5} className="py-8 text-center text-muted-foreground">Không có công nợ</TableCell></TableRow>}
                   </TableBody>
                   <TableFooter>
