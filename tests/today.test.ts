@@ -2,6 +2,7 @@ import type { Flight } from "@/lib/domain/flights";
 import { describe, expect, it } from "vitest";
 import type { BookingFinance } from "@/lib/domain/finance";
 import { findMentions, mentionQuery, mentionedIds } from "@/lib/domain/mention";
+import type { Quote } from "@/lib/domain/quote";
 import type { Booking, Lead, User } from "@/lib/domain/types";
 import { dueLabel, todayTasks } from "@/lib/today";
 import { followUpAfterQuote } from "@/lib/domain/dates";
@@ -45,6 +46,15 @@ const fin = (p: Partial<BookingFinance>): BookingFinance => ({
 
 describe("việc hôm nay", () => {
   const today = "2026-11-30";
+  it("khách đã xác nhận chương trình: nhắc 1 lần (không lặp ở follow-up); request đã Không chốt thì thôi", () => {
+    const quote = (requestId: string) => ({ id: `q-${requestId}`, requestId, revision: 1, status: "ACCEPTED", customerConfirmedAt: "2026-11-30 09:00:00", customerConfirmName: "Vera" }) as Quote;
+    const tasks = todayTasks({
+      user: user({}), today, bookings: [], finance: new Map(), paymentDues: [],
+      requests: [lead({ id: "r1", salesId: "u", nextFollowUpAt: today }), lead({ id: "r2", salesId: "u", status: "LOST" })],
+      quotes: [quote("r1"), quote("r2")],
+    });
+    expect(tasks.map((t) => t.key)).toEqual(["conf-q-r1"]);
+  });
   it("sales: follow-up đến hạn, request mới, cọc quá hạn, chưa gửi điều hành", () => {
     const me = user({});
     const tasks = todayTasks({

@@ -13,7 +13,8 @@ import type { Query } from "./sql";
 
 /** Ai làm + mã lô; `detail` thêm vào nhật ký (đăng nhập thay…) */
 export interface StateLog {
-  userId: ID;
+  /** Trống = khách tự bấm trên link công khai */
+  userId?: ID;
   batch?: string;
   detail?: Record<string, unknown>;
 }

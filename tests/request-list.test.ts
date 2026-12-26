@@ -41,6 +41,7 @@ describe("việc tiếp", () => {
   });
   it("người không xem được báo giá: nhãn trung tính, không nói sai là chưa soạn", () => {
     expect(label({ quoteState: "HIDDEN" })).toBe("Báo giá");
+    expect(label({ status: "QUOTED", quoteState: "ACCEPTED" })).toBe("Tạo booking");
     expect(label({ status: "QUOTED", quoteState: "HIDDEN" })).toBe("Follow-up lần 1");
   });
   it("trong nhóm: hạn trễ nhất trước, request mới theo ngày nhận", () => {

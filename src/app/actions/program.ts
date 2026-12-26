@@ -6,6 +6,8 @@ import { z } from "zod";
 import { db } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
+import { lockRequest, saveState } from "@/lib/data/request-state";
+import { stateAfter } from "@/lib/domain/request-list";
 import { todayISO } from "@/lib/domain/dates";
 import { isExpired, quoteValidUntil } from "@/lib/domain/program";
 import { notifyOps } from "@/lib/data/trip-notify";
@@ -58,6 +60,11 @@ export async function confirmProgram(input: { token: string; name: string; note?
     if (r && !r.bookingId) {
       await tx("UPDATE app.quote SET status = 'SENT' WHERE request_id = $1 AND booking_id IS NULL AND id <> $2 AND status = 'ACCEPTED'", [r.id, q.id]);
       await updateRow(tx, "quote", q.id, { status: "ACCEPTED" });
+      // Khách đồng ý → sales liên hệ nhận cọc ngay hôm nay; request đã Không chốt thì mở lại
+      const cur = await lockRequest(tx, r.id), today = todayISO();
+      const lost = cur?.state.status === "LOST";
+      if (cur && (lost || !cur.state.nextFollowUpAt || cur.state.nextFollowUpAt > today))
+        await saveState(tx, r.id, cur.state, stateAfter(cur.state, lost ? "FOLLOW_UP" : cur.state.status, { nextFollowUpAt: today }, today), lost ? "status" : "reschedule", {}, { auto: true });
     }
     await insertRow(tx, "audit_log", { entity: "request", entityId: q.requestId, action: "quote.confirmed", detail: { revision: q.revision, name: p.data.name, note: p.data.note } });
     if (r?.salesId) await insertRow(tx, "notification", { userId: r.salesId, kind: "QUOTE_CONFIRMED", requestId: q.requestId, quoteId: q.id });

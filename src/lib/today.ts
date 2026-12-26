@@ -125,7 +125,8 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
   const reqById = new Map(requests.map((r) => [r.id, r]));
   const bkById = new Map(bookings.map((b) => [b.id, b]));
 
-  // 0. Khách đã bấm xác nhận chương trình nhưng chưa chốt booking
+  // 0. Khách đã bấm xác nhận chương trình nhưng chưa chốt booking (không nhắc thêm lần nữa ở follow-up)
+  const confirmed = new Set<string>();
   for (const q of quotes) {
     if (!q.customerConfirmedAt || (q.bookingId ? q.status !== "SENT" : q.status !== "SENT" && q.status !== "ACCEPTED")) continue;
     // Chương trình của booking: khách xác nhận bản chưa phải revision chính → sales đặt làm revision chính
@@ -140,8 +141,9 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
       continue;
     }
     const r = requests.find((x) => x.id === q.requestId);
-    if (!r || r.bookingId || !canSeeRequest(user, r)) continue;
+    if (!r || r.bookingId || r.status === "LOST" || !canSeeRequest(user, r)) continue;
     if (isSales ? r.salesId !== user.id : !mgr) continue;
+    confirmed.add(r.id);
     tasks.push({
       key: `conf-${q.id}`, kind: "confirmed", urgency: 0, due: q.customerConfirmedAt.slice(0, 10), href: quoteHref(q),
       title: label(r.customerName, r.code), detail: `${q.customerConfirmName ?? "Khách"} đã xác nhận RV${q.revision} — liên hệ nhận cọc và chốt booking`,
@@ -164,7 +166,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
   // 2. Follow-up: sales → của mình đến hạn, hoặc đang làm dở mà chưa hẹn; quản lý → toàn đội, chỉ quá hạn
   if (isSales || mgr) {
     for (const r of requests) {
-      if (!isOpenRequest(r) || (!r.nextFollowUpAt && (r.status === "NEW" || !isSales)) || !canSeeRequest(user, r)) continue;
+      if (!isOpenRequest(r) || confirmed.has(r.id) || (!r.nextFollowUpAt && (r.status === "NEW" || !isSales)) || !canSeeRequest(user, r)) continue;
       if (isSales && r.salesId !== user.id) continue;
       const n = r.nextFollowUpAt ? days(r.nextFollowUpAt) : 0;
       if (isSales ? n > 0 : n >= 0) continue;
