@@ -1,18 +1,18 @@
 "use server";
 
-import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { audit, db, getBooking } from "@/lib/data/repo";
 import { claimForOnlyInvoice } from "@/lib/data/customer-pay";
 import { fromRow, updateRow } from "@/lib/data/rows";
-import { sql } from "@/lib/data/sql";
+import { recordInvoiceSent } from "@/lib/data/invoice-doc";
+import { PayError, txOrError } from "@/lib/data/pay-guard";
+import { sql, type Query } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
-import { DOC_MODES, INVOICE_CURRENCIES, INVOICE_GROUPS, invoiceRate, linesFromBooking, uninvoiced, type CustomerInvoice, type DocMode, type InvoiceVersion } from "@/lib/domain/invoice";
+import { DOC_MODES, INVOICE_CURRENCIES, INVOICE_GROUPS, defaultInstallments, invoiceRate, keepPaidInstallments, linesFromBooking, uninvoiced, type CustomerInvoice, type DocMode } from "@/lib/domain/invoice";
+import { bookingInvoiceCalcs } from "@/lib/invoice-view";
 import type { Booking, User } from "@/lib/domain/types";
-import { newShareToken } from "@/lib/domain/program";
 import { insertDefaultInvoice, invoiceDefaults } from "@/lib/invoice-create";
-import { bookingInvoiceCalcs, invoiceDocData } from "@/lib/invoice-view";
 import { canRecordPayment, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
@@ -32,6 +32,17 @@ async function loadInvoice(id: string): Promise<{ error?: string; user?: User; b
   if (!inv) return { error: "Không tìm thấy invoice" };
   const r = await load(inv.bookingId);
   return { ...r, inv };
+}
+
+/** Khoá dòng invoice trong transaction. `seen` = updatedAt của bản đang mở: người khác đã lưu sau đó thì dừng, không ghi đè */
+async function lockInvoice(q: Query, id: string, seen: string | undefined) {
+  const [row] = await q<{ status: string; versions: unknown[]; view_count: number; u: string }>(
+    `SELECT status, versions, view_count, to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS u FROM app.customer_invoice WHERE id = $1 FOR UPDATE`, [id],
+  );
+  if (!row) throw new PayError("Invoice đã bị xoá — tải lại trang");
+  if (row.status === "VOID") throw new PayError("Invoice đã huỷ — khôi phục trước khi sửa");
+  if (row.u !== seen) throw new PayError("Invoice vừa được người khác sửa — tải lại trang để xem bản mới");
+  return row;
 }
 
 /**
@@ -109,11 +120,11 @@ const SaveSchema = z.object({
     amount: z.number().min(0).max(100_000_000_000).nullable().optional(),
     settle: z.boolean().optional(),
   })).min(1, "Cần ít nhất 1 đợt thanh toán").max(20),
-  docMode: z.enum(DOC_MODES),
   notes: z.string().trim().max(2000).optional(),
 });
 
-export async function saveInvoice(id: string, input: z.input<typeof SaveSchema>): Promise<{ ok?: boolean; error?: string }> {
+/** `seen` = updatedAt lúc mở trình soạn (chống lưu đè); trả về mốc mới để lưu tiếp */
+export async function saveInvoice(id: string, input: z.input<typeof SaveSchema>, seen?: string): Promise<{ updatedAt?: string; error?: string }> {
   const { user, inv, error } = await loadInvoice(id);
   if (error || !inv || !user) return { error };
   const p = SaveSchema.safeParse(input);
@@ -125,64 +136,59 @@ export async function saveInvoice(id: string, input: z.input<typeof SaveSchema>)
       return { error: `Chỉ 1 đợt ${part === "DEPOSIT" ? "cọc" : "còn lại"} được để "tự tính"` };
     }
   }
-  await updateRow((await sql()).query, "customer_invoice", id, {
-    ...v,
-    title: v.title || null,
-    billTo: v.billTo?.name ? v.billTo : null,
-    lines: JSON.stringify(v.lines),
-    adjustments: JSON.stringify(v.adjustments),
-    installments: JSON.stringify(v.installments.map((x) => ({ ...x, dueDate: x.dueDate || null, amount: x.amount ?? null }))),
-    notes: v.notes || null,
-    updatedAt: new Date(),
+  const now = new Date();
+  const res = await txOrError(await sql(), async (q) => {
+    await lockInvoice(q, id, seen);
+    await updateRow(q, "customer_invoice", id, {
+      ...v,
+      title: v.title || null,
+      billTo: v.billTo?.name ? v.billTo : null,
+      lines: JSON.stringify(v.lines),
+      adjustments: JSON.stringify(v.adjustments),
+      installments: JSON.stringify(v.installments.map((x) => ({ ...x, dueDate: x.dueDate || null, amount: x.amount ?? null }))),
+      notes: v.notes || null,
+      updatedAt: now,
+    });
   });
+  if ("error" in res) return { error: res.error };
   await audit(user.id, "booking", inv.bookingId, "invoice.update", { invoiceNo: inv.invoiceNo });
   touch();
-  return { ok: true };
+  return { updatedAt: now.toISOString() };
 }
 
 /** Giá bán / số khách / số ngày của booking đổi sau khi lập invoice: dựng lại dòng theo booking, giữ dòng sales tự thêm */
 export async function syncInvoiceWithBooking(id: string): Promise<{ ok?: boolean; error?: string }> {
   const { user, b, inv, error } = await loadInvoice(id);
   if (error || !inv || !b || !user) return { error };
-  if (inv.status === "VOID") return { error: "Invoice đã huỷ" };
   const d = await db();
   const lines = linesFromBooking(inv, b, invoiceDefaults(d.settings, d.quotes.find((x) => x.id === b.acceptedQuoteId)).single);
   if (!lines.length) return { error: "Booking chưa có giá bán" };
-  await updateRow((await sql()).query, "customer_invoice", id, { lines: JSON.stringify(lines), fxRate: invoiceRate(inv, b), updatedAt: new Date() });
+  const { calc } = bookingInvoiceCalcs(b, d.customerInvoices, d.payments, todayISO()).find((x) => x.inv.id === id)!;
+  const installments = keepPaidInstallments(inv.installments.length ? inv.installments : defaultInstallments(inv.issuedDate, b.startDate), calc);
+  const res = await txOrError(await sql(), async (q) => {
+    await lockInvoice(q, id, inv.updatedAt);
+    await updateRow(q, "customer_invoice", id, { lines: JSON.stringify(lines), installments: JSON.stringify(installments), fxRate: invoiceRate(inv, b), updatedAt: new Date() });
+  });
+  if ("error" in res) return { error: res.error };
   await audit(user.id, "booking", b.id, "invoice.sync", { invoiceNo: inv.invoiceNo, before: inv.lines, after: lines });
   touch();
   return { ok: true };
 }
 
-/** Bật link cho khách (giữ link cũ nếu đã có) */
-export async function shareInvoice(id: string): Promise<{ token?: string; error?: string }> {
-  const { user, inv, error } = await loadInvoice(id);
-  if (error || !inv || !user) return { error };
-  if (inv.token) return { token: inv.token };
-  const token = newShareToken((n) => randomBytes(n));
-  await updateRow((await sql()).query, "customer_invoice", id, { token });
-  await audit(user.id, "booking", inv.bookingId, "invoice_link", { invoiceNo: inv.invoiceNo });
-  touch();
-  return { token };
-}
-
-/** Đã gửi khách: lưu lại đúng bản đã gửi (Invoice / Receipt) thành 1 phiên bản */
-export async function markInvoiceSent(id: string, mode: DocMode): Promise<{ ok?: boolean; n?: number; error?: string }> {
+/** Khách nhận invoice ngoài tin có link (sao chép link, gửi kèm PDF): lưu đúng bản đã gửi (Invoice / Receipt) thành 1 phiên bản */
+export async function markInvoiceSent(id: string, mode: DocMode): Promise<{ n?: number; added?: boolean; error?: string }> {
   const { user, b, inv, error } = await loadInvoice(id);
   if (error || !inv || !b || !user) return { error };
   if (inv.status === "VOID") return { error: "Invoice đã huỷ" };
   if (!DOC_MODES.includes(mode)) return { error: "Chọn Invoice hoặc Receipt" };
-  const d = await db();
-  const today = todayISO();
-  const view = bookingInvoiceCalcs(b, d.customerInvoices, d.payments, today).find((x) => x.inv.id === id)!;
-  const n = (inv.versions.at(-1)?.n ?? 0) + 1;
-  const version: InvoiceVersion = { n, mode, sentAt: new Date().toISOString(), sentById: user.id, data: invoiceDocData(view, b, today, mode) };
-  await updateRow((await sql()).query, "customer_invoice", id, {
-    status: "SENT", sentAt: new Date(), docMode: mode, versions: JSON.stringify([...inv.versions, version]),
-  });
-  await audit(user.id, "booking", inv.bookingId, "invoice.sent", { invoiceNo: inv.invoiceNo, mode, n });
-  touch();
-  return { ok: true, n };
+  try {
+    const r = await recordInvoiceSent(user, b, inv, mode);
+    if (r.added) touch();
+    return r;
+  } catch (e) {
+    if (e instanceof PayError) return { error: e.message }; // người khác vừa huỷ
+    throw e;
+  }
 }
 
 /** Huỷ invoice (giữ lại để tra cứu, không còn tính vào lịch thu) / khôi phục */
@@ -209,8 +215,14 @@ export async function voidInvoice(id: string, cancel: boolean): Promise<{ ok?: b
 export async function deleteInvoice(id: string): Promise<{ ok?: boolean; error?: string }> {
   const { user, inv, error } = await loadInvoice(id);
   if (error || !inv || !user) return { error };
-  if (inv.versions.length) return { error: "Invoice đã gửi khách — dùng “Huỷ invoice” thay vì xoá" };
-  await (await sql()).query("DELETE FROM app.customer_invoice WHERE id = $1", [id]);
+  const res = await txOrError(await sql(), async (q) => {
+    const row = await lockInvoice(q, id, inv.updatedAt);
+    const [paid] = await q("SELECT 1 FROM app.fin_txn WHERE invoice_id = $1 AND voided_at IS NULL LIMIT 1", [id]);
+    // Xoá là link khách hỏng, tiền thành chưa gán và số invoice bị cấp lại cho bản khác
+    if (row.versions.length || row.view_count > 0 || paid) throw new PayError(`Invoice ${paid ? "đã có tiền khách trả" : "đã gửi khách"} — dùng “Huỷ invoice” thay vì xoá`);
+    await q("DELETE FROM app.customer_invoice WHERE id = $1", [id]);
+  });
+  if ("error" in res) return { error: res.error };
   await audit(user.id, "booking", inv.bookingId, "invoice.delete", { invoiceNo: inv.invoiceNo });
   touch();
   return { ok: true };

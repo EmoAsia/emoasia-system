@@ -25,8 +25,8 @@ import { fundError } from "@/lib/data/funds";
 import { confirmed, customerPayWarning, txnMoney } from "@/lib/domain/pay-check";
 import { rowsOf } from "@/lib/data/core-cache";
 import { cancelServiceTx } from "@/lib/data/ops-cancel";
-import { assertPayable, guardedServiceUpdate, PayError, servicePaid, servicesWithMoney, txOrError } from "@/lib/data/pay-guard";
-import { sql, type Query } from "@/lib/data/sql";
+import { assertPayable, guardedServiceUpdate, lockServices, PayError, servicePaid, servicesWithMoney, txOrError } from "@/lib/data/pay-guard";
+import { sql } from "@/lib/data/sql";
 import { conflictNotice } from "@/lib/data/customers";
 import { tripProfilePatch } from "@/lib/domain/customer";
 import { addDays, diffDays, todayISO } from "@/lib/domain/dates";
@@ -604,7 +604,7 @@ export async function patchServices(bookingId: string, ids: string[], input: z.i
   let refund: number | undefined;
   const res = await txOrError(s, async (t) => {
     await stillOperating(t, bookingId);
-    const now = new Map((await t<{ id: string; status: string }>("SELECT id, status FROM app.ops_service WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE", [ok.map((x) => x.id)])).map((x) => [x.id, x.status]));
+    const now = new Map((await lockServices(t, ok.map((x) => x.id))).map((x) => [x.id, x.status]));
     // NCC trả lời đúng lúc đang bấm: không ghi đè tình trạng mới
     for (const x of ok) if (now.get(x.id) !== x.status) why.set(x.id, "vừa được cập nhật");
     ok = ok.filter((x) => !why.has(x.id));
@@ -618,8 +618,7 @@ export async function patchServices(bookingId: string, ids: string[], input: z.i
       for (const x of ok) if (x.status !== "CANCELLED" && (paid.get(x.id) ?? 0) > 0.5) why.set(x.id, "đã trả tiền, huỷ riêng dòng này để ghi phí huỷ");
       ok = ok.filter((x) => !why.has(x.id));
     }
-    // Khoá theo thứ tự id như các đường ghi tiền
-    for (const x of [...ok].sort((a, c) => a.id.localeCompare(c.id))) {
+    for (const x of ok) {
       await guardedServiceUpdate(t, x.id, {
         ...patch,
         ...(reconfirmed === undefined ? reconfirmReset(x, patch) : { reconfirmedAt: reconfirmed ? new Date() : null }),

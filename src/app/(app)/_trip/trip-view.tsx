@@ -1,6 +1,7 @@
 import { quotesEnabled } from "@/lib/features";
 import { quotesForBooking } from "@/lib/quote-booking";
 import { tourOptions, toursData } from "@/lib/data/tours";
+import { bookingMoneyVars } from "@/lib/data/trip-message";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -122,12 +123,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
     endDate: b?.endDate,
     pax: b ? b.adults + b.children : paxText(r) || undefined,
     days: b ? diffDays(b.startDate, b.endDate) + 1 : r.days,
-    total: view?.finance.price,
-    paid: view?.finance.credited,
-    balance: view?.finance.receivable,
-    nextDue: nextDue ? { amount: nextDue.remaining, dueDate: nextDue.dueDate } : undefined,
-    currency: b?.currency,
-    fxRate: b?.fxRate,
+    ...(b ? await bookingMoneyVars(d, b, today) : {}),
   });
   const templates = d.messageTemplates.filter((t) => t.active);
   const canMessage = canMessageCustomer(user); // điều hành không liên hệ khách

@@ -56,8 +56,7 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
   const funds = kind === "SUPPLIER_PAY" && picked?.prepaid ? [picked.prepaid, ...data.funds] : data.funds;
   const isCompany = kind === "EXPENSE" || kind === "INCOME";
   // Cảnh báo khi tiền tệ đang nhập khác tiền tệ quỹ (vẫn ghi được: quy theo tỉ giá)
-  const fundCur = (id: string) => data.funds.find((f) => f.id === id)?.currency;
-  const mismatch = [fund, kind === "TRANSFER" ? toFundId : ""].filter((id) => id && fundCur(id) !== cur).map((id) => data.funds.find((f) => f.id === id)!);
+  const mismatch = [fund, kind === "TRANSFER" ? toFundId : ""].map((id) => funds.find((f) => f.id === id)).filter((f): f is FundOption => !!f && f.currency !== cur);
   return (
     <ActionDialog
       trigger={<Button size="sm"><Plus /> Thu / chi</Button>}

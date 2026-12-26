@@ -114,9 +114,9 @@ export default async function BookingFormPage({ params, searchParams }: { params
       {diff.rows.length === 0 && (!isDraft || programDays.length === 0) ? (
         <p className="py-8 text-center text-sm text-muted-foreground">{isDraft ? "Chưa có dịch vụ nào." : "Bản này không có dịch vụ."}</p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border bg-card">
-          <Table>
-            <TableHeader>
+        <div className="@container overflow-x-auto rounded-xl border bg-card">
+          <Table className="@max-3xl:block">
+            <TableHeader className="@max-3xl:hidden">
               <TableRow>
                 <TableHead className="pl-4">Dịch vụ</TableHead>
                 <TableHead className="w-28">Ngày</TableHead>
@@ -126,10 +126,10 @@ export default async function BookingFormPage({ params, searchParams }: { params
                 {isDraft && edit && <TableHead className="w-10"><span className="sr-only">Thao tác</span></TableHead>}
               </TableRow>
             </TableHeader>
-            <TableBody>
+            <TableBody className="@max-3xl:block">
               {dayGroups(diff.rows, b.startDate, isDraft ? programDays.map((x) => x.dayNo) : []).map(([day, rows]) => [
-                <TableRow key={`d-${day}`} className="hover:bg-transparent">
-                  <TableCell colSpan={isDraft && edit ? 6 : 5} className="pt-4 pb-1 pl-4 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                <TableRow key={`d-${day}`} className="hover:bg-transparent @max-3xl:block">
+                  <TableCell colSpan={isDraft && edit ? 6 : 5} className="pt-4 pb-1 pl-4 @max-3xl:block @max-3xl:whitespace-normal text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                     {day > 0 ? <>Ngày {day} · {dayLabel(addDays(b.startDate, day - 1))}{programDays.find((x) => x.dayNo === day)?.title && <span className="normal-case"> · <span className="text-foreground">{programDays.find((x) => x.dayNo === day)!.title}</span>{programDays.find((x) => x.dayNo === day)!.overnight && <span className="font-normal"> · nghỉ {programDays.find((x) => x.dayNo === day)!.overnight}</span>}</span>}{day > tourDays ? <span className="font-normal normal-case text-amber-700"> · ngoài ngày tour</span> : rows.length === 0 && <span className="font-normal normal-case text-amber-700"> · chưa có dịch vụ</span>}</> : day < 0 ? "Trước ngày đến" : "Chưa có ngày"}
                   </TableCell>
                 </TableRow>,
@@ -204,6 +204,9 @@ function when(x: FormSnap) {
   return `${fmtDate(x.date).slice(0, 5) || "—"}${x.startTime ? ` ${x.startTime}` : ""}${x.checkOut ? ` → ${fmtDate(x.checkOut).slice(0, 5)}` : ""}`;
 }
 
+/** Khung hẹp: mỗi dòng thành thẻ — tên + menu, rồi ngày · số lượng, tình trạng đặt · NCC, ghi chú */
+const CARD = "@max-3xl:grid @max-3xl:grid-cols-[auto_minmax(0,1fr)_auto] @max-3xl:gap-x-3 @max-3xl:gap-y-1 @max-3xl:px-4 @max-3xl:py-2.5 @max-3xl:*:p-0";
+
 function FormRow({ r, labels, svc, received, draft, menu, showMenuCol }: { r: FormDiffRow; labels: boolean; svc?: OpsService; /** Đã có trong bản điều hành đang làm theo */ received: boolean; draft: boolean; menu?: React.ReactNode; showMenuCol: boolean }) {
   const x = r.item;
   const b = r.before;
@@ -213,8 +216,8 @@ function FormRow({ r, labels, svc, received, draft, menu, showMenuCol }: { r: Fo
   const dropped = !svc && received && !removed;
   const bookedSvc = svc && svc.status !== "PENDING";
   return (
-    <TableRow className={cn(labels && r.kind === "NEW" && "bg-emerald-50/60", labels && removed && "bg-rose-50/60")}>
-      <TableCell className="pl-4 align-top">
+    <TableRow className={cn(CARD, labels && r.kind === "NEW" && "bg-emerald-50/60", labels && removed && "bg-rose-50/60")}>
+      <TableCell className={cn("pl-4 align-top @max-3xl:order-1 @max-3xl:whitespace-normal", showMenuCol ? "@max-3xl:col-span-2" : "@max-3xl:col-span-full")}>
         <div className={cn("font-medium", removed && "text-muted-foreground line-through")}>
           {lab && <span className={cn("mr-2 text-[11px] font-semibold tracking-wide no-underline", lab.cls)}>{lab.text}</span>}
           {x.description}
@@ -225,19 +228,19 @@ function FormRow({ r, labels, svc, received, draft, menu, showMenuCol }: { r: Fo
           <div className="text-xs text-rose-700">Đã đặt với NCC — gửi xong, điều hành sẽ {removed ? "huỷ" : "đổi"}</div>
         )}
       </TableCell>
-      <TableCell className={cn("align-top whitespace-nowrap", removed && "text-muted-foreground line-through")}>
+      <TableCell className={cn("align-top whitespace-nowrap @max-3xl:order-3", removed && "text-muted-foreground line-through")}>
         {when(x)}
         {b && <Old r={r} f={["date", "checkOut", "startTime"]}>{when(b)}</Old>}
       </TableCell>
-      <TableCell className={cn("align-top whitespace-nowrap", r.fields.includes("quantity") && "font-semibold", removed && "text-muted-foreground line-through")}>
+      <TableCell className={cn("align-top whitespace-nowrap @max-3xl:order-3 @max-3xl:col-span-2", r.fields.includes("quantity") && "font-semibold", removed && "text-muted-foreground line-through")}>
         {qty(x)}
         {b && <Old r={r} f={["quantity"]}>{qty(b)}</Old>}
       </TableCell>
-      <TableCell className={cn("max-w-72 align-top whitespace-pre-line", removed && "text-muted-foreground")}>
+      <TableCell className={cn("max-w-72 align-top whitespace-pre-line empty:@max-3xl:hidden @max-3xl:order-5 @max-3xl:col-span-full @max-3xl:max-w-none @max-3xl:text-muted-foreground", removed && "text-muted-foreground")}>
         {x.note}
         {b && <Old r={r} f={["note"]}>{b.note || "(trống)"}</Old>}
       </TableCell>
-      <TableCell className="align-top text-sm whitespace-nowrap">
+      <TableCell className="align-top text-sm whitespace-nowrap @max-3xl:order-4 @max-3xl:col-span-full @max-3xl:flex @max-3xl:flex-wrap @max-3xl:items-center @max-3xl:gap-x-2 @max-3xl:whitespace-normal">
         {svc ? (
           <>
             <Pill tone={svc.pendingAction ? "red" : SVC_TONE[svc.status]}>
@@ -251,7 +254,7 @@ function FormRow({ r, labels, svc, received, draft, menu, showMenuCol }: { r: Fo
           <span className="text-muted-foreground">—</span>
         )}
       </TableCell>
-      {showMenuCol && <TableCell className="text-right align-top">{menu}</TableCell>}
+      {showMenuCol && <TableCell className="text-right align-top @max-3xl:order-2">{menu}</TableCell>}
     </TableRow>
   );
 }

@@ -19,6 +19,8 @@ import { guideCover } from "@/lib/domain/finance/guide";
 import { fundBalances, isPrepaid } from "@/lib/domain/finance/txn";
 import { TXN_KINDS } from "@/lib/domain/finance/types";
 import { FIN_ACCOUNT_KIND_LABEL, TXN_KIND_LABEL } from "@/lib/domain/labels";
+import { payRequestsData } from "@/lib/data/payment-requests";
+import { requestedByService } from "@/lib/domain/payment-request";
 import { bankUnverified } from "@/lib/domain/supplier-alerts";
 import { isOutstanding, supplierLines, supplierOverpaid } from "@/lib/domain/supplier-ledger";
 import { money } from "@/lib/format";
@@ -42,6 +44,7 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
 
   const holders = [...new Set([...(d.settings.fundHolders ?? []), ...d.finAccounts.map((a) => a.holder).filter((h): h is string => !!h)])];
   const ex = await supplierExtras();
+  const pr = await payRequestsData(), asked = requestedByService(pr.requests, pr.lines);
   const bk = new Map(d.bookings.map((b) => [b.id, b]));
   const supById = new Map(d.suppliers.map((x) => [x.id, x]));
   const form: TxnFormData = {
@@ -49,7 +52,9 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
     categories: d.finCategories.filter((c) => c.active).map((c) => ({ id: c.id, name: c.name, direction: c.direction })),
     guides: d.resources.filter((r) => r.kind === "GUIDE" && r.active).map((r) => ({ id: r.id, name: r.name })),
     bookings: d.bookings.filter((b) => b.status !== "CANCELLED" || b.opsStatus !== "NOT_SENT").map((b) => ({ bookingNo: b.bookingNo, code: b.code, customer: b.customerName })),
+    // Đang có đề nghị chờ chi thì xử lý ở Thu chi, không trả thẳng lần nữa
     payables: supplierLines(d.services, d.supplierPayments, d.bookings, (id) => supById.get(id), guideCover(d))
+      .map((l) => ({ ...l, due: l.due - (asked.get(l.service.id) ?? 0) }))
       .filter(isOutstanding)
       .sort((a, c) => (a.dueDate ?? "9").localeCompare(c.dueDate ?? "9"))
       .map((l) => ({ id: l.service.id, bookingNo: bk.get(l.service.bookingId)?.bookingNo ?? "", bookingCode: bk.get(l.service.bookingId)?.code ?? "", label: `${l.name} · ${l.service.description}`, due: l.due, unverified: !!l.supplierId && bankUnverified(ex.banksOf.get(l.supplierId) ?? []), prepaid: l.supplierId && (prepaid.get(l.supplierId)?.balance ?? 0) > 0.5 ? prepaid.get(l.supplierId) : undefined })),

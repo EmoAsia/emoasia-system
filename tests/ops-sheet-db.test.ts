@@ -115,6 +115,8 @@ describe("Đổi dịch vụ", () => {
     expect(await patch(b, s, { reconfirmed: true })).toMatchObject({ count: 1 });
     await patch(b, s, { note: "gọi chị Lan" });
     expect((await svcs(b))[0].re).toBeTruthy();
+    // Trang đọc mốc này dạng chuỗi như requested_at / confirmed_at
+    expect(typeof (await db()).services.find((x) => x.id === s)!.reconfirmedAt).toBe("string");
     await patch(b, s, { rooms: 2 });
     expect((await svcs(b))[0].re).toBeNull();
     await patch(b, s, { reconfirmed: true }); await patch(b, s, { payee: supB });

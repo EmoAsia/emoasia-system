@@ -9,6 +9,7 @@ import { SendMessageDialog } from "@/components/send-message-dialog";
 import { TripBar } from "@/components/trip-bar";
 import { handoffChecks } from "@/lib/data/handoff";
 import { markTripRead } from "@/lib/data/notifications";
+import { bookingMoneyVars } from "@/lib/data/trip-message";
 import { computeView, db, type CoreDB } from "@/lib/data/repo";
 import { CODE_ISSUE_LABEL, checkTourCode } from "@/lib/domain/code";
 import { diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
@@ -53,8 +54,6 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
   const editBk = canEditBookingSales(user, b);
   const issues = checkTourCode(b.code, { start: b.startDate, days: diffDays(b.startDate, b.endDate) + 1, pax: b.adults + b.children });
   const bar = await tripBarProps(user, b, "overview");
-  // Đợt khách đã báo trả, chờ Kế toán xác nhận thì không nhắc khách nữa
-  const nextDue = f.dues.find((x) => x.state !== "PAID" && !x.waiting);
   const templates = d.messageTemplates.filter((t) => t.active);
   // Điều hành / marketing không liên hệ khách
   const canMessage = canMessageCustomer(user);
@@ -67,12 +66,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
     endDate: b.endDate,
     pax: b.adults + b.children,
     days: diffDays(b.startDate, b.endDate) + 1,
-    total: f.price,
-    paid: f.credited,
-    balance: f.receivable,
-    nextDue: nextDue ? { amount: nextDue.remaining, dueDate: nextDue.dueDate } : undefined,
-    currency: b.currency,
-    fxRate: b.fxRate,
+    ...(await bookingMoneyVars(d, b, today)),
   });
   // Sales phụ trách / hỗ trợ hiện tại vẫn có trong danh sách dù đã khoá / rời team (không thì lưu form sẽ gỡ mất)
   const salesList = d.users

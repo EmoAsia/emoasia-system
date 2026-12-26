@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 import { PaySupplierDialog } from "../bookings/[id]/ops/ops-actions";
 import { SupplierTxnsCard } from "../bookings/[id]/ops/supplier-txns-card";
 import { payRequestsData } from "@/lib/data/payment-requests";
-import { PAY_REQ_STATUS_LABEL, serviceRequestState } from "@/lib/domain/payment-request";
+import { PAY_REQ_STATUS_LABEL, requestedByService, serviceRequestState } from "@/lib/domain/payment-request";
 import { payeeKey, supplierKey } from "@/lib/domain/suppliers";
 
 /**
@@ -39,7 +39,7 @@ export async function CostsPanel({ d, b, user, finance, today }: { d: DB; b: Boo
   const services = d.services.filter((s) => s.bookingId === b.id);
   const paidBySvc = new Map<string, number>();
   for (const p of d.supplierPayments) paidBySvc.set(p.opsServiceId, (paidBySvc.get(p.opsServiceId) ?? 0) + p.amount);
-  const prepaid = prepaidFunds(d), cover = guideCover(d);
+  const prepaid = prepaidFunds(d), cover = guideCover(d), asked = requestedByService(pr.requests, pr.lines);
   const groups = groupBySupplier(services)
     .map((g) => {
       const rows = g.services
@@ -119,15 +119,19 @@ export async function CostsPanel({ d, b, user, finance, today }: { d: DB; b: Boo
                       <TableCell className={cn("text-right tabular-nums", paid >= amt && amt > 0 && "text-emerald-700")}>{money(paid)}</TableCell>
                       <TableCell className={cn("text-right tabular-nums", g.rows.length === 1 && amt - paid - covered > 0.5 && "font-medium text-amber-700")}>{amt - paid - covered > 0.5 ? money(amt - paid - covered) : "—"}{covered > 0.5 && <div className="text-xs font-normal text-muted-foreground">guide giữ {money(covered)}</div>}</TableCell>
                       <TableCell className="pr-6 text-right whitespace-nowrap">
-                        {!canManageFinance(user) && canPay && amt - paid - covered > 0.5 && (() => {
-                          const st = serviceRequestState(s.id, pr.requests, pr.lines);
-                          return st && st.status !== "PAID"
-                            ? <span className={cn("text-xs", st.status === "REJECTED" ? "text-rose-700" : "text-amber-700")} title={st.reason}>{PAY_REQ_STATUS_LABEL[st.status]}</span>
-                            : <Button asChild size="sm" variant="ghost"><Link href={`/operations/payables?open=${encodeURIComponent(payeeKey(s) ?? `name:${supplierKey(s.supplierName ?? "") || "unknown"}`)}`}>Đề nghị TT</Link></Button>;
+                        {canPay && amt - paid - covered > 0.5 && (() => {
+                          const st = serviceRequestState(s.id, pr.requests, pr.lines), left = amt - paid - covered - (asked.get(s.id) ?? 0);
+                          const direct = canManageFinance(user);
+                          return (
+                            <>
+                              {st && st.status !== "PAID" && (direct && st.status !== "REJECTED"
+                                ? <Link href={`/cash?tab=${st.status === "PENDING" ? "order" : "bank"}`} className="text-xs text-amber-700 hover:underline">{PAY_REQ_STATUS_LABEL[st.status]}</Link>
+                                : <span className={cn("text-xs", st.status === "REJECTED" ? "text-rose-700" : "text-amber-700")} title={st.reason}>{PAY_REQ_STATUS_LABEL[st.status]}</span>)}
+                              {!direct && (!st || st.status === "PAID") && <Button asChild size="sm" variant="ghost"><Link href={`/operations/payables?open=${encodeURIComponent(payeeKey(s) ?? `name:${supplierKey(s.supplierName ?? "") || "unknown"}`)}`}>Đề nghị TT</Link></Button>}
+                              {direct && left > 0.5 && <PaySupplierDialog bookingId={b.id} serviceId={s.id} due={left} today={today} funds={payFunds(funds, prepaid, s.supplierId)} methods={d.settings.paymentMethods} bankUnverified={!!s.supplierId && bankUnverified(payGuard?.banksOf.get(s.supplierId) ?? [])} />}
+                            </>
+                          );
                         })()}
-                        {canManageFinance(user) && amt - paid - covered > 0.5 && (
-                          <PaySupplierDialog bookingId={b.id} serviceId={s.id} due={amt - paid - covered} today={today} funds={payFunds(funds, prepaid, s.supplierId)} methods={d.settings.paymentMethods} bankUnverified={!!s.supplierId && bankUnverified(payGuard?.banksOf.get(s.supplierId) ?? [])} />
-                        )}
                       </TableCell>
                     </TableRow>
                   ))}

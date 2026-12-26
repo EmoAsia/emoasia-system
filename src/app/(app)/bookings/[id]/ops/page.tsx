@@ -307,7 +307,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             send={editable ? sendProps(s) : undefined}
             copy={editable && !isImportCostLine(s) ? { hotel, dated: !!s.date } : undefined}
             invoice={(ops || canManageFinance(user)) && s.status !== "CANCELLED" && !s.selfBooked ? { invoiceNo: s.invoiceNo, receivedAt: s.invoiceReceivedAt } : undefined}
-            pay={canManageFinance(user) && s.status !== "CANCELLED" && amt - paid - covered > 0.5 ? { due: amt - paid - covered, funds: payFunds(funds, prepaid, s.supplierId), methods: d.settings.paymentMethods, bankUnverified: !!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? []) } : undefined}
+            pay={canManageFinance(user) && s.status !== "CANCELLED" && amt - paid - covered - (requested.get(s.id) ?? 0) > 0.5 ? { due: amt - paid - covered - (requested.get(s.id) ?? 0), funds: payFunds(funds, prepaid, s.supplierId), methods: d.settings.paymentMethods, bankUnverified: !!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? []) } : undefined}
           />
         </>
       ),

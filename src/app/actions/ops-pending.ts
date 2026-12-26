@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { moveGuideAssignment, type GuideRow } from "@/lib/data/guide-assign";
 import { cancelServiceTx } from "@/lib/data/ops-cancel";
-import { PayError, guardedServiceUpdate, txOrError } from "@/lib/data/pay-guard";
+import { PayError, guardedServiceUpdate, lockServices, txOrError } from "@/lib/data/pay-guard";
 import { audit, db, getBooking } from "@/lib/data/repo";
 import { resolvePayee, samePayee, stillOperating } from "@/lib/data/ops-sheet";
 import { sql, type Query } from "@/lib/data/sql";
@@ -33,7 +33,8 @@ async function load(bookingId: string, serviceId: string) {
 
 /** Khoá dòng rồi xem còn đang chờ `action` không — bấm đúp / hai người cùng bấm thì chỉ lần đầu có hiệu lực */
 async function stillPending(q: Query, serviceId: string, action: "CHANGE" | "CANCEL", detail?: unknown): Promise<boolean> {
-  const [r] = await q<{ a: string | null; d: unknown }>("SELECT pending_action a, pending_detail d FROM app.ops_service WHERE id = $1 FOR UPDATE", [serviceId]);
+  await lockServices(q, [serviceId]);
+  const [r] = await q<{ a: string | null; d: unknown }>("SELECT pending_action a, pending_detail d FROM app.ops_service WHERE id = $1", [serviceId]);
   // Sales vừa gửi bản mới hơn → nội dung cần đổi đã khác bản đang hiện, không áp bản cũ
   return r?.a === action && (detail === undefined || JSON.stringify(r.d ?? null) === JSON.stringify(detail ?? null));
 }
@@ -114,7 +115,9 @@ export async function resolveCancel(bookingId: string, serviceId: string, fee: n
   if ("error" in r) return { error: r.error };
   const { user, b, s } = r;
   if (s.pendingAction !== "CANCEL") return { error: "Dòng này không cần huỷ" };
-  const refund = await (await sql()).tx(async (q) => ((await stillPending(q, s.id, "CANCEL")) ? cancelServiceTx(q, b, user, s, Number(fee)) : undefined));
+  const res = await txOrError(await sql(), async (q) => ((await stillPending(q, s.id, "CANCEL")) ? cancelServiceTx(q, b, user, s, Number(fee)) : undefined));
+  if ("error" in res) return { error: res.error };
+  const refund = res.value;
   if (refund === undefined) return { error: DONE_ALREADY };
   await audit(user.id, "ops_service", b.id, "pending_cancelled", { serviceId: s.id, fee, refund });
   revalidatePath("/", "layout");
