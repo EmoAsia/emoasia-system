@@ -288,6 +288,17 @@ export function quoteTotals(
   return { pax, cost, price, singleCost, singlePrice, totalCost, totalPrice, profit, marginPct, pricePerPax, pricePerPaxUsd, totalUsd, clientTotal, per, byDay, warnings };
 }
 
+/**
+ * % lãi land để giá / khách đúng bằng `perPax` (tiền tệ báo khách, chưa gồm phụ thu phòng đơn) với vốn hiện tại — giá đã thoả thuận, vốn tính lại.
+ * undefined = không có vốn land, hoặc giá thấp hơn vốn (không có % lãi nào ra được giá đó).
+ */
+export function marginForPrice(q: PricedQuote, lines: QuoteLine[], perPax: number): number | undefined {
+  const t = quoteTotals(q, lines);
+  const land = perPax * t.pax * t.per.rate - t.price.FLIGHT - t.price.OVERSEAS;
+  const m = land > 0 ? Math.round((1 - t.cost.LAND / land) * 10_000) / 100 : -1;
+  return t.cost.LAND > 0 && m >= 0 && m <= 90 ? m : undefined;
+}
+
 /** Số ngày tối đa của 1 báo giá (giống lúc tạo báo giá) */
 export const MAX_QUOTE_DAYS = 60;
 

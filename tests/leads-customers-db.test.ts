@@ -217,6 +217,18 @@ describe("gắn chat vào request", () => {
     expect((await samePersonChats(live))[0].requestId).toBe(made.requestId);
     expect((await findLinkableChats({ excludeRequestId: made.requestId })).filter((x) => x.matched).map((x) => x.id)).toEqual([live]);
   });
+  it("2 người cùng lúc xử lý comment và inbox của một khách → một request giữ cả hai, không khoá chéo", async () => {
+    for (let i = 0; i < 5; i++) {
+      const conv = { customer_id: `pc-both-${i}` };
+      const x = await say(`both-in-${i}`, "Hi", { conv }), y = await say(`both-cm-${i}`, "Price?", { conv: { ...conv, type: "COMMENT" } });
+      const form = () => fd({ customerName: `Both Guest ${i}`, salesId: sales.id, phone: `+61 400 800 10${i}` });
+      const res = await Promise.all([createLeadFromChat(x, {}, form()), createLeadFromChat(y, {}, form())]);
+      expect(res.map((r) => !!r.ok).sort()).toEqual([false, true]);
+      const id = res.find((r) => r.ok)!.requestId;
+      expect([(await one(x)).request_id, (await one(y)).request_id]).toEqual([id, id]);
+    }
+  });
+
   it("2 người cùng tạo request từ 1 hội thoại → chỉ 1 được", async () => {
     const c = await say("race1", "hi");
     const out = await Promise.all([1, 2].map(() => createLeadFromChat(c, {}, fd({ customerName: "Guest race1", salesId: sales.id }))));
@@ -271,12 +283,15 @@ describe("hồ sơ khách", () => {
     S.user = sales;
     expect((await changeRequestCustomer(mine, {}, fd({ customerId: y }))).error).toBeTruthy();
     expect((await lookupCustomer("+61 400 700 001", ""))!.trips[0].href).toBe(`/requests/${mine}`);
-    S.user = admin;
+    // Người đang phụ trách booking đổi được, dù request gốc đứng tên sales cũ (chọn trong số khách mình thấy)
+    await request({ customerId: y, salesId: sales2.id });
+    S.user = sales2;
     expect(await changeRequestCustomer(mine, {}, fd({ customerId: y }))).toEqual({ ok: true, notice: undefined, noticeHref: undefined });
     expect((await q("SELECT customer_name, phone, email FROM app.booking WHERE id = $1", [b]))[0]).toEqual({ customer_name: "Other Person", phone: "+61 400 700 001", email: "other.person@x.com" });
     // SĐT vẫn là của hồ sơ Hand Over, không chép sang hồ sơ kia
     expect((await q("SELECT phone FROM app.customer WHERE id = $1", [y]))[0].phone).toBeNull();
     expect((await q("SELECT 1 FROM app.notification WHERE booking_id = $1 AND user_id = $2 AND text LIKE '%Hand Over → Other Person'", [b, manager.id])).length).toBe(1);
+    S.user = manager;
   });
 
   it("sửa hồ sơ: SĐT của khách khác thì không lưu; chuyến ghi đúng số cũ đổi theo; sales không sửa khách của người khác", async () => {

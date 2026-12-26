@@ -8,7 +8,9 @@ import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/compon
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InfoTip } from "@/components/info-tip";
-import { parseNumText, selectAllProps } from "@/lib/num-text";
+import { NumCell as CostCell } from "@/components/num-cell";
+import { lowPrice } from "@/lib/domain/price-edit";
+import { NUM_ERROR, parseNumText, readNum, selectAllProps, showNum } from "@/lib/num-text";
 import { cn } from "@/lib/utils";
 import { money } from "@/lib/format";
 import { productInCity, type City } from "@/lib/domain/city";
@@ -1105,7 +1107,7 @@ export function TickGrid({
       {!sum.fromPrices && (
         <button type="button" onClick={() => setFootOpen(!footOpen)} aria-expanded={footOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left sm:hidden">
           {footOpen ? <ChevronDown className="size-4 shrink-0" /> : <ChevronUp className="size-4 shrink-0" />}
-          <span className="truncate"><b className="tabular-nums">{sum.price.perPax}</b><span className="text-xs opacity-80"> / khách</span> · lãi <b className={cn("tabular-nums", profitCls)}>{pctText}</b></span>
+          <span className="truncate"><b className="tabular-nums">{sum.price.perPax}</b><span className="text-xs opacity-80 max-[430px]:hidden"> / khách</span> · lãi <b className={cn("tabular-nums", profitCls)}>{pctText}</b></span>
         </button>
       )}
       {bk && bk.soldUsd > 0 && (
@@ -1295,7 +1297,7 @@ function ByDayCell({ row, text, editable, tourMode, ctx, dm, nDays, catalogOf, o
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button type="button" aria-label={`Giá và số lượng từng ngày ${name}`} className="inline-flex h-7 items-center gap-0.5 rounded-md border px-1.5 text-xs font-medium hover:bg-muted">{text}<ChevronDown className="size-3.5 opacity-60" /></button>
+        <button type="button" aria-label={`Giá và số lượng từng ngày ${name}`} className="inline-flex min-h-7 items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-right text-xs leading-tight font-medium hover:bg-muted">{text}<ChevronDown className="size-3.5 shrink-0 opacity-60" /></button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[26rem] max-w-[calc(100vw-2rem)] p-3 text-sm">
         <div className="mb-2 font-medium">{name}</div>
@@ -1559,9 +1561,9 @@ function CatalogCostButton({ product, date, pax, catalog, value, onApply }: {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [pending, start] = useTransition();
-  const v = Number(text.replace(/[^\d]/g, "")) || 0;
+  const n = readNum(text, "VND"), bad = n === undefined ? NUM_ERROR.VND : n ? lowPrice(n) : undefined, v = bad ? 0 : n ?? 0;
   return (
-    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setText(String(value || catalog || "")); }}>
+    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setText(showNum(value || catalog, "VND")); }}>
       <PopoverTrigger asChild>
         <button type="button" aria-label={`Sửa giá danh mục ${product.name}`} title="Sửa giá danh mục" className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground">
           <Pencil className="size-3.5" />
@@ -1576,12 +1578,15 @@ function CatalogCostButton({ product, date, pax, catalog, value, onApply }: {
         </div>
         <input
           autoFocus
-          inputMode="numeric"
+          inputMode="decimal"
           aria-label="Giá vốn mới"
-          value={text ? Number(text.replace(/[^\d]/g, "") || 0).toLocaleString("vi-VN") : ""}
+          aria-invalid={!!bad || undefined}
+          value={text}
           onChange={(e) => setText(e.target.value)}
-          className="h-8 w-full rounded-md border bg-card px-2 text-right tabular-nums"
+          onBlur={() => { if (v) setText(showNum(v, "VND")); }}
+          className={cn("h-8 w-full rounded-md border bg-card px-2 text-right tabular-nums", bad && "border-destructive")}
         />
+        {bad && <p className="text-xs text-destructive">{bad}</p>}
         <div className="flex flex-col gap-1.5">
           <Button size="sm" variant="outline" disabled={!v} onClick={() => { onApply(v); setOpen(false); }}>Chỉ báo giá này</Button>
           <Button
@@ -1605,21 +1610,7 @@ function CatalogCostButton({ product, date, pax, catalog, value, onApply }: {
 
 /** Ô tiền: áp dụng khi Enter / rời ô; xoá trống → null (về giá danh mục) */
 function MoneyCell({ value, onChange, label, manual }: { value: number; onChange: (v: number | null) => void; label: string; manual?: boolean }) {
-  const [text, setText] = useState<string | null>(null);
-  const commit = () => {
-    if (text !== null) {
-      const digits = text.replace(/[^\d]/g, "");
-      if (!digits) onChange(null);
-      else if (Number(digits) !== value) onChange(Number(digits));
-    }
-    setText(null);
-  };
-  return (
-    <input inputMode="numeric" aria-label={label} value={text ?? (value ? value.toLocaleString("vi-VN") : "")}
-      {...selectAllProps} onChange={(e) => setText(e.target.value)} onBlur={commit}
-      onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setText(null); }}
-      className={cn("h-7 w-24 rounded-md border bg-transparent px-1 text-right tabular-nums max-sm:w-full", manual ? CELL_MAN : !value && "border-amber-500")} />
-  );
+  return <CostCell value={value || null} label={label} clearable check={(v) => lowPrice(v)} placeholder="" onSave={onChange} className={cn("h-7 w-24 bg-transparent px-1 max-sm:w-full", manual ? CELL_MAN : !value && "border-amber-500")} />;
 }
 
 /** Ô chữ: giữ chữ đang gõ trong ô, áp dụng khi Enter / rời ô (tên dòng đổi giữa chừng có thể trùng dòng khác hoặc danh mục) */

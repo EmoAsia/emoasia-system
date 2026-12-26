@@ -27,9 +27,9 @@ import { assertPayable, PayError, servicesWithMoney, txOrError } from "@/lib/dat
 import { sql } from "@/lib/data/sql";
 import { conflictNotice } from "@/lib/data/customers";
 import { tripProfilePatch } from "@/lib/domain/customer";
-import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
+import { addDays, diffDays, todayISO } from "@/lib/domain/dates";
 import { BOOKING_CURRENCIES } from "@/lib/domain/types";
-import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
+import { canCompleteOps } from "@/lib/domain/finance";
 import {
   PAYMENT_KINDS, SERVICE_CATEGORIES, SERVICE_STATUSES, type Booking, type CloseSnapshot, type OpsService, type User, VAT_OPTIONS, VISA_STATUSES,
 } from "@/lib/domain/types";

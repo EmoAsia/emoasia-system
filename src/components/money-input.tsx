@@ -50,3 +50,22 @@ export function MoneyInput({ value, onChange, defaultValue, className, currency 
     />
   );
 }
+
+/**
+ * MoneyInput cho state kiểu số: ô giữ đúng chữ đang gõ ("99.", trống), bên ngoài chỉ nhận số — ép String(number) ngược vào ô
+ * thì gõ 99.5 thành 995. Ô trống báo null; `value` bị sửa từ ngoài (đổi tiền tệ, giới hạn 100%) thì ô theo số mới.
+ */
+export function AmountInput({ value, onValue, onBlur, ...rest }: Omit<Props, "value" | "onChange" | "defaultValue"> & { value: number | null | undefined; onValue: (n: number | null) => void }) {
+  const [text, setText] = useState("");
+  const [typing, setTyping] = useState(false);
+  const typed = text === "" ? null : Number(text);
+  const shown = typing && (typed ?? (value == null ? null : 0)) === (value ?? null) ? text : value == null ? "" : String(value);
+  return (
+    <MoneyInput
+      {...rest}
+      value={shown}
+      onChange={(v) => { setTyping(true); setText(v); onValue(v === "" ? null : Number(v)); }}
+      onBlur={(e) => { setTyping(false); onBlur?.(e); }}
+    />
+  );
+}
