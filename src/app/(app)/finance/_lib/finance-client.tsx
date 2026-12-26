@@ -5,7 +5,7 @@ import { MoneyInput } from "@/components/money-input";
 import { createContext, useContext, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Ban, Pencil, Plus } from "lucide-react";
-import { saveCategory, saveFund, saveTxn, setTxnFund, setTxnInvoices, setVatInvoiceNo, updateTxn, voidTxn } from "@/app/actions/finance";
+import { loadTxnForm, saveCategory, saveFund, saveTxn, setTxnFund, setTxnInvoices, setVatInvoiceNo, updateTxn, voidTxn } from "@/app/actions/finance";
 import { ActionDialog, ConfirmCheck } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
 import { FundSelect, suggestFund, type FundOption } from "@/components/fund-select";
@@ -36,8 +36,21 @@ export interface TxnFormData {
 const KINDS: TxnKind[] = ["EXPENSE", "INCOME", "TRANSFER", "SUPPLIER_PAY", "SUPPLIER_REFUND", "CUSTOMER_IN", "CUSTOMER_REFUND", "GUIDE_ADVANCE", "GUIDE_RETURN"];
 const INTO_FUND: TxnKind[] = ["GUIDE_RETURN", "CUSTOMER_IN", "INCOME", "SUPPLIER_REFUND"];
 
-/** "+ Thu / chi": một form cho mọi loại giao dịch — ô hiện theo loại */
-export function TxnDialog({ data, variant }: { data: TxnFormData; variant?: "outline" }) {
+/** Nút "+ Thu / chi": bấm mới tải dữ liệu form (khoản còn nợ, số dư quỹ) nên luôn là số mới nhất */
+export function TxnDialog({ variant }: { variant?: "outline" }) {
+  const [data, setData] = useState<TxnFormData>();
+  const [open, setOpen] = useState(false);
+  const [pending, run] = useRun();
+  return (
+    <>
+      <Button size="sm" variant={variant} disabled={pending} onClick={() => run(async () => { const r = await loadTxnForm(); if (!r) return void toast.error("Bạn không có quyền ghi thu chi"); setData(r); setOpen(true); })}><Plus /> Thu / chi</Button>
+      {data && <TxnForm key={String(open)} data={data} open={open} onOpenChange={setOpen} />}
+    </>
+  );
+}
+
+/** Một form cho mọi loại giao dịch — ô hiện theo loại */
+function TxnForm({ data, open, onOpenChange }: { data: TxnFormData; open: boolean; onOpenChange: (o: boolean) => void }) {
   const [kind, setKind] = useState<TxnKind>("EXPENSE");
   const [cur, setCur] = useState<"VND" | "USD">("VND");
   const [code, setCode] = useState("");
@@ -61,7 +74,8 @@ export function TxnDialog({ data, variant }: { data: TxnFormData; variant?: "out
   const mismatch = [fund, kind === "TRANSFER" ? toFundId : ""].map((id) => funds.find((f) => f.id === id)).filter((f): f is FundOption => !!f && f.currency !== cur);
   return (
     <ActionDialog
-      trigger={<Button size="sm" variant={variant}><Plus /> Thu / chi</Button>}
+      open={open}
+      onOpenChange={onOpenChange}
       title="Ghi thu / chi"
       info="Tiền khách và trả NCC cũng ghi được ngay trong booking / phiếu điều tour; trả trước NCC ở hồ sơ NCC › Công nợ. Trả lương: bấm Đã trả lương ở Nhân sự › Bảng lương, app tự ghi khoản chi."
       action={saveTxn}

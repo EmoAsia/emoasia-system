@@ -1,5 +1,6 @@
 "use client";
 
+import { ClosedAtField } from "@/components/closed-at-field";
 import { MoneyInput } from "@/components/money-input";
 import { NationalitySelect } from "@/components/nationality-select";
 import { useState, type ReactNode } from "react";
@@ -42,7 +43,7 @@ export function NewBookingDialog({
     <ActionDialog
       trigger={trigger ?? <Button size="sm"><Plus /> Tạo booking</Button>}
       title="Tạo booking (không qua request)"
-      info="Dùng cho khách quen, B2B, khách giới thiệu… App tự tạo request kèm nguồn rồi chốt luôn, nên booking vẫn có trong thống kê convert."
+      info="Dùng cho khách quen, B2B, khách giới thiệu… App tự tạo request kèm nguồn nên booking vẫn có trong thống kê convert."
       action={createDirectBooking}
       submitLabel="Tạo booking"
       className="sm:max-w-2xl"
@@ -101,7 +102,7 @@ function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today, cust
             </Field>
           ) : <div />}
           <BookingDatesFields required idPrefix="nb-" start={start} setStart={setStart} end={end} setEnd={setEnd} errors={e} />
-          <Field label="Ngày chốt *" htmlFor="nb-closed" error={e.closedAt} info="Dùng để tính doanh thu KPI"><Input id="nb-closed" name="closedAt" type="date" defaultValue={today} /></Field>
+          <ClosedAtField idPrefix="nb-" today={today} start={start} errors={e} />
           <GuestFields guests={guests} errors={e} idPrefix="nb-" />
           <TourCodeField code={code} id="nb-code" label="Code tour *" error={e.code} noSalesHint="Chọn sales phụ trách để có tag sales trong code" />
           <BookingCurrencyFields idPrefix="nb-" currency={currency} onCurrency={onCurrency} fxRate={fx} onFxRate={setFx} companyRate={usdRate} errors={e} />

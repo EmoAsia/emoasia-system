@@ -12,6 +12,7 @@ import { TourBar } from "./tour-popover";
 const DOW = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 /** Màu thanh = chặng của booking, cùng cách chia với view Board */
 const BAR: Record<BookingColumn, string> = {
+  HOLD: "border border-dashed border-amber-500 bg-amber-50 text-amber-950",
   UNPAID: "bg-amber-200 text-amber-950",
   NOT_SENT: "bg-muted-foreground/25 text-foreground",
   OPERATING: "bg-sky-200 text-sky-950",

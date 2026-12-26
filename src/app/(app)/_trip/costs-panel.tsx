@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
+import { Pill } from "@/components/lean";
 import { StatCard } from "@/components/stat-card";
 import { ServiceStatusBadge } from "@/components/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,9 +9,12 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import type { CoreDB as DB } from "@/lib/data/repo";
 import { fundOptionsOf, payFunds, prepaidFunds } from "@/lib/data/funds";
 import { supplierOverpaid } from "@/lib/domain/supplier-ledger";
+import { SettleDialog, UnsettleButton } from "./settle-tour";
 import { SupplierRefundList } from "./supplier-refunds";
 import { supplierExtras } from "@/lib/data/suppliers";
-import { fmtDate } from "@/lib/domain/dates";
+import { settleSummary } from "@/lib/data/tour-settle";
+import { fmtDate, vnDay } from "@/lib/domain/dates";
+import { isClosed } from "@/lib/domain/finance/reports";
 import { countsAsSupplierCost, serviceAmount, type BookingFinance } from "@/lib/domain/finance";
 import { guideAdvances, guideCover, isUnsettled } from "@/lib/domain/finance/guide";
 import { groupBySupplier } from "@/lib/domain/ops";
@@ -63,6 +67,9 @@ export async function CostsPanel({ d, b, user, finance, today }: { d: DB; b: Boo
     .filter(depositOpen)
     .sort((a, c) => a.depositDue!.localeCompare(c.depositDue!))[0];
 
+  const settle = isClosed(b) && canManageFinance(user) ? settleSummary(d, b, today) : undefined;
+  const moved = settle?.wasProfit !== undefined && Math.abs(settle.profit - settle.wasProfit) > 0.5;
+
   return (
     <div className="@container space-y-4">
       <div className="grid grid-cols-2 gap-3 sm:gap-4 @3xl:grid-cols-4">
@@ -73,6 +80,18 @@ export async function CostsPanel({ d, b, user, finance, today }: { d: DB; b: Boo
       </div>
 
       {b.opsStatus === "NOT_SENT" && <p className="text-sm text-muted-foreground">Chưa gửi điều hành — nhà cung cấp và giá vốn do điều hành nhập ở Phiếu điều tour sau khi nhận booking.</p>}
+
+      {settle && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card px-4 py-3 text-sm sm:px-5">
+          <Pill tone={settle.settled ? "green" : "blue"}>{settle.settled ? "Đã quyết toán" : "Chờ quyết toán"}</Pill>
+          <span className="min-w-0 flex-1 text-muted-foreground">
+            {settle.settled ? [fmtDate(vnDay(b.settledAt!)), d.users.find((u) => u.id === b.settledById)?.name].filter(Boolean).join(" · ") : settle.issues.join(" · ") || "Đủ tiền, đủ hoá đơn"}
+            {moved && <span className="block text-amber-700">Lãi tính lại {money(settle.profit)}, đang chốt {money(settle.wasProfit)}</span>}
+          </span>
+          {(!settle.settled || moved) && <SettleDialog s={settle} variant={settle.issues.length ? "outline" : "default"} />}
+          {settle.settled && <UnsettleButton id={b.id} />}
+        </div>
+      )}
 
       <SupplierRefundList d={d} user={user} rows={over} funds={funds} today={today} />
 

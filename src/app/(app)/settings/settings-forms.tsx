@@ -3,11 +3,12 @@
 import { CUTOFF_DAYS } from "@/lib/domain/booking-state";
 import { saveSettings } from "@/app/actions/settings";
 import { InlineActionForm } from "@/components/action-dialog";
-import { Field } from "@/components/form-field";
+import { Field, NativeSelect } from "@/components/form-field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { DEFAULT_CHILD_PCT } from "@/lib/domain/quote";
-import type { Settings } from "@/lib/domain/types";
+import { PROFIT_RATE_LABEL } from "@/lib/domain/labels";
+import { PROFIT_RATES, type Settings } from "@/lib/domain/types";
 
 /** Thông số kinh doanh chia tab: mỗi form chỉ gửi ô của tab mình (saveSettings chỉ ghi các ô có trên form). */
 export function PricingSettingsForm({ s }: { s: Settings }) {
@@ -16,6 +17,11 @@ export function PricingSettingsForm({ s }: { s: Settings }) {
       {(e) => (
         <>
           <Field label="Tỷ giá USD → VND" htmlFor="usdRate" error={e.usdRate}><Input id="usdRate" name="usdRate" inputMode="numeric" defaultValue={s.usdRate} /></Field>
+          <Field label="Lãi tour & hoa hồng" htmlFor="profitRate" error={e.profitRate} info="VND thực nhận: tiền USD khách trả tính theo tỷ giá lúc về quỹ, phần chưa thu tạm tính tỷ giá booking. Tỷ giá booking: cả tour theo một tỷ giá, chênh lệch ghi riêng ở Báo cáo tháng. KPI doanh số luôn theo tỷ giá booking. Đổi cách tính không sửa số của tour đã hoàn tất.">
+            <NativeSelect id="profitRate" name="profitRate" defaultValue={s.profitRate ?? "RECEIVED"}>
+              {PROFIT_RATES.map((k) => <option key={k} value={k}>{PROFIT_RATE_LABEL[k]}</option>)}
+            </NativeSelect>
+          </Field>
           <Field label="Ngưỡng cảnh báo margin cao (%)" htmlFor="highMarginThreshold" error={e.highMarginThreshold} info="Khi booking đang điều mà margin vượt ngưỡng → nghi chưa nhập đủ chi phí">
             <Input id="highMarginThreshold" name="highMarginThreshold" inputMode="decimal" defaultValue={s.highMarginThreshold} />
           </Field>

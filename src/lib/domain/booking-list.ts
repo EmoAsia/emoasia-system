@@ -1,5 +1,5 @@
 import { addDays, diffDays } from "./dates";
-import type { DepositState } from "./booking-state";
+import { isSale, type DepositState } from "./booking-state";
 import type { BookingStatus, ISODate, OpsStatus } from "./types";
 
 /** Nhóm dòng danh sách Bookings theo thời gian đi — theo thứ tự hiện */
@@ -42,9 +42,10 @@ export function payPart(payments: { date: ISODate; amount: number; method?: stri
 }
 
 /** Cột của view Board ở Bookings — chặng hiện tại của booking (booking huỷ không có cột) */
-export const BOOKING_COLUMNS = ["UNPAID", "NOT_SENT", "OPERATING", "TRAVELING", "ENDED", "COMPLETED"] as const;
+export const BOOKING_COLUMNS = ["HOLD", "UNPAID", "NOT_SENT", "OPERATING", "TRAVELING", "ENDED", "COMPLETED"] as const;
 export type BookingColumn = (typeof BOOKING_COLUMNS)[number];
 export const BOOKING_COLUMN_LABEL: Record<BookingColumn, string> = {
+  HOLD: "Giữ chỗ",
   UNPAID: "Chưa cọc",
   NOT_SENT: "Chưa gửi điều hành",
   OPERATING: "Đang điều",
@@ -53,8 +54,9 @@ export const BOOKING_COLUMN_LABEL: Record<BookingColumn, string> = {
   COMPLETED: "Hoàn tất",
 };
 
-export function bookingColumn(b: { status: BookingStatus; depositState: DepositState; opsStatus: OpsStatus; startDate: ISODate; endDate: ISODate }, today: ISODate): BookingColumn | null {
+export function bookingColumn(b: { status: BookingStatus; holdUntil?: string; depositState: DepositState; opsStatus: OpsStatus; startDate: ISODate; endDate: ISODate }, today: ISODate): BookingColumn | null {
   if (b.status === "CANCELLED") return null;
+  if (b.holdUntil) return "HOLD";
   if (b.opsStatus === "COMPLETED") return "COMPLETED";
   if (b.endDate < today) return "ENDED";
   if (b.startDate <= today) return "TRAVELING";
@@ -69,6 +71,7 @@ export const marginToCheck = (r: { status: BookingStatus; opsStatus: OpsStatus; 
 /** Phần booking cần để xếp vào nhóm việc điều hành; `opsOwnerId` trống hoặc "none" = chưa giao */
 export interface OpsGroupInput {
   status: string;
+  holdUntil?: ISODate | "";
   startDate: ISODate;
   endDate: ISODate;
   opsStatus?: string;
@@ -85,7 +88,7 @@ export const opsGroup = {
   soon: (b: G, today: ISODate, days = 7) => live(b) && b.startDate >= today && diffDays(today, b.startDate) <= days,
   running: (b: G, today: ISODate) => live(b) && b.startDate <= today && b.endDate >= today,
   cutoffLate: (b: G, pending: number, today: ISODate) => live(b) && b.opsStatus === "IN_PROGRESS" && !!b.cutOffDate && b.cutOffDate < today && b.endDate >= today && pending > 0,
-  unclosed: (b: G, today: ISODate) => live(b) && b.endDate < today && b.opsStatus !== "COMPLETED",
+  unclosed: (b: G, today: ISODate) => isSale(b) && b.endDate < today && b.opsStatus !== "COMPLETED",
   unassigned: (b: G, today: ISODate) => live(b) && b.opsStatus === "IN_PROGRESS" && (!b.opsOwnerId || b.opsOwnerId === "none") && b.endDate >= today,
   notSent: (b: G, today: ISODate) => live(b) && b.opsStatus === "NOT_SENT" && b.endDate >= today,
   /** Sắp đến (hoặc đang đi) mà sales chưa gửi điều hành */

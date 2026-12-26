@@ -1,3 +1,4 @@
+import { isHolding } from "./domain/booking-state";
 import { headCount } from "./domain/guests";
 import { money, pct } from "./format";
 import { fmtInv } from "./domain/invoice";
@@ -17,11 +18,14 @@ import { can, canSeeBooking, canSeeRequest, isManagerRole, managesSales } from "
  * Trang "Hôm nay": danh sách việc cần làm theo vai trò, sắp theo độ gấp.
  * Hàm thuần (không đọc DB) để test được.
  */
+/** Nhắc hạn giữ chỗ của booking trước bao nhiêu ngày */
+const HOLD_REMIND_DAYS = 3;
 /** Nhắc cut-off trước bao nhiêu ngày */
 export const CUTOFF_DAYS = 3;
 
 export type TaskKind =
   | "confirmed"
+  | "hold"
   | "new_lead"
   | "follow_up"
   | "payment"
@@ -42,6 +46,7 @@ export type TaskKind =
 
 export const TASK_KIND_LABEL: Record<TaskKind, string> = {
   confirmed: "Khách xác nhận",
+  hold: "Giữ chỗ",
   new_lead: "Request mới",
   follow_up: "Follow-up",
   payment: "Thu tiền",
@@ -86,7 +91,7 @@ export interface Task {
 export type TaskSide = "sales" | "ops" | "review";
 export const TASK_SIDE_LABEL: Record<TaskSide, string> = { sales: "Bán hàng", ops: "Điều hành", review: "Cần rà" };
 export const TASK_SIDE: Record<TaskKind, TaskSide> = {
-  confirmed: "sales", new_lead: "sales", follow_up: "sales", payment: "sales", send_to_ops: "sales", guest_info: "sales", departing: "sales", review: "sales",
+  confirmed: "sales", hold: "sales", new_lead: "sales", follow_up: "sales", payment: "sales", send_to_ops: "sales", guest_info: "sales", departing: "sales", review: "sales",
   flight: "ops", ops_pending: "ops", ncc_change: "ops", ops_close: "ops", ops_unassigned: "ops", supplier_hold: "ops", checklist: "ops", cutoff: "ops", import_cost: "ops",
   margin: "review",
 };
@@ -177,6 +182,9 @@ export function todayTasks({ user, today, requests, bookings, finance, quotes = 
       if (isSales && r.salesId !== user.id) continue;
       const n = r.nextFollowUpAt ? days(r.nextFollowUpAt) : 0;
       if (isSales ? n > 0 : n >= 0) continue;
+      // Hẹn đúng hạn giữ chỗ: đã có việc Giữ chỗ của booking
+      const held = r.bookingId ? bkById.get(r.bookingId) : undefined;
+      if (held && isHolding(held) && r.nextFollowUpAt && r.nextFollowUpAt >= held.holdUntil!) continue;
       const fus = followUps.filter((f) => f.requestId === r.id);
       const q = quotes
         .filter((x) => x.requestId === r.id && (x.status === "SENT" || x.status === "ACCEPTED"))
@@ -191,10 +199,23 @@ export function todayTasks({ user, today, requests, bookings, finance, quotes = 
     }
   }
 
-  // 3. Thu tiền: đợt quá hạn / sắp đến hạn (≤ 3 ngày)
+  // 3. Giữ chỗ sắp / đã hết hạn: sales chốt, gia hạn hoặc huỷ; quản lý chỉ thấy khi quá hạn. Khách báo đã trả thì chờ Kế toán
   if (isSales || mgr) {
     for (const b of live) {
-      if (isSales && !mineB(b)) continue;
+      if (!isHolding(b) || (isSales && !mineB(b)) || (finance.get(b.id)?.awaiting ?? 0) > 0) continue;
+      const n = days(b.holdUntil!);
+      if (isSales ? n > HOLD_REMIND_DAYS : n >= 0) continue;
+      tasks.push({
+        key: `keep-${b.id}`, kind: "hold", urgency: n <= 0 ? 0 : 1, due: b.holdUntil, href: tripHref(b),
+        title: label(b.customerName, b.code), detail: n < 0 ? "Quá hạn giữ chỗ, khách chưa cọc: gia hạn, chốt hoặc huỷ" : "Sắp hết giữ chỗ, khách chưa cọc: thu cọc hoặc gia hạn",
+      });
+    }
+  }
+
+  // 3b. Thu tiền: đợt quá hạn / sắp đến hạn (≤ 3 ngày); đang giữ chỗ thì việc ở trên đã gồm
+  if (isSales || mgr) {
+    for (const b of live) {
+      if ((isSales && !mineB(b)) || isHolding(b)) continue;
       const f = finance.get(b.id);
       const open = (f?.dues ?? []).filter((x) => x.state !== "PAID" && !x.waiting && days(x.dueDate) <= 3);
       if (open.length === 0 || (mgr && !isSales && !open.some((x) => x.state === "OVERDUE"))) continue;
@@ -312,7 +333,7 @@ export function todayTasks({ user, today, requests, bookings, finance, quotes = 
           title: label(b.customerName, b.code), detail: `${f.pendingServices} dịch vụ chờ xác nhận · khởi hành ${n === 0 ? "hôm nay" : `sau ${n} ngày`}`,
         });
       }
-      if (b.opsStatus === "IN_PROGRESS" && diffDays(b.endDate, today) > 0) {
+      if (b.opsStatus === "IN_PROGRESS" && diffDays(b.endDate, today) > 0 && !isHolding(b)) {
         tasks.push({
           key: `close-${b.id}`, kind: "ops_close", urgency: 1, due: b.endDate, href: `/bookings/${b.id}/ops`,
           title: label(b.customerName, b.code), detail: "Tour đã kết thúc — nhập đủ chi phí, trả NCC rồi Hoàn tất tour",
@@ -338,7 +359,7 @@ export function todayTasks({ user, today, requests, bookings, finance, quotes = 
   //    xin thông tin đoàn (≤ 30 ngày), gửi xác nhận cuối + nhắc khách trước khi đi (≤ 7 ngày), xin review sau tour (≤ 3 ngày)
   if (isSales) {
     for (const b of live) {
-      if (!mineB(b)) continue;
+      if (!mineB(b) || isHolding(b)) continue;
       const n = days(b.startDate);
       if (n >= 0 && n <= GUEST_INFO_DAYS) {
         const ts = travellers.filter((t) => t.bookingId === b.id);

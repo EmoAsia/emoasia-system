@@ -64,7 +64,7 @@ function ownerError(user: User, owner: QuoteOwnerRef, r?: Lead, b?: Booking): st
   }
   if (!r) return "Không tìm thấy request";
   if (!canEditQuotes(user, r)) return "Bạn không có quyền sửa báo giá của request này";
-  if (r.bookingId) return "Request đã chốt booking — sửa chương trình ở booking";
+  if (r.bookingId) return "Request đã có booking — sửa chương trình ở booking";
   return null;
 }
 

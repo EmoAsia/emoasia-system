@@ -8,6 +8,7 @@
  *   (tạo thừa, giá vừa giảm) không làm tăng nợ; invoice đã gửi thì tính đủ (kể cả giảm trừ, phát sinh ngoài giá bán).
  * - Tiền gán invoice nào trả đợt của invoice đó; tiền chưa gán / trả thừa bù cho đợt có hạn sớm nhất.
  */
+import { isHolding } from "./booking-state";
 import { diffDays } from "./dates";
 import { bookingRate, sellingPrice, type BookingMoney } from "./finance/price";
 import { paymentInCurrency, priceTolerance, roundInv, type CustomerInvoice, type InstallmentPart, type InvoiceCurrency } from "./invoice";
@@ -38,9 +39,11 @@ export interface CustomerAr {
   credited: number;
   /** Chênh tỷ giá = thực thu − đã thu theo tỷ giá booking / invoice */
   fxDiff: number;
+  /** Tỷ giá khách trả so với tỷ giá booking / invoice (1 = bằng nhau), bình quân mọi khoản đã thu, chưa kể hoàn */
+  inRate: number;
 }
 
-type ArBooking = Pick<Booking, "id" | "status" | "startDate" | "landTourVN" | "landTourIntl" | "airfare"> & BookingMoney;
+type ArBooking = Pick<Booking, "id" | "status" | "holdUntil" | "startDate" | "landTourVN" | "landTourIntl" | "airfare"> & BookingMoney;
 
 /** VND cho 1 đơn vị tiền tệ invoice khi tính công nợ: invoice USD của booking USD dùng tỷ giá booking (giá bán và invoice luôn khớp) */
 export const vndPerUnit = (b: BookingMoney, inv: Pick<CustomerInvoice, "currency" | "fxRate">) =>
@@ -56,23 +59,27 @@ export function customerAr(b: ArBooking, invoices: CustomerInvoice[], payments: 
   /** Khoản khách trả tính theo hợp đồng: theo tiền tệ + tỷ giá của invoice được gán, không gán thì của booking */
   const credit = (p: Payment, inv?: CustomerInvoice) => (inv ? paymentInCurrency(p, inv.currency, inv.fxRate) * vndPerUnit(b, inv) : paymentInCurrency(p, cur, bookingRate(b)) * bookingRate(b));
 
+  const credits = new Map<Payment, number>();
+  const inRate = () => {
+    const [vnd, at] = payments.reduce(([v, c], p) => (p.kind === "REFUND" ? [v, c] : [v + p.amount, c + credits.get(p)!]), [0, 0]);
+    return at > 0 ? vnd / at : 1;
+  };
+
   // Booking huỷ: không còn đợt nào phải thu; số đã thu tính theo tiền tệ khách trả như phí huỷ và phần phải hoàn (`cancelMoney`)
   if (b.status === "CANCELLED") {
-    const credited = Math.round(payments.reduce((t, p) => t + credit(p), 0));
-    return { dues: [], receivable: 0, overpaid: 0, overdue: 0, credited, fxDiff: Math.round(cash) - credited };
+    for (const p of payments) credits.set(p, credit(p));
+    const credited = Math.round([...credits.values()].reduce((t, n) => t + n, 0));
+    return { dues: [], receivable: 0, overpaid: 0, overdue: 0, credited, fxDiff: Math.round(cash) - credited, inRate: inRate() };
   }
 
   const views = bookingInvoiceCalcs(b, invoices, payments, today).filter((v) => v.inv.status !== "VOID").sort((x, y) => Number(y.inv.status === "SENT") - Number(x.inv.status === "SENT"));
   const dues: (Omit<ArDue, "state" | "waiting" | "owed"> & { rate: number })[] = [];
   let room = price; // phần giá bán chưa có trong invoice nào
   let spare = 0; // tiền chưa trả cho đợt nào
-  let credited = 0;
-  const used = new Set<Payment>();
   for (const { inv, calc, payments: mine } of views) {
     const vnd = (n: number) => Math.round(n * vndPerUnit(b, inv));
-    const got = mine.reduce((t, p) => t + credit(p, inv), 0);
-    for (const p of mine) used.add(p);
-    credited += got;
+    for (const p of mine) credits.set(p, credit(p, inv));
+    const got = mine.reduce((t, p) => t + credits.get(p)!, 0);
     spare += got;
     const sub = vnd(calc.subtotal);
     let left = inv.status === "DRAFT" && sub - Math.max(0, room) > priceTolerance(price) ? Math.max(0, room, got) : Infinity;
@@ -92,11 +99,11 @@ export function customerAr(b: ArBooking, invoices: CustomerInvoice[], payments: 
     dues.push({ id: `${b.id}:rest`, bookingId: b.id, part: "BALANCE", currency: cur, rate: bookingRate(b), label: views.length ? "Chưa có invoice" : "Giá tour", dueDate: b.startDate, amount: room, covered: 0, remaining: room });
   }
   for (const p of payments) {
-    if (used.has(p)) continue;
-    const v = credit(p);
-    credited += v;
-    spare += v;
+    if (credits.has(p)) continue;
+    credits.set(p, credit(p));
+    spare += credits.get(p)!;
   }
+  const credited = [...credits.values()].reduce((t, n) => t + n, 0);
 
   dues.sort((x, y) => x.dueDate.localeCompare(y.dueDate));
   const pay = (x: (typeof dues)[number], n: number) => { x.covered += n; x.remaining -= n; };
@@ -128,16 +135,18 @@ export function customerAr(b: ArBooking, invoices: CustomerInvoice[], payments: 
   loose += waiting.filter((p) => !views.some((v) => v.inv.id === p.invoiceId)).reduce((t, p) => t + credit(p), 0);
   cover(owed.filter((x) => !paidSoon.has(x.id)), loose);
 
+  // Đang giữ chỗ: khách chưa chốt nên chưa nợ ai, đợt cọc qua ngày không phải nợ quá hạn (hạn giữ chỗ mới là mốc phải xử lý)
+  const holding = isHolding(b);
   const out = dues.map(({ rate, ...x }): ArDue => {
     const days = diffDays(today, x.dueDate);
     const done = x.remaining <= 0.5;
-    return { ...x, owed: roundInv(x.currency, x.remaining / rate), waiting: paidSoon.has(x.id), state: done ? "PAID" : days < 0 ? "OVERDUE" : x.covered > 0 ? "PARTIAL" : days <= soonDays ? "DUE_SOON" : "UPCOMING" };
+    return { ...x, owed: roundInv(x.currency, x.remaining / rate), waiting: paidSoon.has(x.id), state: done ? "PAID" : days < 0 && !holding ? "OVERDUE" : x.covered > 0 ? "PARTIAL" : days <= soonDays ? "DUE_SOON" : "UPCOMING" };
   });
   const late = out.filter((x) => x.state === "OVERDUE" && !x.waiting);
   const sum = (xs: ArDue[]) => Math.round(xs.reduce((t, x) => t + x.remaining, 0));
   const small = (n: number) => (isSmallRest(price, n, usdRate) ? 0 : Math.round(n));
   return {
     dues: out, receivable: sum(out), overpaid: small(Math.max(0, spare)), overdue: sum(late), overdueSince: late[0]?.dueDate,
-    credited: Math.round(credited), fxDiff: Math.round(cash - credited),
+    credited: Math.round(credited), fxDiff: Math.round(cash - credited), inRate: inRate(),
   };
 }

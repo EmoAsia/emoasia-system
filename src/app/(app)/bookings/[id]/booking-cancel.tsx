@@ -8,6 +8,7 @@ import { Field, NativeSelect } from "@/components/form-field";
 import { MoneyInput } from "@/components/money-input";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { ExtendHoldDialog, ExtendHoldItem } from "./booking-hold";
 import { Textarea } from "@/components/ui/textarea";
 import { CANCEL_REASON_LABEL } from "@/lib/domain/booking-state";
 import { CANCEL_REASONS, type BookingCurrency, type CancelReason } from "@/lib/domain/types";
@@ -26,12 +27,14 @@ export interface CancelInfo {
   reason?: CancelReason;
   note?: string;
   fee?: number;
+  /** Đang giữ chỗ: hạn giữ, ngày đến, có request gốc */
+  hold?: { until: string; start: string; today: string; request: boolean };
 }
 
-/** Menu ⋯ đầu trang booking: Huỷ, hoặc Sửa phí huỷ / Khôi phục khi đã huỷ */
+/** Menu ⋯ đầu trang booking: Gia hạn giữ chỗ, Huỷ, hoặc Sửa phí huỷ / Khôi phục khi đã huỷ */
 export function BookingMoreMenu({ c }: { c: CancelInfo }) {
-  const [open, setOpen] = useState<"cancel" | "restore" | null>(null);
-  const bind = (k: "cancel" | "restore") => ({ open: open === k, onOpenChange: (o: boolean) => setOpen(o ? k : null) });
+  const [open, setOpen] = useState<"cancel" | "restore" | "extend" | null>(null);
+  const bind = (k: "cancel" | "restore" | "extend") => ({ open: open === k, onOpenChange: (o: boolean) => setOpen(o ? k : null) });
   return (
     <>
       <DropdownMenu>
@@ -45,12 +48,16 @@ export function BookingMoreMenu({ c }: { c: CancelInfo }) {
               <DropdownMenuItem onSelect={() => setOpen("restore")}><RotateCcw /> Khôi phục booking</DropdownMenuItem>
             </>
           ) : (
-            <DropdownMenuItem variant="destructive" onSelect={() => setOpen("cancel")}><Ban /> Huỷ booking</DropdownMenuItem>
+            <>
+              {c.hold && <ExtendHoldItem onSelect={() => setOpen("extend")} />}
+              <DropdownMenuItem variant="destructive" onSelect={() => setOpen("cancel")}><Ban /> Huỷ booking</DropdownMenuItem>
+            </>
           )}
         </DropdownMenuContent>
       </DropdownMenu>
       <CancelDialog c={c} {...bind("cancel")} />
       <RestoreDialog c={c} {...bind("restore")} />
+      {c.hold && <ExtendHoldDialog id={c.id} until={c.hold.until} start={c.hold.start} today={c.hold.today} {...bind("extend")} />}
     </>
   );
 }
@@ -63,6 +70,7 @@ function CancelDialog({ c, ...ctl }: { c: CancelInfo } & Ctl) {
     c.drop > 0 && `${c.drop} dịch vụ chưa đặt huỷ luôn`,
     "Đề nghị thanh toán chờ lập lệnh được rút lại, Kế toán được báo",
     "Link gửi khách (chương trình, invoice, voucher) báo đã huỷ",
+    c.hold?.request && "Request trở lại đang theo dõi, hẹn follow-up hôm nay; khách thôi hẳn thì đóng request",
   ].filter((x): x is string => !!x);
   return (
     <ActionDialog

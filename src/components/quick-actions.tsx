@@ -211,7 +211,7 @@ function FollowUpRunner({ onClose }: { onClose: () => void }) {
               </div>
               <Link href={it.leadHref} onClick={close} className="shrink-0 text-xs text-primary hover:underline">Mở hồ sơ</Link>
             </div>
-            <FollowUpForm key={it.id} requestId={it.id} today={q!.today} quoted={it.quoted} streak={it.streak} travelStart={it.travelStart} travelDateText={it.travelDateText} contact={it.contact} leadHref={it.leadHref} onDone={() => { setDone((x) => x + 1); setI((x) => x + 1); }} />
+            <FollowUpForm key={it.id} requestId={it.id} today={q!.today} quoted={it.quoted} streak={it.streak} travelStart={it.travelStart} travelDateText={it.travelDateText} contact={it.contact} leadHref={it.leadHref} booking={it.booking} onDone={() => { setDone((x) => x + 1); setI((x) => x + 1); }} />
             <div className="flex justify-end"><Button variant="ghost" size="sm" onClick={() => setI((x) => x + 1)}>Bỏ qua →</Button></div>
           </div>
         )}

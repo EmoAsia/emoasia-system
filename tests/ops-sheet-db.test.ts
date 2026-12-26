@@ -1,3 +1,4 @@
+import { OPENED } from "@/lib/form-merge";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 /** Phiếu điều tour: chốt tour, đổi NCC, NCC trả lời song song, Booking form (rà 12/2026) */
@@ -139,6 +140,20 @@ describe("NCC trả lời trong lúc điều hành đang sửa", () => {
     expect((await svcs(b)).map((x) => [x.st, x.br, x.note])).toEqual([["BOOKED", "KS-998877", "tầng cao"]]);
     expect((await as(opsU, () => B.saveService(b, s.id, {}, fd({ ...form, status: "ON_HOLD" })))).error).toMatch(/NCC vừa trả lời/);
     expect((await patch(b, s.id, { status: "WAITLIST", statusWas: "REQUESTED" })).error).toMatch(/NCC vừa trả lời/);
+  });
+  it("form mở từ trước: đơn giá, ghi chú người khác vừa sửa trên bảng được giữ; cùng sửa một ô thì báo, không đè", async () => {
+    const b = await mk(); await add(b); await send(b);
+    const [s] = await svcs(b);
+    const one = async () => (await db()).services.find((x) => x.id === s.id)!;
+    const o = await one();
+    const opened = { category: o.category, description: o.description, date: o.date ?? "", checkOut: o.checkOut ?? "", unitPrice: String(o.unitPrice), quantity: String(o.quantity), note: o.note ?? "", status: o.status };
+    await patch(b, s.id, { unitPrice: 777_000, note: "sales nhờ tầng cao" });
+    const save = (x: Record<string, string>) => as(opsU, () => B.saveService(b, s.id, {}, fd({ ...opened, ...x, [OPENED]: JSON.stringify(opened) })));
+    expect(await save({ detail: "phòng đôi" })).toMatchObject({ ok: true });
+    expect(await one()).toMatchObject({ unitPrice: 777_000, note: "sales nhờ tầng cao", detail: "phòng đôi" });
+    const clash = await save({ note: "ghi chú của tôi" });
+    expect(clash.error).toMatch(/Chưa lưu.*sales nhờ tầng cao/);
+    expect((await one()).note).toBe("sales nhờ tầng cao");
   });
   it("NCC xác nhận từ trang mở sẵn trước lúc dời ngày: không nhận, tải lại xem ngày mới thì nhận", async () => {
     const b = await mk(); await add(b); await send(b);

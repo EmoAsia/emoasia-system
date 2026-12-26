@@ -1,3 +1,4 @@
+import { isHolding } from "../booking-state";
 import { diffDays } from "../dates";
 import type { CustomerInvoice } from "../invoice";
 import { customerAr, type CustomerAr } from "../receivable";
@@ -51,6 +52,14 @@ export function cancelMoney(b: Pick<Booking, "cancelFee"> & BookingMoney, paymen
   return { paid, kept, refundDue: rest >= (b.currency === "USD" ? 1 : 1000) ? rest : 0 };
 }
 
+/**
+ * Chênh tỷ giá đã thực hiện, tính vào lãi khi Thông số chọn VND thực nhận: tiền khách đã về bao nhiêu VND so với tỷ giá booking; phần chưa thu
+ * tạm tính tỷ giá booking nên chưa có chênh. Tiền còn phải trả lại khách (`owedBack`, VND theo tỷ giá booking) giữ theo tỷ giá đã nhận:
+ * chưa hoàn thì chưa lãi / lỗ tỷ giá.
+ */
+export const realizedFx = (ar: Pick<CustomerAr, "fxDiff" | "inRate">, owedBack: number, s: Pick<Settings, "profitRate">): number =>
+  s.profitRate === "BOOKING" ? 0 : ar.fxDiff + Math.round(owedBack * (1 - ar.inRate));
+
 export function minMarginFor(pax: number, s: Pick<Settings, "minMarginB2C" | "minMarginGroup10" | "minMarginGroup20">): number {
   if (pax > 20) return s.minMarginGroup20;
   if (pax >= 10) return s.minMarginGroup10;
@@ -63,12 +72,20 @@ export type MarginFlag = "LOW" | "HIGH" | null;
 export interface BookingFinance extends CustomerAr {
   /** Giá bán */
   price: number;
-  /** Doanh thu tính lãi: giá bán (booking huỷ: phí huỷ giữ lại) + thu khác gắn booking */
+  /** Phần bán được theo tỷ giá booking: giá bán, booking huỷ là phí huỷ giữ lại */
+  sold: number;
+  /** Doanh thu tính lãi: `sold` + chênh tỷ giá đã thực hiện (`fxProfit`) + thu khác gắn booking. Tour đã hoàn tất / quyết toán: số đã chụp */
   revenue: number;
   cost: number;
   profit: number;
   /** % trên doanh thu; null khi doanh thu = 0 */
   marginPct: number | null;
+  /** Chênh tỷ giá nằm trong `revenue` (cấu hình tính theo tỷ giá booking = 0) */
+  fxProfit: number;
+  /** Đã phát sinh nhưng chưa nằm trong lãi: chênh tỷ giá khi tính theo tỷ giá booking, tiền về sau lúc chụp số liệu — Báo cáo tháng ghi dòng riêng */
+  unbooked: number;
+  /** Tour đã chụp số: tính lại bây giờ thì lãi lệch bấy nhiêu so với số chụp */
+  drift: number;
   minMargin: number;
   marginFlag: MarginFlag;
   /** Tiền khách thực vào quỹ (VND, theo tỷ giá lúc nhận) */
@@ -105,9 +122,17 @@ export function bookingFinance(
   const price = sellingPrice(b);
   const servicesCost = opsCost(services);
   // Chi phí tour = dịch vụ điều tour + chi gắn booking ở Thu chi; thu khác gắn booking cộng vào lãi
-  const cost = servicesCost + extras.cost;
   const off = b.status === "CANCELLED" ? cancelMoney(b, payments) : undefined;
-  const revenue = (off ? bookingToVnd(b, off.kept) : price) + extras.income;
+  const customer = customerAr(b, ar.invoices ?? [], payments, today, ar.waiting);
+  const sold = off ? bookingToVnd(b, off.kept) : price;
+  const refundDue = off ? bookingToVnd(b, off.refundDue) : 0;
+  const live = { fx: realizedFx(customer, refundDue || customer.overpaid, settings), cost: servicesCost + extras.cost };
+  const liveProfit = sold + live.fx + extras.income - live.cost;
+  // Tour huỷ: doanh thu là tiền thật đang giữ, hoàn khách sau khi hoàn tất vẫn phải trừ → không lấy số chụp
+  const snap = !off && b.opsStatus === "COMPLETED" ? b.closeSnapshot : undefined;
+  const cost = snap?.cost ?? live.cost;
+  const fxProfit = snap ? snap.fx ?? 0 : live.fx;
+  const revenue = snap?.revenue ?? sold + live.fx + extras.income;
   const profit = revenue - cost;
   const marginPct = revenue > 0 ? (profit / revenue) * 100 : null;
   const pax = b.adults + b.children;
@@ -130,16 +155,20 @@ export function bookingFinance(
   const supplierOver = services.reduce((t, s) => t + overpaidOf(s, paidOf.get(s.id) ?? 0), 0);
   return {
     price,
+    sold,
     revenue,
     cost,
     profit,
     marginPct,
+    fxProfit,
+    unbooked: customer.fxDiff - live.fx + liveProfit - profit,
+    drift: snap ? liveProfit - profit : 0,
     minMargin,
     marginFlag,
     paid,
     awaiting: extras.awaiting ?? 0,
-    ...customerAr(b, ar.invoices ?? [], payments, today, ar.waiting),
-    refundDue: off ? bookingToVnd(b, off.refundDue) : 0,
+    ...customer,
+    refundDue,
     holding: ended || off ? 0 : paid - bookingToVnd(b, b.airfare),
     supplierPaid,
     supplierDue,
@@ -158,9 +187,11 @@ export const unpriced = (s: OpsService) => s.status !== "CANCELLED" && !s.selfBo
  * Hoàn tất tour được không: không còn dịch vụ Pending và đã có ít nhất 1 dịch vụ (booking huỷ thì không còn dịch vụ nào cũng được).
  * `zero` = tên dịch vụ chưa có giá, phải xác nhận miễn phí / đã gồm mới hoàn tất được.
  */
-export function canCompleteOps(services: OpsService[], cancelled = false): { ok: boolean; reason?: string; zero: string[] } {
+export function canCompleteOps(services: OpsService[], b: Pick<Booking, "status" | "holdUntil"> = { status: "ACTIVE" }): { ok: boolean; reason?: string; zero: string[] } {
   const zero = services.filter(unpriced).map((s) => s.description);
-  if (!cancelled && services.every((s) => s.status === "CANCELLED")) return { ok: false, reason: "Chưa có dịch vụ nào", zero };
+  // Doanh thu, hoa hồng chỉ có khi booking đã chốt
+  if (isHolding(b)) return { ok: false, reason: "Booking đang giữ chỗ, sales chưa chốt", zero };
+  if (b.status !== "CANCELLED" && services.every((s) => s.status === "CANCELLED")) return { ok: false, reason: "Chưa có dịch vụ nào", zero };
   // D24: bản Booking form mới đổi / bỏ dòng đã đặt → phải xử lý với NCC trước
   const todo = services.filter((s) => s.pendingAction && s.status !== "CANCELLED").length;
   if (todo > 0) return { ok: false, reason: `Còn ${todo} dịch vụ Cần đổi / Cần huỷ với NCC`, zero };

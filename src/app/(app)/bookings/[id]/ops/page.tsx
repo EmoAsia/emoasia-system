@@ -136,7 +136,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const program = d.documents.filter((x) => x.bookingId === b.id && x.kind === "PROGRAM").at(-1);
   const ops = canOperateBooking(user, b);
   const editable = ops && b.opsStatus === "IN_PROGRESS";
-  const check = canCompleteOps(services, b.status === "CANCELLED");
+  const check = canCompleteOps(services, b);
   const pr = await payRequestsData();
   const requested = requestedByService(pr.requests, pr.lines);
   const requestedTotal = services.reduce((t, s) => t + (requested.get(s.id) ?? 0), 0);
@@ -324,7 +324,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           {ops && b.opsStatus !== "NOT_SENT" && canChangeCode(user, b) && <ChangeCodeDialog bookingId={b.id} code={b.code} />}
           {ops && b.opsStatus === "IN_PROGRESS" && b.status !== "CANCELLED" && <ShiftTourDialog bookingId={b.id} start={b.startDate} />}
           {ops && b.opsStatus === "IN_PROGRESS" && <CompleteOpsButton bookingId={b.id} ended={f.ended || b.status === "CANCELLED"} blocker={check.ok ? undefined : check.reason} warning={closeNotes || undefined} sum={{ revenue: f.revenue, cost: f.cost, profit: showProfit ? f.profit : undefined, supplierDue: f.supplierDue, receivable: f.receivable, zero: check.zero }} />}
-          {ops && b.opsStatus === "COMPLETED" && <ReopenDialog bookingId={b.id} />}
+          {ops && b.opsStatus === "COMPLETED" && <ReopenDialog bookingId={b.id} settled={!!b.settledAt} />}
         </PageActions>
         {importCost && b.opsStatus !== "COMPLETED" && (
           <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm dark:border-amber-800 dark:bg-amber-950/40 print:hidden">
@@ -394,7 +394,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         <div className="grid gap-x-10 gap-y-3 rounded-xl border bg-card px-4 py-3.5 sm:px-5 md:grid-cols-[auto_minmax(0,1fr)] md:items-center print:hidden">
           <div className="min-w-0">
             <div className="text-xs text-muted-foreground">
-              Chi phí NCC{quotedBy && <> · vốn báo giá {money(quotedTotal)}</>} · {b.status === "CANCELLED" ? `phí huỷ khách chịu ${money(f.revenue)}` : `giá bán ${money(f.price)}`}
+              Chi phí NCC{quotedBy && <> · vốn báo giá {money(quotedTotal)}</>} · {b.status === "CANCELLED" ? `phí huỷ khách chịu ${money(f.sold)}` : `giá bán ${money(f.price)}`}
             </div>
             <div className="text-xl font-semibold tracking-tight tabular-nums">
               {money(f.cost)}

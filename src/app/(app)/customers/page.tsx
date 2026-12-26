@@ -1,3 +1,4 @@
+import { isSale } from "@/lib/domain/booking-state";
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { rowsOf } from "@/lib/data/core-cache";
@@ -27,7 +28,7 @@ export default async function CustomersPage() {
     const trips = all.filter((t) => canSeeTrip(user, t.r, t.b));
     // Chỉ thấy khách của các chuyến mình được xem; người chia sales thấy cả hồ sơ chưa có chuyến (để sửa / gộp / xoá)
     if (!trips.length && !(manages && !all.length)) continue;
-    const bookings = trips.flatMap((t) => (t.b && t.b.status !== "CANCELLED" ? [t.b] : []));
+    const bookings = trips.flatMap((t) => (t.b && isSale(t.b) ? [t.b] : []));
     // Liên hệ gần nhất: nhận request, follow-up, tin nhắn từ app, chat Pancake — cái nào sau cùng
     const contacts = trips.flatMap(({ r }) => [
       r.receivedAt, chats.get(r.id), ...rowsOf(d.followUps, "requestId", r.id).map((f) => f.date), ...rowsOf(d.messageLogs, "requestId", r.id).map((m) => vnDay(m.createdAt)),
@@ -52,7 +53,7 @@ export default async function CustomersPage() {
     <>
       <PageHeader
         info={<>Khách được gộp tự động theo số điện thoại hoặc email. <b className="text-foreground">Lead</b> = chưa chốt booking nào;{" "}
-          <b className="text-foreground">Khách hàng</b> = đã có ít nhất 1 booking (không tính booking huỷ).</>}
+          <b className="text-foreground">Khách hàng</b> = đã có ít nhất 1 booking chốt (không tính booking huỷ, giữ chỗ).</>}
         title="Khách hàng"
       />
       <PageBody>

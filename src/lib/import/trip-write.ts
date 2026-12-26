@@ -153,7 +153,7 @@ export async function writeTripPlan(plan: TripPlan, opts: { userId: string; file
         const rid = reqId.get(b.linkRequestKey)!;
         await q("UPDATE app.booking SET request_id = $2 WHERE id = $1", [id, rid]);
         await q(
-          `UPDATE app.request SET booking_id = $1, status = CASE WHEN (SELECT status FROM app.booking WHERE id = $1) <> 'CANCELLED' THEN 'WON' ELSE status END WHERE id = $2`,
+          `UPDATE app.request SET booking_id = $1, status = CASE WHEN (SELECT status <> 'CANCELLED' AND hold_until IS NULL FROM app.booking WHERE id = $1) THEN 'WON' ELSE status END WHERE id = $2`,
           [id, rid],
         );
         log("request", rid, "link_booking", { bookingId: id, code: b.code });

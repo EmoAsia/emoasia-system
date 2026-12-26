@@ -19,6 +19,7 @@ import { ListTabs, OtherTabHits, useListTab } from "@/components/list-tabs";
 import { InfoTip } from "@/components/info-tip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { HOLD_REQUEST_LABEL } from "@/lib/domain/booking-state";
 import { RequestStatusBadge } from "@/components/status-badge";
 import { useRun } from "@/components/use-run";
 import { diffDays, fmtDate } from "@/lib/domain/dates";
@@ -79,6 +80,8 @@ export interface RequestRow {
   bookingNo: string;
   bookingCode: string;
   bookingCancelled: boolean;
+  /** Booking đang giữ chỗ: hạn giữ ("" = không) */
+  holdUntil: string;
   /** Ghi follow-up nhanh từ danh sách (request còn mở, người xem sửa được) */
   canFollowUp: boolean;
   /** Chia sales ngay trên dòng (có quyền chia, request chưa chốt) */
@@ -123,6 +126,7 @@ function quickFilters(today: string): QuickFilter<RequestRow>[] {
     // Link từ Dashboard / Tổng quan (?quick=fu_due): quá hạn + hôm nay + chưa hẹn
     { key: "fu_due", label: "Follow-up đến hạn", test: (r) => followUpDue(r, today) },
     { key: "quote_wait", label: "Báo giá chờ khách", test: (r) => OPEN(r) && (r.quoteState === "SENT" || r.quoteState === "VIEWED") },
+    { key: "hold", label: HOLD_REQUEST_LABEL, test: (r) => !!r.holdUntil },
     // Link từ phễu ở Tổng quan: chốt mà booking không huỷ
     { key: "won", label: "Chốt, không tính booking huỷ", test: isWon },
     { key: "past", label: "Đã qua ngày đến", test: (r) => OPEN(r) && r.travelIsDate && r.travel < today },
@@ -187,6 +191,7 @@ function todoItems({ rows, today, showSales, showQuotes }: { rows: RequestRow[];
   chip("fu_today", "Follow-up hôm nay", "warn");
   chip("fu_none", "Chưa hẹn follow-up", "warn");
   if (showQuotes) chip("quote_wait", "Báo giá chờ khách", undefined, unopened ? `${unopened} chưa mở link` : undefined);
+  if (q.hold.length) chip("hold", HOLD_REQUEST_LABEL, "warn");
   chip("past", "Đã qua ngày đến", undefined);
   chip("cold", `Nguội trên ${COLD_DAYS} ngày`, undefined, "không ai liên hệ lại");
   return out;
@@ -231,6 +236,7 @@ function NextCell({ r, today, canMessage }: { r: RequestRow; today: string; canM
           travelDateText={r.travelText}
           contact={canMessage ? { phone: r.phone, email: r.email, name: r.customerName } : undefined}
           leadHref={`/requests/${r.id}`}
+          booking={r.bookingId ? { href: `/bookings/${r.bookingId}`, holding: !!r.holdUntil } : undefined}
         />
       </div>
     </div>
@@ -261,7 +267,7 @@ function RequestCard({ r, today, showSales, showQuotes, canMessage, salesOptions
         </div>
         <span className="flex shrink-0 items-center gap-1">
           {r.canFollowUp && <PriorityStar requestId={r.id} name={r.customerName} on={r.priority} />}
-          <RequestStatusBadge s={r.status} />
+          <RequestStatusBadge s={r.status} hold={!!r.holdUntil} />
         </span>
       </div>
       {r.status !== "WON" && (
@@ -394,7 +400,7 @@ export function RequestsTable({
       meta: { label: "Follow-up" },
       cell: ({ row }) => <FollowUpCell r={row.original} />,
     },
-    { accessorKey: "status", header: "Trạng thái", meta: { label: "Trạng thái" }, cell: ({ row }) => <RequestStatusBadge s={row.original.status} /> },
+    { accessorKey: "status", header: "Trạng thái", meta: { label: "Trạng thái" }, cell: ({ row }) => <RequestStatusBadge s={row.original.status} hold={!!row.original.holdUntil} /> },
     {
       accessorKey: "nextFollowUpAt",
       header: "Việc tiếp",

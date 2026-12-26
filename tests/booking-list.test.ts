@@ -66,6 +66,8 @@ describe("view Board", () => {
     expect(bookingColumn(row({ depositState: "NONE", opsStatus: "NOT_SENT" }), T)).toBe("UNPAID");
     // Sales mới báo, Kế toán chưa xác nhận → vẫn chưa cọc
     expect(bookingColumn(row({ depositState: "WAITING" }), T)).toBe("UNPAID");
+    // Giữ chỗ là cột riêng, kể cả đã gửi điều hành hay khách vừa báo trả
+    expect(bookingColumn(row({ holdUntil: "2026-12-20", depositState: "WAITING" }), T)).toBe("HOLD");
     expect(bookingColumn(row({ opsStatus: "NOT_SENT" }), T)).toBe("NOT_SENT");
     expect(bookingColumn(row(), T)).toBe("OPERATING");
     // Đang đi / đã về xét trước tiền cọc

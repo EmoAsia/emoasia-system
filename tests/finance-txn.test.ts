@@ -3,7 +3,8 @@ import { allocateTotal, inTourReport, monthEnd, monthlyReport, tourMonth, tourPr
 import { guideAdvances } from "@/lib/domain/finance/guide";
 import { fundBalances, ledgerRows, toPayments, toSupplierPayments } from "@/lib/domain/finance/txn";
 import type { FinAccount, FinCategory, FinTxn } from "@/lib/domain/finance/types";
-import type { Booking } from "@/lib/domain/types";
+import { bookingFinance } from "@/lib/domain/finance";
+import type { Booking, OpsService, Payment, Settings } from "@/lib/domain/types";
 
 const acc = (x: Partial<FinAccount>): FinAccount => ({ id: "a1", name: "Tiền mặt", kind: "CASH", currency: "VND", openingBalance: 0, active: true, sort: 0, ...x });
 const tx = (x: Partial<FinTxn>): FinTxn => ({ id: Math.random().toString(36).slice(2), date: "2026-11-10", kind: "EXPENSE", amount: 100, currency: "VND", ...x });
@@ -89,7 +90,7 @@ const bk = (x: Partial<Booking>): Booking => ({
   id: "b", bookingNo: "EA26-0001", code: "C", salesId: "s", customerName: "K", adults: 2, children: 0, closedAt: "2026-10-01", startDate: "2026-11-01", endDate: "2026-11-05",
   status: "ACTIVE", landTourVN: 1000, landTourIntl: 0, airfare: 0, opsStatus: "IN_PROGRESS", ...x,
 });
-const fin = { price: 1000, revenue: 1000, awaiting: 0, refundDue: 0, cost: 700, profit: 300, marginPct: 30, minMargin: 15, marginFlag: null, paid: 1000, receivable: 0, dues: [], overpaid: 0, overdue: 0, credited: 1000, fxDiff: 0, holding: 0, supplierPaid: 600, supplierDue: 100, supplierOver: 0, ended: true, pendingServices: 0 };
+const fin = { price: 1000, sold: 1000, fxProfit: 0, unbooked: 0, drift: 0, inRate: 1, revenue: 1000, awaiting: 0, refundDue: 0, cost: 700, profit: 300, marginPct: 30, minMargin: 15, marginFlag: null, paid: 1000, receivable: 0, dues: [], overpaid: 0, overdue: 0, credited: 1000, fxDiff: 0, holding: 0, supplierPaid: 600, supplierDue: 100, supplierOver: 0, ended: true, pendingServices: 0 };
 
 describe("chốt tour", () => {
   it("vào báo cáo: đã gửi điều hành, đã kết thúc mà quên gửi, đã huỷ còn giữ tiền; tháng của tour huỷ = tháng huỷ", () => {
@@ -102,11 +103,12 @@ describe("chốt tour", () => {
     expect([tourMonth(bk({})), tourMonth(bk({ status: "CANCELLED", cancelledAt: "2026-09-02" })), tourMonth(bk({ status: "CANCELLED" }))]).toEqual(["2026-11", "2026-09", "2026-11"]);
   });
   it("lãi tour: đã chốt đọc số chụp, chưa chốt tạm tính; tour huỷ = tiền đang giữ, kể cả sau khi hoàn tất", () => {
-    expect(tourProfit(bk({}), fin)).toMatchObject({ closed: false, revenue: 1000, cost: 700, profit: 300 });
+    const f = (b: Booking) => tourProfit(b, bookingFinance(b, [{ status: "BOOKED", unitPrice: 700, quantity: 1 } as OpsService], [{ kind: "DEPOSIT", amount: 200, bookingId: "b" } as Payment], [], {} as Settings, "2026-12-01"));
+    expect(f(bk({ landTourVN: 1000 }))).toMatchObject({ closed: false, revenue: 1000, cost: 700, profit: 300 });
     const closed = bk({ opsStatus: "COMPLETED", closeSnapshot: { closedAt: "x", revenue: 900, cost: 600, profit: 300, paid: 900, supplierPaid: 600 } });
-    expect(tourProfit(closed, fin)).toMatchObject({ closed: true, revenue: 900, cost: 600 });
-    expect(tourProfit(bk({ status: "CANCELLED" }), { ...fin, revenue: 200, cost: 50 })).toMatchObject({ revenue: 200, profit: 150 });
-    expect(tourProfit({ ...closed, status: "CANCELLED" }, { ...fin, revenue: 200 })).toMatchObject({ closed: true, revenue: 200, cost: 600 });
+    expect(f({ ...closed, landTourVN: 1000 })).toMatchObject({ closed: true, revenue: 900, cost: 600, profit: 300, unbooked: 0 });
+    expect(f(bk({ status: "CANCELLED", landTourVN: 1000 }))).toMatchObject({ revenue: 200, profit: -500 });
+    expect(f({ ...closed, status: "CANCELLED", landTourVN: 1000 })).toMatchObject({ closed: true, revenue: 200, cost: 700 });
   });
 });
 

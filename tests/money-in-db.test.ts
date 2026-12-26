@@ -210,14 +210,16 @@ describe("xác nhận tiền về", () => {
     expect([v.txns[0].originalAmount, v.txns[0].amount, v.txns[0].date]).toEqual([302.5, 302.5 * 25_500, addDays(D, -1)]);
   });
 
-  it("tour đã hoàn tất: phí không đổi lãi tour đã chốt (ghi chi phí công ty)", async () => {
-    const b = await booking();
-    const t = await report(b, { originalAmount: "1000", kind: "BALANCE" });
-    await q("UPDATE app.booking SET ops_status = 'COMPLETED' WHERE id = $1", [b]);
-    await confirmCustomerPayments([{ id: t, accountId: usdFund, received: 990 }]);
-    const fee = (await q<{ booking_id: string | null; note: string }>("SELECT booking_id, note FROM app.fin_txn WHERE batch_id = $1", [t]))[0];
-    expect(fee.booking_id).toBeNull();
-    expect(fee.note).toContain((await load(b)).b.bookingNo);
+  it("tour đã hoàn tất: phí gắn tour, chờ vào lãi lúc quyết toán; đã quyết toán thì ghi chi phí công ty", async () => {
+    for (const settled of [false, true]) {
+      const b = await booking();
+      const t = await report(b, { originalAmount: "1000", kind: "BALANCE" });
+      await q("UPDATE app.booking SET ops_status = 'COMPLETED', settled_at = CASE WHEN $2 THEN now() END WHERE id = $1", [b, settled]);
+      await confirmCustomerPayments([{ id: t, accountId: usdFund, received: 990 }]);
+      const fee = (await q<{ booking_id: string | null; note: string }>("SELECT booking_id, note FROM app.fin_txn WHERE batch_id = $1", [t]))[0];
+      expect(fee.booking_id).toBe(settled ? null : b);
+      expect(fee.note).toContain((await load(b)).b.bookingNo);
+    }
   });
 
   it("nhiều booking một lần: mỗi booking một dòng nhật ký; báo Chưa thấy tiền cũng vậy", async () => {

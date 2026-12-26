@@ -1,5 +1,6 @@
 "use server";
 
+import { HOLD_REQUEST_LABEL, isHolding } from "@/lib/domain/booking-state";
 import { findRequestByRef } from "@/lib/domain/code";
 import { revalidatePath } from "next/cache";
 import { ChatTaken, attachChat } from "@/lib/data/chat-writes";
@@ -85,7 +86,7 @@ async function withRequestInfo(user: User, items: LinkableChat[]): Promise<Linka
       requestCode: b?.code ?? c.requestCode,
       requestHref: canSeeTrip(user, r, b) ? tripUrl(r, b, !!b && canSeeBooking(user, b)) : undefined,
       requestSales: d.users.find((u) => u.id === (b?.salesId ?? r.salesId))?.name,
-      requestStatus: b ? (b.status === "CANCELLED" ? "Booking đã huỷ" : "Đã chốt booking") : REQUEST_STATUS_LABEL[r.status],
+      requestStatus: b ? (b.status === "CANCELLED" ? "Booking đã huỷ" : isHolding(b) ? HOLD_REQUEST_LABEL : "Đã chốt booking") : REQUEST_STATUS_LABEL[r.status],
     };
   });
 }

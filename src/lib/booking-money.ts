@@ -18,22 +18,28 @@ export function bookingMoney(b: Booking, f: BookingFinance): Record<"price" | "p
   const show = (vnd: number) => (usd ? moneyCur(vnd / bookingRate(b), "USD") : money(vnd));
   const vnd = (n: number) => (usd ? `${money(n)}đ` : undefined);
   const over = f.overpaid > 0;
-  const kept = f.revenue - (f.extraIncome ?? 0);
   // Phần lệch giữa giá bán và số khách phải trả: giảm trừ / phát sinh trên invoice, số lẻ làm tròn
   const diff = f.receivable - f.overpaid + f.credited - f.price;
   return {
-    kept: { label: "Phí huỷ giữ lại", value: show(kept), hint: vnd(kept) },
+    kept: { label: "Phí huỷ giữ lại", value: show(f.sold), hint: vnd(f.sold) },
     refund: { label: "Phải hoàn khách", value: show(f.refundDue), hint: vnd(f.refundDue) },
     price: { label: b.status === "CANCELLED" ? "Giá bán trước khi huỷ" : "Giá bán", value: usd ? moneyCur(sellingPriceRaw(b), "USD") : money(f.price), hint: usd ? [vnd(f.price), `tỷ giá ${money(b.fxRate)}`, b.airfare > 0 && `Vé MB ${moneyCur(b.airfare, "USD")}`].filter(Boolean).join(" · ") : priceHint(b) },
     paid: {
       label: "Đã thu", value: show(f.credited), hint: vnd(f.paid),
-      info: f.fxDiff ? `Chênh tỷ giá ${gap(f.fxDiff)}: tiền vào quỹ ${money(f.paid)}đ theo tỷ giá lúc nhận, công nợ khách tính theo tỷ giá booking / invoice.` : undefined,
+      info: f.fxDiff ? `Chênh tỷ giá ${gap(f.fxDiff)}: tiền vào quỹ ${money(f.paid)}đ theo tỷ giá lúc nhận, công nợ khách tính theo tỷ giá booking / invoice.${f.fxProfit ? ` Đã tính ${gap(f.fxProfit)} vào lãi tour.` : ""}` : undefined,
     },
     due: {
       label: over ? "Khách trả thừa" : "Còn phải thu", value: show(over ? f.overpaid : f.receivable), hint: (over ? f.overpaid : f.receivable) > 0 ? vnd(over ? f.overpaid : f.receivable) : undefined,
       info: Math.abs(diff) > 1 ? `Khách phải trả theo invoice, lệch ${gap(diff)} so với giá bán (giảm trừ, phát sinh, số lẻ làm tròn).` : undefined,
     },
   };
+}
+
+/** Lãi tour gồm những gì, khi khác giá bán trừ chi phí (có chênh tỷ giá, thu khác); undefined = không cần giải thích */
+export function profitInfo(b: Booking, f: BookingFinance): string | undefined {
+  const parts = [f.fxProfit && `chênh tỷ giá tiền khách đã về ${gap(f.fxProfit)}`, f.extraIncome && `thu khác ${gap(f.extraIncome)}`].filter(Boolean);
+  if (!parts.length) return undefined;
+  return `${b.status === "CANCELLED" ? "Phí huỷ" : "Giá bán"} ${money(f.sold)}đ − chi phí ${money(f.cost)}đ, ${parts.join(", ")}`;
 }
 
 /** Tổng invoice lệch giá bán, theo tiền tệ booking ("lệch −247 USD"); `gap`, `priceVnd` quy VND (`priceGap`) */

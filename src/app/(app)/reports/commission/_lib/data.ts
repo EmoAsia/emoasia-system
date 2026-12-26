@@ -1,6 +1,6 @@
 import "server-only";
 import { allBookingViews, db } from "@/lib/data/repo";
-import { depositState } from "@/lib/domain/booking-state";
+import { depositState, isSale } from "@/lib/domain/booking-state";
 import { kpiRevenue, kpiTier, visibleCommission } from "@/lib/domain/commission";
 import { todayISO } from "@/lib/domain/dates";
 import { salesRowUsers } from "@/lib/domain/overview";
@@ -28,7 +28,7 @@ export async function commissionReport(user: User, m?: string) {
     return [{ b, finance, c, seen, paidMonth: paid.map((x) => x.month).sort().at(-1), paidDiff: c.state === "FINAL" ? paid.reduce((t, x) => t + x.diff, 0) : 0 }];
   });
 
-  const closed = allViews.filter((v) => v.booking.status !== "CANCELLED" && v.booking.closedAt.startsWith(month));
+  const closed = allViews.filter((v) => isSale(v.booking) && v.booking.closedAt.startsWith(month));
   const people = all ? salesRowUsers(d.users, [...rows.map((r) => r.b), ...closed.map((v) => v.booking)]) : d.users.filter((u) => u.id === user.id);
   const sales = people
     .map((s) => {

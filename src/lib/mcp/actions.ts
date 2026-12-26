@@ -1,3 +1,4 @@
+import { confirmHold, extendHold } from "@/app/actions/booking-hold";
 import "server-only";
 import { addServiceOption } from "@/app/actions/catalog-grid";
 import { saveCity, saveContentBlock, savePrice, saveProduct } from "@/app/actions/catalog";
@@ -47,6 +48,8 @@ const RUN: Record<ActionName, Run> = {
   add_document: (a, f) => addDocument({ requestId: O(a.requestId), bookingId: O(a.bookingId) }, st, f),
   convert_to_booking: (a, f) => convertToBooking(S(a.requestId), st, f),
   create_direct_booking: (_, f) => createDirectBooking(st, f),
+  confirm_booking_hold: (a) => confirmHold(S(a.bookingId)),
+  extend_booking_hold: (a, f) => extendHold(S(a.bookingId), st, f),
   link_request_booking: (a) => linkRequestBooking(S(a.requestId), S(a.bookingId)),
 
   update_booking: (a, f) => updateBooking(S(a.bookingId), st, f),

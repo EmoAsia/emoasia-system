@@ -13,13 +13,17 @@ export interface RequestDueInput {
   quoteState: string;
   /** Đã báo giá cho khách (kể cả gửi ngoài app) — ngày ghi ở request */
   quoteSentAt?: ISODate | "";
+  /** Đã có booking: đang giữ chỗ (kèm hạn), hoặc đã nhả — không mời tạo booking nữa */
+  bookingId?: string;
+  holdUntil?: ISODate | "";
 }
 
 export const isOpenRequest = (r: { status: RequestStatus }) => r.status !== "WON" && r.status !== "LOST";
 
 /**
  * Request chốt được = đã chốt và booking không huỷ. Trong DB request vẫn giữ WON khi booking huỷ (để khôi phục booking vẫn đúng),
- * nên số liệu chốt phải qua `markCancelled` (gắn cờ theo booking) + `isWon`, không so thẳng status.
+ * nên số liệu chốt phải qua `markCancelled` (gắn cờ theo booking) + `isWon`, không so thẳng status. Booking đang giữ chỗ thì request
+ * chưa WON (vẫn đang mở, hẹn đúng hạn giữ — `stateHeld`), chốt booking mới thành WON (`closeHold`).
  */
 export interface WonInput { status: string; bookingCancelled?: boolean }
 export const isWon = (r: WonInput) => r.status === "WON" && !r.bookingCancelled;
@@ -46,7 +50,8 @@ export function nextAction(r: RequestDueInput, today: ISODate): NextAction | nul
   if (!isOpenRequest(r)) return null;
   const label =
     r.status === "NEW" ? "Liên hệ"
-    : r.quoteState === "ACCEPTED" ? "Tạo booking"
+    : r.holdUntil && r.nextFollowUpAt >= r.holdUntil ? "Hết giữ chỗ"
+    : r.quoteState === "ACCEPTED" && !r.bookingId ? "Tạo booking"
     : isQuoted(r) ? `Follow-up lần ${r.followUps + 1}`
     : r.quoteState === "HIDDEN" ? "Báo giá"
     : r.quoteState === "DRAFT" ? "Gửi báo giá" : "Soạn báo giá";
@@ -116,6 +121,13 @@ export function stateAfter(
         // Mở lại: làm ngay hôm nay · đã qua bước Mới mà chưa hẹn: hôm sau · Mới: theo ngày nhận, không cần hẹn
         ?? (to === "NEW" ? null : r.status === "LOST" ? today : addDays(today, FIRST_FOLLOW_UP_DAYS)));
   return { ...open, quoteSentAt: r.quoteSentAt ?? (to === "QUOTED" ? today : null), nextFollowUpAt: next };
+}
+
+/** Request vừa có booking giữ chỗ: vẫn là khách đang theo (request đã đóng thì mở lại), việc tiếp là hạn giữ; đã hẹn sớm hơn thì giữ hẹn đó */
+export function stateHeld(r: RequestState, until: ISODate, today: ISODate): RequestState {
+  const status = r.status === "NEW" || r.status === "LOST" || r.status === "WON" ? (r.quoteSentAt ? "FOLLOW_UP" : "CONTACTED") : r.status;
+  const next = r.nextFollowUpAt && r.nextFollowUpAt >= today && r.nextFollowUpAt < until ? r.nextFollowUpAt : until;
+  return { ...r, status, nextFollowUpAt: next, lostCode: null, lostReason: null, lostAt: null };
 }
 
 /** Đã báo giá cho khách theo trạng thái request (gồm báo giá gửi ngoài app) */

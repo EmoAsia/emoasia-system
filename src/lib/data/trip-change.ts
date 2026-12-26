@@ -8,6 +8,7 @@ import type { Booking, OpsService } from "@/lib/domain/types";
 import { invoiceDefaults } from "@/lib/invoice-create";
 import { catalogCost, priceVnd, supplierPriceFor } from "@/lib/domain/catalog";
 import { diffDays } from "@/lib/domain/dates";
+import { capHold } from "./booking-hold";
 import { PayError } from "./pay-guard";
 import { pricesByProduct, type DB } from "./repo";
 import { fromRow, updateRow } from "./rows";
@@ -126,6 +127,7 @@ export async function applyTripChange(q: Query, b: Booking, next: TripTarget, op
       ...(x.patch.installments ? { installments: JSON.stringify(x.patch.installments) } : {}),
     });
   }
+  if (next.startDate && next.startDate < b.startDate) await capHold(q, b, next.startDate);
   // Xác nhận cuối đã gửi khách mang ngày / số khách cũ → sales gửi lại
   if (plan.cutOffDate || impact.datesChanged || impact.paxTo !== undefined) {
     await updateRow(q, "booking", b.id, { cutOffDate: plan.cutOffDate, ...(impact.datesChanged || impact.paxTo !== undefined ? { finalConfirmationAt: null } : {}) });

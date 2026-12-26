@@ -5,7 +5,7 @@ import { computeView, db } from "@/lib/data/repo";
 import { hasChatChannels } from "@/lib/integrations/leads";
 import { tourOptions } from "@/lib/data/tours";
 import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
-import { DEPOSIT_STATE_LABEL, depositState } from "@/lib/domain/booking-state";
+import { HOLD_REQUEST_LABEL, depositState, holdText, isHolding, isSale, saleLabel } from "@/lib/domain/booking-state";
 import { OPS_STATUS_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { money } from "@/lib/format";
 import { can, canEditOps, canEditRequest, canMessageCustomer, canSeeBooking, canSeeTrip, canViewCustomers, canViewSuppliers, chatLeadScope, isSalesTeam } from "@/lib/rbac";
@@ -17,7 +17,7 @@ import { followUpDue, lastFeedback, noReplyStreak } from "@/lib/domain/follow-up
 import { paxText } from "@/lib/domain/pax-range";
 import { rowsOf } from "@/lib/data/core-cache";
 import { hasQuote } from "@/lib/domain/request-list";
-import { leadUrl } from "@/lib/trip-nav";
+import { bookingUrl, leadUrl } from "@/lib/trip-nav";
 import { requireUser } from "@/lib/session";
 
 /** Dữ liệu cho "Ghi tiền khách về" mở từ thanh trên: booking người dùng được ghi tiền, còn phải thu lên đầu */
@@ -77,13 +77,14 @@ export async function peekTrip(href: string): Promise<PeekData | null> {
     const booked = live.filter((s) => s.status === "BOOKED").length;
     const todo: string[] = [];
     if (f.refundDue > 0) todo.push(`Còn phải hoàn khách ${money(f.refundDue)}đ`);
-    if (b.status !== "CANCELLED" && f.receivable > 0 && b.startDate <= addDays(today, 14)) todo.push(`Còn phải thu ${money(f.receivable)}đ — đến ${fmtDate(b.startDate)}`);
+    if (isHolding(b)) todo.push(`${holdText(b.holdUntil!, today)}: chốt, gia hạn hoặc huỷ`);
+    if (isSale(b) && f.receivable > 0 && b.startDate <= addDays(today, 14)) todo.push(`Còn phải thu ${money(f.receivable)}đ — đến ${fmtDate(b.startDate)}`);
     if (b.opsStatus === "NOT_SENT" && b.status !== "CANCELLED") todo.push("Chưa gửi điều hành");
     if (live.length > booked && b.opsStatus !== "NOT_SENT") todo.push(`${live.length - booked} dịch vụ chưa xác nhận`);
     return {
       href: `/bookings/${b.id}`, kind: "booking", title: b.customerName,
       sub: [b.bookingNo, b.code, `${fmtDate(b.startDate)} → ${fmtDate(b.endDate)}`, b.adults + b.children ? `${b.adults + b.children} khách` : ""].filter(Boolean).join(" · "),
-      status: b.status === "CANCELLED" ? "Đã huỷ" : `${DEPOSIT_STATE_LABEL[depositState(f)]} · ${OPS_STATUS_LABEL[b.opsStatus]}`,
+      status: b.status === "CANCELLED" ? "Đã huỷ" : `${saleLabel(b, depositState(f), today)} · ${OPS_STATUS_LABEL[b.opsStatus]}`,
       facts: [
         { label: "Sales", value: users.get(b.salesId) ?? "—" },
         { label: "Điều hành", value: b.opsOwnerId ? users.get(b.opsOwnerId) ?? "—" : "Chưa gán", tone: b.opsOwnerId ? undefined : "amber" },
@@ -107,7 +108,7 @@ export async function peekTrip(href: string): Promise<PeekData | null> {
   return {
     href: `/requests/${r.id}`, kind: "request", title: r.customerName,
     sub: [r.code, r.travelStart ? fmtDate(r.travelStart) : r.travelDateText, r.days ? `${r.days} ngày` : "", r.pax ? `${paxText(r)} khách` : "", r.source].filter(Boolean).join(" · "),
-    status: REQUEST_STATUS_LABEL[r.status],
+    status: b && isHolding(b) ? HOLD_REQUEST_LABEL : REQUEST_STATUS_LABEL[r.status],
     facts: [
       { label: "Sales", value: r.salesId ? users.get(r.salesId) ?? "—" : "Chưa gán", tone: r.salesId ? undefined : "amber" },
       { label: "Nhận", value: fmtDate(r.receivedAt) },
@@ -185,6 +186,7 @@ export async function peekEntity(href: string): Promise<PeekData | null> {
 export interface FollowUpQueueItem {
   id: string;
   leadHref: string;
+  booking?: { href: string; holding: boolean };
   customer: string;
   sub: string;
   /** "quá 3 ngày" / "hôm nay" / "chưa hẹn" */
@@ -214,9 +216,10 @@ export async function followUpQueue(): Promise<{ today: string; items: FollowUpQ
     .map((r) => {
       const fus = rowsOf(d.followUps, "requestId", r.id);
       const late = r.nextFollowUpAt ? diffDays(r.nextFollowUpAt, today) : 0;
+      const b = r.bookingId ? d.bookings.find((x) => x.id === r.bookingId) : undefined;
       return {
-        id: r.id, leadHref: leadUrl(r), customer: r.customerName,
-        sub: [r.code, r.travelStart ? fmtDate(r.travelStart) : r.travelDateText, r.pax ? `${paxText(r)} khách` : "", REQUEST_STATUS_LABEL[r.status]].filter(Boolean).join(" · "),
+        id: r.id, leadHref: leadUrl(r), booking: b && { href: bookingUrl(b), holding: isHolding(b) }, customer: r.customerName,
+        sub: [r.code, r.travelStart ? fmtDate(r.travelStart) : r.travelDateText, r.pax ? `${paxText(r)} khách` : "", b && isHolding(b) ? holdText(b.holdUntil!, today) : REQUEST_STATUS_LABEL[r.status]].filter(Boolean).join(" · "),
         due: !r.nextFollowUpAt ? "chưa hẹn" : late > 0 ? `quá ${late} ngày` : "hôm nay", overdue: late > 0, quoted: hasQuote(r), streak: noReplyStreak(fus),
         lastFeedback: lastFeedback(fus), travelStart: r.travelStart, travelDateText: r.travelDateText,
         contact: canMessageCustomer(user) ? { phone: r.phone, email: r.email, name: r.customerName } : undefined,

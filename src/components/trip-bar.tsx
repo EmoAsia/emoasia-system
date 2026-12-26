@@ -47,10 +47,10 @@ export function TripBar({
               <h1 className="text-2xl leading-tight font-semibold tracking-tight">{customerName}</h1>
               {badges}
             </div>
-            <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground tabular-nums">
+            <p className="text-sm text-muted-foreground tabular-nums">
               {sub.map((x, i) => (
-                <span key={i} className={cn(i === 1 && code && "font-mono text-xs max-sm:hidden")} title={i === 0 ? "Số booking" : i === 1 && code ? "Code tour" : undefined}>
-                  {x}{i < sub.length - 1 || link ? " ·" : ""}
+                <span key={i} className={cn(i === 1 && code && "max-sm:hidden")} title={i === 0 ? "Số booking" : i === 1 && code ? "Code tour" : undefined}>
+                  <span className={cn(i === 1 && code && "font-mono text-xs")}>{x}</span>{(i < sub.length - 1 || link) && " · "}
                 </span>
               ))}
               {link && <Link href={link.href} className="text-primary hover:underline">{link.label}</Link>}
@@ -98,8 +98,8 @@ export function TripBar({
 
 /** Tiến trình giai đoạn: chỉ để xem (không phải nút) */
 export function StageSteps({ stage }: { stage: TripStage }) {
-  if (stage === "LOST" || stage === "CANCELLED") {
-    return <p className="text-xs text-muted-foreground">Giai đoạn: <ToneBadge t="gray">{TRIP_STAGE_LABEL[stage]}</ToneBadge></p>;
+  if (stage === "HOLD" || stage === "LOST" || stage === "CANCELLED") {
+    return <p className="text-xs text-muted-foreground">Giai đoạn: <ToneBadge t={stage === "HOLD" ? "amber" : "gray"}>{TRIP_STAGE_LABEL[stage]}</ToneBadge></p>;
   }
   const idx = TRIP_STAGES.indexOf(stage);
   return (

@@ -1,3 +1,4 @@
+import { isSale } from "@/lib/domain/booking-state";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -37,9 +38,9 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
     .map(({ r, b }) => ({
       r, b, stage: tripStage(r, b, today),
       // Đã bàn giao booking cho sales khác: vẫn thấy request cũ của mình, không thấy tiền
-      price: b && b.status !== "CANCELLED" && canSeeBooking(user, b) ? computeView(d, b, today).finance.price : 0,
+      price: b && isSale(b) && canSeeBooking(user, b) ? computeView(d, b, today).finance.price : 0,
     }));
-  const booked = rows.filter((x) => x.b && x.b.status !== "CANCELLED").length;
+  const booked = rows.filter((x) => x.b && isSale(x.b)).length;
   const canCreate = can(user, "request.create");
   const manages = canMergeCustomers(user);
   const salesList = d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }));

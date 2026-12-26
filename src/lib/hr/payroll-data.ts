@@ -12,7 +12,7 @@ import { statutoryAt } from "./statutory";
 export async function payrollSales(today: string) {
   const d = await db();
   const commissions: CommissionInput[] = (await allBookingViews(today)).map((v) => ({
-    bookingId: v.booking.id, month: v.commission.month, state: v.commission.state,
+    bookingId: v.booking.id, month: v.commission.month, state: v.commission.state, settled: v.commission.settled,
     main: { userId: v.commission.main.userId, amount: v.commission.main.amount },
     support: v.commission.support && { userId: v.commission.support.userId, amount: v.commission.support.amount },
   }));
