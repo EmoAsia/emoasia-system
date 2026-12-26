@@ -123,12 +123,13 @@ export function InvoiceEditor({
   const [mode, setMode] = useState<DocMode>(inv.docMode);
   const [sending, setSending] = useState(false);
   const [pending, start] = useTransition();
-  // Bản đang sửa dựa trên lần lưu nào (chống lưu đè). Trang tải lại có bản mới hơn mà chưa sửa gì thì lấy theo bản đó
+  // Bản đang sửa dựa trên lần lưu nào (chống lưu đè). Trang tải lại có bản mới hơn mà chưa sửa gì thì lấy theo bản đó;
+  // bản cũ hơn (lần tải lại của lần lưu trước về muộn) thì bỏ qua
   const [seen, setSeen] = useState(inv.updatedAt);
   const [loaded, setLoaded] = useState(inv.updatedAt);
   if (inv.updatedAt !== loaded) {
     setLoaded(inv.updatedAt);
-    if (!dirty) {
+    if (!dirty && (inv.updatedAt ?? "") > (seen ?? "")) {
       setSeen(inv.updatedAt);
       setD(draftOf(inv, booking.startDate, today));
     }

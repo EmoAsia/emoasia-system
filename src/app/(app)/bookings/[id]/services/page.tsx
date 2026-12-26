@@ -203,8 +203,8 @@ function when(x: FormSnap) {
   return `${fmtDate(x.date).slice(0, 5) || "—"}${x.checkOut ? ` → ${fmtDate(x.checkOut).slice(0, 5)}` : ""}`;
 }
 
-/** Khung hẹp: mỗi dòng thành thẻ — tên + menu, rồi ngày · số lượng · tình trạng đặt, ghi chú ở cuối */
-const CARD = "@max-3xl:grid @max-3xl:grid-cols-[auto_auto_minmax(0,1fr)_auto] @max-3xl:gap-x-3 @max-3xl:gap-y-1 @max-3xl:px-4 @max-3xl:py-2.5 @max-3xl:*:p-0";
+/** Khung hẹp: mỗi dòng thành thẻ — tên + menu, rồi ngày · số lượng, tình trạng đặt · NCC, ghi chú */
+const CARD = "@max-3xl:grid @max-3xl:grid-cols-[auto_minmax(0,1fr)_auto] @max-3xl:gap-x-3 @max-3xl:gap-y-1 @max-3xl:px-4 @max-3xl:py-2.5 @max-3xl:*:p-0";
 
 function FormRow({ r, labels, svc, draft, menu, showMenuCol }: { r: FormDiffRow; labels: boolean; svc?: OpsService; draft: boolean; menu?: React.ReactNode; showMenuCol: boolean }) {
   const x = r.item;
@@ -214,7 +214,7 @@ function FormRow({ r, labels, svc, draft, menu, showMenuCol }: { r: FormDiffRow;
   const bookedSvc = svc && svc.status !== "PENDING";
   return (
     <TableRow className={cn(CARD, labels && r.kind === "NEW" && "bg-emerald-50/60", labels && removed && "bg-rose-50/60")}>
-      <TableCell className={cn("pl-4 align-top @max-3xl:order-1 @max-3xl:whitespace-normal", showMenuCol ? "@max-3xl:col-span-3" : "@max-3xl:col-span-full")}>
+      <TableCell className={cn("pl-4 align-top @max-3xl:order-1 @max-3xl:whitespace-normal", showMenuCol ? "@max-3xl:col-span-2" : "@max-3xl:col-span-full")}>
         <div className={cn("font-medium", removed && "text-muted-foreground line-through")}>
           {lab && <span className={cn("mr-2 text-[11px] font-semibold tracking-wide no-underline", lab.cls)}>{lab.text}</span>}
           {x.description}
@@ -229,7 +229,7 @@ function FormRow({ r, labels, svc, draft, menu, showMenuCol }: { r: FormDiffRow;
         {when(x)}
         {b && <Old r={r} f={["date", "checkOut"]}>{when(b)}</Old>}
       </TableCell>
-      <TableCell className={cn("align-top whitespace-nowrap @max-3xl:order-3", r.fields.includes("quantity") && "font-semibold", removed && "text-muted-foreground line-through")}>
+      <TableCell className={cn("align-top whitespace-nowrap @max-3xl:order-3 @max-3xl:col-span-2", r.fields.includes("quantity") && "font-semibold", removed && "text-muted-foreground line-through")}>
         {qty(x)}
         {b && <Old r={r} f={["quantity"]}>{qty(b)}</Old>}
       </TableCell>
@@ -237,7 +237,7 @@ function FormRow({ r, labels, svc, draft, menu, showMenuCol }: { r: FormDiffRow;
         {x.note}
         {b && <Old r={r} f={["note"]}>{b.note || "(trống)"}</Old>}
       </TableCell>
-      <TableCell className="align-top text-sm whitespace-nowrap @max-3xl:order-4 @max-3xl:col-span-2 @max-3xl:text-right">
+      <TableCell className="align-top text-sm whitespace-nowrap @max-3xl:order-4 @max-3xl:col-span-full @max-3xl:flex @max-3xl:flex-wrap @max-3xl:items-center @max-3xl:gap-x-2 @max-3xl:whitespace-normal">
         {svc ? (
           <>
             <Pill tone={svc.pendingAction ? "red" : SVC_TONE[svc.status]}>

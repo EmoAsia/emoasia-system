@@ -186,6 +186,8 @@ export const orderedInstallments = (list: Installment[]) => [...list.filter((x) 
 export interface InstallmentStatus extends Omit<Installment, "amount" | "dueDate"> {
   /** Số tiền đã tính (tự tính / chốt theo số đã nhận) */
   amount: number;
+  /** Số tiền theo lịch, trước khi chốt theo số đã nhận */
+  planned: number;
   auto: boolean;
   /** Đợt chốt theo số đã nhận và đã bị giảm theo số thực nhận */
   settled: boolean;
@@ -279,7 +281,7 @@ export function computeInvoice(
     else if (days <= soon) state = covered > 0 ? "PARTIAL" : "DUE_SOON";
     else state = covered > 0 ? "PARTIAL" : "UPCOMING";
     out.push({
-      id: x.id, part: x.part, label: x.label, settle: x.settle, amount, auto, settled, dueDate, covered, remaining: rest, state,
+      id: x.id, part: x.part, label: x.label, settle: x.settle, amount, planned, auto, settled, dueDate, covered, remaining: rest, state,
       paidOn: paid && amount > 0 ? reachedOn(cum - rest) : undefined,
     });
   });
@@ -440,7 +442,7 @@ export function changedSinceSent(last: InvoiceDocData, now: InvoiceDocData): boo
   const key = (d: InvoiceDocData) => JSON.stringify([
     d.currency, d.title ?? "", d.customer.name, d.notes ?? "", d.depositLandPct, d.depositOtherPct, d.calc.total,
     d.lines.map(lineKey), d.adjustments.map((a) => [a.label, a.amount]),
-    d.calc.installments.map((x) => [x.part, x.label, x.dueDate, x.auto || x.settled ? null : x.amount]),
+    d.calc.installments.map((x) => [x.part, x.label, x.dueDate, x.auto ? null : x.planned ?? x.amount]),
   ]);
   return key(last) !== key(now);
 }
