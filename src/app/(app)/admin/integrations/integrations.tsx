@@ -16,8 +16,9 @@ import { useRun } from "@/components/use-run";
 import { SILENT_HOURS, dayHoursSince } from "@/lib/inbox";
 import type { IntegrationChannel } from "@/lib/integrations/store";
 import { cn } from "@/lib/utils";
+import { fmtDateTime } from "@/lib/domain/dates";
 
-const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "—");
+const fmt = (iso?: string) => (iso ? fmtDateTime(iso) : "—");
 
 export function ChannelDialog({ c, canStoreToken }: { c?: IntegrationChannel; canStoreToken: boolean }) {
   return (

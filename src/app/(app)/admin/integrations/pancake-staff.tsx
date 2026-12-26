@@ -8,8 +8,9 @@ import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useRun } from "@/components/use-run";
 import type { PancakeStaffRow } from "@/lib/integrations/staff";
+import { fmtDateTime } from "@/lib/domain/dates";
 
-const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "—");
+const fmt = (iso?: string) => (iso ? fmtDateTime(iso) : "—");
 
 export function SyncStaffButton({ disabled }: { disabled?: boolean }) {
   const [pending, start] = useRun();

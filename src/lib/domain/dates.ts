@@ -57,3 +57,10 @@ export function followUpAfterQuote(current: string | undefined | null, today: st
 
 /** Ngày (giờ Việt Nam) của mốc thời gian UTC; chuỗi chỉ có ngày thì giữ nguyên. Không cắt 10 ký tự đầu của mốc UTC: việc làm 0h–7h sáng ra hôm trước */
 export const vnDay = (ts: string): ISODate => (ts.length > 10 ? todayISO(new Date(ts)) : ts);
+
+const vnParts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+/** Thời điểm theo giờ Việt Nam, một kiểu cho mọi màn: "14/12 16:00", khác năm nay thì kèm năm "14/12/2025 16:00" */
+export function fmtDateTime(ts: string | Date): string {
+  const [day, time] = vnParts.format(new Date(ts)).split(", ");
+  return `${day.endsWith(todayISO().slice(0, 4)) ? day.slice(0, 5) : day} ${time}`;
+}

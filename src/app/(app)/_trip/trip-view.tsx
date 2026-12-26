@@ -577,7 +577,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
           })()}
         </div>
 
-        <div className={cn("@container min-w-0", content ? "mt-4" : "mt-2")}>{content ?? tabs}</div>
+        <div className={cn("@container min-w-0", !content && "mt-2")}>{content ?? tabs}</div>
         <TripActivity user={user} r={r} bk={bk} place="page" hideFollowUps={activeTab === "follow-up"} />
       </PageBody>
     </SidePanelFrame>
