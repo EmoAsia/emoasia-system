@@ -8,6 +8,7 @@ import { catalogTier, mainSplit, programPriceTable, tierBookingPrices } from "@/
 import { retripLines, tripDiffers, tripPeople } from "@/lib/domain/quote-source";
 import { departureChecklist, supplierRequestMessage } from "@/lib/domain/ops";
 import { headCount, partyEn, partyText } from "@/lib/domain/guests";
+import { programMismatch } from "@/lib/domain/trip-change";
 
 const L = (o: Partial<QuoteLine>): QuoteLine => ({ sort: 0, category: "HOTEL", name: "x", unit: "ROOM_NIGHT", unitCost: 0, quantity: 1, times: 1, ...o });
 const base = { adults: 2, children: 1, childPct: 50, rooms: 1, usdRate: 25_000, marginLand: 17, marginFlight: 8, marginOverseas: 10 };
@@ -159,5 +160,13 @@ describe("em bé dưới 4 tuổi", () => {
     expect(tripDiffers(p, { pax: 5 })).toBe(true);
     expect(tripDiffers(p, { pax: 3, adults: 2, children: 1, infants: 0 })).toBe(true);
     expect(tripPeople(p, { pax: 3, adults: 2, children: 1, infants: 2 })).toEqual({ adults: 2, children: 1, infants: 2 });
+  });
+});
+
+describe("chương trình lệch booking", () => {
+  const T = { startDate: "2027-01-01", endDate: "2027-01-04" }, q = { startDate: T.startDate, itinerarySource: "BUILDER" as const };
+  it("cùng số khách mà khác cách chia: báo khi trẻ em trả giá riêng", () => {
+    expect(programMismatch({ ...q, adults: 3, children: 0, childPct: 50 }, 4, { ...T, adults: 2, children: 1 })).toEqual({ program: "3 người lớn", booking: "2 người lớn + 1 trẻ em" });
+    expect(programMismatch({ ...q, adults: 3, children: 0 }, 4, { ...T, adults: 2, children: 1 })).toBeUndefined();
   });
 });
