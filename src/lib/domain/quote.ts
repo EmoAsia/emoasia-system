@@ -210,10 +210,13 @@ export function singleSupplementCost(lines: Pick<QuoteLine, "category" | "unit" 
 /** Giá bán phụ thu phòng đơn / khách: cùng % lợi nhuận land (trên giá bán), làm tròn đến đồng như sheet */
 export const singleSupplementSell = (cost: number, marginLand: number): number => (cost > 0 ? Math.round(sell(cost, marginLand)) : 0);
 
-/** Số khách ở phòng đơn trả thêm phụ thu (không quá số khách của đoàn). Đoàn 1 khách: giá đã tính đủ phòng, không có phụ thu */
-export function singleGuestsOf(q: Pick<Quote, "adults" | "children" | "singleGuests">): number {
+/**
+ * Số khách ở phòng đơn trả thêm phụ thu (không quá số khách của đoàn). Từ danh mục, đoàn 1 khách: giá đã tính đủ phòng, không có phụ thu;
+ * giá tay thì sales có thể tách riêng dòng phụ thu cho khách đi một mình.
+ */
+export function singleGuestsOf(q: Pick<Quote, "adults" | "children" | "singleGuests" | "pricingMode">): number {
   const pax = q.adults + q.children;
-  return pax <= 1 ? 0 : Math.min(Math.max(0, Math.round(q.singleGuests ?? 0)), pax);
+  return pax <= 1 && q.pricingMode !== "MANUAL" ? 0 : Math.min(Math.max(0, Math.round(q.singleGuests ?? 0)), pax);
 }
 
 /**

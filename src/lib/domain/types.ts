@@ -111,8 +111,14 @@ export interface DocumentLink {
 export const BOOKING_CURRENCIES = ["USD", "VND"] as const;
 export type BookingCurrency = (typeof BOOKING_CURRENCIES)[number];
 
-export const BOOKING_STATUSES = ["PENDING", "RECEIVED", "DONE", "CANCELLED"] as const;
+/** Chỉ lưu còn chạy hay đã huỷ; đã cọc / chưa cọc suy ra từ tiền (`depositState`), chặng theo ngày + opsStatus (`bookingColumn`) */
+export const BOOKING_STATUSES = ["ACTIVE", "CANCELLED"] as const;
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
+
+export const CANCEL_REASONS = ["PLAN", "HEALTH", "OTHER_AGENT", "PRICE", "VISA_FLIGHT", "FORCE_MAJEURE", "NO_PAYMENT", "NO_SERVICE", "MISTAKE", "OTHER"] as const;
+export type CancelReason = (typeof CANCEL_REASONS)[number];
+/** Tình trạng 1 dịch vụ ngay trước khi huỷ booking (Khôi phục trả lại). `dropped` = huỷ luôn vì chưa đụng tới NCC */
+export interface CancelUndo { id: ID; status: ServiceStatus; pendingAction?: "CHANGE" | "CANCEL" | null; pendingDetail?: unknown; dropped?: boolean }
 
 /** Trạng thái điều hành (D11) */
 export const OPS_STATUSES = ["NOT_SENT", "IN_PROGRESS", "COMPLETED"] as const;
@@ -155,6 +161,14 @@ export interface Booking {
   /** Số VND / 1 USD, cố định theo booking (VND: 1) — quy VND cho lợi nhuận / hoa hồng / báo cáo */
   fxRate?: number;
   note?: string;
+  // --- Huỷ (status = CANCELLED) ---
+  cancelReason?: CancelReason;
+  cancelNote?: string;
+  /** Phí huỷ khách chịu, theo tiền tệ booking; thiếu (huỷ từ trước / import) = giữ hết số đã thu */
+  cancelFee?: number;
+  cancelledAt?: ISODate;
+  cancelledById?: ID;
+  cancelUndo?: CancelUndo[];
   // --- Điều hành ---
   opsStatus: OpsStatus;
   sentToOpsAt?: ISODate;

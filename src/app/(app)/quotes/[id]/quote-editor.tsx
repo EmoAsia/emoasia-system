@@ -19,6 +19,8 @@ import { TickGrid, type OpsTag } from "./tick-grid";
 import type { QuoteWarn } from "./quote-warn";
 import { pushQuoteToOps, quoteOpsChanges, useTourForRequest } from "@/app/actions/quotes";
 import type { OpsChanges } from "@/lib/data/booking-quote";
+import { tripDiffers, tripLabel, tripPeople, type TripNow } from "@/lib/domain/quote-source";
+import { QuoteSourceDialog } from "../../_trip/quote-source-dialog";
 import { ProgramStudio, dayFlag, type StudioSel } from "./program-studio";
 import { DayContent, type Snippet } from "./day-content";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
@@ -54,7 +56,7 @@ import { singleGuestsOf,
   type Quote, type QuoteDay, type QuoteLine,
 } from "@/lib/domain/quote";
 import {
-  PRICE_LINE_CATEGORIES, PRICE_LINE_CATEGORY_LABEL, PRICE_PER, PRICE_PER_LABEL, QUOTE_CURRENCIES, catalogCurrency, fmtMoney, lineTotal, manualRate, manualTotals, newPriceLine, singleUnit,
+  PRICE_LINE_CATEGORIES, PRICE_LINE_CATEGORY_LABEL, PRICE_PER, PRICE_PER_LABEL, QUOTE_CURRENCIES, catalogCurrency, fmtMoney, lineTotal, manualRate, manualTotals, newPriceLine, scalePaxLines, singleUnit, unitOddWarning,
   type ManualPriceLine, type PricingMode, type QuoteCurrency,
 } from "@/lib/domain/quote-price";
 import { COMMON_GROUP_SIZES, MAX_TIERS, catalogTier, cleanTiers, mainSplit, overrideMargin, shiftMargin, tierWarnings, type CatalogTierResult, type PaxTier } from "@/lib/domain/quote-tiers";
@@ -123,10 +125,12 @@ let openComposeFor: string | null = null;
 const enDateVar = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
 
 export function QuoteEditor({
-  quote, initialDays, initialLines, initialBlocks, library, products: packedProducts, prices: packedPrices, editable, canRevise, margins, acceptSlot, notice, revisionPicker, tourMode, canSaveAsTour, cities, catalogEdit, customerName, messaging, validUntilDefault, opsServices, bookingCtx, dayTourCount, dayToursExclude,
+  quote, initialDays, initialLines, initialBlocks, library, products: packedProducts, prices: packedPrices, editable, canRevise, margins, acceptSlot, notice, revisionPicker, tourMode, canSaveAsTour, cities, catalogEdit, customerName, messaging, validUntilDefault, opsServices, bookingCtx, trip, dayTourCount, dayToursExclude,
 }: {
   /** Booking: so với bản đã gửi điều hành / khách đã xác nhận */
   bookingCtx?: BookingCtx;
+  /** Ngày đến, số khách đang ghi ở request / booking — bản này khác thì nhắc + nút Áp dụng */
+  trip?: TripNow;
   quote: Quote;
   initialDays: QuoteDay[];
   initialLines: QuoteLine[];
@@ -294,22 +298,14 @@ export function QuoteEditor({
     const next = { adults: h.adults, children: h.children, ...patch };
     const n0 = h.adults + h.children, n1 = next.adults + next.children;
     edit<Header>((x) => ({ ...x, ...next, rooms: shiftRooms(x.rooms, n0, n1), marginLand: shiftMargin(x.marginLand, n0, n1, (n) => minMarginFor(n, margins)) }), setH);
-    if (n0 !== n1) setPriceLines((ls) => ls.map((l) => (l.per === "PAX" && l.quantity === n0 ? { ...l, quantity: n1 } : l)));
-  };
-  /** Giá tay: đổi đơn vị giá thì quy đổi các số đã nhập theo tỉ giá (500 USD không thành 500đ) */
-  const setManualCurrency = (c: QuoteCurrency) => {
-    if (c === h.currency) return;
-    const conv = (v: number) => (c === "VND" ? Math.round((v * h.usdRate) / 1000) * 1000 : Math.round(v / h.usdRate));
-    setHeader({ currency: c });
-    setPriceLines((ls) => ls.map((l) => ({ ...l, price: conv(l.price) })));
-    setTiers((ts) => ts.map((t) => ({ ...t, price: conv(t.price) })));
+    setPriceLines((ls) => scalePaxLines(ls, n0, n1));
   };
   const setDay = (dayNo: number, patch: Partial<QuoteDay>) => edit<QuoteDay[]>((ds) => ds.map((d) => (d.dayNo === dayNo ? { ...d, ...patch } : d)), setDays);
 
   /**
    * Đổi chuyến hoặc dời dòng → tính lại, chỉ các số chưa sửa tay:
    * - số khách / phòng / số ngày / ngày guide: số lượng, số xe, loại xe (quote-auto.ts);
-   * - ngày đi / số khách / tỉ giá: giá vốn theo danh mục cho chuyến mới; dòng dời ngày, đổi số đêm: giá theo ngày mới (quote-reprice.ts).
+   * - ngày đến / số khách / tỉ giá: giá vốn theo danh mục cho chuyến mới; dòng dời ngày, đổi số đêm: giá theo ngày mới (quote-reprice.ts).
    */
   const ctx = useMemo(() => autoCtx(h, days.length, lines, margins.vehicleRules), [h, days.length, lines, margins.vehicleRules]);
   const calc = useRef({ ctx, h, lines, catalogOf, undo: false });
@@ -327,7 +323,7 @@ export function QuoteEditor({
     const old = new Map(lines.map((l) => [l.key, l.unitCost]));
     const changed = trip ? priced(counted(lines)).filter((l) => old.get(l.key) !== l.unitCost).length : 0;
     if (!changed) return;
-    const by = prev.h.startDate !== h.startDate ? (h.startDate ? `ngày đi ${fmtDate(h.startDate)}` : "") : prev.ctx.pax !== ctx.pax ? `đoàn ${ctx.pax} khách` : `tỉ giá ${h.usdRate.toLocaleString("vi-VN")}`;
+    const by = prev.h.startDate !== h.startDate ? (h.startDate ? `ngày đến ${fmtDate(h.startDate)}` : "") : prev.ctx.pax !== ctx.pax ? `đoàn ${ctx.pax} khách` : `tỉ giá ${h.usdRate.toLocaleString("vi-VN")}`;
     toast(`Đã lấy giá mới cho ${changed} dịch vụ${by && ` theo ${by}`}`, {
       id: "reprice",
       action: { label: "Hoàn tác", onClick: () => { calc.current.undo = true; setH(prev.h); setLines(prev.lines); setDirty(true); } },
@@ -427,6 +423,17 @@ export function QuoteEditor({
         }),
       setLines,
     );
+
+  // Request / booking đã đổi ngày đến hoặc số khách so với bản này
+  const tripOff = !!trip && !tourMode && tripDiffers({ startDate: h.startDate, adults: h.adults, children: h.children }, trip);
+  const tripName = quote.bookingId ? "Booking" : "Request";
+  const tripNowText = trip ? tripLabel({ startDate: trip.startDate ?? h.startDate, pax: trip.pax ?? pax }) : "";
+  /** Lấy ngày đến + số khách theo request / booking — như sales tự sửa 2 ô đó: số lượng, loại xe, giá chưa sửa tay tính lại ở effect trên */
+  const applyTrip = () => {
+    if (!trip) return;
+    setGuests(tripPeople(h, trip));
+    if (trip.startDate) setHeader({ startDate: trip.startDate });
+  };
 
   /** Tour mẫu: vừa bấm "Cập nhật giá" → lần lưu tới ghi ngày kiểm giá */
   const pricesChecked = useRef(false);
@@ -758,6 +765,7 @@ export function QuoteEditor({
   const run = (fn: () => Promise<unknown>) => start(async () => void (await fn()));
 
   // --- Gửi khách: kiểm tra trước, khoá bản + tạo link, rồi soạn tin (quote-send.tsx) ---
+  const unitOdd = manual ? unitOddWarning(mTotals) : null;
   const titleWarn = tourMode ? null : titleDaysWarning(h.title, days.length);
   const sendErrs = sendErrors({
     manual,
@@ -770,8 +778,11 @@ export function QuoteEditor({
   // Bảng tick: chỗ chương trình cần mà chưa có dịch vụ (không chặn gửi — sales có thể đánh dấu "không cần")
   const cov = useMemo(() => coverage(days, lines, skips), [days, lines, skips]);
   const covGaps = useMemo(() => (manual || tourMode ? [] : coverageGaps(cov)), [manual, tourMode, cov]);
-  const sendWarns: QuoteWarn[] = manual ? (titleWarn ? [titleWarn] : []) : [...warnings, ...(covGaps.length ? [`Còn ${covGaps.length} chỗ chương trình cần mà chưa có dịch vụ: ${gapSummary(covGaps)}`] : [])];
+  const tripWarn = tripOff ? [`${tripName} ghi ${tripNowText}, bản này tính cho ${tripLabel({ startDate: h.startDate, pax })}`] : [];
+  const sendWarns: QuoteWarn[] = manual ? [...tripWarn, ...(unitOdd ? [unitOdd] : []), ...(titleWarn ? [titleWarn] : [])] : [...tripWarn, ...warnings, ...(covGaps.length ? [`Còn ${covGaps.length} chỗ chương trình cần mà chưa có dịch vụ: ${gapSummary(covGaps)}`] : [])];
   const [sendOpen, setSendOpen] = useState(false);
+  /** Tạo RV mới khi chuyến đã đổi → popup chọn theo chuyến hiện tại / giữ như bản này */
+  const [sourceOpen, setSourceOpen] = useState(false);
   // Vừa khoá bản này ở bước 1 → trang dựng lại ở trạng thái Đã gửi và mở luôn bước soạn tin
   const [msgOpen, setMsgOpen] = useState(() => {
     const go = openComposeFor === quote.id && quote.status !== "DRAFT";
@@ -912,11 +923,11 @@ export function QuoteEditor({
   );
   const settingsPanel = (
     <div className="space-y-3">
-      {tourMode && <p className="flex items-center text-sm font-medium">Xem thử giá<InfoTip>Không lưu vào tour: số lượng, loại xe và giá vốn tính theo ngày đi + số khách ở đây.</InfoTip></p>}
+      {tourMode && <p className="flex items-center text-sm font-medium">Xem thử giá<InfoTip>Không lưu vào tour: số lượng, loại xe và giá vốn tính theo ngày đến + số khách ở đây.</InfoTip></p>}
       {/* Hàng 1: chuyến đi + ghi chú nội bộ */}
       <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
-        <SetFld label="Ngày đi" hint={h.startDate ? `${days.length} ngày · về ${dayLabel(dayDate(h.startDate, days.length))}` : `${days.length} ngày`}>
-          <Input type="date" aria-label="Ngày đi" value={h.startDate ?? ""} disabled={!editable} onChange={(e) => setHeader({ startDate: e.target.value || undefined })} className="h-9 w-36" />
+        <SetFld label="Ngày đến" hint={h.startDate ? `${days.length} ngày · về ${dayLabel(dayDate(h.startDate, days.length))}` : `${days.length} ngày`}>
+          <Input type="date" aria-label="Ngày đến" value={h.startDate ?? ""} disabled={!editable} onChange={(e) => setHeader({ startDate: e.target.value || undefined })} className="h-9 w-36" />
         </SetFld>
         <SetFld label="Số ngày" className="w-14">
           <DaysInput value={days.length} disabled={!editable} onCommit={changeDayCount} />
@@ -934,7 +945,7 @@ export function QuoteEditor({
       <div className="flex flex-wrap items-start gap-x-4 gap-y-3 border-t pt-3">
         {manual ? (
           <SetFld label="Đơn vị giá">
-            <select aria-label="Đơn vị giá" value={h.currency} disabled={!editable} onChange={(e) => setManualCurrency(e.target.value as QuoteCurrency)} className="h-9 rounded-md border bg-card px-2 text-sm disabled:opacity-60">
+            <select aria-label="Đơn vị giá" value={h.currency} disabled={!editable} onChange={(e) => setHeader({ currency: e.target.value as QuoteCurrency })} className="h-9 rounded-md border bg-card px-2 text-sm disabled:opacity-60">
               {QUOTE_CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </SetFld>
@@ -1275,6 +1286,13 @@ export function QuoteEditor({
       )}
 
       {!tourMode && notice}
+      {editable && tripOff && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:bg-amber-500/10 dark:text-amber-100">
+          <AlertTriangle className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1 basis-60">{tripName} ghi <b>{tripNowText}</b>, bản này tính cho {tripLabel({ startDate: h.startDate, pax })}</span>
+          <Button size="sm" variant="outline" className="bg-card" onClick={applyTrip}>Áp dụng</Button>
+        </div>
+      )}
       {!tourMode && hasDayTours && (
         <ReplaceTourDialog open={replaceOpen} onOpenChange={setReplaceOpen} tours={tourList} current={{ days: days.length, lines: lines.length, link: h.itinerarySource === "LINK", request: !!quote.requestId && !quote.bookingId }} onReplace={replaceWithTour} />
       )}
@@ -1319,9 +1337,10 @@ export function QuoteEditor({
             quote={quote}
             canRevise={canRevise}
             pending={pending}
-            onNewRv={() => run(async () => { const r = await createQuote(quote.bookingId ? { bookingId: quote.bookingId } : { requestId: quote.requestId! }, quote.id); if (r?.error) toast.error(r.error); })}
+            onNewRv={tripOff ? () => setSourceOpen(true) : () => run(async () => { const r = await createQuote(quote.bookingId ? { bookingId: quote.bookingId } : { requestId: quote.requestId! }, quote.id); if (r?.error) toast.error(r.error); })}
           />
         )}
+        {sourceOpen && <QuoteSourceDialog owner={quote.bookingId ? { bookingId: quote.bookingId } : { requestId: quote.requestId! }} open onOpenChange={setSourceOpen} fromId={quote.id} />}
         {/* Chuyến đi & cài đặt giá: luôn mở, dùng chung cho cả 2 tab (sửa số ngày khi soạn chương trình không phải sang Tính giá) */}
         <section aria-label={tourMode ? "Xem thử giá" : "Chuyến đi & cài đặt giá"} className="rounded-xl border bg-card px-4 py-3">{settingsPanel}</section>
         {modeRow}
@@ -2368,7 +2387,7 @@ function ReplaceTourDialog({ open, onOpenChange, tours, current, onReplace }: {
         <DialogHeader>
           <DialogTitle className="flex items-center">
             {sel ? sel.tour.name : "Thay bằng tour mẫu"}
-            <InfoTip>Thay toàn bộ ngày và dịch vụ của bản này bằng tour mẫu; đoạn nội dung (Bao gồm / Không bao gồm…) thay bằng của tour nếu tour có. Số lượng dịch vụ tính lại theo số khách, giá theo ngày đi của bản này. Bảng giá tay, số khách, ngày đi giữ nguyên.</InfoTip>
+            <InfoTip>Thay toàn bộ ngày và dịch vụ của bản này bằng tour mẫu; đoạn nội dung (Bao gồm / Không bao gồm…) thay bằng của tour nếu tour có. Số lượng dịch vụ tính lại theo số khách, giá theo ngày đến của bản này. Bảng giá tay, số khách, ngày đến giữ nguyên.</InfoTip>
           </DialogTitle>
           <DialogDescription className="sr-only">Chọn tour mẫu để thay chương trình</DialogDescription>
         </DialogHeader>
@@ -2433,7 +2452,7 @@ function TourDaysDialog({ dayNo, tours, onInsert }: { dayNo: number; tours: DayT
         <DialogHeader>
           <DialogTitle className="flex items-center">
             {sel ? sel.tour.name : `Chèn từ tour mẫu vào ngày ${dayNo}`}
-            <InfoTip>Chép tiêu đề, bữa, điểm đến, tuyến, mô tả và dịch vụ của các ngày đã chọn. Số lượng dịch vụ tính lại theo số khách, giá theo ngày đi của báo giá này. Không chép Bao gồm / Không bao gồm.</InfoTip>
+            <InfoTip>Chép tiêu đề, bữa, điểm đến, tuyến, mô tả và dịch vụ của các ngày đã chọn. Số lượng dịch vụ tính lại theo số khách, giá theo ngày đến của báo giá này. Không chép Bao gồm / Không bao gồm.</InfoTip>
           </DialogTitle>
           <DialogDescription className="sr-only">Chọn tour mẫu và các ngày để chèn</DialogDescription>
         </DialogHeader>

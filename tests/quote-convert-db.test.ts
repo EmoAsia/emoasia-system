@@ -9,6 +9,7 @@ import { saveQuote } from "@/app/actions/quotes";
 import { convertToBooking } from "@/app/actions/requests";
 import { db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
+import { todayISO } from "@/lib/domain/dates";
 import { sellingPrice } from "@/lib/domain/finance";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { actAs } from "@/lib/session";
@@ -53,7 +54,7 @@ const convert = async (r: string, x: string, o: { adults: number; startDate: str
   const usd = (n: number) => String(n / 25_500);
   const f = new FormData();
   for (const [k, v] of Object.entries({
-    quoteId: x, code: `ZZCV${o.adults}${o.startDate}`, customerName: "ZZ", startDate: o.startDate, endDate: o.endDate, closedAt: "2027-01-05", adults: String(o.adults), children: "0",
+    quoteId: x, code: `ZZCV${o.adults}${o.startDate}`, customerName: "ZZ", startDate: o.startDate, endDate: o.endDate, closedAt: todayISO(), adults: String(o.adults), children: "0",
     currency: "USD", fxRate: "25500", landTourVN: usd(p.landTourVN), landTourIntl: usd(p.landTourIntl), airfare: usd(p.airfare), nationality: "",
   })) f.set(k, v);
   const res = await as(() => convertToBooking(r, {}, f)).catch((e: Error) => { if (!e.message.includes("REDIRECT")) throw e; return undefined; });

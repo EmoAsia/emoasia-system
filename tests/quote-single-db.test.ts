@@ -10,6 +10,7 @@ import { createQuote, saveQuote, setMainQuote } from "@/app/actions/quotes";
 import { db, dbWithCatalog } from "@/lib/data/repo";
 import { sendFormVersion } from "@/lib/data/booking-form";
 import { sql } from "@/lib/data/sql";
+import { todayISO } from "@/lib/domain/dates";
 import { invoiceTotals } from "@/lib/domain/invoice";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { quoteForEdit } from "@/lib/mcp/edit-data";
@@ -37,7 +38,7 @@ describe("khách ở phòng đơn", () => {
     expect(await actAs(admin, () => saveQuote(quote.id, { ...old, currency: "USD" } as never))).toMatchObject({ ok: true });
     const [row] = await q<{ total_price: string; price_per_pax: string; single_guests: number }>("SELECT total_price, price_per_pax, single_guests FROM app.quote WHERE id = $1", [quote.id]);
     expect(row.single_guests).toBe(1);
-    expect(Number(row.total_price) - Number(row.price_per_pax) * 3).toBeCloseTo(quote.singleSupplement!, -1);
+    expect(Number(row.total_price) - Number(row.price_per_pax) * 3).toBe(Math.round(quote.singleSupplement! / quote.usdRate) * quote.usdRate);
 
     await q("UPDATE app.quote SET status = 'ACCEPTED' WHERE id = $1", [quote.id]);
     const d = await db();
@@ -45,7 +46,7 @@ describe("khách ở phòng đơn", () => {
     const p = quoteForBooking(saved, d.quoteDays.filter((x) => x.quoteId === quote.id), d.quoteLines.filter((x) => x.quoteId === quote.id));
     const usd = pricesInBooking({ currency: "USD", fxRate: saved.usdRate }, p);
     const f = new FormData();
-    for (const [k, v] of Object.entries({ quoteId: quote.id, code: "ZZ-SINGLE", customerName: r.customerName, startDate: p.startDate!, endDate: p.endDate!, closedAt: "2026-12-24", adults: "3", children: "0", currency: "USD", fxRate: String(saved.usdRate), landTourVN: String(usd.landTourVN), landTourIntl: String(usd.landTourIntl), airfare: String(usd.airfare), nationality: "Germany" })) f.set(k, v);
+    for (const [k, v] of Object.entries({ quoteId: quote.id, code: "ZZ-SINGLE", customerName: r.customerName, startDate: p.startDate!, endDate: p.endDate!, closedAt: todayISO(), adults: "3", children: "0", currency: "USD", fxRate: String(saved.usdRate), landTourVN: String(usd.landTourVN), landTourIntl: String(usd.landTourIntl), airfare: String(usd.airfare), nationality: "Germany" })) f.set(k, v);
     const res = await actAs(admin, () => convertToBooking(r.id, undefined as never, f)).catch((e: Error) => ({ redirect: e.message }));
     expect(JSON.stringify(res)).not.toMatch(/error/i);
     const d2 = await db();

@@ -6,7 +6,7 @@ import {
 
 const user = (p: Partial<User>): User => ({ id: "u", email: "u@x", name: "U", role: "SALES", active: true, loginMethods: [], ...p }) as User;
 const bk = (p: Partial<Booking>): Booking =>
-  ({ id: "b", code: "X", salesId: "u", customerName: "A", adults: 2, children: 0, closedAt: "2026-11-01", startDate: "2026-12-20", endDate: "2026-12-25", status: "RECEIVED", landTourVN: 0, landTourIntl: 0, airfare: 0, opsStatus: "NOT_SENT", ...p }) as Booking;
+  ({ id: "b", code: "X", salesId: "u", customerName: "A", adults: 2, children: 0, closedAt: "2026-11-01", startDate: "2026-12-20", endDate: "2026-12-25", status: "ACTIVE", landTourVN: 0, landTourIntl: 0, airfare: 0, opsStatus: "NOT_SENT", ...p }) as Booking;
 
 describe("phối hợp sales ↔ điều hành (D20)", () => {
   const sales = user({});

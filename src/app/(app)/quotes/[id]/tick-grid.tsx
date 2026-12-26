@@ -422,7 +422,7 @@ export function TickGrid({
   const totalCols = 8;
 
   /** Hàng nhóm: chip "thiếu N2" / "không cần N2" — bấm để đánh dấu / bỏ đánh dấu không cần */
-  /** Ngày tháng của ngày <n> ("18/02"); tour mẫu không có ngày đi → "" */
+  /** Ngày tháng của ngày <n> ("18/02"); tour mẫu không có ngày đến → "" */
   const dm = (d: number) => {
     const x = !tourMode && startDate ? dayDate(startDate, d) : undefined;
     return x ? `${x.slice(8, 10)}/${x.slice(5, 7)}` : "";

@@ -69,13 +69,20 @@ export function manualTotals(q: ManualQuote, lines: ManualPriceLine[]): ManualTo
   for (const l of lines) byCategory[l.category] += lineTotal(l);
   const base = byCategory.LAND_VN + byCategory.LAND_INTL + byCategory.FLIGHT + byCategory.OTHER;
   const rate = manualRate(q);
-  const guests = singleGuestsOf(q);
-  const total = base + (guests ? singleUnit({ ...q, pricingMode: "MANUAL" }) * guests : 0);
+  const own = { ...q, pricingMode: "MANUAL" as const };
+  const guests = singleGuestsOf(own);
+  const total = base + (guests ? singleUnit(own) * guests : 0);
   const totalPrice = Math.round(total * rate);
   const pricePerPax = Math.round((base * rate) / pax);
   // Làm tròn thường như sheet
   const pricePerPaxUsd = currency === "USD" ? Math.round(base / pax) : q.usdRate > 0 ? Math.round(pricePerPax / q.usdRate) : 0;
   return { pax, currency, byCategory, total, perPax: base / pax, totalPrice, pricePerPax, pricePerPaxUsd };
+}
+
+/** Gõ giá xong mới đổi đơn vị (500 USD thành 500đ, 12 triệu thành 12 triệu USD): giá / khách vô lý → nhắc xem lại ô Đơn vị giá */
+export function unitOddWarning(t: Pick<ManualTotals, "currency" | "perPax">): string | null {
+  const odd = t.perPax > 0 && (t.currency === "VND" ? t.perPax < 100_000 : t.perPax > 20_000);
+  return odd ? `Giá / khách ${fmtMoney(t.perPax, t.currency)} — xem lại ô Đơn vị giá` : null;
 }
 
 /** Giá bán chia theo ô của booking (VND) khi chốt từ bản giá tay. "Khác" gộp vào land tour VN. */
@@ -91,6 +98,10 @@ export function bookingPricesFromManual(q: ManualQuote, lines: ManualPriceLine[]
 export function newPriceLine(q: Pick<Quote, "adults" | "children">, category: PriceLineCategory = "LAND_VN"): ManualPriceLine {
   return { category, label: "", price: 0, per: "PAX", quantity: Math.max(1, q.adults + q.children) };
 }
+
+/** Đổi số khách của bản giá tay: dòng "/ khách" đang tính cho cả đoàn đi theo số khách mới, dòng chỉ áp cho vài khách giữ nguyên */
+export const scalePaxLines = <L extends Pick<ManualPriceLine, "per" | "quantity">>(lines: L[], from: number, to: number): L[] =>
+  from === to ? lines : lines.map((l) => (l.per === "PAX" && l.quantity === from ? { ...l, quantity: to } : l));
 
 /** Phụ thu phòng đơn / khách theo đơn vị tiền báo khách (đã làm tròn) */
 export function singleUnit(q: Pick<Quote, "singleSupplement" | "usdRate"> & { pricingMode?: PricingMode; currency?: QuoteCurrency }): number {

@@ -18,7 +18,7 @@ describe("retripLines — báo giá khách khác sang chuyến mới", () => {
     expect(r.lines.map((l) => [l.quantity, l.unitCost])).toEqual([[2, 80], [1, 500], [7, 150]]);
     expect(r.kept.map((l) => l.name)).toEqual(["Giá thương lượng", "FOC"]);
   });
-  it("chuyến mới chưa có ngày đi: giữ giá cũ", () => {
+  it("chuyến mới chưa có ngày đến: giữ giá cũ", () => {
     const r = retripLines([line({})], 4, from, to, { ...o, costOf: () => undefined });
     expect(r.lines[0].unitCost).toBe(100);
     expect(r.kept).toHaveLength(1);

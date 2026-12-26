@@ -31,7 +31,7 @@ const L = (p: Partial<QuoteLine>): QuoteLine & { key: string } => ({ key: p.prod
 const room = L({ productId: "room", unitCost: 1_350_000, times: 2 });
 const join = L({ productId: "join", category: "JOIN_TOUR", unit: "PAX", unitCost: 990_000, quantity: 2 });
 
-describe("đổi ngày đi / số khách / tỉ giá → giá vốn theo chuyến mới", () => {
+describe("đổi ngày đến / số khách / tỉ giá → giá vốn theo chuyến mới", () => {
   it("dời sang Tết và quay lại: lấy đúng giá từng mùa", () => {
     const march = cost("2027-03-10"), tet = cost("2027-02-04");
     const out = repriceTrip([room], (l) => march(l), (l) => tet(l));

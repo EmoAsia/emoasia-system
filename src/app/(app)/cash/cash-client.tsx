@@ -126,7 +126,9 @@ export function IncomingTable({ rows, accounts }: { rows: IncomingRow[]; account
 
 export interface RequestRow {
   id: string; status: "PENDING" | "ORDERED" | "PAID" | "REJECTED"; statusLabel: string; kind: string; payee: string; supplierId?: string;
-  bank?: string; bankFull?: string; accountNo?: string; unverified: boolean; bookings: { id: string; no: string; customer: string }[]; services: string[]; amount: number;
+  bank?: string; bankFull?: string; accountNo?: string; unverified: boolean; bookings: { id: string; no: string; customer: string; cancelled: boolean }[]; services: string[];
+  /** Khoản không nên chi nữa: dịch vụ / booking đã huỷ sau khi gửi đề nghị */
+  dead: string[]; amount: number;
   due?: string; overdue: boolean; by?: string; requestedAt: string; attachments: string[]; note?: string; reason?: string; paidDate?: string; doneAt: string;
 }
 
@@ -150,6 +152,7 @@ export function RequestTable({ stage, rows, accounts }: { stage: "order" | "bank
     if (r.error) toast.error(r.error); else { toast.success(ok.replace("{n}", String(r.count ?? 0))); s.clear(); after?.(); }
   });
   const unverified = picked.filter((r) => r.unverified).length;
+  const dead = picked.flatMap((r) => r.dead);
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">{rows.length} đề nghị · {money(rows.reduce((t, r) => t + r.amount, 0))}đ{rows.some((r) => r.overdue) && <span className="text-rose-700"> · {rows.filter((r) => r.overdue).length} quá hạn</span>}</p>
@@ -157,6 +160,7 @@ export function RequestTable({ stage, rows, accounts }: { stage: "order" | "bank
         <div className="sticky top-28 z-10 flex flex-wrap items-center gap-2 rounded-lg bg-muted px-3 py-2">
           <span className="text-sm"><b>{s.sel.size}</b> đề nghị · {money(total)}đ</span>
           {unverified > 0 && <span className="text-xs text-amber-700">{unverified} TK chưa xác minh</span>}
+          {dead.length > 0 && <span className="text-xs text-rose-700">{dead.length} khoản đã huỷ</span>}
           <span className="flex-1" />
           <Button size="sm" variant="ghost" disabled={pending} onClick={() => setRejectOpen(true)}>Từ chối</Button>
           {stage === "order" && <Button size="sm" disabled={pending} onClick={() => run(() => markOrdered([...s.sel]), "Đã chuyển {n} đề nghị sang chờ ngân hàng duyệt")}>Đã lập lệnh</Button>}
@@ -187,8 +191,9 @@ export function RequestTable({ stage, rows, accounts }: { stage: "order" | "bank
                 </td>
                 <td className="py-2 align-top">
                   {r.bookings.map((b) => (
-                    <Link key={b.id} href={`/bookings/${b.id}/costs`} className="mr-2 inline-block hover:underline"><span className="font-mono text-xs">{b.no}</span> <span className="text-xs text-muted-foreground">{b.customer}</span></Link>
+                    <Link key={b.id} href={`/bookings/${b.id}/costs`} className="mr-2 inline-block hover:underline"><span className="font-mono text-xs">{b.no}</span> <span className="text-xs text-muted-foreground">{b.customer}</span>{b.cancelled && <span className="text-xs text-rose-700"> · booking huỷ</span>}</Link>
                   ))}
+                  {r.dead.map((x) => <div key={x} className="text-xs font-medium text-rose-700">{x}</div>)}
                   {r.services.length > 0 && <div className="max-w-80 truncate text-xs text-muted-foreground" title={r.services.join(" · ")}>{r.services.join(" · ")}</div>}
                   {r.note && <div className="max-w-80 truncate text-xs text-muted-foreground" title={r.note}>{r.note}</div>}
                   {r.attachments.map((a, i) => <a key={i} href={a} target="_blank" rel="noreferrer" className="mr-2 text-xs text-primary hover:underline">Chứng từ{r.attachments.length > 1 ? ` ${i + 1}` : ""}</a>)}
@@ -222,7 +227,8 @@ export function RequestTable({ stage, rows, accounts }: { stage: "order" | "bank
               </label>
             )}
           </div>
-          <DialogFooter><Button disabled={pending || !date} onClick={() => run(() => markPaid([...s.sel], { date, accountId: account }), "Đã ghi chi {n} đề nghị", () => setPaidOpen(false))}>Ghi đã chi</Button></DialogFooter>
+          {dead.length > 0 && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">{dead.join(" · ")}. Chỉ ghi nếu tiền đã đi: khoản này thành tiền trả thừa, phải đòi NCC hoàn. Tiền chưa đi thì đóng hộp thoại và bấm Từ chối.</p>}
+          <DialogFooter><Button disabled={pending || !date} variant={dead.length ? "destructive" : "default"} onClick={() => run(() => markPaid([...s.sel], { date, accountId: account }, dead.length > 0), "Đã ghi chi {n} đề nghị", () => setPaidOpen(false))}>{dead.length ? "Tiền đã đi, ghi đã chi" : "Ghi đã chi"}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
       <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>

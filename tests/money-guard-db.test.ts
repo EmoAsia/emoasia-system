@@ -76,12 +76,13 @@ describe("không trả NCC hai lần", () => {
     expect((await q("SELECT status FROM app.payment_request WHERE id=$1", [id]))[0].status).toBe("ORDERED");
   });
 
-  it("dịch vụ huỷ sau khi đề nghị → không chi", async () => {
+  it("dịch vụ huỷ sau khi đề nghị → đề nghị tự rút, không chi", async () => {
     const b = await booking(), sv = await service(b, 10 * M);
     const id = await request(sv, 10 * M);
     S.user = U.ops; await BK.patchServices(b, [sv], { status: "CANCELLED" });
     S.user = U.acc;
-    expect((await PR.markPaid([id], { date: D })).error).toContain("đã huỷ");
+    expect((await q("SELECT status, reject_reason FROM app.payment_request WHERE id = $1", [id]))[0]).toEqual({ status: "REJECTED", reject_reason: "Đã huỷ “KS”" });
+    expect((await PR.markPaid([id], { date: D })).error).toBeTruthy();
     expect(await paid(sv)).toBe(0);
   });
 

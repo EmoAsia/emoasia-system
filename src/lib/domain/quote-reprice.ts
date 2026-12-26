@@ -4,7 +4,7 @@ import { dayDate, type QuoteLine } from "./quote";
 import { kmCost } from "./quote-auto";
 
 /**
- * Giá vốn danh mục của dòng báo giá theo chuyến (ngày đi, số khách, tỉ giá) — một cách tính cho màn soạn, lúc lưu, giá cỡ nhóm
+ * Giá vốn danh mục của dòng báo giá theo chuyến (ngày đến, số khách, tỉ giá) — một cách tính cho màn soạn, lúc lưu, giá cỡ nhóm
  * và lúc chép sang chuyến khác. Dòng sales sửa tay (`costManual`) không bao giờ bị ghi đè.
  */
 type CostLine = Pick<QuoteLine, "productId" | "dayNo" | "times" | "km">;
@@ -39,7 +39,7 @@ export type LineCoster = ReturnType<typeof lineCoster>;
 type CostOf = (l: CostLine) => number | undefined;
 
 /**
- * Đổi ngày đi / số khách / tỉ giá: dòng danh mục có giá đổi theo chuyến → lấy giá mới. Giá sửa tay giữ nguyên;
+ * Đổi ngày đến / số khách / tỉ giá: dòng danh mục có giá đổi theo chuyến → lấy giá mới. Giá sửa tay giữ nguyên;
  * danh mục chưa có giá cho chuyến mới → giữ giá đang có (màn soạn cảnh báo). Trả về chính mảng cũ nếu không có gì đổi.
  */
 export function repriceTrip<L extends CostLine & Pick<QuoteLine, "unitCost" | "costManual">>(lines: L[], was: CostOf, now: CostOf): L[] {
