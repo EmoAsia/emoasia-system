@@ -6,6 +6,7 @@ import { headers } from "next/headers";
 import { z } from "zod";
 import { audit, db, getBooking } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
+import { PayError, txOrError } from "@/lib/data/pay-guard";
 import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
 import { supplierExtras } from "@/lib/data/suppliers";
@@ -136,14 +137,20 @@ export async function supplierRespond(input: z.input<typeof ReplySchema>): Promi
   if (b.opsStatus === "COMPLETED") return { error: "Đoàn đã chốt — vui lòng liên hệ điều hành nếu cần thay đổi." };
   const status = REPLY_TO_STATUS[v.reply];
   const s = await sql();
-  const label = { CONFIRM: "xác nhận", HOLD: `giữ chỗ đến ${v.holdUntil?.split("-").reverse().join("/")}`, WAITLIST: "báo chờ chỗ", DECLINE: "từ chối / hết chỗ" }[v.reply];
-  await s.tx(async (q) => {
+  const label = { CONFIRM: sv.status === "BOOKED" ? "bổ sung xác nhận" : "xác nhận", HOLD: `giữ chỗ đến ${v.holdUntil?.split("-").reverse().join("/")}`, WAITLIST: "báo chờ chỗ", DECLINE: "từ chối / hết chỗ" }[v.reply];
+  const res = await txOrError(s, async (q) => {
+    const [now] = await q<{ status: string; ref: string | null; note: string | null }>("SELECT status, booking_ref AS ref, supplier_note AS note FROM app.ops_service WHERE id = $1 AND supplier_request_id = $2 FOR UPDATE", [sv.id, req.id]);
+    if (!now || now.status !== sv.status) throw new PayError("Yêu cầu vừa được cập nhật — vui lòng tải lại trang");
+    const booked = now.status === "BOOKED";
+    // Đã xác nhận (có thể đã trả tiền, đã báo khách): link chỉ nhận thêm mã / ghi chú, muốn đổi thì gọi điều hành
+    if (booked && v.reply !== "CONFIRM") throw new PayError("Dịch vụ đã xác nhận — vui lòng liên hệ điều hành nếu có thay đổi");
+    if (booked && (!v.bookingRef || v.bookingRef === now.ref) && (!v.note || v.note === now.note)) return;
     await updateRow(q, "ops_service", sv.id, {
       status,
       bookingRef: v.reply === "CONFIRM" && v.bookingRef ? v.bookingRef : sv.bookingRef ?? null,
       holdUntil: v.reply === "HOLD" ? v.holdUntil : null,
-      confirmedAt: v.reply === "CONFIRM" ? new Date() : null,
-      supplierNote: v.note || null,
+      ...(booked ? {} : { confirmedAt: v.reply === "CONFIRM" ? new Date() : null }),
+      supplierNote: v.note || (booked ? now.note : null),
     });
     await q("UPDATE app.supplier_request SET responded_at = now() WHERE id = $1", [req.id]);
     await insertRow(q, "ops_log", {
@@ -158,8 +165,9 @@ export async function supplierRespond(input: z.input<typeof ReplySchema>): Promi
       await notifySales(q, b, undefined, `${req.supplierName} ${label}: ${sv.description} — điều hành đang tìm phương án thay thế, sales báo khách nếu cần`, { kind: "SUPPLIER_REPLY" });
     }
     const after = d.services.filter((x) => x.bookingId === b.id).map((x) => (x.id === sv.id ? { status } : x));
-    if (status === "BOOKED" && allServicesBooked(after)) await notifyAllBooked(q, b, undefined);
+    if (status === "BOOKED" && !booked && allServicesBooked(after)) await notifyAllBooked(q, b, undefined);
   });
+  if ("error" in res) return res;
   revalidatePath("/", "layout");
   return { ok: true };
 }

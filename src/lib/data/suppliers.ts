@@ -11,7 +11,7 @@ export const supplierExtras = cache(async () => {
   const s = await sql();
   const [contacts, banks, contracts] = await Promise.all([
     s.query("SELECT * FROM app.supplier_contact ORDER BY is_primary DESC, created_at").then((r) => r.map((x) => fromRow<SupplierContact>(x))),
-    s.query(`SELECT id, supplier_id, bank_name, account_no, account_name, branch, currency, is_default, note, verified_by_id, ${TS("verified_at")}
+    s.query(`SELECT id, supplier_id, bank_name, account_no, account_name, branch, currency, is_default, note, entered_by_id, verified_by_id, ${TS("verified_at")}
              FROM app.supplier_bank_account ORDER BY is_default DESC, created_at`).then((r) => r.map((x) => fromRow<SupplierBankAccount>(x))),
     s.query("SELECT * FROM app.supplier_contract ORDER BY valid_from DESC").then((r) => r.map((x) => fromRow<SupplierContract>(x))),
   ]);

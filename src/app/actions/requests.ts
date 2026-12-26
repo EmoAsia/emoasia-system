@@ -33,6 +33,7 @@ import { tripDatesError } from "@/lib/domain/trip-change";
 import { FOLLOW_UP_EDIT_HOURS, canEditFollowUpEntry } from "@/lib/domain/follow-up";
 import { can, canEditBookingSales, canEditRequest, canLinkTrips, canSeeRequest, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
+import { mayHandleChat } from "@/lib/integrations/leads";
 
 export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; notice?: string };
 
@@ -108,7 +109,7 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
   let match = false;
   // Chọn hội thoại Pancake trong form → gắn luôn (chỉ hội thoại chưa gắn request)
   const chatId = String(form.get("chatId") ?? "").trim();
-  if (chatId && (!/^[0-9a-f-]{36}$/i.test(chatId) || user.role === "OPERATOR" || user.role === "ACCOUNTANT")) return { error: "Hội thoại Pancake không hợp lệ" };
+  if (chatId && (!/^[0-9a-f-]{36}$/i.test(chatId) || !(await mayHandleChat(user, chatId)))) return { error: "Hội thoại này không gán cho bạn trên Pancake — bỏ chọn rồi lưu lại" };
   let chatTaken = false;
   const id = await s.tx(async (q) => {
     const { salesId: _s, code: _c, nationality, ...input } = v;

@@ -69,7 +69,6 @@ const TEXT: Record<string, string> = {
   "booking.voucher_link_off": "Tắt link voucher",
   "booking.guide_link_off": "Tắt link phiếu guide",
   "booking.invoice_link": "Tạo link invoice",
-  "booking.invoice_link_off": "Tắt link invoice",
   "mcp.oauth_allow": "Cho phép kết nối AI",
   "mcp.oauth_connect": "Kết nối AI bắt đầu dùng",
   "mcp.oauth_deny": "Từ chối kết nối AI",
