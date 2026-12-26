@@ -105,7 +105,7 @@ describe("xuất → nhập lại danh mục", () => {
   const p = { id: "a", code: "TKT-A", serviceCode: "TKT-A", category: "TICKET", name: "Vé A", unit: "TICKET", active: true, cityIds: [] } as unknown as Product;
   const row = (rid: string, o: Partial<ProductPrice>) => ({ id: rid, productId: "a", season: "NORMAL", dayType: "ALL", validFrom: "2026-01-01", validTo: "2026-12-31", cost: 100_000, currency: "VND", paxType: "ALL", ...o }) as ProductPrice;
   const ex = (prices: ProductPrice[]) => ({ suppliers: [], products: [p], prices, links: [], contacts: [], contracts: [], cities: [], banks: [] }) as never;
-  const rc = { routes: [], prices: [], vehicles: [] } as never;
+  const rc = { routes: [], rates: [], prices: [], vehicles: [] } as never;
   const sheet = (rows: Record<string, unknown>[]) => ({ SERVICES: { headers: Object.keys(rows[0]), rows: rows.map((r, i) => ({ __row: String(i + 2), ...Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v === null || v === undefined ? "" : String(v)])) })) } }) as never;
 
   it("nhập lại sau ngày đổi khung giá: không ghi giá cũ lên khung mới; sửa thì vào đúng khung đã xuất", () => {
