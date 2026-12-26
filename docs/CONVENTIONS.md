@@ -85,6 +85,16 @@
 - Bảng lương tính bằng hàm thuần `buildPayslip` + `settlePayslip` (`src/lib/hr/payroll.ts`); mỗi khoản hoa hồng / KPI / ngày nghỉ đã tính ghi ở `hr_payslip_line`, kỳ khác chỉ lấy phần chênh; ô khác `hr_payslip.auto` là đã sửa tay, Tính lại giữ nguyên. Tạo / tính lại / chốt / xoá gọi `lockPayrollBuild` rồi `lockPayroll`; `payrollSales()` gọi trước khi mở transaction.
 - Số thuế, bảo hiểm theo luật ở `STATUTORY` (`src/lib/hr/statutory.ts`), luật đổi thì thêm một kỳ. Lương theo tháng lấy từ `hr_salary` (`salaryAt`).
 
+## Số liệu, báo cáo
+
+- **Bấm số nào ra đúng danh sách đó**: nhóm booking theo việc điều hành (sắp đến, đang đi, đã về, quá cut-off, chưa giao, chờ sales gửi) chỉ viết ở `opsGroup` (`booking-list.ts`), Dashboard đếm và bộ lọc nhanh ở Bookings cùng gọi. Đang đi tính hết ngày về. Link sang danh sách qua `listHref` / `monthHref` (`src/lib/list-view.ts`, không nói tab thì mở Tất cả).
+- **Cộng các dòng phải bằng ô tổng**: bảng theo sales / theo nguồn lấy nhóm từ chính dữ liệu (`bySales`, `sourceRows`), có dòng Chưa chia sales / Không rõ, không lấy từ danh sách nhân viên. Lọc ô trống ở Requests: giá trị `none`.
+- **So kỳ trước** qua `prevPeriod` (`period.ts`) + `Delta`: tháng đang chạy so tới cùng ngày tháng trước, tháng tương lai không so. Tháng trên địa chỉ đọc bằng `parseMonth`.
+- **Tour về trong tháng** (Tổng quan, Lãi tour, Báo cáo tháng) lấy từ `monthTours` / `monthRows`; tiền đang có `cashOnHand`; hạn trả NCC `payableDue`.
+- **Hoa hồng** hiện ở đâu cũng qua `visibleCommission(c, viewerId, all)`; màn Hoa hồng & KPI và file Excel dùng chung `commissionReport`.
+- `/overview` chỉ cho `canViewOverview`; sales và điều hành xem số của mình ở Dashboard.
+- Test đối chiếu giữa các màn: `tests/reports-db.test.ts`, `tests/money-flow-db.test.ts`.
+
 ## Bảo mật
 
 - Số tiền của booking kiểm `canSeeBooking`; khách `canViewCustomers` / `canMessageCustomer`. Ops thấy giá bán ở mọi nơi, chỉ ẩn Lợi nhuận và Hoa hồng.

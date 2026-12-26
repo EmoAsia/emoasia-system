@@ -100,6 +100,13 @@ export function kpiTier(revenue: number, tiers: KpiTier[]): KpiResult {
   return { tier, bonus, next };
 }
 
+/** Mốc kế tiếp của doanh thu KPI: bậc thưởng hoặc chỉ tiêu riêng (`target`), mốc nào gần hơn; null = đã qua mọi mốc */
+export function kpiGoal(revenue: number, tiers: KpiTier[], target = 0): { label: string; amount: number } | null {
+  return [...tiers.map((t) => ({ label: t.name, amount: t.minRevenue })), { label: "chỉ tiêu", amount: target }]
+    .filter((g) => g.amount > revenue)
+    .sort((a, b) => a.amount - b.amount)[0] ?? null;
+}
+
 /** 14 bậc theo sheet "KPI & Bonus" */
 export const DEFAULT_KPI_TIERS: KpiTier[] = [
   { name: "KPI 1", minRevenue: 120_000_000, bonus: 200_000, bonusPercent: 0 },

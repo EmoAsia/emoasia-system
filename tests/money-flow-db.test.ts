@@ -77,7 +77,7 @@ async function screens(id: string) {
   // Khách còn nợ: Dashboard sales · Dashboard kế toán · Tài chính, Công nợ · Tổng quan booking / Thu
   const ar = receivables(f.dues, D);
   near(ar.reduce((t, x) => t + x.amount, 0), f.receivable, "Công nợ khách ↔ booking");
-  near(salesFigures([v], [], D.slice(0, 7)).receivable, f.receivable, "Dashboard ↔ booking");
+  near(salesFigures([v], [], D.slice(0, 7), D).receivable, f.receivable, "Dashboard ↔ booking");
   near(overdueDues([v]).amount, ar.filter((x) => x.daysOverdue > 0).reduce((t, x) => t + x.amount, 0), "Quá hạn Dashboard ↔ Công nợ");
   // Đã thu = tiền khách trong sổ thu chi = theo tỷ giá hợp đồng + chênh tỷ giá
   near(f.paid, sum(["CUSTOMER_IN"]) - sum(["CUSTOMER_REFUND"]), "Đã thu ↔ Sổ thu chi");
