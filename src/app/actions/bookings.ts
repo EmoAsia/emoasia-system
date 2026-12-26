@@ -7,9 +7,11 @@ import { notifyUnverifiedPay, unverifiedBankSuppliers } from "@/lib/data/supplie
 import { nationalityField } from "@/lib/nationality-field";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { inTour, sendFormVersion, shiftForm } from "@/lib/data/booking-form";
+import { sendFormVersion } from "@/lib/data/booking-form";
+import { applyTripChange, lockTrip, previewTripChange } from "@/lib/data/trip-change";
+import { impactText, tripDatesError, type ImpactLine, type TripImpact } from "@/lib/domain/trip-change";
 import { GUIDE_PAYEE_CATEGORIES, IMPORT_COST_DESCRIPTION, guideIdOf, isImportCostLine, missingPayee, needsSupplier, selectableSupplier, supplierStatus } from "@/lib/domain/suppliers";
-import { activeAssignments, conflictsFor, describeBookingChanges, guideSpan, shiftDates } from "@/lib/domain/resources";
+import { activeAssignments, conflictsFor, describeBookingChanges, guideSpan } from "@/lib/domain/resources";
 import { dropFromRequests, payRequestsData } from "@/lib/data/payment-requests";
 import { requestedByService } from "@/lib/domain/payment-request";
 import { audit, computeView, db, dbWithCatalog, getBooking } from "@/lib/data/repo";
@@ -90,12 +92,33 @@ const BookingSchema = z
     salesId: opt,
     supportSalesId: opt,
     note: opt,
-  })
-  .refine((v) => v.endDate >= v.startDate, { message: "Ngày đi phải sau ngày đến", path: ["endDate"] });
+    /** Hộp thoại hỏi khi đổi ngày đến: 1 = dời dịch vụ, chương trình theo; 0 = giữ ngày. Không gửi = tự suy (shiftDelta) */
+    shift: z.enum(["1", "0"]).optional().transform((v) => (v ? v === "1" : undefined)),
+  });
 
-type Edit = Omit<z.infer<typeof BookingSchema>, "email" | "phone"> & { email?: string; phone?: string };
-const EDIT_KEYS = Object.keys(BookingSchema._def.schema.shape) as (keyof Edit)[];
-const EDIT_LABEL: Partial<Record<keyof Edit, string>> = { landTourVN: "Land tour VN", landTourIntl: "Land tour nước ngoài", airfare: "Vé máy bay", currency: "Tiền tệ", fxRate: "Tỷ giá", startDate: "Ngày đến", endDate: "Ngày đi", salesId: "Sales chính" };
+/** Phần giá của form (ô trống / sai để nguyên giá cũ — chỉ dùng cho xem trước) */
+const PreviewSchema = BookingSchema.pick({ startDate: true, endDate: true, adults: true, children: true, landTourVN: true, landTourIntl: true, airfare: true, currency: true, fxRate: true, shift: true });
+
+export interface ChangePreview {
+  lines: ImpactLine[];
+  /** Đổi ngày đến: hỏi dời dịch vụ + chương trình (`shift`) hay giữ ngày */
+  shift?: boolean;
+}
+const previewOf = (i: TripImpact): ChangePreview => ({ lines: impactText(i), shift: i.askShift ? i.delta !== 0 : undefined });
+
+/** Hậu quả của những gì đang nhập ở form Sửa booking (chưa lưu) */
+export async function previewBookingChange(id: string, form: FormData): Promise<ChangePreview | null> {
+  const { user, b } = await load(id);
+  if (!b || !canEditBookingSales(user, b)) return null;
+  const p = PreviewSchema.safeParse(Object.fromEntries(form));
+  if (!p.success || tripDatesError(p.data, todayISO(), b)) return null;
+  const { shift, currency = b.currency ?? "VND", fxRate, ...v } = p.data;
+  return previewOf(await previewTripChange(await q(), b, { ...v, currency, fxRate: currency === "USD" ? fxRate ?? b.fxRate : 1 }, shift));
+}
+
+type Edit = Omit<z.infer<typeof BookingSchema>, "email" | "phone" | "shift"> & { email?: string; phone?: string };
+const EDIT_KEYS = Object.keys(BookingSchema.omit({ shift: true }).shape) as (keyof Edit)[];
+const EDIT_LABEL: Partial<Record<keyof Edit, string>> = { landTourVN: "Land tour VN", landTourIntl: "Land tour nước ngoài", airfare: "Vé máy bay", currency: "Tiền tệ", fxRate: "Tỷ giá", startDate: "Ngày đến", endDate: "Ngày về", salesId: "Sales chính" };
 /** Các ô phải đi cùng nhau: người khác đổi một ô trong nhóm thì ô mình đang sửa cũng không còn đúng nghĩa (vd. đổi VND → USD) */
 const EDIT_GROUPS: (keyof Edit)[][] = [["currency", "fxRate", "landTourVN", "landTourIntl", "airfare"], ["startDate", "endDate"]];
 const sameVal = (x: unknown, y: unknown) => String(x ?? "") === String(y ?? "");
@@ -123,7 +146,7 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
   if (!b || !canEditBookingSales(user, b)) return { error: "Bạn không có quyền sửa booking này" };
   const parsed = BookingSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
-  const v: Edit = parsed.data;
+  const { shift, ...v }: Edit & { shift?: boolean } = parsed.data;
   // Tiền tệ giá bán: không gửi lên → giữ như cũ; VND → tỷ giá 1
   v.currency = v.currency ?? b.currency ?? "VND";
   v.fxRate = v.currency === "USD" ? v.fxRate ?? (b.currency === "USD" ? b.fxRate : undefined) : 1;
@@ -135,6 +158,8 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
     if (Object.keys(clash).length) return { fieldErrors: clash };
   }
   const changedKeys = EDIT_KEYS.filter((k) => !sameVal(v[k], cur[k]));
+  const badDates = tripDatesError(v, todayISO(), b);
+  if (badDates) return { fieldErrors: badDates };
   // Tour đã hoàn tất (lợi nhuận, hoa hồng đã chốt) / booking đã huỷ: ngày, số khách, giá khoá với mọi vai trò
   const lock = saleLock(b);
   const frozen = lock ? SALE_FIELDS.filter((k) => changedKeys.includes(k)) : [];
@@ -178,19 +203,17 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
   const { patch: cusPatch, conflicts } = cus
     ? tripProfilePatch(cus, { name: v.customerName, phone: v.phone, email: v.email, nationality: v.nationality }, d.customers)
     : { patch: {}, conflicts: [] };
-  // Chưa gửi điều hành mà đổi ngày đến: dịch vụ đã soạn (Booking form + phiếu điều tour còn ẩn) dời theo, không thì bản v1 gửi đi mang ngày cũ
-  const delta = b.opsStatus === "NOT_SENT" ? diffDays(b.startDate, v.startDate) : 0;
-  let moved = 0;
+  // Request gốc hiện cùng SĐT / email với booking (ô xoá trắng thì không xoá ở request)
+  const contact = Object.fromEntries((["phone", "email"] as const).filter((k) => v[k] && v[k] !== b[k]).map((k) => [k, v[k]]));
+  let impact!: TripImpact;
   const res = await txOrError(await sql(), async (tq) => {
-    // Hai người bấm Lưu cùng lúc: các kiểm tra ở trên dựa trên bản đã đọc, bản đó vừa đổi thì không ghi
+    // Hai người bấm Lưu cùng lúc: các kiểm tra ở trên dựa trên bản đã đọc, bản đó vừa đổi thì không ghi (số ngày dời cũng tính từ bản đó)
     const [row] = await tq("SELECT * FROM app.booking WHERE id = $1 FOR UPDATE", [b.id]);
     const now = row && fromRow<Booking>(row);
     if (!now || now.status !== b.status || now.opsStatus !== b.opsStatus || EDIT_KEYS.some((k) => !sameVal(editOf(now)[k], cur[k]))) throw new PayError("Booking vừa được người khác sửa — đóng và mở lại form");
+    impact = await applyTripChange(tq, b, v, shift);
     await updateRow(tq, "booking", b.id, patch);
-    if (delta) {
-      moved = await shiftForm(tq, b.id, delta, b);
-      for (const sv of d.services.filter((x) => x.bookingId === b.id && inTour(x, b))) await updateRow(tq, "ops_service", sv.id, shiftDates(sv as unknown as Record<string, unknown>, ["date", "checkOut", "holdUntil", "depositDue"], delta));
-    }
+    if (b.requestId && Object.keys(contact).length) await updateRow(tq, "request", b.requestId, contact);
     if (cus && Object.keys(cusPatch).length) await updateRow(tq, "customer", cus.id, cusPatch);
     if (mainId !== b.salesId) {
       await sendNotice(tq, b, user.id, [mainId], `${user.name} chuyển booking ${v.code} (${v.customerName}) cho bạn phụ trách`, "BOOKING_CHANGED");
@@ -202,6 +225,7 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
     if (sup && sup !== b.supportSalesId) await sendNotice(tq, b, user.id, [sup], `${user.name} thêm bạn làm sales hỗ trợ booking ${v.code}`, "BOOKING_CHANGED");
   });
   if ("error" in res) return { error: res.error };
+  const lines = impactText(impact);
   const changed = Object.fromEntries(
     Object.entries(v).filter(([k, val]) => (b as unknown as Record<string, unknown>)[k] !== val).map(([k, val]) => [k, [(b as unknown as Record<string, unknown>)[k] ?? null, val ?? null]]),
   );
@@ -209,11 +233,13 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
   // Đã gửi điều hành: báo người phụ trách (hoặc mọi điều hành nếu chưa phân công) phần thay đổi ảnh hưởng điều tour
   const diff = describeBookingChanges(b as unknown as Record<string, unknown>, v as unknown as Record<string, unknown>);
   if (v.code !== b.code) diff.unshift(`Code ${b.code} → ${v.code}`);
-  if (diff.length) await notifyOps(await q(), b, user, `${user.name} sửa booking: ${diff.join(" · ")}`);
+  const say = (xs: ImpactLine[]) => [`${user.name} sửa booking: ${diff.join(" · ")}`, ...xs.map((x) => x.text)].join(". ");
+  if (diff.length) await notifyOps(await q(), b, user, say(lines.filter((x) => !x.sales)));
+  // Người khác (quản lý) đổi ngày / số khách: sales phụ trách phải biết để báo khách
+  if (impact.datesChanged || impact.paxTo !== undefined) await notifySales(await q(), { ...b, salesId: mainId }, user, say(lines));
   touch(b.id);
-  const shifted = moved ? `Đã dời ${moved} dịch vụ trong Booking form theo ngày đến mới (${delta > 0 ? "+" : ""}${delta} ngày)` : undefined;
   const drift = changedKeys.includes("fxRate") && v.currency === "USD" ? fxDriftText(v.fxRate, d.settings.usdRate) : undefined;
-  return { ok: true, notice: [contactConflictNotice(conflicts), shifted, drift].filter(Boolean).join(". ") || undefined };
+  return { ok: true, notice: [contactConflictNotice(conflicts), ...lines.map((x) => x.text), drift].filter(Boolean).join(". ") || undefined };
 }
 
 /** Sales gửi điều hành → khoá code & giá (D11, mục 5.1); bắt buộc chọn 1 người team Ops phụ trách và báo cho người đó */

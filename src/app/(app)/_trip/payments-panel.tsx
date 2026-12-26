@@ -12,8 +12,9 @@ import { paymentForm } from "@/lib/data/customer-pay";
 import { bookingMoney } from "@/lib/booking-money";
 import { fmtDate } from "@/lib/domain/dates";
 import type { BookingFinance } from "@/lib/domain/finance";
-import { DOC_MODE_LABEL, INVOICE_STATUS_LABEL, fmtInv, priceGap } from "@/lib/domain/invoice";
+import { DOC_MODE_LABEL, INVOICE_STATUS_LABEL, fmtInv, invoiceRate, invoiceTotals, linesFromBooking, priceGap } from "@/lib/domain/invoice";
 import { vndPerUnit } from "@/lib/domain/receivable";
+import { invoiceDefaults } from "@/lib/invoice-create";
 import { PAYMENT_KIND_LABEL } from "@/lib/domain/labels";
 import type { Booking, User } from "@/lib/domain/types";
 import { money } from "@/lib/format";
@@ -24,6 +25,7 @@ import { AddPaymentDialog } from "../bookings/[id]/booking-actions";
 import { AssignInvoiceSelect } from "../bookings/[id]/assign-invoice";
 import { NewInvoiceButton } from "../bookings/[id]/invoices/invoice-client";
 import { VoidTxnButton } from "../finance/_lib/finance-client";
+import { SyncInvoiceButton } from "./sync-invoice";
 import { DUE_TONE, installmentBadge } from "@/lib/invoice-labels";
 
 /**
@@ -47,6 +49,9 @@ export function PaymentsPanel({
   // Mọi khoản khách trả, kể cả khoản đã báo chờ Kế toán xác nhận (D26 — chưa tính vào đã thu)
   const txns = d.finTxns.filter((t) => t.bookingId === b.id && !t.voidedAt && (t.kind === "CUSTOMER_IN" || t.kind === "CUSTOMER_REFUND"));
   const gap = active.length && !off ? priceGap(active.reduce((t, x) => t + x.calc.total * vndPerUnit(b, x.inv), 0), finance.price) : undefined;
+  // Booking đổi giá / số khách sau khi lập invoice: 1 invoice thì dựng lại theo booking được, nhiều invoice phải tự chia
+  const only = gap !== undefined && canPay && active.length === 1 ? active[0] : undefined;
+  const synced = only && { ...only.inv, fxRate: invoiceRate(only.inv, b), lines: linesFromBooking(only.inv, b, invoiceDefaults(d.settings, d.quotes.find((q) => q.id === b.acceptedQuoteId)).single) };
   const unassigned = active.length > 1 ? txns.filter((t) => !active.some((x) => x.inv.id === t.invoiceId)).length : 0;
   const m = bookingMoney(b, finance);
   const nextDue = finance.dues.find((x) => x.state !== "PAID" && !x.waiting);
@@ -168,10 +173,19 @@ export function PaymentsPanel({
             );
           })}
           {gap !== undefined && (
-            <p className="flex items-start gap-1.5 text-xs text-amber-700">
-              <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
-              Tổng các invoice ≈ {money(finance.price + gap)}đ, giá bán booking {money(finance.price)}đ (lệch {gap > 0 ? "+" : ""}{money(gap)}đ) — kiểm tra lại giá / tỉ giá.
-            </p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-amber-700">
+              <span className="flex min-w-0 flex-1 items-start gap-1.5">
+                <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+                <span>Tổng các invoice ≈ {money(finance.price + gap)}đ, giá bán booking {money(finance.price)}đ (lệch {gap > 0 ? "+" : ""}{money(gap)}đ)</span>
+              </span>
+              {only && synced && synced.lines.length > 0 && (
+                <SyncInvoiceButton
+                  id={only.inv.id} invoiceNo={only.inv.invoiceNo} sent={only.inv.status === "SENT"}
+                  from={fmtInv(only.inv.currency, only.calc.total)} to={fmtInv(only.inv.currency, invoiceTotals(synced).total)}
+                  lines={synced.lines.map((l) => `${l.description}: ${l.pax - (l.foc || 0)} × ${fmtInv(only.inv.currency, l.unitPrice)}`)}
+                />
+              )}
+            </div>
           )}
           {voided.length > 0 && (
             <p className="text-xs text-muted-foreground">

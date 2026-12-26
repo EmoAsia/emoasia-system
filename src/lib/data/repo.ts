@@ -53,7 +53,7 @@ export const CORE_TABLES = {
   message_template: () => "SELECT * FROM app.message_template ORDER BY sort, name",
   message_log: () => `SELECT id, request_id, booking_id, user_id, template_id, channel, body, email_status, email_to, ${utc(["created_at"])} FROM app.message_log ORDER BY app.message_log.created_at`,
   supplier: () => "SELECT * FROM app.supplier ORDER BY name",
-  quote: () => `SELECT *, ${utc(["created_at", "updated_at", "sent_at", "first_viewed_at", "last_viewed_at", "customer_confirmed_at"])} FROM app.quote ORDER BY request_id, revision`,
+  quote: () => `SELECT *, ${utc(["created_at", "updated_at", "sent_at", "first_viewed_at", "last_viewed_at", "customer_confirmed_at", "dates_changed_at"])} FROM app.quote ORDER BY request_id, revision`,
   quote_day: () => "SELECT * FROM app.quote_day ORDER BY quote_id, day_no",
   quote_line: () => "SELECT * FROM app.quote_line ORDER BY quote_id, day_no NULLS LAST, sort",
   content_block: () => "SELECT * FROM app.content_block ORDER BY kind, sort, title",
@@ -245,18 +245,21 @@ export async function allBookingViews(today = todayISO()): Promise<BookingView[]
   return views;
 }
 
+/** Quản trị đang "đăng nhập thay" → { impersonatedBy }: thêm vào nhật ký. Gọi trước khi mở transaction */
+export async function impersonatorTag(): Promise<{ impersonatedBy: string } | undefined> {
+  try {
+    const { sessionInfo } = await import("../auth/session");
+    const by = (await sessionInfo())?.impersonatorId;
+    return by ? { impersonatedBy: by } : undefined;
+  } catch {
+    return undefined; // ngoài request (cron…)
+  }
+}
+
 /** Ghi lịch sử thay đổi */
 export async function audit(userId: ID | undefined, entity: string, entityId: ID | undefined, action: string, detail?: unknown) {
-  if (entity !== "impersonation") {
-    // Thao tác trong lúc quản trị "đăng nhập thay": ghi kèm id quản trị thật
-    try {
-      const { sessionInfo } = await import("../auth/session");
-      const by = (await sessionInfo())?.impersonatorId;
-      if (by) detail = { ...(detail && typeof detail === "object" ? detail : detail === undefined ? {} : { value: detail }), impersonatedBy: by };
-    } catch {
-      /* ngoài request (cron…) */
-    }
-  }
+  const tag = entity === "impersonation" ? undefined : await impersonatorTag();
+  if (tag) detail = { ...(detail && typeof detail === "object" ? detail : detail === undefined ? {} : { value: detail }), ...tag };
   const s = await sql();
   await insertRow(s.query, "audit_log", { userId, entity, entityId, action, detail: detail ?? undefined });
 }

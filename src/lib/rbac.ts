@@ -93,14 +93,16 @@ export function canViewCustomers(user: User): boolean {
   return canViewRequests(user) && user.role !== "MARKETING";
 }
 
+/** Vai trò Sales: request của mình. Người đã đổi sang vai trò khác không còn quyền trên request cũ dù tên vẫn ở ô sales */
 export function canSeeRequest(user: User, r: Lead): boolean {
-  return can(user, "request.view_all") || r.salesId === user.id;
+  return can(user, "request.view_all") || (user.active && user.role === "SALES" && r.salesId === user.id);
 }
 
 export function canEditRequest(user: User, r: Lead): boolean {
+  if (!user.active) return false;
   if (user.role === "ADMIN" || isManagerRole(user.role) || user.role === "SALES_MANAGER") return true;
   if (user.role === "MARKETING") return r.status === "NEW";
-  return r.salesId === user.id;
+  return user.role === "SALES" && r.salesId === user.id;
 }
 
 /** Booking "của mình": sales chính / hỗ trợ hoặc điều hành phụ trách */
@@ -195,6 +197,9 @@ export function canSeeTrip(user: User, r: Lead | undefined, b: Booking | undefin
   if (!user.active) return false;
   return (!!r && canSeeRequest(user, r)) || (!!b && canSeeBooking(user, b));
 }
+
+/** Mở được nơi đang ghi (ghi chú, tin nhắn): ghi vào booking thì theo quyền booking (Marketing không có), ghi vào request thì theo chuyến đi; `won` = booking đã chốt của request */
+export const canOpenTrip = (user: User, r: Lead | undefined, b: Booking | undefined, won?: Booking): boolean => (b ? canSeeBooking(user, b) : canSeeTrip(user, r, won));
 
 /** Nhóm Quản trị (người dùng & phân quyền, tính năng, tích hợp, import): chỉ Quản trị */
 export function isAdmin(user: User): boolean {

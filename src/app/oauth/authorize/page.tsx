@@ -72,7 +72,7 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Pr
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Bot className="size-5" />
-            Cho phép {check.client.name} truy cập EmoAsia?
+            Cho phép {check.app} truy cập EmoAsia?
             <InfoTip>
               AI sẽ làm việc dưới tên bạn, theo đúng quyền của bạn trong app và mức Quản trị cho phép với vai trò của bạn. Dữ liệu AI đọc được gửi sang
               nhà cung cấp AI. Mỗi lần AI gọi đều ghi nhật ký; thu hồi bất cứ lúc nào ở Kết nối AI.
@@ -92,6 +92,12 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Pr
             <dt className="text-muted-foreground">Quay về</dt>
             <dd className="break-all font-mono text-xs leading-5">{back}</dd>
           </dl>
+          {check.local && (
+            <Alert>
+              <AlertCircle />
+              <AlertDescription>Chỉ cho phép khi bạn vừa tự mở kết nối từ một chương trình trên máy này (vd. Claude Code). Chương trình tự khai tên là “{check.client.name}”.</AlertDescription>
+            </Alert>
+          )}
           <form action={answerOAuth} className="flex justify-end gap-2">
             {hidden.map(([k, v]) => (
               <input key={k} type="hidden" name={k} value={v} />

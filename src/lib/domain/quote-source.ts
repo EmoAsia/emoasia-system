@@ -76,7 +76,7 @@ export function tripDiffers(q: Pick<TripSize, "adults" | "children" | "startDate
 }
 
 export const tripLabel = (t: { startDate?: ISODate; pax: number }) =>
-  [t.startDate ? t.startDate.split("-").reverse().join("/") : "chưa có ngày đi", `${t.pax} khách`].join(" · ");
+  [t.startDate ? t.startDate.split("-").reverse().join("/") : "chưa có ngày đến", `${t.pax} khách`].join(" · ");
 
 export interface SourceItem {
   id: string;

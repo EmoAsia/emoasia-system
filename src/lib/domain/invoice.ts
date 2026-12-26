@@ -333,6 +333,25 @@ export function uninvoiced(b: Parameters<typeof defaultInvoiceLines>[0], others:
   return currency === "USD" ? Math.round(v * 100) / 100 : Math.round(v);
 }
 
+type InvoiceBasis = Parameters<typeof defaultInvoiceLines>[0];
+
+/** Tỷ giá invoice theo booking: booking tính bằng USD dùng tỷ giá booking, không thì giữ tỷ giá của invoice */
+export const invoiceRate = (inv: Pick<CustomerInvoice, "fxRate">, b: Pick<Booking, "currency" | "fxRate">) => (b.currency === "USD" && b.fxRate ? b.fxRate : inv.fxRate);
+
+/** Dòng app tự sinh từ giá booking (defaultInvoiceLines); còn lại là dòng sales tự thêm */
+const isAutoLine = (l: Pick<InvoiceLine, "description">) => /^(\d+-day tour Vietnam|Single supplement|Land tour \(international\)|International flight)$/.test(l.description);
+
+/** Dòng invoice dựng lại theo giá, số khách, số ngày hiện tại của booking; giữ dòng sales tự thêm */
+export const linesFromBooking = (inv: Pick<CustomerInvoice, "lines" | "currency" | "fxRate">, b: InvoiceBasis, single?: InvoiceSingle): InvoiceLine[] =>
+  [...defaultInvoiceLines(b, invoiceRate(inv, b), inv.currency, single), ...inv.lines.filter((l) => !isAutoLine(l))];
+
+const lineKey = (l: InvoiceLine) => [l.group, l.description, l.pax, l.foc || 0, l.unitPrice].join("|");
+export const sameInvoiceLines = (a: InvoiceLine[], b: InvoiceLine[]) => a.length === b.length && a.every((l, i) => lineKey(l) === lineKey(b[i]));
+
+/** Invoice còn đúng bản app tự sinh từ booking (chưa ai sửa dòng, giảm trừ) → đổi giá booking thì tính lại được */
+export const invoiceFollowsBooking = (inv: Pick<CustomerInvoice, "lines" | "currency" | "fxRate" | "adjustments">, b: InvoiceBasis, single?: InvoiceSingle) =>
+  !inv.adjustments?.length && sameInvoiceLines(inv.lines, defaultInvoiceLines(b, inv.fxRate, inv.currency, single));
+
 /** Số invoice: <code booking>-INV<n> */
 export const invoiceNumber = (code: string, n: number) => `${code}-INV${n}`;
 

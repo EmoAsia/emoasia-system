@@ -110,7 +110,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await insertMany(q, "product", seed.products.map(remap));
     await insertMany(q, "product_price", seed.productPrices.map(remap));
     await insertMany(q, "supplier_product", seed.supplierProducts.map(remap));
-    await insertMany(q, "request", seed.requests.map((r) => ({ ...remap(r), bookingId: undefined })));
+    await insertMany(q, "request", seed.requests.map((r) => ({ ...remap(r), priority: !!r.priority, bookingId: undefined })));
     await insertMany(q, "booking", seed.bookings.map((b) => ({ ...remap(b), currency: b.currency ?? "VND", fxRate: b.fxRate ?? 1, acceptedQuoteId: undefined, closeSnapshot: b.closeSnapshot ? JSON.stringify(b.closeSnapshot) : undefined })));
     await insertMany(q, "supplier_request", seed.supplierRequests.map(remap));
     for (const r of seed.requests.filter((x) => x.bookingId)) {
@@ -144,7 +144,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
                 WHERE d.city_id IS NULL AND d.overnight IS NOT NULL
                   AND (lower(trim(d.overnight)) IN (lower(c.name_en), lower(c.name_vi)) OR EXISTS (SELECT 1 FROM unnest(c.aliases) a WHERE lower(a) = lower(trim(d.overnight))))`);
     }
-    await insertMany(q, "follow_up", seed.followUps.map(remap));
+    await insertMany(q, "follow_up", seed.followUps.map((f) => ({ ...remap(f), noReply: !!f.noReply })));
     await insertMany(q, "document_link", seed.documents.map(remap));
     await insertMany(q, "customer_invoice", seed.customerInvoices.map((x) => ({
       ...remap(x), billTo: x.billTo ?? undefined, lines: JSON.stringify(x.lines), installments: JSON.stringify(x.installments), adjustments: JSON.stringify(x.adjustments), versions: JSON.stringify(x.versions),
@@ -154,6 +154,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await insertMany(q, "ops_service", seed.services.map((x) => ({ ...remap(x), selfBooked: !!x.selfBooked })));
     // D24: Booking form của dữ liệu mẫu = dòng Phiếu điều tour; booking đã gửi điều hành có bản v1
     for (const stmt of FORM_BACKFILL_SQL) await q(stmt);
+    await q("UPDATE app.booking_form_version v SET adults = b.adults, children = b.children FROM app.booking b WHERE b.id = v.booking_id");
     // D22: dịch vụ mẫu gắn hồ sơ NCC theo tên; NCC mẫu lấy thành phố từ mã ({LOẠI}-{THÀNH_PHỐ}-…)
     await q(`UPDATE app.ops_service o SET supplier_id = s.id FROM app.supplier s WHERE o.supplier_id IS NULL AND lower(o.supplier_name) = lower(s.name)`);
     await q(`UPDATE app.supplier s SET city_id = c.id FROM app.city c WHERE s.city_id IS NULL AND upper(c.code) = split_part(s.code, '-', 2)`);
@@ -197,6 +198,14 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
       SELECT r.id, s.booking_id, s.id, r.amount FROM r JOIN s ON s.supplier_id = r.supplier_id`);
     // Chương trình của booking: chép bản chốt của request sang booking (như lúc chốt) — cùng đoạn SQL với db/0141
     await q(BOOKING_PROGRAM_SQL);
+    // Link khách đang giữ theo bản sang booking (copyQuoteTo làm vậy lúc chốt)
+    for (const x of await q<{ src: string; id: string; token: string }>(
+      `SELECT r.id AS src, c.id, r.share_token AS token FROM app.quote c JOIN app.booking b ON b.accepted_quote_id = c.id
+         JOIN app.quote r ON r.request_id = b.request_id AND r.revision = c.revision WHERE c.booking_id = b.id AND r.share_token IS NOT NULL`,
+    )) {
+      await q("UPDATE app.quote SET share_token = NULL WHERE id = $1", [x.src]);
+      await q("UPDATE app.quote c SET share_token = $2, view_count = r.view_count, first_viewed_at = r.first_viewed_at, last_viewed_at = r.last_viewed_at FROM app.quote r WHERE c.id = $1 AND r.id = $3", [x.id, x.token, x.src]);
+    }
     await insertMany(q, "ops_log", seed.opsLogs.map(remap));
     await insertMany(q, "internal_note", seed.internalNotes.map(remap));
     await insertMany(q, "message_log", seed.messageLogs.map(remap));

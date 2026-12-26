@@ -8,7 +8,7 @@ import { claimForOnlyInvoice } from "@/lib/data/customer-pay";
 import { fromRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
-import { DOC_MODES, INVOICE_CURRENCIES, INVOICE_GROUPS, uninvoiced, type CustomerInvoice, type DocMode, type InvoiceVersion } from "@/lib/domain/invoice";
+import { DOC_MODES, INVOICE_CURRENCIES, INVOICE_GROUPS, invoiceRate, linesFromBooking, uninvoiced, type CustomerInvoice, type DocMode, type InvoiceVersion } from "@/lib/domain/invoice";
 import type { Booking, User } from "@/lib/domain/types";
 import { newShareToken } from "@/lib/domain/program";
 import { insertDefaultInvoice, invoiceDefaults } from "@/lib/invoice-create";
@@ -136,6 +136,20 @@ export async function saveInvoice(id: string, input: z.input<typeof SaveSchema>)
     updatedAt: new Date(),
   });
   await audit(user.id, "booking", inv.bookingId, "invoice.update", { invoiceNo: inv.invoiceNo });
+  touch();
+  return { ok: true };
+}
+
+/** Giá bán / số khách / số ngày của booking đổi sau khi lập invoice: dựng lại dòng theo booking, giữ dòng sales tự thêm */
+export async function syncInvoiceWithBooking(id: string): Promise<{ ok?: boolean; error?: string }> {
+  const { user, b, inv, error } = await loadInvoice(id);
+  if (error || !inv || !b || !user) return { error };
+  if (inv.status === "VOID") return { error: "Invoice đã huỷ" };
+  const d = await db();
+  const lines = linesFromBooking(inv, b, invoiceDefaults(d.settings, d.quotes.find((x) => x.id === b.acceptedQuoteId)).single);
+  if (!lines.length) return { error: "Booking chưa có giá bán" };
+  await updateRow((await sql()).query, "customer_invoice", id, { lines: JSON.stringify(lines), fxRate: invoiceRate(inv, b), updatedAt: new Date() });
+  await audit(user.id, "booking", b.id, "invoice.sync", { invoiceNo: inv.invoiceNo, before: inv.lines, after: lines });
   touch();
   return { ok: true };
 }

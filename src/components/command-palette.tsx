@@ -14,32 +14,19 @@ import {
   CommandList,
   CommandShortcut,
 } from "@/components/ui/command";
+import { fold, textMatcher } from "@/lib/search-text";
 
 export interface PaletteNav {
   href: string;
   label: string;
 }
 
-/** Bỏ dấu tiếng Việt để gõ "nguyen" vẫn ra "Nguyễn" */
-export const fold = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/đ/g, "d")
-    .replace(/Đ/g, "D")
-    .toLowerCase();
-
 function match(items: SearchItem[], q: string, limit: number): SearchItem[] {
-  const tokens = fold(q).split(/\s+/).filter(Boolean);
-  if (tokens.length === 0) return items.slice(0, limit);
-  const digits = q.replace(/\D/g, "");
+  if (!q.trim()) return items.slice(0, limit);
+  const ok = textMatcher(q);
   const out: SearchItem[] = [];
   for (const it of items) {
-    const hay = fold(`${it.title} ${it.hay}`);
-    const ok =
-      tokens.every((t) => hay.includes(t)) ||
-      (digits.length >= 4 && it.hay.replace(/\D/g, "").includes(digits));
-    if (ok) out.push(it);
+    if (ok(`${it.title} ${it.hay}`)) out.push(it);
     if (out.length >= limit) break;
   }
   return out;

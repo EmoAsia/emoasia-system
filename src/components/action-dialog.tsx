@@ -17,7 +17,7 @@ export type ActionState = { error?: string; fieldErrors?: Record<string, string>
  * Gửi form qua onSubmit thay vì `action=`: React 19 tự xoá trắng form sau mỗi lần gửi kiểu `action=`,
  * nên khi server báo lỗi người dùng mất hết dữ liệu đã nhập. Lưu thành công thì form vẫn được làm mới (đóng dialog / đổi key).
  */
-const keepValues = (formAction: (f: FormData) => void) => (e: React.FormEvent<HTMLFormElement>) => {
+export const keepValues = (formAction: (f: FormData) => void) => (e: React.FormEvent<HTMLFormElement>) => {
   e.preventDefault();
   const data = new FormData(e.currentTarget);
   startTransition(() => formAction(data));

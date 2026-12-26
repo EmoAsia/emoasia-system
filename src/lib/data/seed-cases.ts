@@ -25,6 +25,8 @@ import type { DB } from "./seed";
 
 /** Booking có bản Booking form v2 (seed-latest.ts) */
 export const FORM_V2_CUSTOMER = "Mr. Pieter de Vries";
+/** Thêm 1 khách sau khi đã gửi điều hành (seed-latest) */
+export const PAX_CHANGE_CUSTOMER = "Mr. David Cohen";
 
 type Ctx = { id: (p: string) => string; today: ISODate; adminId: ID };
 
@@ -231,7 +233,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   };
   // B1. Mới vào, chưa gán sales
   req({ customerName: "Mr. Oliver Bennett", status: "NEW", receivedAt: T(0), source: "FB Ads", pax: 2, days: 10, travelDateText: "March next year", customerNotes: "Honeymoon, likes beaches and food tours" }, { phone: "+44 7700 900456", nationality: "United Kingdom" });
-  req({ customerName: "Ms. Chloe Martin", status: "NEW", receivedAt: T(-1), source: "Website", pax: 4, days: 8, customerNotes: "Family with 2 teens, North + Central" }, { email: "chloe.martin@example.com", nationality: "France" });
+  req({ customerName: "Ms. Chloe Martin", status: "NEW", receivedAt: T(-1), source: "Website", pax: 4, paxMax: 6, days: 8, customerNotes: "Family with 2 teens, maybe grandparents too, North + Central" }, { email: "chloe.martin@example.com", nationality: "France" });
   // B2. Đã liên hệ, hẹn gọi lại
   const b2 = req({ customerName: "Mr. Daniel Weber", status: "CONTACTED", salesId: U.sales2.id, receivedAt: T(-2), source: "Whatsapp", pax: 3, days: 6, travelStart: T(75), nextFollowUpAt: T(1) }, { phone: "+49 151 2345 6789", nationality: "Germany" });
   db.followUps.push({ id: id("fu"), requestId: b2.id, date: T(-1), feedback: "Gọi WhatsApp, khách muốn thêm 1 ngày Sapa — hẹn gửi lịch trình", byId: U.sales2.id });
@@ -239,7 +241,9 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   const b3 = req({ customerName: "Mrs. Sarah Johnson", status: "FOLLOW_UP", salesId: U.sales3.id, receivedAt: T(-15), quoteSentAt: T(-12), source: "Tripadvisor", pax: 2, days: 4, travelStart: T(40), nextFollowUpAt: T(-3) }, { email: "sarah.johnson@example.com", nationality: "United States" });
   db.followUps.push(
     { id: id("fu"), requestId: b3.id, date: T(-12), feedback: "Gửi báo giá RV1", byId: U.sales3.id },
-    { id: id("fu"), requestId: b3.id, date: T(-7), feedback: "Nhắc lần 1 qua email, chưa trả lời", byId: U.sales3.id },
+    { id: id("fu"), requestId: b3.id, date: T(-9), feedback: "Khách xin giảm giá, đang cân nhắc", byId: U.sales3.id, channel: "EMAIL" },
+    { id: id("fu"), requestId: b3.id, date: T(-6), feedback: "", byId: U.sales3.id, channel: "EMAIL" },
+    { id: id("fu"), requestId: b3.id, date: T(-3), feedback: "Không trả lời", noReply: true, byId: U.sales3.id, channel: "EMAIL" },
   );
   const mkCatalogQuote = (r: Lead, rev: number, extra: Partial<Quote>) => {
     const it = demoItinerary(db, r.travelStart ?? T(30), r.pax ?? 2);
@@ -257,7 +261,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   };
   mkCatalogQuote(b3, 1, { viewCount: 0 });
   // B4. Đã báo giá, khách đang xem link
-  const b4 = req({ customerName: "Mr. Lucas Silva", status: "QUOTED", salesId: U.sales2.id, receivedAt: T(-6), quoteSentAt: T(-4), source: "Fanpage", pax: 2, days: 4, travelStart: T(50), nextFollowUpAt: T(2) }, { phone: "+55 11 98765 4321", nationality: "Brazil" });
+  const b4 = req({ customerName: "Mr. Lucas Silva", status: "QUOTED", salesId: U.sales2.id, receivedAt: T(-6), quoteSentAt: T(-4), source: "Fanpage", pax: 2, days: 4, travelStart: T(50), nextFollowUpAt: T(2), priority: true }, { phone: "+55 11 98765 4321", nationality: "Brazil" });
   mkCatalogQuote(b4, 1, { viewCount: 4, firstViewedAt: at(T(-4), "13:00"), lastViewedAt: at(T(-1), "15:20") });
   db.seedNotifications!.push({ id: id("ntf"), userId: U.sales2.id, kind: "QUOTE_VIEWED", requestId: b4.id, createdAt: at(T(-1), "15:20") });
   // B5. Báo giá giá tay (USD), nhiều dòng — bản cũ: request không tạo bản giá tay mới nữa, bản đã có vẫn xem / chốt được
@@ -282,10 +286,14 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   // B7. Khách hỏi theo tour mẫu (ô Ref package) — seed-db gắn tour_product theo tên
   req({ customerName: "Ms. Hannah Schmidt", status: "CONTACTED", salesId: U.sales2.id, receivedAt: T(-3), source: "Website", pax: 2, days: 4, refPackage: "Northern Highlights 4D3N", travelStart: T(45), nextFollowUpAt: T(0) }, { email: "hannah.schmidt@example.com", nationality: "Austria" });
   // B8. Mất khách — có lý do
-  const b8 = req({ customerName: "Mr. Ethan Brooks", status: "LOST", salesId: U.sales3.id, receivedAt: T(-40), quoteSentAt: T(-37), source: "FB Ads", pax: 2, days: 7, lostReason: "Khách chọn công ty khác (giá rẻ hơn)" }, { phone: "+1 415 555 0142", nationality: "United States" });
+  const b8 = req({ customerName: "Mr. Ethan Brooks", status: "LOST", salesId: U.sales3.id, receivedAt: T(-40), quoteSentAt: T(-37), source: "FB Ads", pax: 2, days: 7, lostCode: "COMPETITOR", lostReason: "giá rẻ hơn", lostAt: T(-25) }, { phone: "+1 415 555 0142", nationality: "United States" });
   mkCatalogQuote(b8, 1, { status: "DECLINED", viewCount: 2 });
-  req({ customerName: "Ms. Mia Rossi", status: "LOST", salesId: U.sales2.id, receivedAt: T(-100), source: "Fanpage", pax: 3, lostReason: "Không phản hồi sau 90 ngày" }, { phone: "+39 347 123 4567", nationality: "Italy" });
-  req({ customerName: "Mr. Noah Wilson", status: "LOST", salesId: U.salesManager.id, receivedAt: T(-20), source: "Whatsapp", pax: 5, lostReason: "Khách hoãn chuyến sang năm sau" }, { phone: "+61 400 111 222", nationality: "Australia" });
+  req({ customerName: "Ms. Mia Rossi", status: "LOST", salesId: U.sales2.id, receivedAt: T(-100), source: "Fanpage", pax: 3, lostCode: "NO_REPLY", lostAt: T(-10) }, { phone: "+39 347 123 4567", nationality: "Italy" });
+  req({ customerName: "Mr. Noah Wilson", status: "LOST", salesId: U.salesManager.id, receivedAt: T(-20), source: "Whatsapp", pax: 5, lostCode: "POSTPONED", lostReason: "sang năm sau", lostAt: T(-5) }, { phone: "+61 400 111 222", nationality: "Australia" });
+  req({ customerName: "Unknown Seller", status: "LOST", salesId: U.sales2.id, receivedAt: T(-4), source: "FB Ads", lostCode: "JUNK", lostAt: T(-4) });
+  // B8b. Đang làm dở mà chưa hẹn follow-up · request nguội đã qua ngày đến
+  req({ customerName: "Mr. Peter Novak", status: "CONTACTED", salesId: U.sales2.id, receivedAt: T(-12), source: "Tripadvisor", pax: 2, days: 8, travelDateText: "March" }, { email: "peter.novak@example.com", nationality: "Czech Republic" });
+  req({ customerName: "Ms. Laura Costa", status: "FOLLOW_UP", salesId: U.sales3.id, receivedAt: T(-110), quoteSentAt: T(-105), source: "Email", pax: 2, days: 6, travelStart: T(-8), nextFollowUpAt: T(-80) }, { email: "laura.costa@example.com", nationality: "Portugal" });
   // B9. Khách cũ quay lại (cùng hồ sơ khách với booking Emma)
   const emma = db.customers[0];
   const back = req({ customerName: emma.name, status: "CONTACTED", salesId: adminId, receivedAt: T(-1), source: "Khách cũ", pax: 2, days: 6, travelDateText: "Next autumn", customerNotes: "Lần này 2 vợ chồng, muốn đi miền Trung", customerId: emma.id, phone: emma.phone, email: emma.email, nationality: emma.nationality, nextFollowUpAt: T(4) });
@@ -538,7 +546,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   }
   // G5. Chương trình làm ngoài app: bản giá tay + Itinerary là link, kèm link ở Tài liệu
   {
-    const { b } = mkTrip({ name: "Mr. David Cohen", nationality: "Israel", phone: "+972 50 123 4567", email: "david.cohen@example.com", sales: U.salesManager, ops: U.ops2, source: "Giới thiệu", received: -24, closed: -13, start: 21, adults: 4, plan: CENTRAL_5, margin: 0.2, status: "ACTIVE", opsStatus: "IN_PROGRESS" });
+    const { b } = mkTrip({ name: PAX_CHANGE_CUSTOMER, nationality: "Israel", phone: "+972 50 123 4567", email: "david.cohen@example.com", sales: U.salesManager, ops: U.ops2, source: "Giới thiệu", received: -24, closed: -13, start: 21, adults: 4, plan: CENTRAL_5, margin: 0.2, status: "ACTIVE", opsStatus: "IN_PROGRESS" });
     mkInvoice(b, T(-13));
     const url = "https://docs.google.com/document/d/demo-program";
     const q: Quote = {

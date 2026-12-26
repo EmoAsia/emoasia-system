@@ -359,7 +359,7 @@ export function BookingsTable({
     meta: { label, align: "right", total: sum(k) },
     cell: ({ getValue }) => (getValue() == null ? <span className="text-muted-foreground">—</span> : <span className="whitespace-nowrap">{money(getValue() as number)}</span>),
   });
-  // Thứ tự hiện (12/2026, người dùng chốt): Khách · Sales · Ngày đến · Ngày đi · Pax · Cut-off · Lưu ý · Cọc · Remaining balance ·
+  // Thứ tự hiện (12/2026, người dùng chốt): Khách · Sales · Ngày đến · Ngày về · Pax · Cut-off · Lưu ý · Cọc · Remaining balance ·
   // … — thứ tự cuối cùng xếp ở ORDER bên dưới; các cột khác ẩn, mở ở nút Cột
   const columns: ColumnDef<BookingRow, unknown>[] = [
     {
@@ -405,7 +405,7 @@ export function BookingsTable({
         );
       },
     },
-    { accessorKey: "endDate", header: "Ngày đi", meta: { label: "Ngày đi" }, cell: ({ getValue }) => <span className="whitespace-nowrap tabular-nums">{fmtDate(getValue() as string)}</span> },
+    { accessorKey: "endDate", header: "Ngày về", meta: { label: "Ngày về" }, cell: ({ getValue }) => <span className="whitespace-nowrap tabular-nums">{fmtDate(getValue() as string)}</span> },
     { accessorKey: "pax", header: "Số khách", meta: { label: "Số khách", align: "right", total: (r) => total(r, "pax") } },
     {
       accessorKey: "cutOffDate",
