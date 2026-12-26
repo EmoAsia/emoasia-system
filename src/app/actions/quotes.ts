@@ -17,7 +17,8 @@ import { randomBytes } from "node:crypto";
 import { diffDays, followUpAfterQuote, todayISO, vnDay } from "@/lib/domain/dates";
 import { stateAfter } from "@/lib/domain/request-list";
 import { lockRequest, saveState } from "@/lib/data/request-state";
-import { ITINERARY_SOURCES, defaultMargins, quoteTotals, QUOTE_STATUS_LABEL, cleanRevName, type Quote } from "@/lib/domain/quote";
+import { partyBrief } from "@/lib/domain/guests";
+import { ITINERARY_SOURCES, defaultMargins, priceUnit, quoteTotals, QUOTE_STATUS_LABEL, cleanRevName, type PayingQuote, type Quote } from "@/lib/domain/quote";
 import { cleanTiers, MAX_TIERS } from "@/lib/domain/quote-tiers";
 import { validUntilError } from "@/lib/domain/quote-check";
 import { cleanSkips } from "@/lib/domain/tick-grid";
@@ -646,6 +647,8 @@ async function sourceContext(owner: Owner) {
 
 const shortDate = (iso: string) => iso.split("-").reverse().join("/");
 const usdText = (n: number) => (n > 0 ? `USD ${n.toLocaleString("en-US")}` : "");
+/** "USD 243 / người lớn" khi đoàn có giá trẻ em, còn lại "/ khách" */
+const eachText = (n: number, q: PayingQuote) => (n > 0 ? `${usdText(n)} / ${priceUnit(q)}` : "");
 const revState = (q: Quote) => (q.status === "DRAFT" ? "nháp" : q.sentAt ? `gửi ${shortDate(vnDay(q.sentAt))}` : QUOTE_STATUS_LABEL[q.status].toLowerCase());
 
 /** Danh sách để chọn: bản cũ của chuyến này + tour mẫu đang dùng */
@@ -657,7 +660,7 @@ export async function loadQuoteSources(owner: Owner): Promise<{ error: string } 
   const fromRequest = otherQuotes(d, user, own).filter((x) => x.same).map((x) => x.quote).sort((x, y) => y.revision - x.revision);
   const revItem = (x: Quote, request?: boolean): SourceItem => ({
     id: x.id, name: [request ? "Request" : "", `RV${x.revision}`, x.revName, revState(x)].filter(Boolean).join(" · "), days: nDays(x.id), fromRequest: request,
-    sub: [x.title, `${x.adults + x.children} khách`, usdText(x.pricePerPaxUsd)].filter(Boolean).join(" · "),
+    sub: [x.title, partyBrief(x), usdText(x.pricePerPaxUsd)].filter(Boolean).join(" · "),
   });
   const nDays = (id: string) => d.quoteDays.filter((x) => x.quoteId === id).length;
   const { tours } = await toursData();
@@ -697,7 +700,7 @@ export async function findOtherQuotes(owner: Owner, search: { q?: string; days?:
     more: all.length > OTHER_LIMIT,
     items: all.slice(0, OTHER_LIMIT).map(({ quote, request }) => {
       const days = byQuote.get(quote.id)!.length;
-      return { id: quote.id, name: [request.customerName, `RV${quote.revision}`, quote.revName].filter(Boolean).join(" · "), sub: [quote.title, `${days} ngày`, `${quote.adults + quote.children} khách`, revState(quote)].filter(Boolean).join(" · "), days };
+      return { id: quote.id, name: [request.customerName, `RV${quote.revision}`, quote.revName].filter(Boolean).join(" · "), sub: [quote.title, `${days} ngày`, partyBrief(quote), revState(quote)].filter(Boolean).join(" · "), days };
     }),
   };
 }
@@ -714,10 +717,10 @@ export async function previewQuoteSource(owner: Owner, source: QuoteSource): Pro
     const x = draftFromRev(d, q, tripNow(own, c.r, c.b));
     return {
       title: q.title || `RV${q.revision}`, days: titles(d.quoteDays.filter((x) => x.quoteId === q.id)), services: d.quoteLines.filter((x) => x.quoteId === q.id).length,
-      price: usdText(q.pricePerPaxUsd), kept: x?.kept.map((l) => l.name) ?? [], nameDays: [],
+      price: eachText(q.pricePerPaxUsd, q), kept: x?.kept.map((l) => l.name) ?? [], nameDays: [],
       trip: x && {
-        now: tripLabel({ startDate: x.startDate, pax: x.adults + x.children }), nowPrice: usdText(x.money.pricePerPaxUsd),
-        old: tripLabel({ startDate: q.startDate, pax: q.adults + q.children }), oldPrice: usdText(q.pricePerPaxUsd),
+        now: tripLabel({ startDate: x.startDate, pax: x.adults + x.children }), nowPrice: eachText(x.money.pricePerPaxUsd, { ...x, childPct: copyChildPct(q, d.settings), pricingMode: q.pricingMode }),
+        old: tripLabel({ startDate: q.startDate, pax: q.adults + q.children }), oldPrice: eachText(q.pricePerPaxUsd, q),
       },
     };
   }
@@ -725,13 +728,13 @@ export async function previewQuoteSource(owner: Owner, source: QuoteSource): Pro
     const t = await tourDetail(source.id);
     if (!t) return { error: "Không tìm thấy tour" };
     const x = draftFromTour(d, t, info);
-    return { title: t.tour.name, days: titles(x.days), services: x.lines.length, price: usdText(x.money.pricePerPaxUsd), kept: [], nameDays: [] };
+    return { title: t.tour.name, days: titles(x.days), services: x.lines.length, price: eachText(x.money.pricePerPaxUsd, info), kept: [], nameDays: [] };
   }
   if (source.kind === "other") {
     const o = findOther(d, user, own, source.id);
     if (!o) return { error: "Không tìm thấy báo giá này" };
     const x = draftFromOther(d, o.quote, o.same ? undefined : o.request.customerName, info);
-    return { title: `${o.same ? "Request" : o.request.customerName} · RV${o.quote.revision}`, days: titles(x.days), services: x.lines.length, price: usdText(x.money.pricePerPaxUsd), quoted: usdText(o.quote.pricePerPaxUsd), kept: x.kept.map((l) => l.name), nameDays: x.nameDays, nameBlocks: x.nameBlocks };
+    return { title: `${o.same ? "Request" : o.request.customerName} · RV${o.quote.revision}`, days: titles(x.days), services: x.lines.length, price: eachText(x.money.pricePerPaxUsd, info), quoted: eachText(o.quote.pricePerPaxUsd, o.quote), kept: x.kept.map((l) => l.name), nameDays: x.nameDays, nameBlocks: x.nameBlocks };
   }
   return { error: "Nguồn không hợp lệ" };
 }

@@ -245,7 +245,7 @@ export function programPriceTable(q: AnyQuote & { paxTiers?: PaxTier[] }, catalo
   if (os) rows.push({ label: PRICE_LINE_CATEGORY_EN.LAND_INTL, value: `${fmtMoney(os, cur)} / person` });
   // Trẻ em của nhóm đang báo: 1 dòng, đã gồm tour nước ngoài
   const split = guestSplit(q), kids = hasChildRate(split), who = payersEn(split);
-  if (kids) { const { child } = quoteTotals(q, catalogLines); rows.push({ label: childLabel(split.children), value: `${fmtMoney(child.land + child.overseas, cur)} / person`, instead: true }); }
+  if (kids) { const { child } = quoteTotals(q, catalogLines), v = child.land + child.overseas; rows.push({ label: childLabel(split.children), value: v > 0 ? `${fmtMoney(v, cur)} / person` : "Free", instead: true }); }
   let flight = 0;
   if (q.pricingMode === "MANUAL") {
     for (const l of (q.priceLines ?? []).filter((x) => x.category === "FLIGHT" && x.price > 0)) {

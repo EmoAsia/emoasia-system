@@ -189,7 +189,7 @@ export function programPriceRows(
   const t = quoteTotals(q, catalogLines);
   const { per, child, guests: g, clientTotal } = t;
   if (!per.total) return [];
-  const row = (label: string, v: number): PriceRow => ({ label, value: `${fmtMoney(v, per.currency)} / person` });
+  const row = (label: string, v: number): PriceRow => ({ label, value: v > 0 ? `${fmtMoney(v, per.currency)} / person` : "Free" });
   const each = (label: string, v: number): PriceRow[] => (v > 0 ? [row(label, v)] : []);
   const who = payersEn(g);
   const group: PriceRow = { label: "Total package", value: fmtMoney(clientTotal, per.currency), sub: `for ${who}`, total: true };

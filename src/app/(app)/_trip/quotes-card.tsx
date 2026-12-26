@@ -6,7 +6,7 @@ import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { partyShort } from "@/lib/domain/guests";
+import { partyBrief } from "@/lib/domain/guests";
 import { fmtDate } from "@/lib/domain/dates";
 import { BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL, priceUnit, type Quote } from "@/lib/domain/quote";
 import { money } from "@/lib/format";
@@ -52,7 +52,7 @@ export function QuotesCard({ quotes, mainId, title, info, action, empty, href }:
                     {x.id === mainId && <ToneBadge t="green" className="ml-1.5">Revision chính</ToneBadge>}
                     {x.pricingMode === "MANUAL" && <ToneBadge t="gray" className="ml-1.5">Giá tay</ToneBadge>}
                     {x.title && <div className="max-w-64 truncate text-xs text-muted-foreground">{x.title}</div>}
-                    <div className="text-xs text-muted-foreground">{x.startDate ? fmtDate(x.startDate) : "—"} · {x.children || x.infants ? partyShort(x) : `${x.adults} khách`}</div>
+                    <div className="text-xs text-muted-foreground">{x.startDate ? fmtDate(x.startDate) : "—"} · {partyBrief(x)}</div>
                   </TableCell>
                   <TableCell>
                     <ToneBadge t={x.status === "DRAFT" ? "amber" : x.status === "SENT" ? "blue" : x.status === "ACCEPTED" ? "green" : "gray"}>{(x.bookingId ? BOOKING_QUOTE_STATUS_LABEL : QUOTE_STATUS_LABEL)[x.status]}</ToneBadge>

@@ -43,7 +43,7 @@ describe("tạo báo giá từ nguồn đã chọn", () => {
     const d = await db();
     expect(d.quoteDays.filter((y) => y.quoteId === x.id)).toHaveLength(d.quoteDays.filter((y) => y.quoteId === srcId).length);
     expect(d.quoteLines.filter((y) => y.quoteId === x.id)).toHaveLength(p.services);
-    expect(p.price).toBe(`USD ${x.pricePerPaxUsd.toLocaleString("en-US")}`);
+    expect(p.price).toBe(`USD ${x.pricePerPaxUsd.toLocaleString("en-US")} / khách`);
     // Bản gốc không đổi
     expect(d.quotes.find((y) => y.id === srcId)?.note).toBe("mật");
   });
@@ -57,7 +57,7 @@ describe("tạo báo giá từ nguồn đã chọn", () => {
     const p = await as(() => previewQuoteSource({ requestId: target }, { kind: "tour", id: s.tours[0].id }));
     const x = (await create({ kind: "tour", id: s.tours[0].id })) as { sourceTourProductId?: string; pricePerPaxUsd: number };
     expect(x.sourceTourProductId).toBe(s.tours[0].id);
-    expect("price" in p && p.price).toBe(x.pricePerPaxUsd ? `USD ${x.pricePerPaxUsd.toLocaleString("en-US")}` : "");
+    expect("price" in p && p.price).toBe(x.pricePerPaxUsd ? `USD ${x.pricePerPaxUsd.toLocaleString("en-US")} / khách` : "");
     expect((await db()).requests.find((r) => r.id === target)?.tourProductId).toBe(s.tours[0].id);
   });
 

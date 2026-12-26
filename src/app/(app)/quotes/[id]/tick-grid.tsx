@@ -1136,8 +1136,8 @@ export function TickGrid({
           {stat(`Tổng vốn · ${sum.pax} khách`, money(sum.cost), !!bk?.costDelta && `(${bk.costDelta > 0 ? "+" : "−"}${money(Math.abs(bk.costDelta))} so bản chính)`, { cls: fold })}
           {stat("Tổng bán", sum.price.total, sum.price.totalVnd, { cls: fold })}
           {stat("Lãi", <span className={profitCls}>{money(sum.profit)} · {pctText}</span>, undefined, { cls: fold, title: `Lãi trên giá bán. Lãi land đặt ${sum.marginLand}%${markupText(sum.marginLand) ? ` (= ${markupText(sum.marginLand)} vốn)` : ""}, mức chuẩn đoàn ${sum.pax} khách ${sum.minMargin}%` })}
-          {sum.price.child && stat("Giá trẻ em", sum.price.child, undefined, { cls: fold })}
           {!bk?.soldUsd && stat(sum.price.child ? "Giá người lớn" : "Giá / khách", sum.price.perPax, sum.parts ?? sum.price.perPaxVnd, { cls: "max-sm:hidden", title: sum.price.perPaxVnd })}
+          {sum.price.child && stat("Giá trẻ em", sum.price.child, undefined, { cls: fold })}
         </>
       )}
       {tiers && (

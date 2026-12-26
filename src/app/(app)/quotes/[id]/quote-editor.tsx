@@ -1095,6 +1095,11 @@ export function QuoteEditor({
         </SetFld>
         <SetFld label="Người lớn" info={AGE_INFO.adults}><NumInput aria-label="Người lớn" value={h.adults} min={1} disabled={!editable} onChange={(v) => setGuests({ adults: Math.max(1, Math.round(v)) })} className="h-9 w-16" /></SetFld>
         <SetFld label="Trẻ em" info={AGE_INFO.children}><NumInput aria-label="Trẻ em" value={h.children} disabled={!editable} onChange={(v) => setGuests({ children: Math.round(v) })} className="h-9 w-16" /></SetFld>
+        {!manual && h.children > 0 && (
+          <SetFld label="Giá trẻ em" className="w-36" hint={kids && totals.per.total > 0 ? `${priceText(totals.child.total)} / trẻ em` : "như người lớn"} info="% giá land tour người lớn, vé máy bay như người lớn. Tổng đoàn giữ nguyên, phần giảm chia sang giá người lớn. Dưới 100% là ngủ chung với bố mẹ nên không thêm phòng. Đoàn có trẻ kê thêm giường thì ghi mức cao hơn; trẻ trả đủ như người lớn (đoàn 2 người lớn + 2 trẻ: trẻ thứ hai) thì ghi vào ô Người lớn.">
+            <span className="flex items-center gap-1"><NumInput aria-label="% giá trẻ em" value={h.childPct ?? 100} step={5} disabled={!editable} onChange={(v) => setGuests({ childPct: Math.min(100, v) })} className="h-9 w-16" />%</span>
+          </SetFld>
+        )}
         <SetFld label="Em bé" info={AGE_INFO.infants}><NumInput aria-label="Em bé" value={h.infants ?? 0} disabled={!editable} onChange={(v) => setGuests({ infants: Math.round(v) })} className="h-9 w-16" /></SetFld>
         {!manual && <SetFld label="Phòng"><NumInput aria-label="Số phòng" value={h.rooms} disabled={!editable} onChange={(v) => setHeader({ rooms: Math.round(v) })} className="h-9 w-16" /></SetFld>}
         <SetFld label="Ghi chú nội bộ" className="min-w-56 flex-1">
@@ -1118,16 +1123,6 @@ export function QuoteEditor({
               </select>
             </SetFld>
             <SetFld label="Lãi land (trên giá bán)" hint={`= ${markupOf(h.marginLand)} trên vốn · ${h.marginLand === minMargin ? `mức chuẩn đoàn ${pax} khách` : `sửa tay, mức chuẩn ${minMargin}%`}`}>{pctInput(h.marginLand, (v) => setHeader({ marginLand: v }), h.marginLand < minMargin, "% lãi land")}</SetFld>
-            {h.children > 0 && (
-              <SetFld label="Giá trẻ em" className="w-36" hint={kids && totals.per.total > 0 ? `${priceText(totals.child.total)} / trẻ em` : "như người lớn"} info="% giá land tour người lớn, vé máy bay như người lớn. Tổng đoàn giữ nguyên, phần giảm chia sang giá người lớn. Dưới 100% là ngủ chung với bố mẹ nên không thêm phòng. Đoàn có trẻ kê thêm giường thì ghi mức cao hơn; trẻ trả đủ như người lớn (đoàn 2 người lớn + 2 trẻ: trẻ thứ hai) thì ghi vào ô Người lớn.">
-                <span className="flex items-center gap-1"><NumInput aria-label="% giá trẻ em" value={h.childPct ?? 100} step={5} disabled={!editable} onChange={(v) => setGuests({ childPct: Math.min(100, v) })} className="h-9 w-16" />%</span>
-              </SetFld>
-            )}
-            {(pax > 1 || !!h.foc) && (
-              <SetFld label="Khách miễn phí" className="w-40" hint={split.foc ? `${split.payers} khách trả tiền` : undefined} info="Trưởng đoàn, FOC: đã nằm trong số người lớn, vẫn tính vốn nhưng không trả tiền. Giá / khách chia cho người trả tiền.">
-                <NumInput aria-label="Khách miễn phí" value={h.foc ?? 0} disabled={!editable} onChange={(v) => setHeader({ foc: Math.min(h.adults - 1, Math.round(v)) })} className="h-9 w-16" />
-              </SetFld>
-            )}
             <SetFld label="Lãi vé MB">{pctInput(h.marginFlight, (v) => setHeader({ marginFlight: v }), false, "% lãi vé máy bay")}</SetFld>
             <SetFld label="Lãi tour NN">{pctInput(h.marginOverseas, (v) => setHeader({ marginOverseas: v }), false, "% lãi tour nước ngoài")}</SetFld>
           </>
@@ -1149,6 +1144,11 @@ export function QuoteEditor({
               <NumInput aria-label="Khách ở phòng đơn" value={h.singleGuests ?? 0} disabled={!editable} onChange={(v) => { const n = Math.min(pax, Math.round(v)); setHeader({ singleGuests: n, ...(n > 0 && !h.singleSupplement && ssSuggest > 0 ? { singleSupplement: ssSuggest } : {}) }); }} className="h-9 w-16" />
             </SetFld>
           </>
+        )}
+        {!manual && pax > 1 && (
+          <SetFld label="Khách miễn phí" className="w-40" hint={split.foc ? `${split.payers} khách trả tiền` : undefined} info="Trưởng đoàn, FOC: đã nằm trong số người lớn, vẫn tính vốn nhưng không trả tiền. Giá / khách chia cho người trả tiền.">
+            <NumInput aria-label="Khách miễn phí" value={h.foc ?? 0} disabled={!editable} onChange={(v) => setHeader({ foc: Math.min(h.adults - 1, Math.round(v)) })} className="h-9 w-16" />
+          </SetFld>
         )}
       </div>
     </div>
