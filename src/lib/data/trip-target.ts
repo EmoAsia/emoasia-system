@@ -1,6 +1,6 @@
 import "server-only";
 import type { Booking, Lead, User } from "../domain/types";
-import { canSeeBooking, canSeeTrip } from "../rbac";
+import { canOpenTrip } from "../rbac";
 import { getBooking, getRequest } from "./repo";
 
 export interface TripTarget {
@@ -17,6 +17,6 @@ export async function tripTarget(t: { requestId?: string; bookingId?: string }):
   const r = t.requestId ? await getRequest(t.requestId) : b?.requestId ? await getRequest(b.requestId) : undefined;
   if ((t.bookingId && !b) || (t.requestId && !r) || (!r && !b)) return { error: "Thiếu đối tượng" };
   if (r && b && r.bookingId !== b.id && b.requestId !== r.id) return { error: "Request và booking không cùng chuyến" };
-  const bk = b ?? (r?.bookingId ? await getBooking(r.bookingId) : undefined);
-  return { r, b, canOpen: (u) => (b ? u.active && canSeeBooking(u, b) : canSeeTrip(u, r, bk)) };
+  const won = !b && r?.bookingId ? await getBooking(r.bookingId) : undefined;
+  return { r, b, canOpen: (u) => canOpenTrip(u, r, b, won) };
 }

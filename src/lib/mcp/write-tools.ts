@@ -5,7 +5,7 @@ import { normalizeNationality } from "../domain/countries";
 import { resolveCustomer } from "../data/customers";
 import type { Query } from "../data/sql";
 import type { ISODate, User } from "../domain/types";
-import { can, canEditRequest, canSeeTrip, isSalesTeam } from "../rbac";
+import { can, canEditRequest, canOpenTrip, canSeeTrip, isSalesTeam } from "../rbac";
 import { bookingUrl, leadUrl } from "../trip-nav";
 import { ToolError, bookingByRef, requestByRef, type ToolCtx } from "./tools";
 
@@ -49,12 +49,13 @@ export async function addInternalNote(c: ToolCtx, tx: Tx, a: AddNoteArgs) {
   if (!!a.requestIdOrCode === !!a.bookingIdOrCode) throw new ToolError("Chọn đúng 1 trong 2: request hoặc booking");
   const b = a.bookingIdOrCode ? bookingByRef(c, a.bookingIdOrCode) : undefined;
   const r = a.requestIdOrCode ? requestByRef(c, a.requestIdOrCode, (x) => canSeeTrip(c.user, x, c.d.bookings.find((y) => y.id === x.bookingId))) : b?.requestId ? c.d.requests.find((x) => x.id === b.requestId) : undefined;
-  if ((a.bookingIdOrCode && !b) || (a.requestIdOrCode && !r) || !canSeeTrip(c.user, r, b)) {
+  const won = !b && r?.bookingId ? c.d.bookings.find((x) => x.id === r.bookingId) : undefined;
+  if ((!b && !r) || !canOpenTrip(c.user, r, b, won)) {
     throw new ToolError(`Không tìm thấy "${a.bookingIdOrCode ?? a.requestIdOrCode}" (hoặc bạn không có quyền xem)`);
   }
   const body = a.body.trim();
   if (!body) throw new ToolError("Thiếu nội dung ghi chú");
-  const audience = c.d.users.filter((u) => u.active && canSeeTrip(u, r, b));
+  const audience = c.d.users.filter((u) => canOpenTrip(u, r, b, won));
   const mentioned = await tx((q) => writeInternalNote(q, c.user, { r, b }, body, audience));
   return { ok: true, mentioned, url: link(c, b ? bookingUrl(b) : leadUrl(r!)) };
 }

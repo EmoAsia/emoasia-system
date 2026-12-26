@@ -27,6 +27,7 @@ import { chatPrefill, defaultChatSource } from "@/lib/integrations/link";
 import { adsSource } from "@/lib/integrations/pancake";
 import { actAs } from "@/lib/session";
 import { ACTION_SPECS, buildForm, checkArgs, type ActionName, type ActionSpec, type Args } from "./action-specs";
+import { hasHidden } from "./mask";
 import { ToolError } from "./tools";
 
 /**
@@ -148,6 +149,7 @@ export async function runAction(userId: string, d: DB, baseUrl: string, input: R
   const fields = input.fields ?? {};
   const bad = checkArgs(spec, a, fields);
   if (bad) throw new ToolError(bad);
+  if (hasHidden(a) || hasHidden(fields)) throw new ToolError("Nội dung gửi lên có chỗ đã ẩn ([SĐT ẩn], [email ẩn], [hộ chiếu ẩn]), ghi lại sẽ mất số thật: bỏ ô đó ra, hoặc để người dùng sửa trong app");
   const prefill = name === "create_lead_from_chat" ? await leadPrefill(d, S(a.conversationId)) : (spec as ActionSpec).prefill?.(d, a, fields);
   const form = buildForm(spec, prefill, fields);
 
@@ -158,7 +160,9 @@ export async function runAction(userId: string, d: DB, baseUrl: string, input: R
     const nav = navigation(e);
     if (!nav) throw e;
     if (nav.notFound) throw new ToolError("Không tìm thấy (hoặc bạn không có quyền)");
-    out = { ok: true, url: nav.redirectTo ? baseUrl.replace(/\/$/, "") + nav.redirectTo : undefined };
+    // Chuyển tới trang vừa tạo là đã ghi; về trang đăng nhập / đổi mật khẩu (requireUser) là chưa làm gì
+    if (!nav.redirectTo || /^\/(login|change-password)\b/.test(nav.redirectTo)) throw new ToolError("Chưa làm được: người dùng cần đăng nhập lại (hoặc đổi mật khẩu tạm) trong app trước");
+    out = { ok: true, url: baseUrl.replace(/\/$/, "") + nav.redirectTo };
   }
   const r = (out ?? { ok: true }) as { error?: string; fieldErrors?: Record<string, string> } & Record<string, unknown>;
   if (r.fieldErrors && Object.keys(r.fieldErrors).length) {

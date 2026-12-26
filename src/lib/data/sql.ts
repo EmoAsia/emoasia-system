@@ -50,9 +50,12 @@ async function createPg(url: string): Promise<Sql> {
   types.setTypeParser(1082, (v: string) => v); // date
   types.setTypeParser(1700, (v: string) => Number(v)); // numeric
   types.setTypeParser(20, (v: string) => Number(v)); // int8 (count)
+  // Chứng chỉ gốc của Supabase (Database › SSL Configuration): có thì kiểm máy chủ đúng là Supabase, chưa đặt thì vẫn mã hoá nhưng không kiểm
+  const ca = process.env.DATABASE_CA?.replace(/\\n/g, "\n");
+  if (!ca && process.env.VERCEL_ENV === "production") console.warn("[sql] Chưa đặt DATABASE_CA: kết nối database chưa kiểm chứng chỉ máy chủ");
   const pool = new Pool({
     connectionString: url.replace(/[?&]sslmode=[^&]*/, ""),
-    ssl: { rejectUnauthorized: false },
+    ssl: ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false },
     max: 5,
     idleTimeoutMillis: 10_000,
     // Hết kết nối thì báo lỗi sau 15 giây, không treo mãi. Trong tx() chỉ dùng `q` của transaction — gọi db() / sql() ở đó là xin thêm kết nối
