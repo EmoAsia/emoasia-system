@@ -729,8 +729,9 @@ export function QuoteEditor({
   const stash = () => { try { localStorage.setItem(stashKey, JSON.stringify({ at: new Date().toISOString(), snap: snapRef.current })); } catch { /* máy chặn lưu trữ */ } };
   const dropStash = () => { try { localStorage.removeItem(stashKey); } catch { /* như trên */ } setStashed(null); };
   useEffect(() => {
-    if (!editable) return;
     try {
+      // Bản đã khoá (gửi khách) thì phần cất không dùng được nữa
+      if (!editable) return void localStorage.removeItem(stashKey);
       const x = JSON.parse(localStorage.getItem(stashKey) ?? "null") as { at: string; snap: string } | null;
       if (x?.snap === snapRef.current) localStorage.removeItem(stashKey);
       else if (x?.snap) setStashed(x);
@@ -777,6 +778,7 @@ export function QuoteEditor({
       if (r.error) {
         if (!quiet) toast.error(r.error);
         setSaveErr((x) => ({ text: r.error!, stale: r.stale, ...(r.offline ? { tries: (x?.tries ?? 0) + 1 } : { snap }) }));
+        stash();
         return false;
       }
       if (r.updatedAt) updatedAt.current = r.updatedAt;
