@@ -76,7 +76,7 @@ describe("Người dùng", () => {
 describe("Tour mẫu", () => {
   const input = async (id: string) => {
     const t = (await tourDetail(id))!;
-    return { updatedAt: t.tour.updatedAt!, name: t.tour.name, durationDays: t.tour.durationDays, active: true, days: t.days.map((d) => ({ dayNo: d.dayNo, title: d.title })), lines: [], blocks: [] };
+    return { updatedAt: t.tour.updatedAt!, name: t.tour.name, durationDays: t.tour.durationDays, active: t.tour.active, days: t.days.map((d) => ({ dayNo: d.dayNo, title: d.title })), lines: [], blocks: [] };
   };
   it("hai người lưu cùng lúc từ cùng một bản: chỉ một người lưu được", async () => {
     const id = await redirected(as("ADMIN", () => T.createTour()));
