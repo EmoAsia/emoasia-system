@@ -80,7 +80,7 @@ Không cần token, không cài gì trên máy; connector gắn với tài kho�
   1. `POST /api/mcp` không token → 401 `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource/api/mcp"`.
   2. `/.well-known/oauth-protected-resource[/api/mcp]` (RFC 9728) → `/.well-known/oauth-authorization-server` (RFC 8414).
   3. `POST /api/oauth/register` — đăng ký client động (RFC 7591), bảng `app.oauth_client`. Mặc định client công khai (PKCE);
-     xin `client_secret_post` / `client_secret_basic` thì cấp secret. `redirect_uri` phải https (hoặc http://localhost).
+     xin `client_secret_post` / `client_secret_basic` thì cấp secret. `redirect_uri` chỉ nhận claude.ai, claude.com, chatgpt.com, chat.openai.com và http://localhost (`redirectTarget` trong `src/lib/auth/oauth.ts`; thêm ứng dụng khác thì thêm ở đó); tên hiện cho người dùng lấy theo nơi nhận quyền. MCP tắt thì không nhận đăng ký; cron hằng ngày xoá ứng dụng bỏ không.
   4. `GET /oauth/authorize` (`src/app/oauth/authorize/page.tsx`, server action `answerOAuth`): kiểm client + redirect_uri khớp đã đăng ký
      (yêu cầu sai → báo lỗi tại trang, không chuyển đi), PKCE S256 bắt buộc, `resource` (nếu có) phải là `/api/mcp` của app.
      Cho phép → mã dùng 1 lần, 10 phút (`app.oauth_code`). Từ chối → `error=access_denied`.
@@ -137,7 +137,8 @@ claude mcp add --transport http emoasia https://<domain-production>/api/mcp --he
 
 Quy tắc dữ liệu:
 - Lọc quyền bằng đúng các hàm của giao diện (`src/lib/rbac.ts`); không thấy = báo "không tìm thấy (hoặc không có quyền)".
-- **Không trả** email, số điện thoại của khách, thông tin hộ chiếu / danh sách tên khách (chỉ số lượng). Email / SĐT chỉ dùng để tìm.
+- **Không trả** email, số điện thoại của khách, thông tin hộ chiếu / danh sách tên khách (chỉ số lượng). Email / SĐT chỉ dùng để tìm. Trong ô chữ tự do (tin nhắn, ghi chú, follow-up) thì che bằng `maskContacts` (`src/lib/mcp/mask.ts`, giữ ngày, giờ, số tiền, mã booking); AI gửi ghi lại chữ đã che thì từ chối (`hasHidden`).
+- Kết quả có chữ do khách / người ngoài viết kèm `notice: FROM_OUTSIDE`; `run_action` khai `destructiveHint` để Claude / ChatGPT hỏi người dùng trước khi chạy.
 - Mỗi kết quả có `url` mở thẳng trang trong app.
 - Dữ liệu tool trả về được gửi sang nhà cung cấp AI của người dùng — công ty cần chấp thuận trước khi bật.
 

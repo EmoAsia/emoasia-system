@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { NextResponse, type NextRequest } from "next/server";
 import { ledgerView, parseLedgerFilter } from "@/lib/data/finance-ledger";
-import { db } from "@/lib/data/repo";
+import { audit, db } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import { financeEnabled } from "@/lib/features";
 import { canManageFinance } from "@/lib/rbac";
@@ -42,6 +42,7 @@ export async function GET(req: NextRequest) {
   }
   for (const k of ["in", "out", "neutral"]) ws.getColumn(k).numFmt = "#,##0";
   const buf = await wb.xlsx.writeBuffer();
+  await audit(user.id, "export", undefined, "txns", { month: f.month, rows: rows.length });
   return new NextResponse(new Blob([new Uint8Array(buf as ArrayBuffer)]), {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

@@ -9,6 +9,7 @@ import { CustomerField, useCustomerForm } from "@/components/customer-form";
 import type { CustomerOption } from "@/components/customer-picker";
 import { MessageSquare, Plus, X } from "lucide-react";
 import { toast } from "sonner";
+import { assignedTo } from "@/components/chat-link";
 import { getChatPrefill, matchChatsByContact } from "@/app/actions/chat-link";
 import { ChatPickerDialog } from "./chat-picker";
 import type { LinkableChat } from "@/lib/integrations/link";
@@ -131,7 +132,7 @@ export function NewRequestDialog({
               ) : (
                 <>
                   <span className="text-muted-foreground">Chat Pancake</span>
-                  <ChatPickerDialog phone={phone} email={email} onPick={pickChat} />
+                  <ChatPickerDialog phone={phone} email={email} canAssign={canAssign} onPick={pickChat} />
                 </>
               )}
             </div>
@@ -176,9 +177,9 @@ export function NewRequestDialog({
               {chatMatch.filter((c) => !c.requestId).map((c) => (
                 <div key={c.id} className="flex flex-wrap items-center justify-between gap-2">
                   <span>
-                    Khách này đang nhắn trên Pancake: <b>{c.customerName ?? "khách"}</b> ({chatWhere(c)}) — chưa gắn request nào
+                    Khách này đang nhắn trên Pancake: <b>{c.customerName ?? "khách"}</b> ({chatWhere(c)}) — chưa gắn request nào{c.locked && ` · ${assignedTo(c)}`}
                   </span>
-                  <Button type="button" size="sm" variant="outline" onClick={() => pickChat(c.id)}>Gắn</Button>
+                  {!c.locked && <Button type="button" size="sm" variant="outline" onClick={() => pickChat(c.id)}>Gắn</Button>}
                 </div>
               ))}
             </div>

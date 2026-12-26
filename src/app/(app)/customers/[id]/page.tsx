@@ -15,7 +15,7 @@ import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
 import { money } from "@/lib/format";
 import { hasChatChannels } from "@/lib/integrations/leads";
-import { can, canEditCustomer, canMergeCustomers, canSeeBooking, canSeeRequest, canSeeTrip, canViewCustomers, isSalesTeam } from "@/lib/rbac";
+import { can, canEditCustomer, canMergeCustomers, canSeeBooking, canSeeRequest, canSeeTrip, canViewCustomers, chatLeadScope, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { bookingUrl, leadUrl } from "@/lib/trip-nav";
 import { NewBookingDialog } from "../../bookings/new-booking-dialog";
@@ -73,7 +73,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             )}
             {canCreate && (
               <NewRequestDialog
-                hasChat={await hasChatChannels()}
+                hasChat={!!chatLeadScope(user) && (await hasChatChannels())}
                 canAssign={can(user, "request.assign")}
                 sales={salesList}
                 me={{ id: user.id, tag: user.codeTag, salesCode: user.salesCode }}

@@ -1,4 +1,6 @@
 import "server-only";
+import { saleLock } from "../domain/booking-state";
+import type { Booking } from "../domain/types";
 import type { Query, Sql } from "./sql";
 
 /** Lỗi nghiệp vụ trong transaction: huỷ cả transaction, action trả câu này cho người dùng (qua `txOrError`) */
@@ -12,6 +14,13 @@ export async function txOrError<T>(s: Sql, fn: (q: Query) => Promise<T>): Promis
     if (e instanceof PayError) return { error: e.message };
     throw e;
   }
+}
+
+/** Khoá booking rồi kiểm lại còn được đổi giá bán / chương trình chính không (điều hành vừa Hoàn tất tour, ai đó vừa huỷ). Gọi trước mọi lần ghi giá bán */
+export async function assertSaleOpen(q: Query, bookingId: string): Promise<void> {
+  const [b] = await q<Pick<Booking, "status" | "opsStatus">>(`SELECT status, ops_status AS "opsStatus" FROM app.booking WHERE id = $1 FOR UPDATE`, [bookingId]);
+  const lock = b ? saleLock(b) : "Không tìm thấy booking";
+  if (lock) throw new PayError(lock);
 }
 
 const vnd = (n: number) => `${Math.round(Math.max(0, n)).toLocaleString("vi-VN")}đ`;

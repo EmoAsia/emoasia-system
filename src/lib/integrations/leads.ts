@@ -1,5 +1,7 @@
 import "server-only";
 import { sql } from "../data/sql";
+import type { User } from "../domain/types";
+import { chatLeadScope } from "../rbac";
 import { nameKey, realEmail } from "./pancake";
 import { pancakeStaffMap, resolveAssignees, type ChatAssignee } from "./staff";
 import { adInfoMap, adLabel } from "./ads";
@@ -162,7 +164,7 @@ export async function listChatLeads(f: { status?: ChatLeadStatus | "ALL" | "DONE
  * Điều kiện SQL: hội thoại `c` là của người dùng app `param` — Pancake đang gán cho họ (đã ghép nhân viên Pancake),
  * hoặc chuyến gắn với chat do họ phụ trách (request, sales chính / hỗ trợ của booking)
  */
-const mineSql = (param: string) => `(
+export const mineSql = (param: string) => `(
   EXISTS (SELECT 1 FROM app.pancake_staff p WHERE p.user_id = ${param}::uuid AND c.assignee_ids @> to_jsonb(p.id))
   OR EXISTS (SELECT 1 FROM app.request mr LEFT JOIN app.booking mb ON mb.id = mr.booking_id WHERE mr.id = c.request_id AND ${param}::uuid IN (mr.sales_id, mb.sales_id, mb.support_sales_id)))`;
 
@@ -174,6 +176,13 @@ export async function isMyChat(conversationId: string, userId: string): Promise<
   } catch {
     return false;
   }
+}
+
+/** Được xử lý hội thoại này không: quản lý → mọi hội thoại; Sales → hội thoại của mình (`isMyChat`); vai trò khác không */
+export async function mayHandleChat(user: User, conversationId: string): Promise<"ALL" | "MINE" | undefined> {
+  const scope = chatLeadScope(user);
+  if (scope === "MINE" && !(await isMyChat(conversationId, user.id))) return undefined;
+  return scope;
 }
 
 /** Số hội thoại theo trạng thái (tab lọc); `assignedTo` → chỉ hội thoại của người đó */

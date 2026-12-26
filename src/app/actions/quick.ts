@@ -8,7 +8,7 @@ import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { DEPOSIT_STATE_LABEL, depositState } from "@/lib/domain/booking-state";
 import { OPS_STATUS_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { money } from "@/lib/format";
-import { can, canEditOps, canEditRequest, canMessageCustomer, canSeeBooking, canSeeTrip, canViewCustomers, canViewSuppliers, isSalesTeam } from "@/lib/rbac";
+import { can, canEditOps, canEditRequest, canMessageCustomer, canSeeBooking, canSeeTrip, canViewCustomers, canViewSuppliers, chatLeadScope, isSalesTeam } from "@/lib/rbac";
 import { canSeeCustomer, customerOption, tripsOfCustomer } from "@/lib/data/customers";
 import { supplierLines, isOutstanding } from "@/lib/domain/supplier-ledger";
 import { SUPPLIER_TYPE_LABEL, supplierTypes } from "@/lib/domain/suppliers";
@@ -32,7 +32,7 @@ export async function quickRequestContext() {
   if (!can(user, "request.create")) return null;
   const d = await db();
   return {
-    hasChat: await hasChatChannels(),
+    hasChat: !!chatLeadScope(user) && (await hasChatChannels()),
     canAssign: can(user, "request.assign"),
     sales: d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode })),
     me: { id: user.id, tag: user.codeTag, salesCode: user.salesCode },

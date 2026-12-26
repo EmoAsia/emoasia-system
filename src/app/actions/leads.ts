@@ -12,11 +12,12 @@ import { buildTourCode, findRequestByRef, salesTag } from "@/lib/domain/code";
 import { canSeeCustomer, conflictNotice, customerChoice, duplicateCustomerError, openTripSales, resolveCustomer } from "@/lib/data/customers";
 import { todayISO } from "@/lib/domain/dates";
 import { parsePaxRange } from "@/lib/domain/pax-range";
+import { stateAfter } from "@/lib/domain/request-list";
+import { lockRequest, saveState } from "@/lib/data/request-state";
 import { toursData } from "@/lib/data/tours";
 import { canLinkChat, chatLeadScope, isSalesTeam } from "@/lib/rbac";
 import { isIgnoreReason, type IgnoreReason } from "@/lib/inbox";
-import { hasPancakeStaff, isMyChat } from "@/lib/integrations/leads";
-import type { User } from "@/lib/domain/types";
+import { hasPancakeStaff, mayHandleChat } from "@/lib/integrations/leads";
 import { requireUser } from "@/lib/session";
 
 export type LeadFormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; requestId?: string; notice?: string; noticeHref?: string };
@@ -62,13 +63,6 @@ function fieldErrors(e: z.ZodError): Record<string, string> {
   return out;
 }
 
-/** Được xử lý hội thoại này không: quản lý → mọi hội thoại; Sales → hội thoại Pancake gán cho mình hoặc của chuyến mình phụ trách */
-async function mayHandle(user: User, conversationId: string): Promise<"ALL" | "MINE" | undefined> {
-  const scope = chatLeadScope(user);
-  if (scope === "MINE" && !(await isMyChat(conversationId, user.id))) return undefined;
-  return scope;
-}
-
 function touch() {
   revalidatePath("/", "layout");
 }
@@ -76,7 +70,7 @@ function touch() {
 /** Tạo request từ hội thoại Pancake, gán sales, báo cho sales được gán */
 export async function createLeadFromChat(conversationId: string, _: LeadFormState, form: FormData): Promise<LeadFormState> {
   const user = await requireUser();
-  const scope = await mayHandle(user, conversationId);
+  const scope = await mayHandleChat(user, conversationId);
   if (!scope) return { error: "Bạn không có quyền xử lý lead" };
   const parsed = LeadSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
@@ -133,7 +127,7 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
  */
 export async function linkChatToRequest(conversationId: string, requestRef: string): Promise<{ error?: string; ok?: boolean; requestId?: string; reopened?: boolean }> {
   const user = await requireUser();
-  if (!(await mayHandle(user, conversationId))) return { error: "Bạn không có quyền xử lý lead" };
+  if (!(await mayHandleChat(user, conversationId))) return { error: "Bạn không có quyền xử lý lead" };
   const ref = requestRef.trim().replace(/^.*\/(requests|bookings)\//, "").replace(/[/?#].*$/, "");
   if (!ref) return { error: "Nhập code request" };
   const d = await db();
@@ -144,8 +138,11 @@ export async function linkChatToRequest(conversationId: string, requestRef: stri
   const done = await (await sql()).tx(async (q) => {
     const chat = await attachChat(q, user, { conversationId, requestId: r.id, status: "LINKED", from: "OPEN", fill: "all" });
     await attachSamePerson(q, user, conversationId, r.id);
-    if (!r.bookingId)
-      reopened = (await q("UPDATE app.request SET status = 'CONTACTED', lost_reason = NULL, next_follow_up_at = $2::date WHERE id = $1::uuid AND status = 'LOST' RETURNING id", [r.id, todayISO()])).length > 0;
+    const now = await lockRequest(q, r.id);
+    if (now?.state.status === "LOST" && !now.bookingId) {
+      await saveState(q, r.id, now.state, stateAfter(now.state, "CONTACTED", {}, todayISO()), "status", { userId: user.id });
+      reopened = true;
+    }
     return chat;
   }).catch((e) => {
     if (e instanceof ChatTaken) return { error: e.message };
@@ -155,7 +152,6 @@ export async function linkChatToRequest(conversationId: string, requestRef: stri
   const info = { conversationId, name: done.name, channel: done.channel };
   await audit(user.id, "request", r.id, "chat.link", { ...info, filled: done.filled.length ? done.filled : undefined });
   if (done.fromRequestId) await audit(user.id, "request", done.fromRequestId, "chat.unlink", { ...info, to: r.code ?? r.customerName });
-  if (reopened) await audit(user.id, "request", r.id, "status", { from: "LOST", to: "CONTACTED" });
   touch();
   return { ok: true, requestId: r.id, reopened };
 }
@@ -168,7 +164,7 @@ export async function setChatIgnored(conversationIds: string | string[], ignored
   const user = await requireUser();
   if (reason !== undefined && !isIgnoreReason(reason)) return { error: "Lý do không hợp lệ" };
   const ids: string[] = [];
-  for (const id of [...new Set([conversationIds].flat())].slice(0, 500)) if (/^[0-9a-f-]{36}$/i.test(id) && (await mayHandle(user, id))) ids.push(id);
+  for (const id of [...new Set([conversationIds].flat())].slice(0, 500)) if (/^[0-9a-f-]{36}$/i.test(id) && (await mayHandleChat(user, id))) ids.push(id);
   if (!ids.length) return { error: "Bạn không có quyền xử lý lead" };
   const rows = await (await sql()).query<{ id: string }>(
     ignored
@@ -187,7 +183,7 @@ export async function setChatIgnored(conversationIds: string | string[], ignored
 /** Khách đang có chuyến mà hỏi thêm chuyến khác: đưa hội thoại về Mới để tạo request mới, chuyến cũ giữ đoạn chat tới lúc này */
 export async function startNewTrip(conversationId: string): Promise<{ error?: string; ok?: boolean }> {
   const user = await requireUser();
-  if (!/^[0-9a-f-]{36}$/i.test(conversationId) || !(await mayHandle(user, conversationId))) return { error: "Bạn không có quyền xử lý lead" };
+  if (!/^[0-9a-f-]{36}$/i.test(conversationId) || !(await mayHandleChat(user, conversationId))) return { error: "Bạn không có quyền xử lý lead" };
   const rows = await (await sql()).query(
     "UPDATE app.chat_conversation SET status = 'NEW', handled_by_id = $2::uuid, handled_at = now(), updated_at = now() WHERE id = $1::uuid AND status IN ('LEAD','LINKED') RETURNING id",
     [conversationId, user.id],

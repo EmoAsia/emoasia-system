@@ -271,6 +271,10 @@ export function canChangeSupplierCode(user: User): boolean {
 export function canManageSupplierBank(user: User): boolean {
   return can(user, "catalog.manage") || (user.active && user.role === "ACCOUNTANT");
 }
+/** Xác minh tài khoản NCC: người khác người vừa nhập (tránh một mình đổi số rồi tự duyệt); Quản lý / Quản trị thì được cả hai việc */
+export function canVerifySupplierBank(user: User, b: { enteredById?: string }): boolean {
+  return canManageSupplierBank(user) && (b.enteredById !== user.id || canManageFunds(user));
+}
 /** Thấy tài khoản ngân hàng NCC (đã che số): điều hành, kế toán, quản lý — không cho sales */
 export function canSeeSupplierBank(user: User): boolean {
   return canManageSupplierBank(user) || canEditSuppliers(user);
