@@ -95,12 +95,15 @@ interface SavedView {
   state: ViewState;
 }
 /** Lần bấm Back / Forward gần nhất — chỉ khôi phục trang + vị trí cuộn khi quay lại bằng Back (UX-PLAN 2.6) */
-let lastPopAt = 0;
-if (typeof window !== "undefined") window.addEventListener("popstate", () => { lastPopAt = Date.now(); });
-/** Vừa Back / Forward, hoặc vừa tải lại trang này (F5): trả lại đúng danh sách đang xem */
-const cameBack = () =>
-  Date.now() - lastPopAt < 3000 ||
-  (performance.now() < 10_000 && (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.type === "reload");
+let lastPop = { at: 0, path: "" };
+if (typeof window !== "undefined") window.addEventListener("popstate", () => { lastPop = { at: Date.now(), path: window.location.pathname }; });
+const justPopped = () => Date.now() - lastPop.at < 3000 && lastPop.path === window.location.pathname;
+/** Vừa Back / Forward về đây, hoặc vừa tải lại chính trang này (F5): trả lại đúng danh sách đang xem */
+const cameBack = () => {
+  if (justPopped()) return true;
+  const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+  return nav?.type === "reload" && performance.now() < 10_000 && new URL(nav.name).pathname === window.location.pathname;
+};
 /** Bộ nhớ trình duyệt có thể bị chặn (chế độ riêng tư…) — lỗi thì bỏ qua. "local" = nhớ lâu dài, "session" = trong tab này */
 type Store = "localStorage" | "sessionStorage";
 function readLS<T>(key: string, store: Store = "localStorage"): T | null {
@@ -338,7 +341,7 @@ export function DataTable<T>({
   useEffect(() => {
     if (!posKey) return;
     const saved = (() => { try { return JSON.parse(sessionStorage.getItem(posKey) ?? "null") as { page: number; y: number } | null; } catch { return null; } })();
-    if (!saved || Date.now() - lastPopAt > 3000) return;
+    if (!saved || !justPopped()) return;
     // sau khi bộ lọc đã khôi phục (effect trên) — bảng reset trang khi lọc đổi, nên đặt trang ở lượt sau
     const t = setTimeout(() => {
       table.setPageIndex(saved.page);

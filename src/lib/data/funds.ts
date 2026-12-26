@@ -2,17 +2,20 @@ import "server-only";
 import type { FundOption } from "@/components/fund-select";
 import { fundBalances, isPrepaid } from "../domain/finance/txn";
 import { financeEnabled } from "../features";
-import { db, type DB } from "./repo";
+import type { User } from "../domain/types";
+import { canManageFinance } from "../rbac";
+import type { DB } from "./repo";
 import type { Query } from "./sql";
 
-/** Quỹ của công ty đang dùng, để chọn khi ghi tiền — chỉ khi bật module Tài chính (tiền trả trước ở NCC: `prepaidFunds`) */
-export function fundOptionsOf(d: Pick<DB, "settings" | "finAccounts">): FundOption[] | undefined {
+/**
+ * Quỹ của công ty đang dùng, để chọn khi ghi tiền — chỉ khi bật module Tài chính (tiền trả trước ở NCC: `prepaidFunds`).
+ * `user` có quyền tài chính thì kèm số dư (báo quỹ không đủ khi chi).
+ */
+export function fundOptionsOf(d: Pick<DB, "settings" | "finAccounts" | "finTxns">, user?: User): FundOption[] | undefined {
   if (!financeEnabled(d.settings)) return undefined;
-  return d.finAccounts.filter((a) => a.active && !isPrepaid(a)).map((a) => ({ id: a.id, name: a.name, currency: a.currency, holder: a.holder, methods: a.methods }));
-}
-
-export async function fundOptions(): Promise<FundOption[] | undefined> {
-  return fundOptionsOf(await db());
+  const accounts = d.finAccounts.filter((a) => a.active && !isPrepaid(a));
+  const left = user && canManageFinance(user) ? new Map(fundBalances(accounts, d.finTxns, d.settings.usdRate).map((b) => [b.account.id, b.balance])) : undefined;
+  return accounts.map((a) => ({ id: a.id, name: a.name, currency: a.currency, holder: a.holder, methods: a.methods, balance: left?.get(a.id) }));
 }
 
 /** Số dư trả trước theo NCC (id NCC → quỹ trả trước + số dư); NCC chưa từng trả trước thì không có */

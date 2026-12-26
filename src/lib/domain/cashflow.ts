@@ -55,8 +55,8 @@ export interface CashWeek {
   cumulative: number;
 }
 
-/** Dòng tiền dự kiến N tuần tới (tuần bắt đầu thứ Hai). Khoản quá hạn dồn vào tuần đầu. */
-export function cashflowWeeks(inflows: { dueDate: ISODate; amount: number }[], outflows: { dueDate: ISODate; amount: number }[], today: ISODate, weeks = 8): CashWeek[] {
+/** Dòng tiền dự kiến N tuần tới (tuần bắt đầu thứ Hai). Khoản quá hạn dồn vào tuần đầu. `opening` = tiền đang có → luỹ kế là số dư dự kiến. */
+export function cashflowWeeks(inflows: { dueDate: ISODate; amount: number }[], outflows: { dueDate: ISODate; amount: number }[], today: ISODate, weeks = 8, opening = 0): CashWeek[] {
   const dow = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7; // 0 = thứ Hai
   const first = addDays(today, -dow);
   const res: CashWeek[] = Array.from({ length: weeks }, (_, i) => ({ start: addDays(first, i * 7), end: addDays(first, i * 7 + 6), inflow: 0, outflow: 0, net: 0, cumulative: 0 }));
@@ -72,7 +72,7 @@ export function cashflowWeeks(inflows: { dueDate: ISODate; amount: number }[], o
     const i = idx(x.dueDate);
     if (i < weeks) res[i].outflow += x.amount;
   }
-  let cum = 0;
+  let cum = opening;
   for (const w of res) {
     w.net = w.inflow - w.outflow;
     cum += w.net;
