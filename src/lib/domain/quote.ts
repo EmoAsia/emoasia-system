@@ -65,6 +65,8 @@ export interface Quote {
   customerConfirmedAt?: string;
   customerConfirmName?: string;
   customerConfirmNote?: string;
+  /** Ngày tour đổi sau khi khách xác nhận (db/0170) — chưa xác nhận lại thì link hỏi lại */
+  datesChangedAt?: string;
   // --- Giá tay (quote-price.ts) ---
   /** Mặc định CATALOG (bản cũ) */
   pricingMode?: PricingMode;

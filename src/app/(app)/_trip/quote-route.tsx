@@ -22,6 +22,7 @@ import { ChooseQuoteButton } from "./choose-quote";
 import { QuoteEditor, type BookingCtx } from "../quotes/[id]/quote-editor";
 import { opsChangesForQuote } from "@/lib/data/booking-quote";
 import { SetMainQuoteDialog } from "./set-main-quote";
+import { ProgramMismatchBanner } from "./program-mismatch";
 import { RevisionPicker } from "./revision-picker";
 import { loadBookingForm } from "@/lib/data/booking-form";
 import { opsServicesForQuote } from "@/lib/data/quote-copy";
@@ -99,7 +100,6 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   // Booking: so với bản đã gửi điều hành (Tính giá) + bản khách đã xác nhận / đã gửi (Chương trình)
   let bookingCtx: BookingCtx | undefined;
   if (inBooking) {
-    const pax = Math.max(1, b!.adults + b!.children);
     const main = d.quotes.find((x) => x.id === b!.acceptedQuoteId);
     const others = quotes.filter((x) => x.id !== q.id && x.status !== "DRAFT" && x.status !== "DECLINED");
     const base = others.filter((x) => x.customerConfirmedAt).sort((a, z) => z.revision - a.revision)[0]
@@ -112,7 +112,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
       opsSent: b!.opsStatus !== "NOT_SENT",
       soldVnd: sellingPrice(b!),
       // Booking tính bằng USD: lấy thẳng giá USD; VND: quy theo tỷ giá của báo giá
-      soldUsd: b!.currency === "USD" ? Math.round(sellingPriceRaw(b!) / pax) : q.usdRate ? Math.round(sellingPrice(b!) / pax / q.usdRate) : 0,
+      soldTotalUsd: b!.currency === "USD" ? sellingPriceRaw(b!) : q.usdRate ? sellingPrice(b!) / q.usdRate : 0,
       mainCost: main && main.id !== q.id ? main.totalCost : undefined,
       changes: await opsChangesForQuote(d, q, b!, await citiesData()),
       opsHref: bookingUrl(b!, "ops"),
@@ -194,7 +194,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
                 locks={q.status === "DRAFT"}
               />}
             </div>
-          ) : undefined}
+          ) : isMain ? <ProgramMismatchBanner key="notice" b={b!} /> : undefined}
           acceptSlot={
             !inBooking ? (canChoose && q.status === "SENT" ? (
               <ChooseQuoteButton id={q.id} revision={q.revision} chosenRevision={chosenQ?.revision} on />

@@ -123,7 +123,7 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
     if (src) {
       const {
         id: _id, createdAt: _c, updatedAt: _u, sentAt: _s, status: _st, revision: _r, shareToken: _t, viewCount: _v, firstViewedAt: _f, lastViewedAt: _l, validUntil: _vu,
-        customerConfirmedAt: _cc, customerConfirmName: _cn, customerConfirmNote: _cnn, revName: _rn, ...rest
+        customerConfirmedAt: _cc, customerConfirmName: _cn, customerConfirmNote: _cnn, datesChangedAt: _dc, revName: _rn, ...rest
       } = src;
       // Bản mới chưa gửi → chưa có xác nhận của khách (xác nhận thuộc về bản cũ)
       // Mảng cho cột jsonb phải JSON.stringify

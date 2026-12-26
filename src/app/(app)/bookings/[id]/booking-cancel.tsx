@@ -107,7 +107,7 @@ function RestoreDialog({ c, ...ctl }: { c: CancelInfo } & Ctl) {
     <ActionDialog {...ctl} title="Khôi phục booking" action={restoreBooking.bind(null, c.id)} submitLabel="Khôi phục" successMessage="Đã khôi phục booking">
       {() => (
         <ul className="list-disc space-y-1 rounded-lg bg-muted/60 py-2.5 pr-3 pl-7 text-sm">
-          <li>Booking chạy lại với giá bán, ngày đi như trước; lý do và phí huỷ bị xoá.</li>
+          <li>Booking chạy lại với giá bán, ngày tour như trước; lý do và phí huỷ bị xoá.</li>
           {c.rebook > 0 && <li>{c.rebook} dịch vụ đã huỷ với NCC trở về Chưa đặt, điều hành phải đặt lại.</li>}
           <li>Đề nghị thanh toán đã rút không tự gửi lại.</li>
         </ul>

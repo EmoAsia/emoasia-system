@@ -481,7 +481,7 @@ export function RequestsTable({
           canSelect: (r) => r.canFollowUp,
           bar: (ids, clear) => (
             <RequestBulkBar ids={ids} today={today} clear={clear}>
-              {assignSales && <BulkAssign ids={ids} label="Chia sales" options={assignSales} run={(id, who) => assignRequestSales(id, who)} consequence="Request chưa có code sẽ được sinh code theo sales mới." onDone={clear} />}
+              {assignSales && <BulkAssign ids={ids} label="Chia sales" options={assignSales} run={(id, who) => assignRequestSales(id, who)} consequence="Code tour chưa sửa tay sẽ đổi theo sales mới." onDone={clear} />}
             </RequestBulkBar>
           ),
         }}
