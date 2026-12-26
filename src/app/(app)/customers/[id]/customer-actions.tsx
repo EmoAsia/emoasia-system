@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Merge, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -12,6 +12,7 @@ import { NationalitySelect } from "@/components/nationality-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useRun } from "@/components/use-run";
 import { MERGE_FIELDS, customerHistory, type MergeField } from "@/lib/domain/customer";
 import { cn } from "@/lib/utils";
 
@@ -110,7 +111,7 @@ function MergeRow({ f, a, b }: { f: MergeField; a: string; b: string }) {
 
 export function DeleteCustomerButton({ id, name }: { id: string; name: string }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const [gone, setGone] = useState(false);
   useEffect(() => { if (gone) router.push("/customers"); }, [gone, router]);
   return (

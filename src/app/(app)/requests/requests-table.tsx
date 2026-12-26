@@ -6,7 +6,7 @@ import { FollowedUpButton, PriorityStar, ReschedulePopover } from "@/components/
 import { RequestBulkBar } from "@/components/request-bulk-bar";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { unpackRows, type PackedRows } from "@/lib/pack-rows";
 import { ChevronDown } from "lucide-react";
 import { toast } from "sonner";
@@ -20,6 +20,7 @@ import { InfoTip } from "@/components/info-tip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { RequestStatusBadge } from "@/components/status-badge";
+import { useRun } from "@/components/use-run";
 import { diffDays, fmtDate } from "@/lib/domain/dates";
 import { COLD_DAYS, FOLLOW_UP_STATE_LABEL, followUpDue, followUpState, isCold } from "@/lib/domain/follow-up";
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
@@ -128,7 +129,7 @@ const initials = (name: string) => {
 
 /** Ô Sales trên dòng: avatar + tên; người có quyền chia bấm để chia / đổi sales */
 function SalesCell({ r, options }: { r: RequestRow; options: { value: string; label: string }[] }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const who = r.salesId ? (
     <span className="inline-flex items-center gap-2 whitespace-nowrap">
       <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-sky-100 text-[11px] font-semibold text-sky-800">{initials(r.salesName)}</span>

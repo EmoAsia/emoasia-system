@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CalendarPlus, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -21,6 +21,7 @@ import {
 import { serviceBaseName } from "@/lib/domain/catalog-grid";
 import { fmtDate } from "@/lib/domain/dates";
 import { NumField } from "@/components/num-cell";
+import { useRun } from "@/components/use-run";
 import { showNum } from "@/lib/num-text";
 import { cn } from "@/lib/utils";
 
@@ -192,7 +193,7 @@ export function PriceDialog({
 }
 
 export function DeletePriceButton({ productId, id }: { productId: string; id: string }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Button
       variant="ghost"
@@ -272,7 +273,7 @@ export function PriceLookup({ today }: { today: string }) {
   const [region, setRegion] = useState("");
   const [q, setQ] = useState("");
   const [res, setRes] = useState<{ rows: PriceLookupRow[]; total: number } | null>(null);
-  const [loading, start] = useTransition();
+  const [loading, start] = useRun();
   // Tra ở server (danh mục hàng chục nghìn dòng giá không gửi xuống trình duyệt); gõ xong 300ms mới tra
   useEffect(() => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
@@ -378,7 +379,7 @@ export function CityDialog({ c }: { c?: CityOpt & { code: string; aliases: strin
 
 /** Tự gắn thành phố cho sản phẩm chưa gắn: xem trước số lượng + ví dụ, xác nhận rồi mới ghi (có nhật ký) */
 export function AutoTagCitiesButton() {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Button
       size="sm"

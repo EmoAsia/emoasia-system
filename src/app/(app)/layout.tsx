@@ -1,47 +1,25 @@
 import type { NavGroup, NavItem } from "@/components/nav-icons";
 // Module Nhân sự (độc lập)
-import { canApproveLeave, canManageHR, isLeaveApprover } from "@/lib/hr/access";
-import { hrData } from "@/lib/hr/repo";
-import { unreadCount } from "@/lib/data/notifications";
-import { db } from "@/lib/data/repo";
-import { sql } from "@/lib/data/sql";
+import { canManageHR, isLeaveApprover } from "@/lib/hr/access";
+import { db, type CoreDB } from "@/lib/data/repo";
+import { appBuild, shellCounts } from "@/lib/data/shell-counts";
 import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { User } from "@/lib/domain/types";
-import { chatLeadScope } from "@/lib/rbac";
-import { countNewChatLeads, hasChatChannels } from "@/lib/integrations/leads";
 import { can, canManageBusinessSettings, canManageContentBlocks, canManageTemplates, canViewCatalog, canViewCustomers, canViewRequests, canViewSuppliers, canViewTours, isAdmin } from "@/lib/rbac";
 import { emailSendEnabled, mcpEnabled, quotesEnabled, releaseMenuEnabled } from "@/lib/features";
 import { ShellB4, type ShellSection } from "@/components/shell-b4";
 import { impersonation, requireUser } from "@/lib/session";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
-import { UnreadProvider } from "@/components/notification-bell";
 import { EmailProvider } from "@/components/email-context";
+import { LiveProvider } from "@/components/live";
 import { canSendFrom, emailConfig } from "@/lib/email/config";
 
-/** Số chờ xử lý ở Thu chi: tiền về chờ xác nhận + đề nghị thanh toán chờ lập lệnh / chờ chi */
-async function cashBadge(): Promise<number> {
-  const [r] = await (await sql()).query<{ n: number }>(
-    `SELECT (SELECT count(*) FROM app.fin_txn WHERE needs_confirm AND voided_at IS NULL)
-          + (SELECT count(*) FROM app.payment_request WHERE status IN ('PENDING', 'ORDERED')) AS n`,
-  );
-  return Number(r?.n ?? 0);
-}
-
-async function navFor(user: User): Promise<NavGroup[]> {
-  const leadScope = chatLeadScope(user);
-  // Chạy song song mọi truy vấn của menu (badge, cờ tính năng)
-  const [d, chatBadge, cash, hr0] = await Promise.all([
-    db(),
-    leadScope ? hasChatChannels().then((has) => (has ? countNewChatLeads(leadScope === "MINE" ? user.id : undefined) : null)) : null,
-    can(user, "finance.manage") ? cashBadge() : 0,
-    isLeaveApprover(user) ? hrData() : null,
-  ]);
-
+function navFor(user: User, d: CoreDB, badges: Record<string, number>): NavGroup[] {
   // Bán hàng & Điều hành: các trang cốt lõi
   // Dashboard (trang chủ, khối theo vai trò) — dòng đầu menu, không có tiêu đề nhóm
   const home: NavGroup = { label: "", items: [{ href: "/", label: "Dashboard", icon: "dashboard" }] };
   const sales: NavGroup = { label: "Bán hàng & Điều hành", items: [] };
-  if (chatBadge !== null) sales.items.push({ href: "/leads", label: "Pancake Leads", icon: "message", badge: chatBadge });
+  if (badges["/leads"] !== undefined) sales.items.push({ href: "/leads", label: "Pancake Leads", icon: "message" });
   if (canViewCustomers(user)) sales.items.push({ href: "/customers", label: "Khách hàng", icon: "users" });
   if (canViewRequests(user)) sales.items.push({ href: "/requests", label: "Requests", icon: "inbox" });
   if (can(user, "booking.view")) sales.items.push({ href: "/bookings", label: "Bookings", icon: "booking" });
@@ -49,7 +27,7 @@ async function navFor(user: User): Promise<NavGroup[]> {
   // Kế toán
   const acc: NavGroup = { label: "Kế toán", items: [] };
   // D26: Thu chi — tiền về chờ xác nhận / đề nghị thanh toán (Kế toán, Quản lý, Quản trị)
-  if (can(user, "finance.manage")) acc.items.push({ href: "/cash", label: "Thu chi", icon: "wallet", badge: cash });
+  if (can(user, "finance.manage")) acc.items.push({ href: "/cash", label: "Thu chi", icon: "wallet" });
   if (can(user, "ops.edit")) acc.items.push({ href: "/operations/payables", label: "Trả nhà cung cấp", icon: "receipt" });
   if (can(user, "finance.view_all")) acc.items.push({ href: "/finance", label: "Tài chính", icon: "bank" });
 
@@ -79,14 +57,7 @@ async function navFor(user: User): Promise<NavGroup[]> {
 
   // Nhân sự (module HR độc lập)
   const hr: NavGroup = { label: "Nhân sự", items: [{ href: "/hr", label: "Của tôi", icon: "user" }] };
-  if (hr0) {
-    const { employees, leaves } = hr0;
-    const waiting = leaves.filter((l) => {
-      const e = l.status === "PENDING" && employees.find((x) => x.id === l.employeeId);
-      return e && canApproveLeave(user, e);
-    }).length;
-    hr.items.push({ href: "/hr/leaves", label: "Nghỉ phép", icon: "leave", badge: waiting });
-  }
+  if (isLeaveApprover(user)) hr.items.push({ href: "/hr/leaves", label: "Nghỉ phép", icon: "leave" });
   if (canManageHR(user)) {
     hr.items.push({ href: "/hr/employees", label: "Nhân viên", icon: "users" });
     hr.items.push({ href: "/hr/payroll", label: "Bảng lương", icon: "payroll" });
@@ -135,18 +106,18 @@ function shellNav(groups: NavGroup[]) {
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  const [imp, groups, d, unread] = await Promise.all([impersonation(), navFor(user), db(), unreadCount(user.id)]);
+  const [imp, d, counts] = await Promise.all([impersonation(), db(), shellCounts(user)]);
   const emailCfg = emailConfig();
   const emailCaps = { on: emailSendEnabled(d.settings) && !imp && canSendFrom(user.email, emailCfg), mode: emailCfg.mode, from: user.email };
   const userInfo = { name: user.name, email: user.email, roleLabel: ROLE_LABEL[user.role], impersonating: !!imp, canReset: !imp && user.role === "ADMIN" && (!process.env.DATABASE_URL || process.env.DEMO_SEED === "1"), aiConnect: mcpEnabled(d.settings) };
-  const nav = shellNav(groups);
+  const nav = shellNav(navFor(user, d, counts.badges));
   return (
-    <UnreadProvider count={unread}>
+    <LiveProvider initial={counts} build={appBuild()}>
       <ShellB4 sections={nav.sections} gear={nav.gear} personal={nav.personal} user={userInfo}
         quick={{ pay: can(user, "finance.manage") || can(user, "booking.edit_any") || user.role === "SALES", request: can(user, "request.create"), note: canViewRequests(user) || can(user, "booking.view") }}>
         <EmailProvider caps={emailCaps}>{children}</EmailProvider>
       </ShellB4>
       {imp && <ImpersonationBanner userName={user.name} adminName={imp.admin.name} expiresAt={imp.expiresAt} />}
-    </UnreadProvider>
+    </LiveProvider>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Banknote, Search } from "lucide-react";
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useRun } from "@/components/use-run";
 import { fmtDate } from "@/lib/domain/dates";
 import { money, moneyCur } from "@/lib/format";
 import { textMatcher } from "@/lib/search-text";
@@ -39,7 +40,7 @@ const signedSum = (rows: IncomingRow[]) => rows.reduce((t, r) => t + (r.refund ?
 
 export function IncomingTable({ rows, funds, today }: { rows: IncomingRow[]; funds?: FundOption[]; today: string }) {
   const s = useSelection(rows.map((r) => r.id));
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const [fundOf, setFundOf] = useState<Record<string, string>>({});
   const [flagOpen, setFlagOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -189,7 +190,7 @@ function IncomingItem({ r, funds, today, skip, onNext }: { r: IncomingRow; funds
   const [short, setShort] = useState<"FEE" | "UNDERPAID">("FEE");
   const [flagging, setFlagging] = useState(false);
   const [reason, setReason] = useState("");
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const button = useRef<HTMLButtonElement>(null);
   // Con trỏ ở nút Xác nhận: khoản đúng số chỉ cần Enter / Y, không vướng ô nào
   useEffect(() => button.current?.focus(), []);

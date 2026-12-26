@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { undoRequestWork } from "@/app/actions/request-work";
 import { setRequestStatus } from "@/app/actions/requests";
@@ -9,6 +9,7 @@ import { Board, type BoardCard } from "@/components/board";
 import { LostReasonFields, useLostReason } from "@/components/lost-reason";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useRun } from "@/components/use-run";
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import type { RequestBoardColumn } from "@/lib/domain/request-list";
 import type { RequestStatus } from "@/lib/domain/types";
@@ -43,7 +44,7 @@ export function RequestsBoard({ cols, totals, listQuery }: { /** Bộ lọc đan
   /** Thẻ vừa thả: hiện ngay ở chỗ mới; bỏ khi server gửi dữ liệu mới (`cols` đổi) */
   const [moved, setMoved] = useState<Record<string, RequestStatus>>({});
   const [seen, setSeen] = useState(cols);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   if (seen !== cols) {
     setSeen(cols);
     setMoved({});

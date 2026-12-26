@@ -1,7 +1,7 @@
 "use client";
 
 import { RegionSelect } from "@/components/region-select";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { MoreHorizontal, Send } from "lucide-react";
@@ -12,6 +12,7 @@ import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useRun } from "@/components/use-run";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
 import { REQUEST_UNIT, SERVICE_REQUEST_CATEGORIES, hotelNights, requestUnits } from "@/lib/domain/ops";
 import type { ServiceCategory } from "@/lib/domain/types";
@@ -109,7 +110,7 @@ function RequestFields({ e, s, start, end, regions, pax }: { e: Record<string, s
 
 /** ··· của dòng: Sửa · Bỏ / Lấy lại */
 export function FormRowMenu({ dialog, s, removed }: { dialog: ItemDialogProps; s: Item; removed?: boolean }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const [edit, setEdit] = useState(false);
   const run = (fn: () => Promise<{ error?: string }>) => start(async () => { const r = await fn(); if (r.error) toast.error(r.error); });
   return (
@@ -136,7 +137,7 @@ export function FormRowMenu({ dialog, s, removed }: { dialog: ItemDialogProps; s
 
 /** Gửi cập nhật vN cho điều hành */
 export function SendUpdateButton({ bookingId, next, disabled }: { bookingId: string; next: number; disabled?: boolean }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const router = useRouter();
   return (
     <Button
@@ -156,7 +157,7 @@ export function SendUpdateButton({ bookingId, next, disabled }: { bookingId: str
 export function FormNoteBox({ bookingId, value, disabled }: { bookingId: string; value?: string; disabled?: boolean }) {
   const [v, setV] = useState(value ?? "");
   const [saved, setSaved] = useState(value ?? "");
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <div className="space-y-1">
       <label htmlFor="form-note" className="text-sm font-medium">Ghi chú chung cho điều hành</label>

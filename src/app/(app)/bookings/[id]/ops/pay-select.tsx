@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useMemo, useState, useTransition } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ChevronDown, Plus, Wallet } from "lucide-react";
 import { patchServices } from "@/app/actions/bookings";
@@ -17,6 +17,7 @@ import { SERVICE_STATUSES, type ServiceCategory, type ServiceStatus } from "@/li
 import { money } from "@/lib/format";
 import { ServiceDialog, type ServiceDialogProps } from "./service-form";
 import { SelectionBar } from "@/components/lean";
+import { useRun } from "@/components/use-run";
 
 /** 1 dòng dịch vụ chọn được để đề nghị thanh toán */
 export type PayPick = {
@@ -71,7 +72,7 @@ export function PaySelectAll() {
 export function PaySelectBar({ bookingId, bookingNo, today, canStatus, canRequest }: { bookingId: string; bookingNo: string; today: string; canStatus: boolean; canRequest: boolean }) {
   const c = useContext(PayCtx);
   const [open, setOpen] = useState(false);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   if (!c || c.sel.length === 0) return null;
   const picked = c.sel.map((id) => c.items.get(id)!).filter(Boolean);
   const oneSupplier = picked.length === c.sel.length && new Set(picked.map((x) => x.supplierKey)).size === 1;
@@ -124,7 +125,7 @@ function PayRequestDialog({ picked, bookingNo, today, onClose }: { picked: PayPi
   const [dueDate, setDueDate] = useState(() => picked.map((p) => p.dueDate).filter(Boolean).sort()[0] ?? today);
   const [attachment, setAttachment] = useState("");
   const [note, setNote] = useState("");
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const total = Object.values(amt).reduce((t, x) => t + (x || 0), 0);
   const sup = picked[0];
   return (

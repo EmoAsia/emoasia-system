@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, CircleX, Copy, Link2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { shareQuote } from "@/app/actions/quotes";
@@ -8,6 +8,7 @@ import { MessageComposer } from "@/components/send-message-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useRun } from "@/components/use-run";
 import type { MessageTemplate } from "@/lib/domain/message";
 import { WarnBody, warnText, type QuoteWarn } from "./quote-warn";
 
@@ -34,7 +35,7 @@ export function SendQuoteDialog({
   warnings: QuoteWarn[];
   onConfirm: () => Promise<boolean>;
 }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Dialog open={open} onOpenChange={(o) => !pending && onOpenChange(o)}>
       <DialogContent className="sm:max-w-lg">

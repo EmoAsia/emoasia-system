@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { cookies } from "next/headers";
 import { PanelSheetButton, SidePanelFrame } from "@/components/side-panel";
 import { PANEL_COOKIE, parsePanelPref } from "@/lib/side-panel";
-import { NotesAutoRefresh } from "@/components/internal-notes-client";
+import { AutoRefresh } from "@/components/live";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { SendMessageDialog } from "@/components/send-message-dialog";
 import { TripBar } from "@/components/trip-bar";
@@ -104,7 +104,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
         crumbs={[{ href: "/bookings", label: "Bookings" }]}
       />
       <PageBody>
-        <NotesAutoRefresh />
+        <AutoRefresh watch={`trip:${b.id}${r ? `,${r.id}` : ""}`} />
         <TripBar
           {...bar}
           people={b.note && b.note.length <= 60 ? b.note : bar.people}

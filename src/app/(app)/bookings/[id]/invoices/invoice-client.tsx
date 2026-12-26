@@ -1,7 +1,7 @@
 "use client";
 
 import { InfoTip } from "@/components/info-tip";
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Ban, ChevronDown, Copy, ExternalLink, FilePlus2, Link2, Plus, RotateCcw, Save, Send, Trash2, TriangleAlert } from "lucide-react";
@@ -16,6 +16,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useRun } from "@/components/use-run";
 import { fmtDate } from "@/lib/domain/dates";
 import {
   DOC_MODES, DOC_MODE_LABEL, INSTALLMENT_PART_LABEL, INVOICE_CURRENCIES, INVOICE_GROUPS, INVOICE_GROUP_LABEL,
@@ -39,7 +40,7 @@ export function NewInvoiceButton({ bookingId, currency, more, label = "Tạo inv
   label?: string; size?: "sm" | "default"; variant?: "outline" | "default";
 }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const other = currency === "USD" ? "VND" : "USD";
   const go = (cur: "USD" | "VND") =>
     start(async () => {
@@ -117,7 +118,7 @@ export function InvoiceEditor({
   });
   const [dirty, setDirty] = useState(false);
   const [token, setToken] = useState(inv.token);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const editable = canEdit && inv.status !== "VOID";
   const calc = useMemo(() => computeInvoice(d, { payments, arrival: booking.startDate, today }), [d, payments, booking.startDate, today]);
   const byId = new Map(calc.installments.map((x) => [x.id, x]));

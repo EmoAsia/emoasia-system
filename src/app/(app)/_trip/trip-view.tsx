@@ -11,7 +11,7 @@ import { ListBox, Pill, pillCls, Section, type PillTone } from "@/components/lea
 import { TripSubTabs, TripTabs } from "@/components/trip-tabs";
 import { QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
-import { NotesAutoRefresh } from "@/components/internal-notes-client";
+import { AutoRefresh } from "@/components/live";
 import { SendMessageDialog } from "@/components/send-message-dialog";
 import { messageVars } from "@/lib/domain/message";
 import { markTripRead } from "@/lib/data/notifications";
@@ -484,7 +484,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
     <SidePanelFrame sections={panel} initial={parsePanelPref((await cookies()).get(PANEL_COOKIE)?.value)} requestTab={activeTab}>
       <PageHeader title={r.customerName} crumbs={[{ href: "/requests", label: "Requests" }]} />
       <PageBody>
-        <NotesAutoRefresh />
+        <AutoRefresh watch={`trip:${r.id}${r.bookingId ? `,${r.bookingId}` : ""}`} />
         <div className="space-y-4 print:hidden">
           {/* Đầu trang: tên · trạng thái (1 Pill, bấm để đổi) · dòng phụ có chọn sales · thao tác */}
           <div className="flex flex-col gap-x-6 gap-y-3 lg:flex-row lg:items-start lg:justify-between">

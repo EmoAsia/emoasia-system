@@ -8,7 +8,7 @@ import { TourCodeField, useTourCode, type CodeSales } from "@/components/tour-co
 import { saleLock } from "@/lib/domain/booking-state";
 import { diffDays } from "@/lib/domain/dates";
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Pencil, Send } from "lucide-react";
 import { addPayment, previewBookingChange, sendToOps, updateBooking } from "@/app/actions/bookings";
@@ -23,6 +23,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { PAYMENT_KIND_LABEL } from "@/lib/domain/labels";
 import { PAYMENT_KINDS, type Booking, type BookingCurrency } from "@/lib/domain/types";
 import { BookingCurrencyFields, usePriceConvert } from "@/components/booking-currency-fields";
+import { useRun } from "@/components/use-run";
 import type { CheckItem } from "@/lib/domain/ops";
 import { money, moneyCur } from "@/lib/format";
 
@@ -82,7 +83,7 @@ export function SendToOpsButton({ id, opsTeam, defaultOwnerId, checks = [] }: { 
   const missing = checks.filter((c) => !c.ok).length;
   const [open, setOpen] = useState(false);
   const [owner, setOwner] = useState(defaultOwnerId && opsTeam.some((u) => u.id === defaultOwnerId) ? defaultOwnerId : "");
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>

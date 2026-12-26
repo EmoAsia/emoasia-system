@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Pencil, Plus, RefreshCw } from "lucide-react";
@@ -15,6 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useRun } from "@/components/use-run";
 import { REGIONS, REGION_LABEL, type Region } from "@/lib/domain/catalog";
 import { HOLIDAY_KINDS, HOLIDAY_KIND_LABEL, ROUTE_KINDS, ROUTE_KIND_LABEL, type RouteKind, type TollSegment, type TransportHoliday, type TransportRoute, type TransportTariff, tariffHref } from "@/lib/domain/transport";
 import { money } from "@/lib/format";
@@ -305,7 +306,7 @@ export function TariffDialog({ t, suppliers, trigger, supplierId }: { t?: Transp
 }
 
 export function ResyncButton() {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Button
       size="sm"

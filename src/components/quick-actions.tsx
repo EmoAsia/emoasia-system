@@ -18,6 +18,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { guard } from "@/components/use-run";
 import { textMatcher } from "@/lib/search-text";
 import { cn } from "@/lib/utils";
 
@@ -155,7 +156,7 @@ function QuickNote({ open, onOpenChange }: { open: boolean; onOpenChange: (o: bo
 }
 
 function NoteForm({ target, label, href, onChange, onDone }: { target: { requestId?: string; bookingId?: string }; label: string; href: string; onChange: () => void; onDone: () => void }) {
-  const [state, action, pending] = useActionState(addInternalNote.bind(null, target), {});
+  const [state, action, pending] = useActionState(guard(addInternalNote.bind(null, target)), {});
   const router = useRouter();
   useEffect(() => {
     if (state.ok) {

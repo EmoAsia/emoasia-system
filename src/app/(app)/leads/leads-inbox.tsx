@@ -1,7 +1,7 @@
 "use client";
 
 import { paxOf } from "@/lib/domain/pax-range";
-import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -25,6 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { useFocusError } from "@/components/use-focus-error";
+import { useRun } from "@/components/use-run";
 import type { CustomerMatch } from "@/lib/data/customers";
 import { IGNORE_REASON_LABEL, type IgnoreReason } from "@/lib/inbox";
 import type { ChatConversationView } from "@/lib/integrations/chat";
@@ -164,7 +165,7 @@ export function LeadsInbox({
   const canPick = useMemo(() => items.filter((i) => i.status === "NEW").map((i) => i.id), [items]);
   const chosen = canPick.filter((id) => picked.has(id));
   const stopPicking = () => { setPicking(false); setPicked(new Set()); };
-  const [ignoring, startIgnore] = useTransition();
+  const [ignoring, startIgnore] = useRun();
   const ignoreMany = (reason: IgnoreReason) =>
     startIgnore(async () => {
       const ids = chosen;
@@ -431,7 +432,7 @@ function RowBody({ i }: { i: InboxItem }) {
 function SearchBox({ q, base }: { q: string; base: string }) {
   const router = useRouter();
   const [text, setText] = useState(q);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const sent = useRef(q);
   // Địa chỉ đổi từ nơi khác (bấm tab, nút back) → ô tìm đi theo; kết quả của chính mình thì giữ chữ đang gõ
   useEffect(() => {
@@ -460,7 +461,7 @@ function SearchBox({ q, base }: { q: string; base: string }) {
 /** Sales chưa được ghép với nhân viên Pancake: không phải hết việc, mà là không thấy việc */
 function NotMapped() {
   const [sent, setSent] = useState(false);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <>
       Tài khoản chưa ghép với nhân viên Pancake nên không thấy hội thoại được gán.
@@ -494,7 +495,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
   const router = useRouter();
   const uid = useId();
   const id = (s: string) => `${uid}-${s}`;
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const formRef = useRef<HTMLFormElement>(null);
   useFocusError(formRef, errors);

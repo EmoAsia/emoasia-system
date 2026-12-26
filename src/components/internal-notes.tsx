@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { InternalNote, User } from "@/lib/domain/types";
 import { cn } from "@/lib/utils";
-import { NoteComposer, NotesAutoRefresh } from "./internal-notes-client";
+import { NoteComposer } from "./internal-notes-client";
 import { NoteBody } from "./note-body";
 
 const fmt = new Intl.DateTimeFormat("vi-VN", {
@@ -51,7 +51,6 @@ export function InternalNotes({
   const sorted = [...notes].sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
   return (
     <Card className={cn("gap-3", className)}>
-      <NotesAutoRefresh />
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <MessageSquare className="size-4" /> Internal note ({sorted.length})

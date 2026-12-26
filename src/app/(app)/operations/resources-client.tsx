@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState, useTransition } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { CalendarClock, Pencil, Plus, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { assignResource, previewShift, removeAssignment, saveResource, shiftTour } from "@/app/actions/resources";
@@ -15,6 +15,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/money-input";
 import { Label } from "@/components/ui/label";
+import { guard, useRun } from "@/components/use-run";
 import { REGIONS, REGION_LABEL } from "@/lib/domain/catalog";
 import { RESOURCE_KINDS, RESOURCE_KIND_LABEL, isAvailable, type Assignment, type Resource } from "@/lib/domain/resources";
 
@@ -73,7 +74,7 @@ export function AssignDialog({ bookingId, start, end, resources, assignments, co
 }
 
 function AssignForm({ bookingId, start, end, resources, assignments, codes, guideLines, openGuideLines, onDone }: { bookingId: string; start: string; end: string; resources: Resource[]; assignments: Assignment[]; codes: Record<string, string>; guideLines?: string[]; openGuideLines?: number; onDone: () => void }) {
-  const [state, action, pending] = useActionState<AState, FormData>(assignResource.bind(null, bookingId), {});
+  const [state, action, pending] = useActionState<AState, FormData>(guard(assignResource.bind(null, bookingId)), {});
   const [from, setFrom] = useState(start);
   const [to, setTo] = useState(end);
   const [kind, setKind] = useState<(typeof RESOURCE_KINDS)[number]>(RESOURCE_KINDS[0]);
@@ -126,7 +127,7 @@ function AssignForm({ bookingId, start, end, resources, assignments, codes, guid
 }
 
 export function RemoveAssignmentButton({ bookingId, id }: { bookingId: string; id: string }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Button variant="ghost" size="icon" className="size-7" aria-label="Bỏ phân công" disabled={pending} onClick={() => confirm("Bỏ phân công người này?") && start(async () => { const r = await removeAssignment(bookingId, id); if (r.error) toast.error(r.error); })}>
       <X className="size-3.5" />

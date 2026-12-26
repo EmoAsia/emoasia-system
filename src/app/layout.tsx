@@ -23,7 +23,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="vi" className={cn("font-sans antialiased", sans.variable)}>
       <body>
         <TooltipProvider>{children}</TooltipProvider>
-        <Toaster richColors position="top-right" />
+        {/* Góc dưới, cao hơn thanh dính đáy (72px) và né thanh icon phải (64px): không che nút ở đầu trang */}
+        <Toaster richColors closeButton position="bottom-right" offset={{ bottom: 72, right: 64 }} mobileOffset={{ bottom: 72 }} />
         <NavNudge />
         <RegisterSW />
       </body>

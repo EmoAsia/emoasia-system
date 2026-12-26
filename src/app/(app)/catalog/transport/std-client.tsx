@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useMemo, useState, useTransition } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, Search } from "lucide-react";
 import { toast } from "sonner";
@@ -8,6 +8,7 @@ import { saveTransportStd, type StdInput } from "@/app/actions/transport";
 import { selectAllProps } from "@/lib/num-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useRun } from "@/components/use-run";
 import { REGIONS, REGION_LABEL, type Region } from "@/lib/domain/catalog";
 import { foldText } from "@/lib/domain/catalog-grid";
 import type { TransportRoute } from "@/lib/domain/transport";
@@ -67,7 +68,7 @@ export function StdRates({ vehicles, rates, routes, edit, cities, segments, othe
   initialQ?: string;
 }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const [q, setQ] = useState(initialQ ?? "");
   const [more, setMore] = useState(false);
   const [extra, setExtra] = useState(false);
