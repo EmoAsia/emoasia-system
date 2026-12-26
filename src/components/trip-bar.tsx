@@ -98,8 +98,8 @@ export function TripBar({
 
 /** Tiến trình giai đoạn: chỉ để xem (không phải nút) */
 export function StageSteps({ stage }: { stage: TripStage }) {
-  if (stage === "LOST" || stage === "CANCELLED") {
-    return <p className="text-xs text-muted-foreground">Giai đoạn: <ToneBadge t="gray">{TRIP_STAGE_LABEL[stage]}</ToneBadge></p>;
+  if (stage === "HOLD" || stage === "LOST" || stage === "CANCELLED") {
+    return <p className="text-xs text-muted-foreground">Giai đoạn: <ToneBadge t={stage === "HOLD" ? "amber" : "gray"}>{TRIP_STAGE_LABEL[stage]}</ToneBadge></p>;
   }
   const idx = TRIP_STAGES.indexOf(stage);
   return (

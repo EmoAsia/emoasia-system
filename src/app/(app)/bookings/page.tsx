@@ -7,7 +7,7 @@ import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { can, canSeeBooking, canSeeProfit, isOpsTeam, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { BOOKING_COLUMNS, bookingColumn, payPart } from "@/lib/domain/booking-list";
-import { depositState } from "@/lib/domain/booking-state";
+import { depositState, holdLate, holdText, isHolding } from "@/lib/domain/booking-state";
 import { bookingToVnd, sellingPriceRaw } from "@/lib/domain/finance";
 import { BookingsTable, type BookingRow } from "./bookings-table";
 import { NewBookingDialog } from "./new-booking-dialog";
@@ -52,7 +52,9 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         salesName: users.get(b.salesId)?.name ?? "",
         supportSalesId: b.supportSalesId ?? "",
         supportName: b.supportSalesId ? users.get(b.supportSalesId)?.name ?? "" : "",
-        closedAt: b.closedAt,
+        // Đang giữ chỗ chưa có ngày chốt: không lọt vào lọc theo Ngày chốt
+        closedAt: isHolding(b) ? "" : b.closedAt,
+        holdUntil: isHolding(b) ? b.holdUntil! : "",
         startDate: b.startDate,
         endDate: b.endDate,
         pax: b.adults + b.children,
@@ -173,6 +175,7 @@ function BoardView({ rows, today, filters, showFinance, showSales, listQuery }: 
   const card = (r: BookingRow): BoardCard => {
     const flags: BoardCard["flags"] = [];
     const open = r.opsStatus !== "COMPLETED";
+    if (r.holdUntil) flags.push({ icon: "warn", text: holdText(r.holdUntil, today), tone: holdLate(r.holdUntil, today) ? "red" : "amber" });
     if (showFinance && r.overdue > 0) flags.push({ icon: "pay", text: "Quá hạn thu", tone: "red" });
     if (open && r.opsStatus === "IN_PROGRESS" && r.servicesPending > 0)
       flags.push({ icon: "ops", text: `${r.servicesPending}/${r.servicesTotal} DV chưa XN`, tone: r.cutOffDate && r.cutOffDate < today ? "red" : "amber" });

@@ -1,3 +1,5 @@
+import { isSale } from "./booking-state";
+
 /** Khách hàng: so trùng theo SĐT (bỏ mã nước / số 0 đầu, không khác mã nước) hoặc email. */
 
 export interface CustomerLike {
@@ -111,12 +113,12 @@ export function duplicateContacts(customers: CustomerLike[]): Map<string, string
   return new Map([...out].map(([id, xs]) => [id, [...xs]]));
 }
 
-/** Lead: chưa chốt booking nào (chỉ có request, hoặc booking đã huỷ). Khách hàng: có ít nhất 1 booking không huỷ. */
+/** Lead: chưa chốt booking nào (chỉ có request, booking đã huỷ hoặc mới giữ chỗ). Khách hàng: có ít nhất 1 booking đã chốt. */
 export type CustomerKind = "LEAD" | "CUSTOMER";
 export const CUSTOMER_KIND_LABEL: Record<CustomerKind, string> = { LEAD: "Lead", CUSTOMER: "Khách hàng" };
 
-export function customerKind(bookings: { status: string }[]): CustomerKind {
-  return bookings.some((b) => b.status !== "CANCELLED") ? "CUSTOMER" : "LEAD";
+export function customerKind(bookings: { status: string; holdUntil?: string }[]): CustomerKind {
+  return bookings.some(isSale) ? "CUSTOMER" : "LEAD";
 }
 
 /** Lịch sử ngắn của khách: "2 booking · 3 request", "đã hỏi 2 lần" (chưa mua lần nào), "chưa có chuyến" */
@@ -133,13 +135,13 @@ export function returningLabel(other: { requests: number; bookings: number }): {
 export function customerKindOf(
   customerId: string | undefined,
   requests: { customerId?: string; bookingId?: string }[],
-  bookingById: Map<string, { status: string }>,
+  bookingById: Map<string, { status: string; holdUntil?: string }>,
 ): CustomerKind {
   if (!customerId) return "LEAD";
   const bks = requests
     .filter((r) => r.customerId === customerId && r.bookingId)
     .map((r) => bookingById.get(r.bookingId!))
-    .filter((b): b is { status: string } => !!b);
+    .filter((b) => !!b);
   return customerKind(bks);
 }
 

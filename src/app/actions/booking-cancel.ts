@@ -2,13 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { closeHold, holdRequest } from "@/lib/data/booking-hold";
 import { PayError, servicesWithMoney, txOrError } from "@/lib/data/pay-guard";
 import { dropFromRequests } from "@/lib/data/payment-requests";
 import { audit, db, getBooking } from "@/lib/data/repo";
 import { fromRow, updateRow } from "@/lib/data/rows";
 import { sql, type Query } from "@/lib/data/sql";
 import { notifyFinance, notifyOps, notifySales } from "@/lib/data/trip-notify";
-import { CANCEL_REASON_LABEL, cancelPlan, saleLock } from "@/lib/domain/booking-state";
+import { CANCEL_REASON_LABEL, cancelPlan, isHolding, saleLock } from "@/lib/domain/booking-state";
 import { codeEq } from "@/lib/domain/code";
 import { rowsOf } from "@/lib/data/core-cache";
 import { todayISO } from "@/lib/domain/dates";
@@ -78,7 +79,9 @@ export async function cancelBooking(id: string, _: FormState, form: FormData): P
     await t("UPDATE app.ops_service SET status = 'CANCELLED', pending_action = NULL, pending_detail = NULL WHERE id = ANY($1::uuid[])", [plan.drop.map((s) => s.id)]);
     await t("UPDATE app.ops_service SET pending_action = 'CANCEL', pending_detail = NULL WHERE id = ANY($1::uuid[])", [plan.ask.map((s) => s.id)]);
     await dropFromRequests(t, b, user, services.map((s) => s.id), `Booking ${b.bookingNo} huỷ`, "ADVANCE");
-    const text = `${user.name} HUỶ booking: ${why}`;
+    // Huỷ lúc đang giữ chỗ = nhả chỗ, khách chưa chốt: request vẫn đang mở, hẹn theo tiếp hôm nay (sales đóng nếu khách thôi hẳn)
+    if (isHolding(now) && b.requestId) await holdRequest(t, b.requestId, todayISO(), user.id);
+    const text = `${user.name} HUỶ booking${isHolding(now) ? " giữ chỗ" : ""}: ${why}`;
     await notifyOps(t, b, user, `${text}${plan.ask.length ? ` · ${plan.ask.length} dịch vụ cần huỷ với NCC` : ""}`);
     await notifySales(t, b, user, text);
     if (received > 0) await notifyFinance(t, b, user, `${text} · khách đã trả ${moneyCur(received, b.currency)}, phí huỷ ${moneyCur(v.fee, b.currency)}${refund}`);
@@ -118,6 +121,12 @@ export async function restoreBooking(id: string): Promise<FormState> {
       }
     }
     await updateRow(t, "booking", b.id, { status: "ACTIVE", cancelReason: null, cancelNote: null, cancelFee: null, cancelledAt: null, cancelledById: null, cancelUndo: null });
+    if (now.holdUntil) {
+      // Tiền khách được xác nhận trong lúc huỷ → chạy lại là booking đã chốt; không thì giữ chỗ tiếp, request theo hạn giữ
+      const [paid] = await t("SELECT 1 FROM app.fin_txn WHERE booking_id = $1 AND kind = 'CUSTOMER_IN' AND voided_at IS NULL AND NOT needs_confirm LIMIT 1", [b.id]);
+      if (paid) await closeHold(t, b.id, { userId: user.id, date: todayISO(), paid: true });
+      else if (b.requestId) await holdRequest(t, b.requestId, now.holdUntil, user.id);
+    }
     // Khách đi tiếp thì không hoàn tiền huỷ nữa
     await dropFromRequests(t, b, user, [], `Booking ${b.bookingNo} đã khôi phục`, "REFUND");
     const text = `${user.name} khôi phục booking đã huỷ${rebook ? ` — ${rebook} dịch vụ đã huỷ với NCC cần đặt lại` : ""}`;

@@ -1,3 +1,4 @@
+import { HOLD_REQUEST_LABEL, isHolding, isSale } from "../domain/booking-state";
 import type { Query } from "./sql";
 import { rowsOf } from "./index-by";
 import { fromRow, insertRow, updateRow } from "./rows";
@@ -38,10 +39,10 @@ export interface CustomerOption {
   kind: CustomerKind;
 }
 
-const liveBookings = (trips: CustomerTrip[]) => trips.filter((t) => t.b && t.b.status !== "CANCELLED").map((t) => t.b!);
+const soldBookings = (trips: CustomerTrip[]) => trips.filter((t) => t.b && isSale(t.b)).map((t) => t.b!);
 
 export function customerOption(c: Customer, d: Trips): CustomerOption {
-  const trips = tripsOfCustomer(d, c.id), booked = liveBookings(trips);
+  const trips = tripsOfCustomer(d, c.id), booked = soldBookings(trips);
   return {
     id: c.id,
     name: c.name,
@@ -57,7 +58,7 @@ export function customerOption(c: Customer, d: Trips): CustomerOption {
 /** Số chuyến khác của khách, ngoài chuyến đang xem */
 export function otherTripsOf(d: Trips, customerId: string | undefined, requestId: string | undefined): { requests: number; bookings: number } {
   const trips = customerId ? tripsOfCustomer(d, customerId).filter((t) => t.r.id !== requestId) : [];
-  return { requests: trips.length, bookings: liveBookings(trips).length };
+  return { requests: trips.length, bookings: soldBookings(trips).length };
 }
 
 /** Câu báo SĐT / email không ghi được vào hồ sơ vì đã thuộc khách khác, kèm link hồ sơ kia khi người dùng mở được */
@@ -73,7 +74,7 @@ export function visibleCustomerIds(user: User, d: Trips): Set<string> | undefine
 }
 
 /** Chuyến còn chạy: request chưa đóng, hoặc booking chưa huỷ và chưa về */
-const isOpenTrip = ({ r, b }: CustomerTrip, today: string): boolean => (b ? b.status !== "CANCELLED" && b.endDate >= today : r.status !== "LOST" && r.status !== "WON");
+const isOpenTrip = ({ r, b }: CustomerTrip, today: string): boolean => (b && b.status !== "CANCELLED" ? b.endDate >= today : r.status !== "LOST" && r.status !== "WON");
 const tripSalesId = ({ r, b }: CustomerTrip): string | undefined => b?.salesId ?? r.salesId;
 /** Sales đang theo khách này ở các chuyến còn chạy */
 export const openTripSales = (d: Trips & { users: User[] }, customerId: string, today: string) =>
@@ -118,7 +119,7 @@ export function matchCustomer(user: User, d: Trips & { customers: Customer[]; us
       requestId: t.r.id,
       open,
       label: t.b
-        ? `${t.b.status === "CANCELLED" ? "Booking đã huỷ" : t.b.endDate < today ? "Đã đi" : "Đã chốt booking"} · đến ${fmtDate(t.b.startDate)}`
+        ? `${t.b.status === "CANCELLED" ? "Booking đã huỷ" : isHolding(t.b) ? HOLD_REQUEST_LABEL : t.b.endDate < today ? "Đã đi" : "Đã chốt booking"} · đến ${fmtDate(t.b.startDate)}`
         : `${REQUEST_STATUS_LABEL[t.r.status]} · nhận ${fmtDate(t.r.receivedAt)}`,
       sales: d.users.find((u) => u.id === tripSalesId(t))?.name,
       mine: tripSalesId(t) === user.id,

@@ -87,7 +87,7 @@ export async function closeRequests(ids: string[], v: { lostCode: LostCode; lost
   if (bad) return { error: Object.values(bad)[0] };
   return work(user, ids, async (q, r, log) => {
     const cur = await lockRequest(q, r.id);
-    if (!cur || cur.bookingId || cur.state.status === "WON" || cur.state.status === "LOST") return false;
+    if (!cur || (cur.booking && cur.booking !== "CANCELLED") || cur.state.status === "WON" || cur.state.status === "LOST") return false;
     await saveState(q, r.id, cur.state, stateAfter(cur.state, "LOST", { lostCode: code, lostReason: note }, todayISO()), "status", log);
     return true;
   });

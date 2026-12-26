@@ -8,6 +8,7 @@
  *   (tạo thừa, giá vừa giảm) không làm tăng nợ; invoice đã gửi thì tính đủ (kể cả giảm trừ, phát sinh ngoài giá bán).
  * - Tiền gán invoice nào trả đợt của invoice đó; tiền chưa gán / trả thừa bù cho đợt có hạn sớm nhất.
  */
+import { isHolding } from "./booking-state";
 import { diffDays } from "./dates";
 import { bookingRate, sellingPrice, type BookingMoney } from "./finance/price";
 import { paymentInCurrency, priceTolerance, roundInv, type CustomerInvoice, type InstallmentPart, type InvoiceCurrency } from "./invoice";
@@ -40,7 +41,7 @@ export interface CustomerAr {
   fxDiff: number;
 }
 
-type ArBooking = Pick<Booking, "id" | "status" | "startDate" | "landTourVN" | "landTourIntl" | "airfare"> & BookingMoney;
+type ArBooking = Pick<Booking, "id" | "status" | "holdUntil" | "startDate" | "landTourVN" | "landTourIntl" | "airfare"> & BookingMoney;
 
 /** VND cho 1 đơn vị tiền tệ invoice khi tính công nợ: invoice USD của booking USD dùng tỷ giá booking (giá bán và invoice luôn khớp) */
 export const vndPerUnit = (b: BookingMoney, inv: Pick<CustomerInvoice, "currency" | "fxRate">) =>
@@ -128,10 +129,12 @@ export function customerAr(b: ArBooking, invoices: CustomerInvoice[], payments: 
   loose += waiting.filter((p) => !views.some((v) => v.inv.id === p.invoiceId)).reduce((t, p) => t + credit(p), 0);
   cover(owed.filter((x) => !paidSoon.has(x.id)), loose);
 
+  // Đang giữ chỗ: khách chưa chốt nên chưa nợ ai, đợt cọc qua ngày không phải nợ quá hạn (hạn giữ chỗ mới là mốc phải xử lý)
+  const holding = isHolding(b);
   const out = dues.map(({ rate, ...x }): ArDue => {
     const days = diffDays(today, x.dueDate);
     const done = x.remaining <= 0.5;
-    return { ...x, owed: roundInv(x.currency, x.remaining / rate), waiting: paidSoon.has(x.id), state: done ? "PAID" : days < 0 ? "OVERDUE" : x.covered > 0 ? "PARTIAL" : days <= soonDays ? "DUE_SOON" : "UPCOMING" };
+    return { ...x, owed: roundInv(x.currency, x.remaining / rate), waiting: paidSoon.has(x.id), state: done ? "PAID" : days < 0 && !holding ? "OVERDUE" : x.covered > 0 ? "PARTIAL" : days <= soonDays ? "DUE_SOON" : "UPCOMING" };
   });
   const late = out.filter((x) => x.state === "OVERDUE" && !x.waiting);
   const sum = (xs: ArDue[]) => Math.round(xs.reduce((t, x) => t + x.remaining, 0));

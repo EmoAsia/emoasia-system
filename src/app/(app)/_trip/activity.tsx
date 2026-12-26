@@ -71,7 +71,7 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, place }: {
       if (r.quoteSentAt) evs.push({ at: day(r.quoteSentAt), kind: "followup", title: "Gửi báo giá cho khách" });
       fus.forEach((f, i) => evs.push({ at: day(f.date), kind: "followup", who: f.byId, title: <>Follow-up lần {i + 1}{f.noReply && " · không trả lời"}</>, body: f.feedback, human: !!f.feedback }));
     }
-    if (bk && closedMark) evs.push({ at: closedMark, kind: "system", title: <>Chốt thành booking <Link href={bookingUrl(bk)} className="font-medium text-primary hover:underline">{bk.bookingNo}</Link> — nhật ký tiếp theo ở booking</> });
+    if (bk && closedMark) evs.push({ at: closedMark, kind: "system", title: <>{bk.holdUntil ? "Giữ chỗ bằng booking" : "Chốt thành booking"} <Link href={bookingUrl(bk)} className="font-medium text-primary hover:underline">{bk.bookingNo}</Link> — nhật ký tiếp theo ở booking</> });
   }
   docs.forEach((x) => evs.push({ at: day(x.createdAt), kind: "system", title: <>Thêm {DOCUMENT_KIND_LABEL[x.kind]} {x.label}</> }));
   payments.forEach((p) =>
@@ -249,7 +249,7 @@ function auditText(a: AuditEntry, { currency: bookingCurrency, showPrice, users 
     }
     case "request.reschedule": {
       const d = (x: unknown) => { const v = (x as { nextFollowUpAt?: string } | undefined)?.nextFollowUpAt; return v ? fmtDate(v) : "chưa hẹn"; };
-      return <>Dời hẹn follow-up: {d(dt.before)} → <b>{d(dt.after)}</b>{dt.auto ? " (tự động)" : ""}</>;
+      return <>Dời hẹn follow-up: {d(dt.before)} → <b>{d(dt.after)}</b>{dt.via === "hold" ? " (theo hạn giữ chỗ)" : dt.auto ? " (tự động)" : ""}</>;
     }
     case "request.undo": return <>Hoàn tác: {dt.from === dt.to ? "về như trước" : <>{statusName(dt.from)} → <b>{statusName(dt.to)}</b></>}</>;
     case "request.change_customer": return <>Đổi khách: {String((dt.from as { name?: string } | undefined)?.name ?? "chưa có")} → <b>{String((dt.to as { name?: string } | undefined)?.name ?? "")}</b></>;
@@ -274,11 +274,13 @@ function auditText(a: AuditEntry, { currency: bookingCurrency, showPrice, users 
     case "request.quote.unshare": return <>Tắt link chương trình RV{String(dt.revision)}</>;
     case "request.quote.confirmed": return <>Khách <b>{String(dt.name ?? "")}</b> xác nhận chương trình RV{String(dt.revision)}{dt.note ? <>: “{String(dt.note)}”</> : null}</>;
     case "request.quote.viewed": return <>Khách mở chương trình <b>RV{String(dt.revision)}</b> lần đầu</>;
-    case "booking.create": return <>Chốt booking <b>{String(dt.code ?? "")}</b>{dt.fromQuote ? <> từ báo giá RV{String(dt.fromQuote)}{dt.manual ? " (giá tay)" : " (tự tạo dòng Phiếu điều tour)"}</> : null}</>;
+    case "booking.create": return <>{dt.holdUntil ? <>Tạo booking giữ chỗ tới <b>{fmtDate(String(dt.holdUntil))}</b></> : "Chốt booking"} <b>{String(dt.code ?? "")}</b>{dt.fromQuote ? <> từ báo giá RV{String(dt.fromQuote)}{dt.manual ? " (giá tay)" : " (tự tạo dòng Phiếu điều tour)"}</> : null}</>;
     case "booking.cancel":
     case "booking.cancel_update":
       return <><b>{a.action === "cancel" ? "Huỷ booking" : "Sửa thông tin huỷ"}</b>: {CANCEL_REASON_LABEL[dt.reason as CancelReason] ?? ""}{dt.note ? ` — ${String(dt.note)}` : ""} · phí huỷ {moneyCur(Number(dt.fee) || 0, dt.currency as "VND" | "USD")}</>;
     case "booking.restore": return <><b>Khôi phục booking</b>{Number(dt.rebook) > 0 && <> · {String(dt.rebook)} dịch vụ phải đặt lại</>}</>;
+    case "booking.hold_close": return <><b>Chốt booking</b> đang giữ chỗ{dt.paid ? " (khách đã trả tiền)" : ""} · ngày chốt {fmtDate(String(dt.closedAt))}</>;
+    case "booking.hold_extend": return <>Đổi hạn giữ chỗ: {fmtDate(String(dt.from))} → <b>{fmtDate(String(dt.to))}</b></>;
     case "booking.update": return diffText("Sửa booking", dt, users, showPrice);
     case "booking.price.from_quote":
     case "booking.price.keep": {

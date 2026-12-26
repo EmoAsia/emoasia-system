@@ -113,7 +113,7 @@ export default async function HomePage() {
         const maybe = new Set(pr.lines.filter((l) => l.opsServiceId && refused.has(l.requestId)).map((l) => l.opsServiceId!));
         const rejectedOf = (xs: typeof d.services) => xs.filter((s) => maybe.has(s.id) && s.status !== "CANCELLED" && serviceAmount(s) - (covered.get(s.id) ?? 0) > 0.5 && serviceRequestState(s.id, pr.requests, pr.lines)?.status === "REJECTED").map((s) => s.supplierName ?? s.description);
         const supById = new Map(d.suppliers.map((x) => [x.id, x]));
-        const tasks = opsTasks(scope.map(({ booking }) => { const services = rowsOf(d.services, "bookingId", booking.id); return { booking, services, deadlines: supplierDeadlines(services, covered, booking, (id) => supById.get(id)), rejected: maybe.size ? rejectedOf(services) : [], guides: unsettled.get(booking.id) }; }), today);
+        const tasks = opsTasks(scope.map(({ booking, finance }) => { const services = rowsOf(d.services, "bookingId", booking.id); return { booking, services, deadlines: supplierDeadlines(services, covered, booking, (id) => supById.get(id)), rejected: maybe.size ? rejectedOf(services) : [], guides: unsettled.get(booking.id), awaiting: finance.awaiting > 0 }; }), today);
         const near = scope.map((v) => v.booking).filter((b) => b.opsStatus !== "NOT_SENT");
         const transfers = [today, addDays(today, 1)].flatMap((day) => {
           const there = near.filter((b) => b.startDate === day || b.endDate === day);
@@ -313,10 +313,11 @@ function SalesCallList({ tasks, today, moreHref }: { tasks: Task[]; today: strin
           const [who, ...code] = t.title.split(" · ");
           const late = t.due ? diffDays(t.due, today) : 0;
           const tone = t.kind === "confirmed" || late > 0 ? "red" : "amber";
-          const when = t.kind === "confirmed" ? "xác nhận" : t.kind === "new_lead" ? "nhận" : "hẹn";
+          const when = t.kind === "confirmed" ? "xác nhận" : t.kind === "new_lead" ? "nhận" : t.kind === "follow_up" ? "hẹn" : "hạn";
+          const isDue = t.kind !== "confirmed" && t.kind !== "new_lead";
           return (
             <TaskRow key={t.key} href={t.href} kind={TASK_KIND_LABEL[t.kind]} kindTone={tone} who={who} sub={code.join(" · ") || undefined} detail={t.detail} dueTone={tone}
-              due={t.due ? `${t.kind === "payment" ? "hạn" : when} ${fmtDate(t.due).slice(0, 5)} · ${late > 0 ? `${t.kind === "follow_up" || t.kind === "payment" ? "quá " : ""}${late} ngày${t.kind === "follow_up" || t.kind === "payment" ? "" : " trước"}` : late === 0 ? "hôm nay" : `còn ${-late} ngày`}` : t.kind === "follow_up" ? "chưa hẹn" : undefined}
+              due={t.due ? `${when} ${fmtDate(t.due).slice(0, 5)} · ${late > 0 ? (isDue ? `quá ${late} ngày` : `${late} ngày trước`) : late === 0 ? "hôm nay" : `còn ${-late} ngày`}` : t.kind === "follow_up" ? "chưa hẹn" : undefined}
               action={t.requestId ? <FollowedUpButton requestId={t.requestId} name={who} first={t.kind === "new_lead"} /> : null} />
           );
         })}
@@ -333,7 +334,7 @@ function OpsTaskList({ tasks }: { tasks: OpsTask[] }) {
   const row = (t: OpsTask) => {
     const follow = t.kind === "UNSENT" || t.kind === "NO_REPLY";
     const tone = t.kind === "COMPLETE" || t.kind === "TODO" || t.kind === "GUIDE" ? "gray" : follow ? "amber" : t.left <= 0 ? "red" : t.left <= 3 ? "amber" : "gray";
-    const when = t.kind === "HOLD" || t.kind === "DEPOSIT" || follow ? "hạn" : t.kind === "NIGHT" ? "đêm" : t.cancelled && t.kind !== "GUIDE" ? "huỷ" : t.kind === "COMPLETE" || t.kind === "GUIDE" ? "về" : "đi";
+    const when = t.kind === "RELEASE" || t.kind === "HOLD" || t.kind === "DEPOSIT" || follow ? "hạn" : t.kind === "NIGHT" ? "đêm" : t.cancelled && t.kind !== "GUIDE" ? "huỷ" : t.kind === "COMPLETE" || t.kind === "GUIDE" ? "về" : "đi";
     return (
       <TaskRow
         key={`${t.bookingId}-${t.kind}`} href={t.href ?? `/bookings/${t.bookingId}/ops`}

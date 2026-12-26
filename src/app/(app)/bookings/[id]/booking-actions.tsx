@@ -6,7 +6,7 @@ import { NationalitySelect } from "@/components/nationality-select";
 import { BookingDatesFields } from "@/components/travel-dates-fields";
 import { TourCodeField, useTourCode, type CodeSales } from "@/components/tour-code-field";
 import { saleLock } from "@/lib/domain/booking-state";
-import { diffDays } from "@/lib/domain/dates";
+import { diffDays, fmtDate } from "@/lib/domain/dates";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -289,7 +289,11 @@ function EditBookingCore({ b, e, owner, codeLocked, priceLocked, lockHint, dateL
       <Field label="Phone / WhatsApp" htmlFor="phone"><Input id="phone" name="phone" defaultValue={b.phone} /></Field>
       <Field label="Email" htmlFor="email"><Input id="email" name="email" defaultValue={b.email} /></Field>
       <BookingDatesFields start={start} setStart={setStart} end={end} setEnd={setEnd} errors={e} readOnly={dateLocked} />
-      <Field label="Ngày chốt" htmlFor="closedAt" error={e.closedAt} hint={lockHint}><Input id="closedAt" name="closedAt" type="date" defaultValue={b.closedAt} readOnly={priceLocked} /></Field>
+      {b.holdUntil ? (
+        <Field label="Giữ chỗ tới ngày" htmlFor="closedAt" info="Đổi hạn ở menu ⋯ › Gia hạn giữ chỗ"><Input value={fmtDate(b.holdUntil)} readOnly aria-label="Giữ chỗ tới ngày" /><input type="hidden" id="closedAt" name="closedAt" value={b.closedAt} /></Field>
+      ) : (
+        <Field label="Ngày chốt" htmlFor="closedAt" error={e.closedAt} hint={lockHint}><Input id="closedAt" name="closedAt" type="date" defaultValue={b.closedAt} readOnly={priceLocked} /></Field>
+      )}
       <GuestFields guests={guests} errors={e} readOnly={dateLocked} />
       {codeLocked || sent ? (
         <Field label="Code tour *" htmlFor="code" error={e.code} hint={sent ? "Đã gửi điều hành — đổi code ở Phiếu điều tour (báo sales / NCC)" : "Đã khoá"} className="sm:col-span-2">

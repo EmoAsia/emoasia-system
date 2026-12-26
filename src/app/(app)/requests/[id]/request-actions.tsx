@@ -1,5 +1,6 @@
 "use client";
 
+import { ClosedAtField } from "@/components/closed-at-field";
 import { cn } from "@/lib/utils";
 import { MoneyInput } from "@/components/money-input";
 import { TourPackageField, type TourOption } from "../tour-package-field";
@@ -348,9 +349,7 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
           </Field>
           <Field label="Quốc tịch" htmlFor="nationality" error={e.nationality}><NationalitySelect id="nationality" defaultValue={r.nationality} /></Field>
           <BookingDatesFields required start={start} setStart={setStart} end={end} setEnd={setEnd} errors={e} />
-          <Field label="Ngày chốt *" htmlFor="closedAt" error={e.closedAt} info="Dùng để tính doanh thu KPI">
-            <Input id="closedAt" name="closedAt" type="date" defaultValue={today} />
-          </Field>
+          <ClosedAtField today={today} start={start} errors={e} />
           <GuestFields guests={guests} errors={e} />
           {q && paxNow > 0 && (match ? (
             !matchApplied && (

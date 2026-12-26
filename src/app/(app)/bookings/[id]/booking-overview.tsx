@@ -1,3 +1,4 @@
+import { holdText } from "@/lib/domain/booking-state";
 import { Contact } from "@/components/contact";
 import Link from "next/link";
 import { ArrowRight, Banknote, Calculator, FileText, Folder, Map as MapIcon, Receipt } from "lucide-react";
@@ -100,7 +101,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
                   label={b.opsStatus === "COMPLETED" ? "Lợi nhuận" : "Lợi nhuận tạm tính"}
                   value={<>{money(f.profit)} <span className="text-sm font-normal text-muted-foreground">{pct(f.marginPct)}</span></>}
                   cls={f.marginFlag === "LOW" ? "text-rose-700" : undefined}
-                  hint={`HH T${fmtMonth(c.month)}: ${money(c.main.amount + (c.support?.amount ?? 0))} · ${c.state === "FINAL" ? "đã chốt" : "tạm tính"}`}
+                  hint={c.state === "NONE" ? undefined : `HH T${fmtMonth(c.month)}: ${money(c.main.amount + (c.support?.amount ?? 0))} · ${c.state === "FINAL" ? "đã chốt" : "tạm tính"}`}
                 />
               ) : (
                 <Num label="Chi phí" value={money(f.cost)} />
@@ -172,7 +173,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
               ...(b.dietary ? [["Ăn uống", b.dietary] as Row] : []),
               ...(b.otherNotes ? [["Lưu ý", <span key="n" className="text-amber-700">{b.otherNotes}</span>] as Row] : []),
               ...(b.note && b.note.length > 60 ? [["Ghi chú", b.note] as Row] : []),
-              ["Ngày chốt", fmtDate(b.closedAt)],
+              ["Ngày chốt", b.holdUntil ? `Chưa chốt · ${holdText(b.holdUntil, today).toLowerCase()}` : fmtDate(b.closedAt)],
             ]} />
           </Section>
         </div>

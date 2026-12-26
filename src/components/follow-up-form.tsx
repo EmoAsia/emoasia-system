@@ -43,11 +43,13 @@ export interface FollowUpFormProps {
   contact?: { phone?: string; email?: string; name: string };
   /** Link request (hồ sơ lead) — "Khách đồng ý" mở dialog Tạo booking ở đó */
   leadHref: string;
+  /** Request đã có booking giữ chỗ (hoặc đã nhả): "Khách đồng ý" mở booking để Chốt / Khôi phục, không tạo booking nữa */
+  booking?: { href: string; holding: boolean };
   onDone?: () => void;
 }
 
 /** Ghi follow-up: kết quả · kênh · phản hồi (mẫu nhanh, không bắt buộc) · hẹn lần sau (gợi ý theo ngày đến) */
-export function FollowUpForm({ requestId, today, quoted, streak = 0, travelStart, travelDateText, contact, leadHref, onDone }: FollowUpFormProps) {
+export function FollowUpForm({ requestId, today, quoted, streak = 0, travelStart, travelDateText, contact, leadHref, booking, onDone }: FollowUpFormProps) {
   const router = useRouter();
   const [state, formAction, pending] = useActionState(guard(addFollowUp.bind(null, requestId)), {});
   const [outcome, setOutcome] = useState<Outcome>("CONTINUE");
@@ -71,7 +73,7 @@ export function FollowUpForm({ requestId, today, quoted, streak = 0, travelStart
     if (!state.ok) return;
     toast.success(outcome === "LOST" ? "Đã đóng request" : "Đã ghi follow-up");
     onDone?.();
-    if (outcome === "WON") router.push(`${leadHref}?chot=1`);
+    if (outcome === "WON") router.push(booking?.href ?? `${leadHref}?chot=1`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
 
@@ -90,7 +92,7 @@ export function FollowUpForm({ requestId, today, quoted, streak = 0, travelStart
 
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Kết quả">
         <span className="mr-1 text-xs text-muted-foreground">Kết quả</span>
-        {OUTCOMES.map((o) => (
+        {OUTCOMES.filter((o) => !booking?.holding || o.value !== "LOST").map((o) => (
           <Chip key={o.value} on={outcome === o.value} onClick={() => setOutcome(o.value)} tone={o.value === "WON" ? "good" : o.value === "LOST" ? "bad" : undefined}>
             {o.label}
           </Chip>
@@ -101,7 +103,7 @@ export function FollowUpForm({ requestId, today, quoted, streak = 0, travelStart
         <Alert className="border-amber-300 text-amber-800 dark:text-amber-300">
           <AlertDescription className="flex flex-wrap items-center gap-2">
             {hint}
-            <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => { setOutcome("LOST"); lost.onCode("NO_REPLY"); }}>Không chốt</Button>
+            {!booking?.holding && <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => { setOutcome("LOST"); lost.onCode("NO_REPLY"); }}>Không chốt</Button>}
           </AlertDescription>
         </Alert>
       )}
@@ -157,7 +159,7 @@ export function FollowUpForm({ requestId, today, quoted, streak = 0, travelStart
           </button>
         )}
         <Button type="submit" disabled={pending} variant={outcome === "LOST" ? "destructive" : "default"}>
-          {pending ? "Đang lưu…" : outcome === "WON" ? "Ghi & tạo booking" : outcome === "LOST" ? "Đóng request" : "Ghi follow-up"}
+          {pending ? "Đang lưu…" : outcome === "WON" ? (booking ? "Ghi & mở booking" : "Ghi & tạo booking") : outcome === "LOST" ? "Đóng request" : "Ghi follow-up"}
         </Button>
       </div>
       {state.error && (

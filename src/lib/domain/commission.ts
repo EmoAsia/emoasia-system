@@ -1,3 +1,4 @@
+import { isSale } from "./booking-state";
 import { monthOf } from "./dates";
 import { bookingToVnd, type BookingFinance } from "./finance";
 import type { Booking, ID, KpiTier, User } from "./types";
@@ -17,6 +18,7 @@ export interface BookingCommission {
  * Hoa hồng tính theo LN hiện tại (chi phí đang có trong Phiếu điều tour — D11).
  * - Sales chính: LN × (cặp-chính nếu có sales hỗ trợ, ngược lại solo)
  * - Sales hỗ trợ: LN × cặp-phụ của người hỗ trợ
+ * - Booking huỷ / đang giữ chỗ: chưa có hoa hồng
  * - FINAL khi tour đã kết thúc VÀ tour đã được chốt; dùng snapshot nếu đã chốt.
  */
 export function bookingCommission(
@@ -28,7 +30,7 @@ export function bookingCommission(
   const main = users.get(b.salesId);
   const support = b.supportSalesId ? users.get(b.supportSalesId) : undefined;
 
-  if (b.status === "CANCELLED") {
+  if (!isSale(b)) {
     return { month, state: "NONE", profit: 0, main: { userId: b.salesId, rate: 0, amount: 0 } };
   }
 
@@ -56,8 +58,8 @@ export function bookingCommission(
   };
 }
 
-/** Doanh thu KPI của 1 booking (VND): giá bán land tour (VN + quốc tế), KHÔNG tính vé máy bay; đã huỷ = 0 */
-const kpiAmount = (b: Booking): number => (b.status === "CANCELLED" ? 0 : bookingToVnd(b, (b.landTourVN || 0) + (b.landTourIntl || 0)));
+/** Doanh thu KPI của 1 booking (VND): giá bán land tour (VN + quốc tế), KHÔNG tính vé máy bay; đã huỷ / đang giữ chỗ = 0 */
+const kpiAmount = (b: Booking): number => (isSale(b) ? bookingToVnd(b, (b.landTourVN || 0) + (b.landTourIntl || 0)) : 0);
 
 /** Doanh thu KPI tháng: các booking CHỐT trong tháng (D5), theo sales chính */
 export const kpiRevenue = (bookings: Booking[], salesId: ID, month: string): number =>

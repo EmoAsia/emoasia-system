@@ -1,3 +1,4 @@
+import { isHolding, isSale } from "./booking-state";
 import { diffDays } from "./dates";
 import { isJunk } from "./lost";
 import { winRate } from "./overview";
@@ -12,6 +13,7 @@ import { isWon } from "./request-list";
 interface BookingLike {
   id: string;
   status: string;
+  holdUntil?: string;
   salesId: string;
   opsOwnerId?: string;
   opsStatus?: string;
@@ -32,6 +34,7 @@ interface RequestLike {
   bookingCancelled?: boolean;
 }
 
+/** Tour đang chạy với điều hành: gồm cả booking giữ chỗ (đang giữ phòng / tàu thật) */
 const live = (v: DashView) => v.booking.status !== "CANCELLED";
 
 export interface SalesFigures {
@@ -49,7 +52,7 @@ export interface SalesFigures {
 /** Số tháng của một nhóm booking + request (một sales, hoặc cả công ty khi không lọc) */
 export function salesFigures(views: DashView[], requests: RequestLike[], month: string): SalesFigures {
   const prev = shiftMonth(month, -1);
-  const act = views.filter(live);
+  const act = views.filter((v) => isSale(v.booking));
   const closed = act.filter((v) => v.booking.closedAt.startsWith(month));
   const recv = requests.filter((r) => r.receivedAt.startsWith(month));
   const won = recv.filter(isWon).length;
@@ -108,12 +111,12 @@ export function opsFigures(views: DashView[], today: string, days = 14): OpsFigu
     departingPending: dep.reduce((t, v) => t + v.finance.pendingServices, 0),
     running: act.filter((v) => v.booking.startDate <= today && v.booking.endDate > today).length,
     cutoffLate: act.filter((v) => !!v.booking.cutOffDate && v.booking.cutOffDate < today && v.booking.endDate > today && v.finance.pendingServices > 0).length,
-    toComplete: act.filter((v) => v.booking.endDate <= today && v.booking.opsStatus !== "COMPLETED").length,
+    toComplete: act.filter((v) => v.booking.endDate <= today && v.booking.opsStatus !== "COMPLETED" && !isHolding(v.booking)).length,
   };
 }
 
 /** Khách nợ quá hạn: số booking + số tiền */
 export function overdueDues(views: DashView[]): { count: number; amount: number } {
-  const late = views.filter((v) => live(v) && v.finance.overdue > 0);
+  const late = views.filter((v) => isSale(v.booking) && v.finance.overdue > 0);
   return { count: late.length, amount: late.reduce((t, v) => t + v.finance.overdue, 0) };
 }

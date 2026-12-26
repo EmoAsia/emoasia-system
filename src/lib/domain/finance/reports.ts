@@ -2,6 +2,7 @@
  * Báo cáo của module Tài chính — hàm thuần (docs/ACCOUNTING-BASIC.md mục 4):
  * lãi tour, báo cáo tháng, chia tiền trả NCC gộp.
  */
+import { isSale } from "../booking-state";
 import type { BookingFinance } from "./index";
 import type { Booking, ID, ISODate } from "../types";
 import { effectOn, fundBalances, isLive, isPrepaid, plMonthOf, TXN_SIGN } from "./txn";
@@ -48,10 +49,12 @@ export interface TourProfit {
 
 /**
  * Booking có mặt trong Lãi tour / Báo cáo tháng: đã gửi điều hành, đã kết thúc (kể cả quên gửi điều hành), hoặc đã huỷ mà còn giữ tiền khách.
+ * Đang giữ chỗ: chưa bán được, không có mặt.
  * Tháng tính: tháng kết thúc tour; booking huỷ tính vào tháng huỷ (phí huỷ, phí NCC phát sinh lúc đó, không chờ tới ngày về).
  */
-export function inTourReport(b: Pick<Booking, "status" | "opsStatus" | "endDate">, f: Pick<BookingFinance, "revenue" | "cost">, today: ISODate): boolean {
+export function inTourReport(b: Pick<Booking, "status" | "opsStatus" | "endDate" | "holdUntil">, f: Pick<BookingFinance, "revenue" | "cost">, today: ISODate): boolean {
   if (b.status === "CANCELLED") return f.revenue > 0 || f.cost > 0;
+  if (!isSale(b)) return false;
   return b.opsStatus !== "NOT_SENT" || b.endDate < today;
 }
 export const tourMonth = (b: Pick<Booking, "status" | "endDate" | "cancelledAt">): string => monthOf((b.status === "CANCELLED" && b.cancelledAt) || b.endDate);

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { closeHold } from "@/lib/data/booking-hold";
 import { recordTxn } from "@/lib/data/fin-txn";
 import { fundError } from "@/lib/data/funds";
 import { PayError, txOrError } from "@/lib/data/pay-guard";
@@ -88,6 +89,7 @@ export async function confirmCustomerPayments(input: ConfirmItem[]): Promise<{ e
         amount: Math.round(value * (fx ?? 1)), ...(usd ? { originalAmount: value, fxRate: fx } : !t.fxRate && fund?.currency === "USD" ? { fxRate: d.settings.usdRate } : {}),
         date, accountId: accountId ?? null, needsConfirm: false, confirmedAt: new Date(), confirmedById: user.id, flagNote: null, flaggedAt: null, flaggedById: null, updatedAt: new Date(),
       });
+      if (b && t.kind === "CUSTOMER_IN") await closeHold(q, b.id, { userId: user.id, date, paid: true });
       const cur = usd ? "USD" as const : "VND" as const;
       const text = (n: number) => txnMoney({ currency: cur, amount: n, originalAmount: usd ? n : undefined });
       if (fee) {

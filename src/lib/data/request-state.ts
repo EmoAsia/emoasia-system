@@ -26,19 +26,23 @@ const sameState = (a: RequestState, b: RequestState) => KEYS.every((k) => (a[k] 
 export interface LockedRequest {
   state: RequestState;
   bookingId: string | null;
+  /** Booking của request: đang giữ chỗ · đã chốt · đã huỷ */
+  booking: "HOLD" | "SALE" | "CANCELLED" | null;
   travelStart: ISODate | null;
   travelDateText: string | null;
 }
 
 export async function lockRequest(q: Query, id: ID): Promise<LockedRequest | undefined> {
   const [r] = await q<Record<string, string | null>>(
-    "SELECT status, quote_sent_at, next_follow_up_at, lost_code, lost_reason, lost_at, booking_id, travel_start, travel_date_text FROM app.request WHERE id = $1 FOR UPDATE",
+    `SELECT status, quote_sent_at, next_follow_up_at, lost_code, lost_reason, lost_at, booking_id, travel_start, travel_date_text,
+            (SELECT CASE WHEN b.status = 'CANCELLED' THEN 'CANCELLED' WHEN b.hold_until IS NOT NULL THEN 'HOLD' ELSE 'SALE' END FROM app.booking b WHERE b.id = r.booking_id) AS booking
+       FROM app.request r WHERE id = $1 FOR UPDATE`,
     [id],
   );
   if (!r) return undefined;
   return {
     state: { status: r.status, quoteSentAt: r.quote_sent_at, nextFollowUpAt: r.next_follow_up_at, lostCode: r.lost_code, lostReason: r.lost_reason, lostAt: r.lost_at } as RequestState,
-    bookingId: r.booking_id, travelStart: r.travel_start, travelDateText: r.travel_date_text,
+    bookingId: r.booking_id, booking: r.booking as LockedRequest["booking"], travelStart: r.travel_start, travelDateText: r.travel_date_text,
   };
 }
 

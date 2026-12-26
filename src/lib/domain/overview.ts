@@ -1,3 +1,4 @@
+import { isSale } from "./booking-state";
 import { isClosed, monthTours } from "./finance/reports";
 import type { BookingFinance } from "./finance";
 import { isJunk } from "./lost";
@@ -32,7 +33,7 @@ export interface MonthFigures {
 
 /** Doanh thu chốt (theo ngày chốt) và doanh thu / lãi các tour tính vào tháng — đúng số ở Lãi tour, gồm phí huỷ giữ lại */
 export function monthFigures(views: ViewLike[], month: string, today: ISODate): MonthFigures {
-  const closed = views.filter((v) => v.booking.status !== "CANCELLED" && v.booking.closedAt.startsWith(month));
+  const closed = views.filter((v) => isSale(v.booking) && v.booking.closedAt.startsWith(month));
   const tours = monthTours(views, month, today);
   return {
     closedCount: closed.length,

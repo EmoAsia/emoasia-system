@@ -11,6 +11,7 @@ import { quotesEnabled } from "@/lib/features";
 import { copyQuoteTo, opsServicesForQuote } from "@/lib/data/quote-copy";
 import { quoteForTrip } from "@/lib/data/quote-source";
 import { insertServicesWithForm } from "@/lib/data/booking-form";
+import { holdRequest } from "@/lib/data/booking-hold";
 import { citiesData } from "@/lib/data/cities";
 import { audit, db, dbWithCatalog, getBooking, getRequest, getUser, impersonatorTag, withQuotes } from "@/lib/data/repo";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
@@ -18,7 +19,7 @@ import { sql, type Query } from "@/lib/data/sql";
 import { writeNewRequest } from "@/lib/data/trip-writes";
 import { deleteFollowUpEntry, lockRequest, newBatch, saveState, writeFollowUp } from "@/lib/data/request-state";
 import { notifyBookingSales, notifyOps, notifyRequestAssigned, notifySales, notifySharedCustomer } from "@/lib/data/trip-notify";
-import { closedAtError, defaultCutOff } from "@/lib/domain/booking-state";
+import { closedAtError, defaultCutOff, holdError, isHolding } from "@/lib/domain/booking-state";
 import { buildTourCode, codeEq, salesTag } from "@/lib/domain/code";
 import { customerPatch, searchCustomers, tripProfilePatch, withoutContactConflicts } from "@/lib/domain/customer";
 import {
@@ -162,7 +163,7 @@ export async function updateRequest(id: string, _: FormState, form: FormData): P
 
   let salesId = r.salesId;
   if (can(user, "request.assign") && changed("salesId") && v.salesId !== r.salesId) {
-    if (r.bookingId) return { fieldErrors: { salesId: "Request đã chốt booking — đổi sales ở booking" } };
+    if (r.bookingId) return { fieldErrors: { salesId: "Request đã có booking — đổi sales ở booking" } };
     if (was && (was.salesId ?? null) !== (r.salesId ?? null)) return { fieldErrors: { salesId: "Request vừa được chia lại — tải lại trang rồi chọn lại" } };
     if (v.salesId && v.salesId !== user.id) {
       const to = await getUser(v.salesId);
@@ -236,7 +237,7 @@ export async function assignRequestSales(id: string, salesId: string | null): Pr
   const user = await requireUser();
   const r = await getRequest(id);
   if (!r || !canEditRequest(user, r) || !can(user, "request.assign")) return { error: "Bạn không có quyền chia sales" };
-  if (r.bookingId) return { error: "Request đã chốt booking — đổi sales ở booking" };
+  if (r.bookingId) return { error: "Request đã có booking — đổi sales ở booking" };
   if ((salesId ?? null) === (r.salesId ?? null)) return { ok: true };
   const sales = salesId ? await getUser(salesId) : undefined;
   if (salesId && (!sales?.active || (sales.id !== user.id && !isSalesTeam(sales)))) return { error: "Người này không thuộc team Sales" };
@@ -273,7 +274,11 @@ export async function setRequestStatus(id: string, _: FormState, form: FormData)
     const cur = await lockRequest(q, id);
     if (!cur) return "Không tìm thấy request";
     // Đã có booking: trạng thái đi theo booking (giao diện cũng ẩn nút) — đổi ở đây thì booking đang chạy mà request lại Không chốt / đang mở
-    if (cur.bookingId && status !== "WON") return "Request đã chốt booking — không đổi trạng thái ở request";
+    // Booking giữ chỗ: request vẫn đang theo, chỉ Chốt / Huỷ là ở booking. Đã huỷ lúc đang giữ thì theo tiếp hoặc đóng như thường
+    const kept = cur.state.status === "WON";
+    if (cur.booking && kept && status !== "WON") return "Request đã chốt booking — không đổi trạng thái ở request";
+    if (cur.booking === "HOLD" && (status === "WON" || status === "LOST")) return "Booking đang giữ chỗ — bấm Chốt hoặc Huỷ ở booking";
+    if (cur.booking === "CANCELLED" && !kept && status === "WON") return "Booking đã huỷ — khôi phục ở booking";
     // Để nguyên ngày đang quá hạn thì được, chọn ngày mới phải từ hôm nay
     if (v.nextFollowUpAt && v.nextFollowUpAt < todayISO() && v.nextFollowUpAt !== cur.state.nextFollowUpAt) return PAST_DATE;
     // Cùng trạng thái = chỉ dời hẹn (nhật ký không ghi "Mới → Mới")
@@ -312,6 +317,7 @@ export async function addFollowUp(requestId: string, _: FormState, form: FormDat
   if (lost) return { fieldErrors: { ...lost, ...(lost.lostReason ? { feedback: lost.lostReason } : {}) } };
   const today = todayISO();
   if (v.nextFollowUpAt && v.nextFollowUpAt < today && outcome === "CONTINUE") return { fieldErrors: { nextFollowUpAt: PAST_DATE } };
+  if (outcome === "LOST" && r.bookingId && isHolding((await getBooking(r.bookingId))!)) return { error: "Booking đang giữ chỗ — huỷ booking trước rồi đóng request" };
   const batch = newBatch(), tag = await impersonatorTag();
   const done = await (await sql()).tx(async (q) => {
     const fu = await writeFollowUp(q, user, r.id, { ...v, nextFollowUpAt: outcome === "WON" ? today : v.nextFollowUpAt }, today, { batch, detail: tag });
@@ -402,8 +408,12 @@ const ConvertSchema = z
     nationality: nationalityField,
     /** Chốt từ báo giá (D4): giá lấy từ báo giá, tự sinh dòng Phiếu điều tour */
     quoteId: opt,
+    /** Giữ chỗ tới ngày: chưa phải booking chốt (db/0187); trống = chốt luôn */
+    holdUntil: optDate,
   })
   .superRefine((v, ctx) => {
+    const hold = v.holdUntil && holdError(v.holdUntil, todayISO(), v.startDate);
+    if (hold) ctx.addIssue({ code: "custom", path: ["holdUntil"], message: hold });
     for (const [path, message] of Object.entries(tripDatesError(v, todayISO()) ?? {})) ctx.addIssue({ code: "custom", path: [path], message });
   })
   // Ô giá trống đọc thành 0: không chặn thì booking ra đời "không còn phải thu", invoice tổng 0
@@ -429,6 +439,8 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
   const parsed = ConvertSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const v = parsed.data;
+  // Giữ chỗ chưa có ngày chốt: tạm ghi ngày bắt đầu giữ, chốt xong ghi lại (closeHold)
+  if (v.holdUntil) v.closedAt = todayISO();
   const badDate = closedAtError(v.closedAt, todayISO(), can(user, "booking.edit_any"));
   if (badDate) return { fieldErrors: { closedAt: badDate } };
   // Request chưa chia sales → chọn ngay lúc chốt (người không có quyền chia chỉ tự nhận)
@@ -477,14 +489,15 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
       status: "ACTIVE",
       opsStatus: "NOT_SENT",
     });
-    await updateRow(q, "request", r.id, { bookingId: id, status: "WON", lostCode: null, lostReason: null, lostAt: null, nextFollowUpAt: null, ...(r.salesId ? {} : { salesId }) });
+    await updateRow(q, "request", r.id, { bookingId: id, ...(v.holdUntil ? {} : { status: "WON", lostCode: null, lostReason: null, lostAt: null, nextFollowUpAt: null }), ...(r.salesId ? {} : { salesId }) });
+    if (v.holdUntil) await holdRequest(q, r.id, v.holdUntil, user.id);
     await notifyBookingSales(q, { id, requestId: r.id, code: v.code }, user, salesId, v.supportSalesId && v.supportSalesId !== salesId ? v.supportSalesId : undefined);
     await q("UPDATE app.document_link SET booking_id = $1 WHERE request_id = $2", [id, r.id]);
     // Hồ sơ khách chưa có quốc tịch → lấy theo booking
     const cus = r.customerId ? d.customers.find((c) => c.id === r.customerId) : undefined;
     if (cus) await updateRow(q, "customer", cus.id, customerPatch(cus, { nationality: v.nationality }, "fill"));
     // Invoice nháp INV1 từ giá booking: lịch thu (cọc + còn lại) để nhắc trên Hôm nay; sales sửa / gửi ở tab Thanh toán
-    await insertDefaultInvoice(q, { ...bookingData, id }, invoiceDefaults(settings, trip?.quote), { existingNos: d.customerInvoices.map((x) => x.invoiceNo), userId: user.id });
+    await insertDefaultInvoice(q, { ...bookingData, id }, invoiceDefaults(settings, trip?.quote), { existingNos: d.customerInvoices.map((x) => x.invoiceNo), userId: user.id, depositDue: v.holdUntil });
     if (quote && trip) {
       // Báo giá được chốt (lịch sử chào giá của request); các bản đã gửi / từng chốt khác coi như không dùng
       await updateRow(q, "quote", quote.id, { status: "ACCEPTED" });
@@ -506,7 +519,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
   });
   if (codeTaken) return { fieldErrors: { code: "Code đã được dùng cho booking khác" } };
   if (!bookingId) return { error: "Request đã có booking" };
-  await audit(user.id, "booking", bookingId, "create", { code: v.code, fromRequest: r.id, fromQuote: quote?.revision, manual: quote?.pricingMode === "MANUAL" || undefined });
+  await audit(user.id, "booking", bookingId, "create", { code: v.code, fromRequest: r.id, fromQuote: quote?.revision, holdUntil: v.holdUntil, manual: quote?.pricingMode === "MANUAL" || undefined });
   touch(requestId);
   redirect(`/bookings/${bookingId}?created=1`);
 }
@@ -518,7 +531,7 @@ export async function lookupCustomer(phone: string, email: string): Promise<Cust
   return matchCustomer(user, await db(), { phone, email }, todayISO()) ?? null;
 }
 
-/** Nối request với booking (cả 2 đang chưa nối): request → WON, tài liệu của request chuyển sang booking */
+/** Nối request với booking (cả 2 đang chưa nối): request → WON (booking giữ chỗ: vẫn đang theo), tài liệu của request chuyển sang booking */
 export async function linkRequestBooking(requestId: string, bookingId: string): Promise<{ error?: string; ok?: boolean }> {
   const user = await requireUser();
   if (!canLinkTrips(user)) return { error: "Bạn không có quyền" };
@@ -534,7 +547,9 @@ export async function linkRequestBooking(requestId: string, bookingId: string): 
     if (!free) return false;
     await updateRow(q, "booking", b.id, { requestId: r.id });
     // Request chưa chia sales → tính cho sales chính của booking (tỷ lệ chốt theo sales)
-    await updateRow(q, "request", r.id, { bookingId: b.id, status: "WON", lostCode: null, lostReason: null, lostAt: null, nextFollowUpAt: null, ...(r.salesId ? {} : { salesId: b.salesId }) });
+    const hold = isHolding(b) ? b.holdUntil : undefined;
+    await updateRow(q, "request", r.id, { bookingId: b.id, ...(hold ? {} : { status: "WON", lostCode: null, lostReason: null, lostAt: null, nextFollowUpAt: null }), ...(r.salesId ? {} : { salesId: b.salesId }) });
+    if (hold) await holdRequest(q, r.id, hold, user.id);
     await q("UPDATE app.document_link SET booking_id = $1 WHERE request_id = $2 AND booking_id IS NULL", [b.id, r.id]);
     return true;
   });
@@ -562,6 +577,7 @@ export async function createDirectBooking(_: FormState, form: FormData): Promise
   const main = ConvertSchema.safeParse(Object.fromEntries(form));
   if (!extra.success || !main.success) return { fieldErrors: { ...(extra.success ? {} : fieldErrors(extra.error)), ...(main.success ? {} : fieldErrors(main.error)) } };
   const v = { ...main.data, ...extra.data };
+  if (v.holdUntil) v.closedAt = todayISO();
   const badDate = closedAtError(v.closedAt, todayISO(), can(user, "booking.edit_any"));
   if (badDate) return { fieldErrors: { closedAt: badDate } };
   const d = await db();

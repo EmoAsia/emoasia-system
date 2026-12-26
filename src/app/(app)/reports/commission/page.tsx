@@ -9,7 +9,7 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/componen
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { allBookingViews, db } from "@/lib/data/repo";
 import { kpiRevenue, kpiTier } from "@/lib/domain/commission";
-import { depositState } from "@/lib/domain/booking-state";
+import { depositState, isSale } from "@/lib/domain/booking-state";
 import { fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { salesRowUsers } from "@/lib/domain/overview";
 import { monthPeriodKey } from "@/lib/domain/period";
@@ -32,7 +32,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
   const month = (await searchParams).m ?? current;
   const d = await db();
   const allViews = await allBookingViews(today);
-  const live = allViews.filter((v) => v.booking.status !== "CANCELLED" && (v.commission.month === month || v.booking.closedAt.startsWith(month)));
+  const live = allViews.filter((v) => isSale(v.booking) && (v.commission.month === month || v.booking.closedAt.startsWith(month)));
   const team = all ? new Set(salesRowUsers(d.users, live.map((v) => v.booking)).map((u) => u.id)) : new Set<string>();
   const salesUsers = d.users.filter((u) => team.has(u.id) || u.id === user.id);
   const ids = new Set(salesUsers.map((u) => u.id));

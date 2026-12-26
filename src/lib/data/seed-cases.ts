@@ -460,6 +460,18 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     Object.assign(b, { cancelReason: "PLAN", cancelNote: "Khách dời sang năm sau", cancelFee: Math.round(deposit / 2), cancelledAt: T(-1), cancelledById: b.salesId });
     db.opsLogs.push({ id: id("log"), bookingId: b.id, date: T(-1), content: `${U.sales2.name} HUỶ booking: Khách đổi kế hoạch — Khách dời sang năm sau · ${services.length} dịch vụ cần huỷ với NCC`, byId: U.sales2.id });
   }
+  // C16. Giữ chỗ (db/0187): khách chưa cọc, điều hành đã giữ phòng. Một booking còn hạn, một quá hạn
+  const hold = (until: number, x: Omit<TripSpec, "status" | "opsStatus" | "children" | "margin">) => {
+    const { b, lead, services } = mkTrip({ ...x, margin: 0.2, status: "ACTIVE", opsStatus: "IN_PROGRESS", svcStatus: x.plan.map((s) => (s.nights ? "ON_HOLD" : "PENDING")) });
+    b.holdUntil = T(until);
+    db.followUps.find((f) => f.requestId === lead.id && f.date === T(x.closed))!.feedback = "Khách ưng, xin giữ phòng trước rồi mới cọc";
+    Object.assign(lead, { status: "FOLLOW_UP", nextFollowUpAt: b.holdUntil });
+    for (const s of services) if (s.status === "ON_HOLD") s.holdUntil = T(until + 1);
+    mkInvoice(b, T(x.closed), { sent: false, installments: defaultInstallments(T(x.closed), b.startDate).map((i) => (i.part === "DEPOSIT" ? { ...i, dueDate: b.holdUntil! } : i)) });
+    return b;
+  };
+  hold(2, { name: "Ms. Freya Nilsson", nationality: "Sweden", phone: "+46 70 123 45 67", email: "freya.nilsson@example.com", sales: U.sales2, ops: U.ops1, source: "Website", received: -9, closed: -2, start: 33, adults: 2, plan: NORTH_4 });
+  hold(-1, { name: "Mr. Hugo Laurent", nationality: "Belgium", phone: "+32 470 98 76 54", email: "hugo.laurent@example.com", sales: U.sales3, ops: U.ops2, source: "FB Ads", received: -14, closed: -6, start: 21, adults: 4, plan: CENTRAL_5 });
   // E. Rải các tháng trước: tour đã xong, thu đủ, trả NCC đủ, đã chốt (để báo cáo tháng / hoa hồng / KPI có số)
   const past: [User, User, string, string, string, number, number][] = [
     [U.sales2, U.ops1, "Mr. Henry Evans", "United Kingdom", "+44 7700 900654", 2, 4],

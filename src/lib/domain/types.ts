@@ -159,7 +159,10 @@ export interface Booking {
   children: number;
   /** Em bé dưới 4 tuổi: không tính vào số khách, có trong danh sách khách (guests.ts) */
   infants?: number;
+  /** Ngày chốt (tháng tính KPI); đang giữ chỗ thì là ngày bắt đầu giữ, chốt xong ghi lại */
   closedAt: ISODate;
+  /** Đang giữ chỗ tới ngày này (chưa phải booking chốt) — hỏi qua `isHolding` / `isSale` (booking-state.ts); chốt xong = trống */
+  holdUntil?: ISODate;
   startDate: ISODate;
   endDate: ISODate;
   status: BookingStatus;

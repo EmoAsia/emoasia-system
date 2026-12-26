@@ -1,3 +1,4 @@
+import { isSale } from "@/lib/domain/booking-state";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
@@ -252,7 +253,7 @@ async function SalesDashboard({ user, month, today }: { user: User; month: strin
   const f = requestFunnel(mine, month, quoted);
   const fPrev = requestFunnel(mine, prevM, quoted);
   const views = (await allBookingViews(today)).filter((v) => canSeeBooking(user, v.booking));
-  const comm = views.filter((v) => v.booking.status !== "CANCELLED" && v.commission.month === month);
+  const comm = views.filter((v) => isSale(v.booking) && v.commission.month === month);
   const commMain = comm.filter((v) => v.booking.salesId === user.id).reduce((t, v) => t + v.commission.main.amount, 0);
   const commSup = comm.filter((v) => v.booking.supportSalesId === user.id).reduce((t, v) => t + (v.commission.support?.amount ?? 0), 0);
   const allFinal = comm.length > 0 && comm.every((v) => v.commission.state === "FINAL");
@@ -331,7 +332,7 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
   const finOn = financeEnabled(d.settings);
   const prevM = shiftMonth(month, -1);
   const views = (await allBookingViews(today)).filter((v) => canSeeBooking(user, v.booking));
-  const active = views.filter((v) => v.booking.status !== "CANCELLED");
+  const active = views.filter((v) => isSale(v.booking));
   const cur = monthFigures(views, month, today);
   const last = monthFigures(views, prevM, today);
   const ending = active.filter((v) => v.commission.month === month);

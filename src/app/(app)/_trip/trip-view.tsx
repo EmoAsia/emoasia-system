@@ -25,7 +25,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Contact } from "@/components/contact";
 import { otherTripsOf } from "@/lib/data/customers";
 import { computeView, db, withQuotes } from "@/lib/data/repo";
-import { CANCEL_REASON_LABEL } from "@/lib/domain/booking-state";
+import { CANCEL_REASON_LABEL, holdLate, holdText, isHolding, isReleased } from "@/lib/domain/booking-state";
 import { addDays, diffDays, fmtDate, fmtMonth, todayISO, vnDay } from "@/lib/domain/dates";
 import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
 import { priceHint } from "@/lib/domain/finance";
@@ -154,7 +154,9 @@ export async function TripView({ id, section, scope, content, quoteId }: {
     const f = bkFlights.filter((x) => x.direction === dir).sort((a, c) => (a.depDate < c.depDate ? -1 : 1))[dir === "ARRIVAL" ? 0 : bkFlights.filter((x) => x.direction === dir).length - 1];
     return f ? `${f.flightNo} · ${f.depAirport}→${f.arrAirport} · ${fmtDate(dir === "ARRIVAL" ? f.arrDate : f.depDate)} ${dir === "ARRIVAL" ? f.arrTime : f.depTime}` : undefined;
   };
-  const closedLead = r.status === "LOST" || !!bk;
+  // Giữ chỗ / đã nhả chỗ: khách chưa chốt, request vẫn theo như thường
+  const holding = !!bk && isHolding(bk), released = !!bk && isReleased(bk);
+  const closedLead = r.status === "LOST" || (!!bk && !holding && !released);
   const code = b?.code ?? r.code ?? undefined;
 
   // ── Hồ sơ request (scope "request"): trạng thái gộp 1 Pill, khối dùng Section (bỏ khối "Việc tiếp" — 12/2026) ──
@@ -162,11 +164,11 @@ export async function TripView({ id, section, scope, content, quoteId }: {
   const fuLate = r.nextFollowUpAt ? diffDays(r.nextFollowUpAt, today) : undefined; // > 0: quá hạn
   const recvAgo = diffDays(r.receivedAt, today);
   const bkOff = bk?.status === "CANCELLED";
-  const reqTone: PillTone = bkOff ? "gray" : !bk && r.status !== "LOST" && fuLate !== undefined && fuLate > 0 ? "red"
+  const reqTone: PillTone = holding ? (holdLate(bk!.holdUntil!, today) ? "red" : "amber") : bkOff && !released ? "gray" : !closedLead && r.status !== "LOST" && fuLate !== undefined && fuLate > 0 ? "red"
     : ({ NEW: "blue", CONTACTED: "violet", QUOTED: "amber", FOLLOW_UP: "amber", WON: "green", LOST: "gray" } as const)[r.status];
   const reqPillText = [
-    bkOff ? "Booking đã huỷ" : REQUEST_STATUS_LABEL[r.status],
-    bk ? bk.bookingNo
+    holding ? holdText(bk!.holdUntil!, today) : bkOff && !released ? "Booking đã huỷ" : REQUEST_STATUS_LABEL[r.status],
+    bk && !released ? bk.bookingNo
       : r.status === "LOST" ? undefined
       : r.status === "NEW" && !r.nextFollowUpAt ? (recvAgo > 0 ? `nhận ${recvAgo} ngày trước` : "nhận hôm nay")
       : fuLate === undefined ? "chưa hẹn follow-up"
@@ -303,7 +305,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
                       ["Ngày", `${fmtDate(b.startDate)} → ${fmtDate(b.endDate)} · ${diffDays(b.startDate, b.endDate) + 1} ngày`],
                       ["Số khách", partyText(b)],
                       ["Sales", <>{users.get(b.salesId)?.name}{b.supportSalesId && <> + {users.get(b.supportSalesId)?.name}</>}</>],
-                      ["Ngày chốt", fmtDate(b.closedAt)],
+                      ["Ngày chốt", b.holdUntil ? "Chưa chốt" : fmtDate(b.closedAt)],
                       ["Chuyến bay đến", flightText("ARRIVAL") ?? <span className="text-muted-foreground">Chưa có</span>],
                       ["Chuyến bay về", flightText("DEPARTURE") ?? <span className="text-muted-foreground">Chưa có</span>],
                       ...(b.dietary ? [["Ăn uống", b.dietary] as [string, React.ReactNode]] : []),
@@ -341,7 +343,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
                   }
                 >
                   <ListBox className="p-4">
-                    <FollowUpForm requestId={r.id} today={today} quoted={hasQuote(r)} streak={noReplyStreak(fus)} travelStart={r.travelStart} travelDateText={r.travelDateText} contact={canMessage ? { phone: r.phone, email: r.email, name: r.customerName } : undefined} leadHref={leadUrl(r)} />
+                    <FollowUpForm requestId={r.id} today={today} quoted={hasQuote(r)} streak={noReplyStreak(fus)} travelStart={r.travelStart} travelDateText={r.travelDateText} contact={canMessage ? { phone: r.phone, email: r.email, name: r.customerName } : undefined} leadHref={leadUrl(r)} booking={bk && { href: bookingUrl(bk), holding }} />
                   </ListBox>
                 </Section>
               )}
@@ -442,7 +444,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
 
   // Hồ sơ request (trước hay sau khi chốt)
   const salesOpts = owner && !salesList.some((x) => x.id === owner.id) ? [...salesList, { id: owner.id, name: owner.name }] : salesList;
-  const canStatus = !bk && editReq;
+  const canStatus = (!bk || released) && editReq;
   const pillTitle = `Giai đoạn: ${TRIP_STAGE_LABEL[stage]}`;
   const sub = [
     r.pax ? `${paxText(r)} khách` : undefined,
@@ -540,12 +542,12 @@ export async function TripView({ id, section, scope, content, quoteId }: {
             </div>
           </div>
 
-          {/* Request đã chốt: hồ sơ lead, việc tiếp theo ở booking */}
+          {/* Request đã có booking: hồ sơ lead, việc tiếp theo ở booking */}
           {bk && (
-            <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-l-[3px] bg-card px-4 py-3 ${bkOff ? "border-l-muted-foreground/40" : "border-l-emerald-500"}`}>
+            <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-l-[3px] bg-card px-4 py-3 ${bkOff ? "border-l-muted-foreground/40" : holding ? "border-l-amber-500" : "border-l-emerald-500"}`}>
               <div className="min-w-0 flex-1 basis-60">
                 <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                  {bkOff ? <>Đã huỷ{bk.cancelledAt && ` · ${fmtDate(bk.cancelledAt)}`}{bk.cancelReason && ` · ${CANCEL_REASON_LABEL[bk.cancelReason]}`}</> : <>Đã chốt · {fmtDate(bk.closedAt)}</>}
+                  {bkOff ? <>Đã huỷ{bk.cancelledAt && ` · ${fmtDate(bk.cancelledAt)}`}{bk.cancelReason && ` · ${CANCEL_REASON_LABEL[bk.cancelReason]}`}</> : holding ? holdText(bk.holdUntil!, today) : <>Đã chốt · {fmtDate(bk.closedAt)}</>}
                   <InfoTip>Khách, điều hành, thanh toán và sửa chương trình làm ở booking; trang này là hồ sơ lead (vẫn sửa được).</InfoTip>
                 </div>
                 <div className="font-semibold">Booking <span className="font-mono">{bk.bookingNo}</span></div>

@@ -42,9 +42,10 @@ export function payPart(payments: { date: ISODate; amount: number; method?: stri
 }
 
 /** Cột của view Board ở Bookings — chặng hiện tại của booking (booking huỷ không có cột) */
-export const BOOKING_COLUMNS = ["UNPAID", "NOT_SENT", "OPERATING", "TRAVELING", "ENDED", "COMPLETED"] as const;
+export const BOOKING_COLUMNS = ["HOLD", "UNPAID", "NOT_SENT", "OPERATING", "TRAVELING", "ENDED", "COMPLETED"] as const;
 export type BookingColumn = (typeof BOOKING_COLUMNS)[number];
 export const BOOKING_COLUMN_LABEL: Record<BookingColumn, string> = {
+  HOLD: "Giữ chỗ",
   UNPAID: "Chưa cọc",
   NOT_SENT: "Chưa gửi điều hành",
   OPERATING: "Đang điều",
@@ -53,8 +54,9 @@ export const BOOKING_COLUMN_LABEL: Record<BookingColumn, string> = {
   COMPLETED: "Hoàn tất",
 };
 
-export function bookingColumn(b: { status: BookingStatus; depositState: DepositState; opsStatus: OpsStatus; startDate: ISODate; endDate: ISODate }, today: ISODate): BookingColumn | null {
+export function bookingColumn(b: { status: BookingStatus; holdUntil?: string; depositState: DepositState; opsStatus: OpsStatus; startDate: ISODate; endDate: ISODate }, today: ISODate): BookingColumn | null {
   if (b.status === "CANCELLED") return null;
+  if (b.holdUntil) return "HOLD";
   if (b.opsStatus === "COMPLETED") return "COMPLETED";
   if (b.endDate < today) return "ENDED";
   if (b.startDate <= today) return "TRAVELING";

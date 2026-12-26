@@ -1,5 +1,5 @@
 import { lostText } from "../domain/lost";
-import { CANCEL_REASON_LABEL, DEPOSIT_STATE_LABEL, depositState } from "../domain/booking-state";
+import { CANCEL_REASON_LABEL, HOLD_REQUEST_LABEL, depositState, isHolding, isSale, saleLabel } from "../domain/booking-state";
 import { receivables } from "../domain/cashflow";
 import { findBookingByRef, findRequestByRef } from "../domain/code";
 import { phoneKey } from "../domain/customer";
@@ -111,7 +111,7 @@ const requestSummary = (c: ToolCtx, r: Lead) => ({
   id: r.id,
   code: r.code ?? null,
   customer: r.customerName,
-  status: REQUEST_STATUS_LABEL[r.status],
+  status: c.d.bookings.some((b) => b.id === r.bookingId && isHolding(b)) ? HOLD_REQUEST_LABEL : REQUEST_STATUS_LABEL[r.status],
   receivedAt: r.receivedAt,
   travel: r.travelStart ?? r.travelDateText ?? null,
   pax: r.pax ?? null,
@@ -222,7 +222,8 @@ const bookingSummary = (c: ToolCtx, b: Booking) => {
     bookingNo: b.bookingNo,
     code: b.code,
     customer: b.customerName,
-    status: b.status === "CANCELLED" || !f ? BOOKING_STATUS_LABEL[b.status] : DEPOSIT_STATE_LABEL[depositState(f)],
+    status: b.status === "CANCELLED" || (!f && !b.holdUntil) ? BOOKING_STATUS_LABEL[b.status] : saleLabel(b, f ? depositState(f) : "NONE", c.today),
+    ...(isHolding(b) ? { holdUntil: b.holdUntil, note_hold: "Giữ chỗ: chưa phải booking chốt, không tính doanh số" } : {}),
     ...(b.status === "CANCELLED" ? { cancelledAt: b.cancelledAt ?? null, cancelReason: b.cancelReason ? CANCEL_REASON_LABEL[b.cancelReason] : null, ...(f ? { refundDueVnd: round(f.refundDue) } : {}) } : {}),
     opsStatus: OPS_STATUS_LABEL[b.opsStatus],
     startDate: b.startDate,
@@ -274,7 +275,7 @@ export function getBooking(c: ToolCtx, key: string) {
     children: b.children,
     infants: b.infants ?? 0,
     nationality: b.nationality ?? null,
-    closedAt: b.closedAt,
+    closedAt: isHolding(b) ? null : b.closedAt,
     supportSales: nameOf(c.d, b.supportSalesId) ?? null,
     notice: FROM_OUTSIDE,
     note: maskContacts(b.note) ?? null,
@@ -358,7 +359,7 @@ export function receivableList(c: ToolCtx, a: { overdueOnly?: boolean; limit?: n
   const all = can(c.user, "finance.view_all");
   if (!all && c.user.role !== "SALES") throw new ToolError("Vai trò của bạn không xem được công nợ");
   const rows = c.d.bookings
-    .filter((b) => b.status !== "CANCELLED" && canSeeBooking(c.user, b) && canSeeProfit(c.user, b))
+    .filter((b) => isSale(b) && canSeeBooking(c.user, b) && canSeeProfit(c.user, b))
     .map((b) => {
       const f = financeOf(c.d, b, c.today);
       const xs = receivables(f.dues, c.today);

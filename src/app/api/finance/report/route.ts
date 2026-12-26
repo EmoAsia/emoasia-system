@@ -1,3 +1,4 @@
+import { isSale } from "@/lib/domain/booking-state";
 import ExcelJS from "exceljs";
 import { NextResponse, type NextRequest } from "next/server";
 import { arRowsOf } from "@/app/(app)/finance/_lib/ar-table";
@@ -40,7 +41,7 @@ export async function GET(req: NextRequest) {
     return workbookResponse(wb, `emoasia-lai-tour-${month}.xlsx`);
   }
   const bk = new Map(d.bookings.map((b) => [b.id, b])), sup = new Map(d.suppliers.map((s) => [s.id, s]));
-  const ar = arRowsOf((await allBookingViews(today)).filter((v) => canSeeBooking(user, v.booking)).flatMap((v) => receivables(v.finance.dues, today))).rows.flatMap((r) => r.xs);
+  const ar = arRowsOf((await allBookingViews(today)).filter((v) => isSale(v.booking) && canSeeBooking(user, v.booking)).flatMap((v) => receivables(v.finance.dues, today))).rows.flatMap((r) => r.xs);
   sheet(wb, "Khách còn nợ", [["Số booking", 13], ["Khách", 26], ["Sales", 18], ["Ngày đến", 12, "date"], ["Đợt", 22], ["Hạn", 12, "date"], ["Quá hạn (ngày)", 14], ["Còn phải thu", 16, "money"], ["Ghi chú", 22]],
     ar.map((x) => { const b = bk.get(x.bookingId)!; return [b.bookingNo, b.customerName, users.get(b.salesId) ?? null, excelDate(b.startDate), x.label, excelDate(x.dueDate), x.daysOverdue || null, x.amount, x.waiting ? "Chờ xác nhận tiền về" : null]; }));
   const ap = supplierLines(d.services, d.supplierPayments, d.bookings, (id) => sup.get(id), guideCover(d)).filter(isOutstanding).sort((a, b) => a.name.localeCompare(b.name, "vi") || (a.dueDate ?? "9").localeCompare(b.dueDate ?? "9"));

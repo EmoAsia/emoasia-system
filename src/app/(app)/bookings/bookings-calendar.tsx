@@ -84,7 +84,7 @@ export function BookingsCalendar({ rows, today, month: picked, filters }: { rows
                         style: { left: `calc(${((s - 1) / nDays) * 100}% + 2px)`, width: `calc(${((e - s + 1) / nDays) * 100}% - 4px)` },
                         title: [`${b.code} · ${b.pax} khách`, b.cutOffDate && `Cut-off: ${b.cutOffDate.split("-").reverse().join("/")}`, b.otherNotes && `Lưu ý khác: ${b.otherNotes}`].filter(Boolean).join("\n"),
                       };
-                      const label = <>{b.pax} khách{b.note && ` · ${b.note}`}</>;
+                      const label = <>{b.holdUntil && "Giữ chỗ · "}{b.pax} khách{b.note && ` · ${b.note}`}</>;
                       return <TourBar bookingId={b.id} {...bar}>{label}</TourBar>;
                     })()}
                   </div>

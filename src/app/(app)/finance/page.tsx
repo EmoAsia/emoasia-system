@@ -1,3 +1,4 @@
+import { isSale } from "@/lib/domain/booking-state";
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
 import { FinanceNav } from "./_lib/finance-nav";
@@ -35,7 +36,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const byId = new Map(d.bookings.map((b) => [b.id, b]));
 
   // Phải thu
-  const ar: Receivable[] = views.flatMap((v) => receivables(v.finance.dues, today));
+  const ar: Receivable[] = views.filter((v) => isSale(v.booking)).flatMap((v) => receivables(v.finance.dues, today));
   const { rows: arRows, byBucket, total: arTotal } = arRowsOf(ar);
   const holding = views.reduce((t, v) => t + (v.booking.status !== "CANCELLED" ? Math.max(0, v.finance.holding) : 0), 0);
 
