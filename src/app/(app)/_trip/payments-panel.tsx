@@ -19,7 +19,7 @@ import { PAYMENT_KIND_LABEL } from "@/lib/domain/labels";
 import type { Booking, User } from "@/lib/domain/types";
 import { money } from "@/lib/format";
 import { bookingInvoiceCalcs } from "@/lib/invoice-view";
-import { canManageFinance, canVoidTxn } from "@/lib/rbac";
+import { canVoidTxn, canWithdrawRequest } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 import { payRequestsData } from "@/lib/data/payment-requests";
 import { isOpenRequest, PAY_REQ_STATUS_LABEL } from "@/lib/domain/payment-request";
@@ -105,7 +105,7 @@ export async function PaymentsPanel({
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <span className="text-rose-700 tabular-nums">−{money(r.amount)}</span>
-                    {r.status === "PENDING" && (r.requestedById === user.id || canManageFinance(user)) && <WithdrawRequestButton id={r.id} label={`hoàn tiền ${money(r.amount)}`} />}
+                    {r.status === "PENDING" && canWithdrawRequest(user, r, pr.lines, d.bookings) && <WithdrawRequestButton id={r.id} label={`hoàn tiền ${money(r.amount)}`} />}
                   </div>
                 </li>
               ))}

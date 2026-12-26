@@ -23,7 +23,8 @@ import { claimForOnlyInvoice } from "@/lib/data/customer-pay";
 import { fundError } from "@/lib/data/funds";
 import { confirmed, customerPayWarning, txnMoney } from "@/lib/domain/pay-check";
 import { rowsOf } from "@/lib/data/core-cache";
-import { assertPayable, PayError, servicesWithMoney, txOrError } from "@/lib/data/pay-guard";
+import { cancelServiceTx } from "@/lib/data/ops-cancel";
+import { assertPayable, guardedServiceUpdate, PayError, servicePaid, servicesWithMoney, txOrError } from "@/lib/data/pay-guard";
 import { sql } from "@/lib/data/sql";
 import { conflictNotice } from "@/lib/data/customers";
 import { tripProfilePatch } from "@/lib/domain/customer";
@@ -414,8 +415,8 @@ function opsGuard(user: User, b?: Booking): string | null {
 
 /** Dòng đã trả / đang đề nghị trả tiền thì không chuyển sang khách tự đặt được */
 async function selfBookedBlock(serviceId: string): Promise<string | null> {
-  const paid = (await db()).supplierPayments.some((p) => p.opsServiceId === serviceId);
-  if (paid) return "Đã trả tiền NCC cho dịch vụ này — không chuyển sang khách tự đặt được";
+  const paid = (await db()).supplierPayments.filter((p) => p.opsServiceId === serviceId).reduce((t, p) => t + p.amount, 0);
+  if (paid > 0.5) return "Đã trả tiền NCC cho dịch vụ này — không chuyển sang khách tự đặt được";
   const pr = await payRequestsData();
   return (requestedByService(pr.requests, pr.lines).get(serviceId) ?? 0) > 0 ? "Đang đề nghị thanh toán dịch vụ này — rút đề nghị trước" : null;
 }
@@ -459,8 +460,8 @@ export async function saveService(bookingId: string, serviceId: string | null, _
     const exists = (await db()).services.some((x) => x.id === serviceId && x.bookingId === bookingId);
     if (!exists) return { error: "Không tìm thấy dịch vụ" };
     const old = (await db()).services.find((x) => x.id === serviceId)!;
-    await s.tx(async (t) => {
-      await updateRow(t, "ops_service", serviceId, {
+    const res = await txOrError(s, async (t) => {
+      await guardedServiceUpdate(t, serviceId, {
         ...nullify(parsed.data, ["supplierName", "region", "date", "checkOut", "detail", "bookingRef", "contactInfo", "vat", "note", "holdUntil", "depositDue"]),
         resourceId,
         // Đổi NCC: link xác nhận đã gửi NCC cũ không còn trả lời được cho dòng này
@@ -471,6 +472,7 @@ export async function saveService(bookingId: string, serviceId: string | null, _
       });
       if (parsed.data.status === "CANCELLED" && old.status !== "CANCELLED") await dropFromRequests(t, b!, user, [serviceId], `Đã huỷ “${old.description}”`);
     });
+    if ("error" in res) return { error: res.error };
   } else {
     const res = await txOrError(s, async (t) => {
       let removed: { id: string }[] = [];
@@ -512,19 +514,22 @@ const PatchSchema = z.object({
   note: z.string().trim().max(2000).transform((v) => v || null),
   holdUntil: z.union([z.literal("").transform(() => null), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]),
   depositDue: z.union([z.literal("").transform(() => null), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]),
+  /** Kèm tình trạng Huỷ của 1 dòng: phí NCC giữ lại (0 = không mất phí) */
+  cancelFee: z.number().min(0, "Phí huỷ không hợp lệ").max(1e12),
 }).partial().strict();
 
 /**
  * Sửa ngay trên bảng phiếu điều tour (1 dòng: SL, đơn giá, ghi chú, hạn, tình trạng) hoặc đổi tình trạng nhiều dòng.
- * Dòng chưa gắn NCC / guide thì không chuyển sang tình trạng cần NCC được — bỏ qua dòng đó, trả về tên để báo.
+ * Dòng chưa gắn NCC / guide thì không chuyển sang tình trạng cần NCC được — bỏ qua dòng đó, trả về tên để báo (`skipped`).
+ * Huỷ dòng đã trả tiền phải kèm phí huỷ (`cancelFee`, 1 dòng); tick nhiều dòng thì bỏ qua các dòng đó (`paidSkipped`).
  */
-export async function patchServices(bookingId: string, ids: string[], input: z.input<typeof PatchSchema>): Promise<{ error?: string; count?: number; skipped?: string[]; notice?: string }> {
+export async function patchServices(bookingId: string, ids: string[], input: z.input<typeof PatchSchema>): Promise<{ error?: string; count?: number; skipped?: string[]; paidSkipped?: string[]; notice?: string; refund?: number }> {
   const { user, b } = await load(bookingId);
   const err = opsGuard(user, b);
   if (err) return { error: err };
   const p = PatchSchema.safeParse(input);
   if (!p.success) return { error: p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ" };
-  const { rooms, payee, ...patch } = p.data;
+  const { rooms, payee, cancelFee, ...patch } = p.data;
   if (rooms === undefined && !payee && Object.keys(patch).length === 0) return { count: 0 };
   // Nhiều dòng một lúc chỉ đổi tình trạng — số tiền / ghi chú là của từng dòng
   if (ids.length > 1 && (rooms !== undefined || payee || Object.keys(patch).some((k) => k !== "status"))) return { error: "Chỉ đổi tình trạng được cho nhiều dòng" };
@@ -552,11 +557,23 @@ export async function patchServices(bookingId: string, ids: string[], input: z.i
   }
   const blocked = rows.filter((x) => patch.status && patch.status !== x.status && !x.supplierId && needsSupplier({ ...x, status: patch.status }));
   // Dòng khách tự đặt chỉ có Đã xác nhận / Huỷ
-  const ok = rows.filter((x) => !blocked.includes(x) && !(x.selfBooked && patch.status && patch.status !== "BOOKED" && patch.status !== "CANCELLED"));
+  let ok = rows.filter((x) => !blocked.includes(x) && !(x.selfBooked && patch.status && patch.status !== "BOOKED" && patch.status !== "CANCELLED"));
   const s = await sql();
-  await s.tx(async (t) => {
-    for (const x of ok) {
-      await updateRow(t, "ops_service", x.id, {
+  let paidSkipped: string[] = [], refund: number | undefined;
+  const done = await txOrError(s, async (t) => {
+    if (patch.status === "CANCELLED" && cancelFee !== undefined && ok.length === 1 && one.status !== "CANCELLED") {
+      refund = await cancelServiceTx(t, b!, user, one, cancelFee);
+      return;
+    }
+    if (patch.status === "CANCELLED" && ok.length > 1) {
+      const paid = await servicePaid(t, ok.map((x) => x.id));
+      const keep = ok.filter((x) => x.status !== "CANCELLED" && (paid.get(x.id) ?? 0) > 0.5);
+      paidSkipped = keep.map((x) => x.description);
+      ok = ok.filter((x) => !keep.includes(x));
+    }
+    // Khoá theo thứ tự id như các đường ghi tiền
+    for (const x of [...ok].sort((a, c) => a.id.localeCompare(c.id))) {
+      await guardedServiceUpdate(t, x.id, {
         ...patch,
         ...(patch.status === "BOOKED" && x.status !== "BOOKED" ? { confirmedAt: new Date() } : {}),
         ...(patch.status === "REQUESTED" && !x.requestedAt ? { requestedAt: new Date() } : {}),
@@ -566,7 +583,8 @@ export async function patchServices(bookingId: string, ids: string[], input: z.i
     const off = patch.status === "CANCELLED" ? ok.filter((x) => x.status !== "CANCELLED") : [];
     if (off.length) await dropFromRequests(t, b!, user, off.map((x) => x.id), `Đã huỷ ${off.map((x) => `“${x.description}”`).join(", ")}`);
   });
-  for (const x of ok) await audit(user.id, "ops_service", bookingId, "update", { serviceId: x.id, description: x.description, amount: (patch.unitPrice ?? x.unitPrice) * (patch.quantity ?? x.quantity), ...patch });
+  if ("error" in done) return { error: done.error };
+  for (const x of ok) await audit(user.id, "ops_service", bookingId, "update", { serviceId: x.id, description: x.description, amount: (patch.unitPrice ?? x.unitPrice) * (patch.quantity ?? x.quantity), ...patch, ...(refund !== undefined ? { cancelFee, refund } : {}) });
   if (patch.status) {
     const status = patch.status;
     const changed = ok.filter((x) => x.status !== status);
@@ -576,9 +594,9 @@ export async function patchServices(bookingId: string, ids: string[], input: z.i
   }
   const guideId = payee ? guideIdOf(payee) : undefined;
   let notice: string | undefined;
-  for (const x of ok) notice = (await moveGuideAssignment(s.query, { bookingId, userId: user.id }, x.id, x, { ...x, ...(patch as Partial<GuideRow>) }, !!guideId)) ?? notice;
+  if (refund === undefined) for (const x of ok) notice = (await moveGuideAssignment(s.query, { bookingId, userId: user.id }, x.id, x, { ...x, ...(patch as Partial<GuideRow>) }, !!guideId)) ?? notice;
   touch(bookingId);
-  return { count: ok.length, skipped: blocked.map((x) => x.description), notice };
+  return { count: ok.length, skipped: blocked.map((x) => x.description), paidSkipped, notice, refund };
 }
 
 /** Nhân 1 dòng dịch vụ: giữ NCC, giá, SL, ghi chú; tình trạng về Chưa đặt. `next` = sang ngày kế tiếp (khách sạn: từ ngày trả phòng, cùng số đêm) */
@@ -665,7 +683,7 @@ export async function paySupplier(bookingId: string, serviceId: string, _: FormS
   if (noFund) return { fieldErrors: { accountId: noFund } };
   const res = await txOrError(await sql(), async (t) => {
     // Không ghi quá phần còn phải trả
-    await assertPayable(t, [{ serviceId, amount: parsed.data.amount }]);
+    await assertPayable(t, [{ serviceId, amount: parsed.data.amount }], { withRequested: true });
     await recordTxn(t, { kind: "SUPPLIER_PAY", opsServiceId: serviceId, bookingId, ...parsed.data, createdById: user.id });
   });
   if ("error" in res) return { fieldErrors: { amount: res.error } };

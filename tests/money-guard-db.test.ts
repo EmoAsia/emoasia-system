@@ -70,14 +70,15 @@ afterEach(() => vi.useRealTimers());
 vi.setConfig({ testTimeout: 30_000 }); // mỗi bước là 1 server action thật trên PGlite
 
 describe("không trả NCC hai lần", () => {
-  it("đề nghị còn mở mà đã trả thẳng → Đã chi bị chặn", async () => {
+  it("đề nghị còn mở → trả thẳng bị chặn; Đã chi rồi thì cũng không trả thêm", async () => {
     const b = await booking(), sv = await service(b, 10 * M);
     const id = await request(sv, 10 * M);
     await PR.markOrdered([id], { confirmUnverified: true });
-    expect(await OD.paySupplierBatch({ date: D, items: [{ serviceId: sv, amount: 10 * M }], accountId: F, confirmUnverified: true })).toMatchObject({ ok: true });
-    expect((await PR.markPaid([id], { date: D, accountId: F })).error).toContain("đã trả đủ");
+    expect(await OD.paySupplierBatch({ date: D, items: [{ serviceId: sv, amount: 10 * M }], accountId: F, confirmUnverified: true })).toMatchObject({ error: expect.stringContaining("đang có đề nghị thanh toán 10.000.000đ") });
+    expect((await pay(b, sv, M)).fieldErrors?.amount).toContain("đang có đề nghị");
+    expect(await PR.markPaid([id], { date: D, accountId: F })).toEqual({ count: 1 });
+    expect((await pay(b, sv, M)).fieldErrors?.amount).toContain("đã trả đủ");
     expect(await paid(sv)).toBe(10 * M);
-    expect((await q("SELECT status FROM app.payment_request WHERE id=$1", [id]))[0].status).toBe("ORDERED");
   });
 
   it("dịch vụ huỷ sau khi đề nghị → đề nghị tự rút, không chi", async () => {
@@ -150,14 +151,14 @@ describe("không mất giao dịch tiền", () => {
     expect(await paid(sv)).toBe(0);
   });
 
-  it("gửi bản Booking form mới bỏ một dòng đang có đề nghị thanh toán → chuyển Huỷ, không xoá", async () => {
+  it("gửi bản Booking form mới bỏ một dòng đang có đề nghị thanh toán → Cần huỷ cho điều hành, không tự huỷ / xoá", async () => {
     const b = await booking();
     const item = await insert("booking_form_item", { booking_id: b, category: "HOTEL", description: "KS", quantity: 1, sort: 1 });
     const sv = await service(b, M, { status: "PENDING", form_item_id: item });
     await request(sv, M);
     await q("DELETE FROM app.booking_form_item WHERE id=$1", [item]);
     await (await sql()).tx((t) => sendFormVersion(t, b, U.sales.id));
-    expect((await q("SELECT status FROM app.ops_service WHERE id=$1", [sv]))[0]?.status).toBe("CANCELLED");
+    expect((await q("SELECT status, pending_action FROM app.ops_service WHERE id=$1", [sv]))[0]).toEqual({ status: "PENDING", pending_action: "CANCEL" });
   });
 
   it("D26: sales không huỷ được tiền khách Kế toán đã xác nhận", async () => {
@@ -219,7 +220,9 @@ describe("số tiền đúng", () => {
     const b = await booking(), x = await service(b, 10 * M);
     await service(b, 5 * M);
     S.user = U.acc; await pay(b, x, 3 * M);
-    S.user = U.ops; await BK.patchServices(b, [x], { status: "CANCELLED" });
+    S.user = U.ops;
+    expect((await BK.patchServices(b, [x], { status: "CANCELLED" })).error).toContain("đã trả 3.000.000đ");
+    expect(await BK.patchServices(b, [x], { status: "CANCELLED", cancelFee: 0 })).toMatchObject({ count: 1, refund: 3 * M });
     expect((await view(b)).finance.supplierDue).toBe(5 * M);
   });
 

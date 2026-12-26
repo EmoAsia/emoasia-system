@@ -197,6 +197,14 @@ export function canVoidTxn(user: User, t: { kind: TxnKind; createdById?: string;
   return user.active && !!t.createdById && t.createdById === user.id && (customer ? !!t.needsConfirm : !t.confirmedAt);
 }
 
+/** Rút đề nghị còn Chờ lập lệnh: người gửi, Kế toán, hoặc người phụ trách mọi booking trong đó (nhận bàn giao vẫn rút được) */
+export function canWithdrawRequest(user: User, r: { id: string; kind: string; requestedById?: string }, lines: { requestId: string; bookingId: string }[], bookings: Booking[]): boolean {
+  if (r.requestedById === user.id || canManageFinance(user)) return true;
+  const ids = new Set(lines.filter((l) => l.requestId === r.id).map((l) => l.bookingId));
+  const bs = bookings.filter((b) => ids.has(b.id));
+  return bs.length > 0 && bs.length === ids.size && bs.every((b) => (r.kind === "REFUND" ? canRecordPayment(user, b) : canOperateBooking(user, b)));
+}
+
 /** Xem được chuyến đi (request gốc và/hoặc booking) — dùng cho trang Chuyến đi và @nhắc tên */
 export function canSeeTrip(user: User, r: Lead | undefined, b: Booking | undefined): boolean {
   if (!user.active) return false;
