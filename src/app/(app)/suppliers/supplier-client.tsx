@@ -4,11 +4,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { BadgeCheck, Link2, Mail, MessageCircle, Pencil, Phone, Plus, Trash2 } from "lucide-react";
+import { BadgeCheck, Link2, Mail, MessageCircle, Pencil, Phone, Plus, Trash2, Wallet } from "lucide-react";
 import { toast } from "sonner";
+import { movePrepaid } from "@/app/actions/finance";
 import { ActionDialog } from "@/components/action-dialog";
 import { DataTable } from "@/components/data-table";
 import { Field, NativeSelect } from "@/components/form-field";
+import { FundSelect, type FundOption } from "@/components/fund-select";
+import { MethodSelect } from "@/components/method-select";
+import { MoneyInput } from "@/components/money-input";
 import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -299,6 +303,38 @@ export function ContactRow({ supplierId, c, canEdit }: { supplierId: string; c: 
         </Button>
       )}
     </div>
+  );
+}
+
+// ---------------- Trả trước ----------------
+
+/** Nạp tiền trả trước cho NCC, hoặc ghi NCC chuyển trả lại phần chưa dùng */
+export function PrepaidDialog({ supplierId, name, balance, funds, methods, today }: { supplierId: string; name: string; balance: number; funds?: FundOption[]; methods: string[]; today: string }) {
+  const [dir, setDir] = useState<"IN" | "OUT">("IN");
+  return (
+    <ActionDialog
+      trigger={<Button size="sm" variant="outline"><Wallet /> Trả trước</Button>}
+      title="Trả trước NCC"
+      description={`${name} · đang còn ${money(balance)}đ`}
+      info="Chuyển từ quỹ công ty sang tiền để ở NCC — chưa phải chi phí. Chi phí tính ở dịch vụ khi trả bằng quỹ Trả trước."
+      action={movePrepaid.bind(null, supplierId)}
+      successMessage="Đã ghi"
+      formClassName="sm:grid-cols-2"
+    >
+      {(e) => (
+        <>
+          <Field label="Loại" htmlFor="direction">
+            <NativeSelect id="direction" name="direction" value={dir} onChange={(ev) => setDir(ev.target.value as "IN" | "OUT")}><option value="IN">Nạp trả trước</option>{balance > 0.5 && <option value="OUT">NCC trả lại</option>}</NativeSelect>
+          </Field>
+          <Field label="Số tiền (VND)" htmlFor="amount" error={e.amount}><MoneyInput id="amount" name="amount" /></Field>
+          <Field label="Ngày" htmlFor="date" error={e.date}><Input id="date" name="date" type="date" defaultValue={today} /></Field>
+          <FundSelect funds={funds} label={dir === "IN" ? "Từ quỹ" : "Vào quỹ"} required />
+          {e.accountId && <p className="text-sm text-destructive sm:col-span-2">{e.accountId}</p>}
+          <Field label="Phương thức" htmlFor="method"><MethodSelect methods={methods} /></Field>
+          <Field label="Nội dung" htmlFor="note"><Input id="note" name="note" /></Field>
+        </>
+      )}
+    </ActionDialog>
   );
 }
 

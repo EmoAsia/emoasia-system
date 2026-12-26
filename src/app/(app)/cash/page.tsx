@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { incomeForm, incomingRows } from "@/lib/data/customer-pay";
 import { db } from "@/lib/data/repo";
-import { fundOptionsOf } from "@/lib/data/funds";
+import { fundOptionsOf, prepaidFunds } from "@/lib/data/funds";
 import { pickTab } from "@/lib/tabs";
 import { canManageFinance } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -25,8 +25,8 @@ type Tab = (typeof TABS)[number];
 const TAB_LABEL: Record<Tab, string> = { in: "Tiền về chờ xác nhận", order: "Chờ lập lệnh", bank: "Chờ ngân hàng duyệt", done: "Đã xong" };
 
 /**
- * Thu chi (D26) — màn làm việc của Kế toán / Quản lý: tiền khách sales đã báo chờ xác nhận;
- * đề nghị thanh toán NCC / tạm ứng guide: chờ lập lệnh → chờ ngân hàng duyệt → đã xong.
+ * Thu chi (D26) — màn làm việc của Kế toán / Quản lý: tiền vào (tiền khách, NCC hoàn, guide hoàn ứng) sales / điều hành đã báo chờ xác nhận;
+ * đề nghị chi (NCC, tạm ứng / chi bù guide, hoàn tiền khách): chờ lập lệnh → chờ ngân hàng duyệt → đã xong.
  */
 export default async function CashPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const user = await requireUser();
@@ -35,9 +35,10 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
   const d = await db();
   const bookings = new Map(d.bookings.map((b) => [b.id, b]));
   const users = new Map(d.users.map((u) => [u.id, u.name]));
-  const [{ requests, lines }, ex] = await Promise.all([payRequestsData(), supplierExtras()]);
-  const services = new Map(d.services.map((x) => [x.id, x]));
   const resources = new Map(d.resources.map((x) => [x.id, x]));
+  const services = new Map(d.services.map((x) => [x.id, x]));
+  const [{ requests, lines }, ex] = await Promise.all([payRequestsData(), supplierExtras()]);
+  const prepaid = prepaidFunds(d);
   const today = todayISO();
   const incoming = incomingRows(d, today);
   const doneFrom = new Date(Date.now() - 60 * 86400e3).toISOString().slice(0, 10);
@@ -53,13 +54,15 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
       payee: r.supplierName ?? sup?.name ?? guide?.name ?? "—", supplierId: r.supplierId,
       bank: bank ? `${bank.bankName} ··· ${bank.accountNo.slice(-4)}` : sup?.bankInfo,
       bankFull: bank ? `${bank.bankName} ${bank.accountNo}${bank.accountName ? ` · ${bank.accountName}` : ""}` : undefined,
-      accountNo: bank?.accountNo,
+      accountNo: bank?.accountNo, payeeInfo: r.payeeInfo, needPayee: !r.supplierId,
+      prepaid: r.supplierId && (prepaid.get(r.supplierId)?.balance ?? 0) > 0.5 ? prepaid.get(r.supplierId) : undefined,
+      original: r.currency === "USD" && r.originalAmount ? `${r.originalAmount.toLocaleString("en-US")} USD` : undefined,
       unverified: !!r.supplierId && bankUnverified(banks),
-      bookings: bks.map((b) => ({ id: b.id, no: b.bookingNo, customer: b.customerName, cancelled: b.status === "CANCELLED" })),
+      bookings: bks.map((b) => ({ id: b.id, href: `/bookings/${b.id}/${r.kind === "REFUND" ? "payments" : "costs"}`, no: b.bookingNo, customer: b.customerName, cancelled: b.status === "CANCELLED" })),
       dead: r.status === "PENDING" || r.status === "ORDERED" ? [...new Set(ls.map((l) => {
         const sv = l.opsServiceId ? services.get(l.opsServiceId) : undefined;
         if (sv) return sv.status === "CANCELLED" ? `Đã huỷ: ${sv.description}` : sv.pendingAction === "CANCEL" ? `Cần huỷ: ${sv.description}` : undefined;
-        return bookings.get(l.bookingId)?.status === "CANCELLED" ? "Booking đã huỷ" : undefined;
+        return r.kind === "ADVANCE" && bookings.get(l.bookingId)?.status === "CANCELLED" ? "Booking đã huỷ" : undefined;
       }).filter((x): x is string => !!x))] : [],
       services: ls.map((l) => (l.opsServiceId ? services.get(l.opsServiceId)?.description : undefined)).filter((x): x is string => !!x),
       amount: r.amount, due: r.dueDate, overdue: !!r.dueDate && r.dueDate < today && (r.status === "PENDING" || r.status === "ORDERED"),
@@ -76,7 +79,7 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
   const funds = fundOptionsOf(d);
   return (
     <>
-      <PageHeader title="Thu chi" actions={<RecordIncomeButton {...await incomeForm(d, user, today)} />} info="Tiền khách sales báo đã trả cần đối chiếu sao kê rồi xác nhận — chỉ khoản đã xác nhận mới tính vào số đã thu, quỹ và đợt invoice. Đề nghị thanh toán của điều hành: lập lệnh trên ngân hàng → Quản lý duyệt → bấm Đã chi để ghi vào sổ." />
+      <PageHeader title="Thu chi" actions={<RecordIncomeButton {...await incomeForm(d, user, today)} />} info="Tiền khách, NCC hoàn, guide hoàn ứng do sales / điều hành báo: đối chiếu sao kê rồi xác nhận — chỉ khoản đã xác nhận mới tính vào số đã thu, quỹ và đợt invoice. Đề nghị chi (NCC, guide, hoàn tiền khách): lập lệnh trên ngân hàng → Quản lý duyệt → bấm Đã chi để ghi vào sổ." />
       <PageBody>
         <nav className="flex gap-1 overflow-x-auto border-b text-sm whitespace-nowrap" aria-label="Thu chi">
           {TABS.map((t) => (

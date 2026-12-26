@@ -141,7 +141,7 @@ export function SendToOpsButton({ id, opsTeam, defaultOwnerId, checks = [] }: { 
 
 /** Điền sẵn theo đợt thanh toán đang chờ thu */
 export interface PaymentPreset {
-  kind: "DEPOSIT" | "BALANCE" | "REFUND";
+  kind: "DEPOSIT" | "BALANCE";
   currency: "VND" | "USD";
   amount?: number;
   invoiceId?: string;
@@ -159,6 +159,8 @@ export interface PaymentFormProps {
   preset: PaymentPreset;
   /** Quỹ nhận tiền — chỉ người có quyền tài chính; sales ghi thì Kế toán chọn quỹ lúc xác nhận */
   funds?: FundOption[];
+  /** Guide của tour: chọn được "guide thu hộ" (tiền ở guide tới khi quyết toán) */
+  guides?: { id: string; name: string }[];
 }
 
 export function AddPaymentDialog({ trigger, open, onOpenChange, head, ...form }: PaymentFormProps & {
@@ -188,11 +190,10 @@ export function AddPaymentDialog({ trigger, open, onOpenChange, head, ...form }:
 }
 
 /** Tách riêng để mỗi lần mở form là một lần điền mới theo đợt đang chờ thu */
-function PaymentFields({ e, methods, usdRate, today, invoices, preset, funds }: PaymentFormProps & { e: Record<string, string> }) {
+function PaymentFields({ e, methods, usdRate, today, invoices, preset, funds, guides }: PaymentFormProps & { e: Record<string, string> }) {
   const [cur, setCur] = useState(preset.currency);
   const [amt, setAmt] = useState(preset.amount ? String(preset.amount) : "");
   const [fx, setFx] = useState(String(usdRate));
-  const [kind, setKind] = useState<PaymentPreset["kind"]>(preset.kind);
   const [method, setMethod] = useState("");
   const [picked, setPicked] = useState<string>();
   const fund = picked ?? suggestFund(funds, method, cur)?.id ?? "";
@@ -207,10 +208,8 @@ function PaymentFields({ e, methods, usdRate, today, invoices, preset, funds }: 
         </Field>
       ) : preset.invoiceId && <input type="hidden" name="invoiceId" value={preset.invoiceId} />}
       <Field label="Loại" htmlFor="kind">
-        <NativeSelect id="kind" name="kind" value={kind} onChange={(ev) => setKind(ev.target.value as PaymentPreset["kind"])}>
-          {PAYMENT_KINDS.map((k) => (
-            <option key={k} value={k}>{PAYMENT_KIND_LABEL[k]}</option>
-          ))}
+        <NativeSelect id="kind" name="kind" defaultValue={preset.kind}>
+          {(["DEPOSIT", "BALANCE"] as const).map((k) => <option key={k} value={k}>{PAYMENT_KIND_LABEL[k]}</option>)}
         </NativeSelect>
       </Field>
       <Field label="Ngày" htmlFor="date" error={e.date}><Input id="date" name="date" type="date" defaultValue={today} max={today} /></Field>
@@ -229,7 +228,16 @@ function PaymentFields({ e, methods, usdRate, today, invoices, preset, funds }: 
       <Field label="Phương thức" htmlFor="method" className={cur === "VND" ? "col-span-2" : undefined}>
         <MethodSelect methods={methods} value={method} onChange={setMethod} />
       </Field>
-      <FundSelect funds={funds} label={kind === "REFUND" ? "Từ quỹ" : "Vào quỹ"} className="col-span-2" value={fund} onChange={setPicked} required error={e.accountId} currency={cur} />
+      {funds ? (
+        <FundSelect funds={funds} label="Vào quỹ" className="col-span-2" value={fund} onChange={setPicked} required error={e.accountId} currency={cur} extra={guides?.length ? { label: "Guide thu hộ (cấn khi quyết toán)", options: guides.map((g) => ({ value: `guide:${g.id}`, label: g.name })) } : undefined} />
+      ) : !!guides?.length && (
+        <Field label="Người thu" htmlFor="accountId" className="col-span-2" error={e.accountId}>
+          <NativeSelect id="accountId" name="accountId" defaultValue="">
+            <option value="">Công ty</option>
+            {guides.map((g) => <option key={g.id} value={`guide:${g.id}`}>Guide {g.name} thu hộ</option>)}
+          </NativeSelect>
+        </Field>
+      )}
       <Field label="Ghi chú" htmlFor="note" className="col-span-2"><Input id="note" name="note" defaultValue={preset.note} placeholder="Bank slip, tài khoản công ty / cá nhân…" /></Field>
       <ConfirmCheck text={e.confirm} />
     </>
