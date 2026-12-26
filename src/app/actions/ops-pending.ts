@@ -1,15 +1,20 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { moveGuideAssignment, type GuideRow } from "@/lib/data/guide-assign";
 import { dropFromRequests } from "@/lib/data/payment-requests";
 import { audit, db, getBooking } from "@/lib/data/repo";
+import { PayError, txOrError } from "@/lib/data/pay-guard";
+import { payeeMoneyBlock, resolvePayee, samePayee } from "@/lib/data/service-payee";
 import { fromRow, insertRow, updateRow } from "@/lib/data/rows";
 import { sql, type Query } from "@/lib/data/sql";
 import { notifySales } from "@/lib/data/trip-notify";
-import { FORM_FIELDS, type PendingDetail } from "@/lib/domain/booking-form";
+import { CLEARED_PAYEE, FORM_FIELDS, otherService, type PendingDetail } from "@/lib/domain/booking-form";
+import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
+import { needsSupplier } from "@/lib/domain/suppliers";
 import { guideSpan } from "@/lib/domain/resources";
-import type { OpsService } from "@/lib/domain/types";
+import { SERVICE_STATUSES, type OpsService } from "@/lib/domain/types";
 import { canOperateBooking, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
@@ -36,25 +41,62 @@ async function stillPending(q: Query, serviceId: string, action: "CHANGE" | "CAN
 }
 const DONE_ALREADY = "Dòng này vừa được người khác xử lý — tải lại trang";
 
-export async function resolveChange(bookingId: string, serviceId: string): Promise<{ error?: string; notice?: string }> {
+const ChangeSchema = z.object({
+  /** id hồ sơ NCC hoặc guide:<id danh bạ> */
+  payee: z.string().max(100).optional(),
+  unitPrice: z.number().min(0, "Đơn giá không hợp lệ").max(1e12).optional(),
+  bookingRef: z.string().trim().max(200).optional(),
+  status: z.enum(SERVICE_STATUSES).exclude(["CANCELLED"]).optional(),
+});
+
+/**
+ * "Đã đổi": áp giá trị mới của Booking form + NCC, giá, mã đặt chỗ, tình trạng sau khi làm việc với NCC.
+ * Đổi hẳn sang dịch vụ khác (loại / tên) thì không giữ gì của NCC cũ: không nhập thì để trống, về Chưa đặt.
+ */
+export async function resolveChange(bookingId: string, serviceId: string, input: z.input<typeof ChangeSchema> = {}): Promise<{ error?: string; notice?: string }> {
   const r = await load(bookingId, serviceId);
   if ("error" in r) return { error: r.error };
   const { user, b, s } = r;
   if (s.pendingAction !== "CHANGE") return { error: "Dòng này không cần đổi" };
+  const p = ChangeSchema.safeParse(input);
+  if (!p.success) return { error: p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ" };
   const detail = (s.pendingDetail ?? {}) as PendingDetail;
-  const patch = Object.fromEntries(FORM_FIELDS.filter((k) => k in detail).map((k) => [k, detail[k] ?? null]));
-  let notice: string | undefined;
-  const ok = await (await sql()).tx(async (q) => {
-    if (!(await stillPending(q, s.id, "CHANGE", s.pendingDetail ?? null))) return false;
-    await updateRow(q, "ops_service", s.id, { ...patch, pendingAction: null, pendingDetail: null });
-    notice = await moveGuideAssignment(q, { bookingId: b.id, userId: user.id }, s.id, s, { ...s, ...(patch as Partial<GuideRow>) });
-    await notifySales(q, b, user, `${user.name} đã đổi với NCC: ${s.description}`);
-    return true;
+  const form = Object.fromEntries(FORM_FIELDS.filter((k) => k in detail).map((k) => [k, detail[k] ?? null]));
+  const other = otherService(s, detail);
+  const category = detail.category ?? s.category;
+  const payee = p.data.payee ? resolvePayee(await db(), p.data.payee, category, other ? undefined : s) : undefined;
+  if (p.data.payee && !payee) return { error: "Không tìm thấy nhà cung cấp" };
+  if (payee && "error" in payee) return payee;
+  const who = payee ?? (other ? { supplierId: null, resourceId: null } : { supplierId: s.supplierId ?? null, resourceId: s.resourceId ?? null });
+  const moved = !samePayee(s, who);
+  const status = p.data.status ?? (other || moved ? "PENDING" : s.status);
+  if (!who.supplierId && needsSupplier({ category, status, description: detail.description ?? s.description, resourceId: who.resourceId, selfBooked: s.selfBooked })) return { error: "Chọn NCC / guide trước khi chuyển sang tình trạng này" };
+  const patch = {
+    ...(other || moved ? CLEARED_PAYEE : {}),
+    // Đổi NCC cho đúng dịch vụ đó: dịch vụ danh mục + giá đang có vẫn dùng làm giá tạm
+    ...(moved && !other ? { productId: s.productId ?? null, unitPrice: s.unitPrice } : {}),
+    ...form,
+    ...(payee ? { supplierId: payee.supplierId, resourceId: payee.resourceId, supplierName: payee.supplierName, ...(moved || other ? { contactInfo: payee.contact ?? null } : {}) } : {}),
+    ...(p.data.unitPrice !== undefined && !s.selfBooked ? { unitPrice: p.data.unitPrice } : {}),
+    ...(p.data.bookingRef !== undefined ? { bookingRef: p.data.bookingRef || null } : {}),
+    status, reconfirmedAt: null, pendingAction: null, pendingDetail: null,
+    ...(status === "BOOKED" ? { confirmedAt: new Date() } : {}),
+    ...(status === "REQUESTED" && (moved || !s.requestedAt) ? { requestedAt: new Date() } : {}),
+  };
+  const name = detail.description ?? s.description;
+  const res = await txOrError(await sql(), async (q) => {
+    if (!(await stillPending(q, s.id, "CHANGE", s.pendingDetail ?? null))) throw new PayError(DONE_ALREADY);
+    const block = await payeeMoneyBlock(q, s.id, s, who);
+    if (block) throw new PayError(block);
+    await updateRow(q, "ops_service", s.id, patch);
+    const notice = await moveGuideAssignment(q, { bookingId: b.id, userId: user.id }, s.id, s, { ...s, ...(patch as Partial<GuideRow>) });
+    await notifySales(q, b, user, `${user.name} đã đổi với NCC: ${other ? `${s.description} → ${name}` : name}${status === "BOOKED" ? "" : ` · ${SERVICE_STATUS_LABEL[status].toLowerCase()}`}`);
+    return notice;
   });
-  if (!ok) return { error: DONE_ALREADY };
-  await audit(user.id, "ops_service", b.id, "pending_changed", { serviceId: s.id, ...patch });
+  if ("error" in res) return { error: res.error };
+  await audit(user.id, "ops_service", b.id, "pending_changed", { serviceId: s.id, ...form, ...p.data });
   revalidatePath("/", "layout");
-  return { notice };
+  return { notice: res.value };
 }
 
 /** Huỷ booking: NCC đồng ý huỷ hết, không mất phí → bấm một lần thay vì từng dòng */

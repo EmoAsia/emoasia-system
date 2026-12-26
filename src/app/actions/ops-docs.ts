@@ -15,7 +15,7 @@ import { docLinkUntil } from "@/lib/booking-docs";
 import { serviceAmount } from "@/lib/domain/finance";
 import { newShareToken } from "@/lib/domain/program";
 import type { Booking, User } from "@/lib/domain/types";
-import { canEditTravellers, canManageFinance, canOperateBooking } from "@/lib/rbac";
+import { canEditTravellers, canManageFinance, canMarkFinalConfirmation, canOperateBooking } from "@/lib/rbac";
 import { notifyOps } from "@/lib/data/trip-notify";
 import { notifyUnverifiedPay, unverifiedBankSuppliers } from "@/lib/data/supplier-pay-guard";
 import { requireUser } from "@/lib/session";
@@ -119,8 +119,8 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
   return { ok: true, count: p.data.items.length, total };
 }
 
-/** Tạo / tắt link: phiếu guide do điều hành; xác nhận cuối thêm sales của booking (người gửi khách) */
-const canBookingLink = (user: User, b: Booking, kind: "voucher" | "guide") => canOperateBooking(user, b) || (kind === "voucher" && user.role === "SALES" && b.salesId === user.id);
+/** Tạo / tắt link: phiếu guide do điều hành; xác nhận cuối thêm người gửi khách (sales chính, sales hỗ trợ, quản lý) */
+const canBookingLink = (user: User, b: Booking, kind: "voucher" | "guide") => canOperateBooking(user, b) || (kind === "voucher" && canMarkFinalConfirmation(user, b));
 
 /** Bật link xác nhận cuối (khách) hoặc phiếu guide; trả về mã link */
 export async function createBookingLink(bookingId: string, kind: "voucher" | "guide") {

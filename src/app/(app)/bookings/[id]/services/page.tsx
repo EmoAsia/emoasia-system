@@ -5,7 +5,7 @@ import { formState, loadBookingForm } from "@/lib/data/booking-form";
 import { db, getBooking, usersMap } from "@/lib/data/repo";
 import { markTripRead } from "@/lib/data/notifications";
 import { diffForm, diffSummary, type FormDiffRow, type FormField, type FormSnap } from "@/lib/domain/booking-form";
-import { addDays, diffDays, fmtDate } from "@/lib/domain/dates";
+import { addDays, diffDays, fmtDate, vnDay } from "@/lib/domain/dates";
 import { SERVICE_CATEGORY_LABEL, SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import { requestQuantityText } from "@/lib/domain/ops";
 import { programStart } from "@/lib/domain/trip-change";
@@ -74,12 +74,12 @@ export default async function BookingFormPage({ params, searchParams }: { params
             ) : unsent > 0 ? (
               <span><b>{unsent} thay đổi chưa gửi</b><span className="text-muted-foreground"> · điều hành đang làm theo v{last.version}{sentPax !== undefined && ` cho ${sentPax} khách, booking nay ${b.adults + b.children} khách`}</span></span>
             ) : (
-              <span className="text-muted-foreground">Đã gửi v{last.version} · {fmtDate(last.sentAt.slice(0, 10))}{sentBy(last.sentById) ? ` · ${sentBy(last.sentById)}` : ""}</span>
+              <span className="text-muted-foreground">Đã gửi v{last.version} · {fmtDate(vnDay(last.sentAt))}{sentBy(last.sentById) ? ` · ${sentBy(last.sentById)}` : ""}</span>
             )
           ) : (
             <span>
               <b>Bản v{viewVersion.version}</b>
-              <span className="text-muted-foreground"> · gửi {fmtDate(viewVersion.sentAt.slice(0, 10))}{sentBy(viewVersion.sentById) ? ` · ${sentBy(viewVersion.sentById)}` : ""}{prevOfView ? ` · so với v${prevOfView.version}: ${diffSummary(diff.counts)}` : ""}</span>
+              <span className="text-muted-foreground"> · gửi {fmtDate(vnDay(viewVersion.sentAt))}{sentBy(viewVersion.sentById) ? ` · ${sentBy(viewVersion.sentById)}` : ""}{prevOfView ? ` · so với v${prevOfView.version}: ${diffSummary(diff.counts)}` : ""}</span>
             </span>
           )}
           {(versions.length > 1 || !isDraft) && versions.length > 0 && (
@@ -139,6 +139,7 @@ export default async function BookingFormPage({ params, searchParams }: { params
                   r={r}
                   labels={showLabels}
                   svc={svcBy.get(r.item.id)}
+                  received={sent && !!last?.items.some((x) => x.id === r.item.id)}
                   draft={isDraft}
                   menu={isDraft && edit ? <FormRowMenu dialog={dialog} s={r.item} removed={r.kind === "REMOVED" && removedIds.has(r.item.id)} /> : undefined}
                   showMenuCol={isDraft && edit}
@@ -200,14 +201,16 @@ function qty(x: FormSnap) {
   return requestQuantityText(x.category, x.quantity, x.date, x.checkOut);
 }
 function when(x: FormSnap) {
-  return `${fmtDate(x.date).slice(0, 5) || "—"}${x.checkOut ? ` → ${fmtDate(x.checkOut).slice(0, 5)}` : ""}`;
+  return `${fmtDate(x.date).slice(0, 5) || "—"}${x.startTime ? ` ${x.startTime}` : ""}${x.checkOut ? ` → ${fmtDate(x.checkOut).slice(0, 5)}` : ""}`;
 }
 
-function FormRow({ r, labels, svc, draft, menu, showMenuCol }: { r: FormDiffRow; labels: boolean; svc?: OpsService; draft: boolean; menu?: React.ReactNode; showMenuCol: boolean }) {
+function FormRow({ r, labels, svc, received, draft, menu, showMenuCol }: { r: FormDiffRow; labels: boolean; svc?: OpsService; /** Đã có trong bản điều hành đang làm theo */ received: boolean; draft: boolean; menu?: React.ReactNode; showMenuCol: boolean }) {
   const x = r.item;
   const b = r.before;
   const lab = labels ? LABEL[r.kind] : undefined;
   const removed = r.kind === "REMOVED";
+  // Dòng điều hành đã nhận mà không còn trên phiếu = điều hành đã bỏ
+  const dropped = !svc && received && !removed;
   const bookedSvc = svc && svc.status !== "PENDING";
   return (
     <TableRow className={cn(labels && r.kind === "NEW" && "bg-emerald-50/60", labels && removed && "bg-rose-50/60")}>
@@ -224,7 +227,7 @@ function FormRow({ r, labels, svc, draft, menu, showMenuCol }: { r: FormDiffRow;
       </TableCell>
       <TableCell className={cn("align-top whitespace-nowrap", removed && "text-muted-foreground line-through")}>
         {when(x)}
-        {b && <Old r={r} f={["date", "checkOut"]}>{when(b)}</Old>}
+        {b && <Old r={r} f={["date", "checkOut", "startTime"]}>{when(b)}</Old>}
       </TableCell>
       <TableCell className={cn("align-top whitespace-nowrap", r.fields.includes("quantity") && "font-semibold", removed && "text-muted-foreground line-through")}>
         {qty(x)}
@@ -242,6 +245,8 @@ function FormRow({ r, labels, svc, draft, menu, showMenuCol }: { r: FormDiffRow;
             </Pill>
             {svc.supplierName && <div className="text-xs text-muted-foreground">{svc.supplierName}</div>}
           </>
+        ) : dropped ? (
+          <Pill tone="red">Điều hành đã bỏ</Pill>
         ) : (
           <span className="text-muted-foreground">—</span>
         )}

@@ -50,7 +50,7 @@ import {
   PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASON_LABEL, UNIT_LABEL, effectivePrice, type Product, type ProductCategory, type ProductPrice, type Region, type Unit,
   priceVnd,
 } from "@/lib/domain/catalog";
-import { fmtDate } from "@/lib/domain/dates";
+import { fmtDate, vnDay } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
 import { singleGuestsOf,
   type ItinerarySource, BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL, dayDate, toUsd, markupFromMargin, quoteTotals, MAX_QUOTE_DAYS,
@@ -1429,7 +1429,7 @@ export function QuoteEditor({
             opsTag={opsTag}
             booking={bookingCtx && opsChanges ? {
               title: [customerName, bookingCtx.bookingNo, bookingCtx.isMain ? `Bản chính RV${quote.revision}` : `RV${quote.revision}${bookingCtx.mainRevision ? ` · bản chính RV${bookingCtx.mainRevision}` : ""}`].filter(Boolean).join(" · "),
-              sentLabel: bookingCtx.opsSent && opsChanges.sentAt ? `Đã gửi điều hành bản ${fmtDate(opsChanges.sentAt.slice(0, 10)).slice(0, 5)}` : undefined,
+              sentLabel: bookingCtx.opsSent && opsChanges.sentAt ? `Đã gửi điều hành bản ${fmtDate(vnDay(opsChanges.sentAt)).slice(0, 5)}` : undefined,
               counts: bookingCtx.opsSent ? opsChanges.counts : undefined,
               removed: opsChanges.removed,
               kindOf: (i) => opsChanges.lineKinds[i],

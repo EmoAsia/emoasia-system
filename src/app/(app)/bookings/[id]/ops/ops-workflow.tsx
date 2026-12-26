@@ -59,8 +59,10 @@ export function FinalConfirmationToggle({ bookingId, sent, disabled }: { booking
  * Gửi yêu cầu đặt dịch vụ cho 1 nhà cung cấp: tạo link xác nhận + tin nhắn soạn sẵn,
  * rồi mở Zalo / WhatsApp / email hoặc sao chép.
  */
-export function SupplierRequestButton({ bookingId, supplierKey, supplierName, count, resend }: { bookingId: string; supplierKey: string; supplierName: string; count: number; resend?: boolean }) {
-  const [open, setOpen] = useState(false);
+export function SupplierRequestButton({ bookingId, supplierKey, supplierName, count, resend, open: openProp, onOpenChange }: { bookingId: string; supplierKey: string; supplierName: string; count: number; resend?: boolean; /** Mở từ menu ⋯ của dòng: không hiện nút */ open?: boolean; onOpenChange?: (o: boolean) => void }) {
+  const [openState, setOpenState] = useState(false);
+  const open = openProp ?? openState;
+  const setOpen = (o: boolean) => { setOpenState(o); onOpenChange?.(o); };
   const [pending, start] = useTransition();
   const [data, setData] = useState<{ message: string; link: string; phone?: string; email?: string; requestId?: string } | null>(null);
   const [text, setText] = useState("");
@@ -95,15 +97,13 @@ export function SupplierRequestButton({ bookingId, supplierKey, supplierName, co
         if (!o) setData(null);
       }}
     >
-      <DialogTrigger asChild>
+      {openProp === undefined && <DialogTrigger asChild>
         <Button size="sm" variant={resend ? "outline" : "default"}><Send /> {resend ? "Gửi lại" : `Gửi yêu cầu (${count})`}</Button>
-      </DialogTrigger>
+      </DialogTrigger>}
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Gửi yêu cầu đặt dịch vụ · {supplierName}</DialogTitle>
-          <DialogDescription>
-            App tạo một link riêng để nhà cung cấp tự bấm xác nhận / giữ chỗ / báo hết chỗ và nhập mã đặt chỗ — không cần tài khoản. {count} dịch vụ sẽ chuyển sang “Đã gửi yêu cầu”.
-          </DialogDescription>
+          <DialogDescription>{count} dịch vụ chuyển sang “Đã gửi yêu cầu”. NCC mở link để xác nhận, giữ chỗ hoặc báo hết chỗ, không cần tài khoản.</DialogDescription>
         </DialogHeader>
         {!data ? (
           <DialogFooter>

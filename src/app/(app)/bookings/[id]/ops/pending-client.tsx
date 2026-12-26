@@ -5,16 +5,78 @@ import { toast } from "sonner";
 import { resolveCancel, resolveCancels, resolveChange } from "@/app/actions/ops-pending";
 import { withdrawRequest } from "@/app/actions/payment-requests";
 import { MoneyInput } from "@/components/money-input";
+import { NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
+import { SERVICE_STATUSES, type ServiceCategory, type ServiceStatus } from "@/lib/domain/types";
+import { Copy } from "lucide-react";
+import { PayeePick } from "./service-cells";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
-/** Nút "Đã đổi" của dòng Cần đổi */
-export function ResolveChangeButton({ bookingId, serviceId }: { bookingId: string; serviceId: string }) {
+/**
+ * "Đã đổi": NCC đồng ý rồi thì ghi luôn giá, mã đặt chỗ, tình trạng. Đổi hẳn sang dịch vụ khác (`other`) thì NCC, giá, mã của dịch vụ cũ
+ * không còn đúng → để trống, về Chưa đặt.
+ */
+export function ResolveChangeButton({ bookingId, serviceId, title, changes, category, other, payee, supplierName, unitPrice, bookingRef, status, hotel, canCreate }: {
+  bookingId: string; serviceId: string; title: string; changes: string[]; category: ServiceCategory; other: boolean;
+  payee?: string; supplierName?: string; unitPrice: number; bookingRef?: string; status: ServiceStatus; hotel: boolean; canCreate?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const init = { payee: other ? undefined : payee, price: other || !unitPrice ? "" : String(Math.round(unitPrice)), ref: other ? "" : bookingRef ?? "", status: (other ? "PENDING" : status) as ServiceStatus };
+  const [v, setV] = useState(init);
   const [pending, start] = useTransition();
   return (
-    <Button size="sm" variant="outline" disabled={pending} onClick={() => start(async () => { const r = await resolveChange(bookingId, serviceId); if (r.error) toast.error(r.error); else { toast.success("Đã cập nhật dòng theo Booking form"); if (r.notice) toast.warning(r.notice); } })}>
-      Đã đổi
-    </Button>
+    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (o) setV(init); }}>
+      <DialogTrigger asChild><Button size="sm" variant="outline">Đã đổi</Button></DialogTrigger>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Đã đổi với NCC</DialogTitle>
+          <DialogDescription>{title}</DialogDescription>
+        </DialogHeader>
+        <ul className="space-y-0.5 text-sm">{changes.map((c) => <li key={c}>{c}</li>)}</ul>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {open && <div className="sm:col-span-2"><PayeePick bookingId={bookingId} serviceId={serviceId} label={title} category={category} payee={v.payee} name={other ? undefined : supplierName} canCreate={canCreate} onPick={(id) => setV((x) => ({ ...x, payee: id, ...(id !== payee ? { ref: "" } : {}) }))} /></div>}
+          <div className="grid gap-1"><Label htmlFor={`rc-p-${serviceId}`}>{hotel ? "Giá / phòng / đêm" : "Đơn giá"}</Label><MoneyInput id={`rc-p-${serviceId}`} value={v.price} onChange={(price) => setV((x) => ({ ...x, price }))} placeholder="0" /></div>
+          <div className="grid gap-1"><Label htmlFor={`rc-r-${serviceId}`}>Code booking</Label><Input id={`rc-r-${serviceId}`} value={v.ref} onChange={(e) => setV((x) => ({ ...x, ref: e.target.value }))} /></div>
+          <div className="grid gap-1"><Label htmlFor={`rc-s-${serviceId}`}>Tình trạng</Label>
+            <NativeSelect id={`rc-s-${serviceId}`} value={v.status} onChange={(e) => setV((x) => ({ ...x, status: e.target.value as ServiceStatus }))}>
+              {SERVICE_STATUSES.filter((x) => x !== "CANCELLED").map((x) => <option key={x} value={x}>{SERVICE_STATUS_LABEL[x]}</option>)}
+            </NativeSelect>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button disabled={pending} onClick={() => start(async () => {
+            const r = await resolveChange(bookingId, serviceId, { payee: v.payee, unitPrice: Number(v.price) || 0, bookingRef: v.ref, status: v.status as Exclude<ServiceStatus, "CANCELLED"> });
+            if (r.error) return void toast.error(r.error);
+            toast.success("Đã cập nhật dòng theo Booking form");
+            if (r.notice) toast.warning(r.notice);
+            setOpen(false);
+          })}>Lưu</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Tin soạn sẵn báo NCC đổi / huỷ dịch vụ đã đặt — chép hoặc mở Zalo */
+export function SupplierNoteButton({ text, phone }: { text: string; phone?: string }) {
+  const [v, setV] = useState(text);
+  const copy = async () => { await navigator.clipboard?.writeText(v).catch(() => undefined); toast.success("Đã chép tin"); };
+  return (
+    <Dialog onOpenChange={(o) => o && setV(text)}>
+      <DialogTrigger asChild><Button size="sm" variant="ghost">Tin cho NCC</Button></DialogTrigger>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader><DialogTitle>Tin cho NCC</DialogTitle></DialogHeader>
+        <Textarea aria-label="Tin cho NCC" rows={9} value={v} onChange={(e) => setV(e.target.value)} className="text-sm" />
+        <DialogFooter>
+          <Button variant="outline" onClick={copy}><Copy /> Sao chép</Button>
+          {phone && <Button onClick={async () => { await copy(); window.open(`https://zalo.me/${phone.replace(/\D/g, "")}`, "_blank", "noopener"); }}>Zalo</Button>}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

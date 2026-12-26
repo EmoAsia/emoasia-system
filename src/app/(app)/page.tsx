@@ -3,10 +3,13 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { ListBox, Metric, MetricRow, Section, TaskRow } from "@/components/lean";
 import { payRequestsData } from "@/lib/data/payment-requests";
 import { allBookingViews, db } from "@/lib/data/repo";
-import { diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
+import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
+import { boardForDay, transfersOn } from "@/lib/domain/board";
+import { serviceAmount } from "@/lib/domain/finance";
+import { rowsOf } from "@/lib/data/core-cache";
 import { supplierDeadlines } from "@/lib/domain/ops";
 import { OPS_TASK_LABEL, opsTasks, type OpsTask } from "@/lib/domain/ops-tasks";
-import { requestedByService } from "@/lib/domain/payment-request";
+import { requestedByService, serviceRequestState } from "@/lib/domain/payment-request";
 import { bySales, mySalesFigures, opsFigures, overdueDues, salesFigures, type SalesFigures } from "@/lib/domain/dashboard";
 import { isAwaitingConfirm } from "@/lib/domain/finance/txn";
 import { followUpDue, followUpState } from "@/lib/domain/follow-up";
@@ -96,14 +99,21 @@ export default async function HomePage() {
     ? await (async () => {
         const all = can(user, "ops.edit_all");
         const scope = all ? views : views.filter((v) => v.booking.opsOwnerId === user.id);
-        const unassigned = all ? views.filter((v) => v.booking.status !== "CANCELLED" && !v.booking.opsOwnerId && !v.finance.ended).length : null;
+        const unassigned = all ? views.filter((v) => v.booking.status !== "CANCELLED" && v.booking.opsStatus === "IN_PROGRESS" && !v.booking.opsOwnerId && v.booking.endDate >= today).length : 0;
         const pr = await payRequestsData();
         const covered = requestedByService(pr.requests, pr.lines);
         for (const p of d.supplierPayments) covered.set(p.opsServiceId, (covered.get(p.opsServiceId) ?? 0) + p.amount);
-        const by = new Map<string, typeof d.services>();
-        for (const s of d.services) { const l = by.get(s.bookingId); if (l) l.push(s); else by.set(s.bookingId, [s]); }
-        const tasks = opsTasks(scope.map(({ booking }) => ({ booking, services: by.get(booking.id) ?? [], deadlines: supplierDeadlines(by.get(booking.id) ?? [], covered) })), today);
-        return { all, f: opsFigures(scope, today, 7), unassigned, tasks };
+        // Kế toán từ chối đề nghị mà điều hành chưa gửi lại (dịch vụ còn, chưa trả đủ)
+        const refused = new Set(pr.requests.filter((r) => r.status === "REJECTED").map((r) => r.id));
+        const maybe = new Set(pr.lines.filter((l) => l.opsServiceId && refused.has(l.requestId)).map((l) => l.opsServiceId!));
+        const rejectedOf = (xs: typeof d.services) => xs.filter((s) => maybe.has(s.id) && s.status !== "CANCELLED" && serviceAmount(s) - (covered.get(s.id) ?? 0) > 0.5 && serviceRequestState(s.id, pr.requests, pr.lines)?.status === "REJECTED").map((s) => s.supplierName ?? s.description);
+        const tasks = opsTasks(scope.map(({ booking }) => { const services = rowsOf(d.services, "bookingId", booking.id); return { booking, services, deadlines: supplierDeadlines(services, covered), rejected: maybe.size ? rejectedOf(services) : [] }; }), today);
+        const near = scope.map((v) => v.booking).filter((b) => b.opsStatus !== "NOT_SENT");
+        const transfers = [today, addDays(today, 1)].flatMap((day) => {
+          const there = near.filter((b) => b.startDate === day || b.endDate === day);
+          return there.length ? transfersOn(day, boardForDay(day, there, there.flatMap((b) => [...rowsOf(d.services, "bookingId", b.id)]), d.assignments, d.resources, d.flights)) : [];
+        });
+        return { all, f: opsFigures(scope, today, 7), unassigned, tasks, transfers };
       })()
     : null;
   const opsQ = ops && !ops.all ? { "f.opsOwnerId": user.id } : {};
@@ -224,8 +234,23 @@ export default async function HomePage() {
               <Metric href={list("/bookings", { view: "calendar", o: ops.all ? undefined : user.id })} label="Đang đi" value={ops.f.running} />
               <Metric href={list("/bookings", { tab: "active", quick: "cutoffsvc", ...opsQ })} label="Quá cut-off, còn dịch vụ chưa XN" value={ops.f.cutoffLate} tone={ops.f.cutoffLate ? "bad" : undefined} />
               <Metric href={list("/bookings", { tab: "all", quick: "unclosed", ...opsQ })} label="Đã về, chưa hoàn tất tour" value={ops.f.toComplete} tone={ops.f.toComplete ? "warn" : undefined} />
-              {ops.unassigned !== null && <Metric href={list("/bookings", { tab: "active", quick: "noops" })} label="Chưa phân công điều hành" value={ops.unassigned} tone={ops.unassigned ? "warn" : undefined} />}
+              {ops.unassigned > 0 && <Metric href={list("/bookings", { tab: "active", quick: "noops" })} label="Chưa phân công điều hành" value={ops.unassigned} tone="warn" />}
             </MetricRow>
+            {ops.transfers.length > 0 && (
+              <div className="mt-3 space-y-2">
+                <h3 className="text-sm font-semibold">Đón / tiễn hôm nay, ngày mai <span className="font-normal text-muted-foreground">{ops.transfers.length}</span></h3>
+                <ListBox>
+                  {ops.transfers.map((t) => (
+                    <TaskRow
+                      key={`${t.kind}-${t.day}-${t.booking.id}`} href={`/bookings/${t.booking.id}/ops`} kind={t.kind === "IN" ? "Đón" : "Tiễn"} kindTone="muted"
+                      who={t.booking.customerName} sub={`${t.booking.bookingNo} · ${t.booking.adults + t.booking.children} khách`}
+                      detail={<>{[t.flight, t.car && `Xe: ${t.car}`, t.guide && `Guide: ${t.guide}`, t.stay && `KS: ${t.stay}`].filter(Boolean).join(" · ")}{t.missing.length > 0 && <span className="text-rose-700">{(t.flight || t.car || t.guide || t.stay) && " · "}{t.missing.join(", ")}</span>}</>}
+                      due={`${t.time ?? "—"} · ${t.day === today ? "hôm nay" : "ngày mai"}`} dueTone={t.missing.length ? "red" : "gray"}
+                    />
+                  ))}
+                </ListBox>
+              </div>
+            )}
             {ops.tasks.length > 0 && (
               <div className="mt-3 space-y-2">
                 <h3 className="text-sm font-semibold">Việc cần làm <span className="font-normal text-muted-foreground">{ops.tasks.length}</span></h3>
@@ -306,8 +331,9 @@ const TASKS_SHOWN = 10;
 const TASKS_MAX = 50;
 function OpsTaskList({ tasks }: { tasks: OpsTask[] }) {
   const row = (t: OpsTask) => {
-    const tone = t.kind === "COMPLETE" || t.kind === "TODO" ? "gray" : t.left <= 0 ? "red" : t.left <= 3 ? "amber" : "gray";
-    const when = t.kind === "HOLD" || t.kind === "DEPOSIT" ? "hạn" : t.cancelled ? "huỷ" : t.kind === "COMPLETE" ? "về" : "đi";
+    const follow = t.kind === "UNSENT" || t.kind === "NO_REPLY";
+    const tone = t.kind === "COMPLETE" || t.kind === "TODO" ? "gray" : follow ? "amber" : t.left <= 0 ? "red" : t.left <= 3 ? "amber" : "gray";
+    const when = t.kind === "HOLD" || t.kind === "DEPOSIT" || follow ? "hạn" : t.kind === "NIGHT" ? "đêm" : t.kind === "REJECTED" ? "" : t.cancelled ? "huỷ" : t.kind === "COMPLETE" ? "về" : "đi";
     return (
       <TaskRow
         key={`${t.bookingId}-${t.kind}`} href={`/bookings/${t.bookingId}/ops`}

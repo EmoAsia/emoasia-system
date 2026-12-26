@@ -22,15 +22,17 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { bookingView, db, getBooking, usersMap } from "@/lib/data/repo";
 import { docLinkUntil } from "@/lib/booking-docs";
-import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
-import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
+import { addDays, diffDays, fmtDate, todayISO, vnDay } from "@/lib/domain/dates";
+import { canCompleteOps, serviceAmount, unpriced } from "@/lib/domain/finance";
 import { fundOptions } from "@/lib/data/funds";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
 import { SERVICE_CATEGORIES } from "@/lib/domain/types";
 import { money, pct } from "@/lib/format";
 import { canManageFinance, canEditSuppliers, canChangeCode, canOperateBooking, canEditTravellers, canMarkFinalConfirmation, canSeeBooking, canSeeProfit, canWriteOpsLog, isOpsTeam } from "@/lib/rbac";
 import { markTripRead } from "@/lib/data/notifications";
-import { departureChecklist, groupBySupplier, outOfTour, passportExpiring } from "@/lib/domain/ops";
+import { canRequestSupplier, departureChecklist, groupBySupplier, outOfTour, passportExpiring, supplierChangeMessage } from "@/lib/domain/ops";
+import { flightLabel, flightsOnDay } from "@/lib/domain/flights";
+import { loadBookingForm } from "@/lib/data/booking-form";
 import { programStart } from "@/lib/domain/trip-change";
 import { FlightsCard } from "../travellers/flights-card";
 import { VISA_STATUS_LABEL } from "@/lib/domain/types";
@@ -54,16 +56,16 @@ import { PageActions } from "../booking-shell";
 import { PanelSlot } from "@/components/side-panel";
 import { payRequestsData } from "@/lib/data/payment-requests";
 import { PAY_REQ_STATUS_LABEL, requestedByService, serviceRequestState } from "@/lib/domain/payment-request";
-import { FORM_FIELDS, type FormField, type PendingDetail } from "@/lib/domain/booking-form";
+import { FORM_FIELDS, otherService, type FormField, type PendingDetail } from "@/lib/domain/booking-form";
 import { hotelRooms, requestQuantityText } from "@/lib/domain/ops";
 import type { OpsService } from "@/lib/domain/types";
-import { ResolveAllCancelButton, ResolveCancelButton, ResolveChangeButton } from "./pending-client";
+import { ResolveAllCancelButton, ResolveCancelButton, ResolveChangeButton, SupplierNoteButton } from "./pending-client";
 import { CANCEL_REASON_LABEL } from "@/lib/domain/booking-state";
 
 export const metadata = { title: "Phiếu điều tour" };
 const WEEKDAY = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 
-const FIELD_LABEL: Record<FormField, string> = { category: "Loại", date: "Ngày", checkOut: "Check-out", region: "Vùng", description: "Tên", detail: "Chi tiết", quantity: "Số lượng", note: "Ghi chú" };
+const FIELD_LABEL: Record<FormField, string> = { category: "Loại", date: "Ngày", checkOut: "Check-out", startTime: "Giờ", region: "Vùng", description: "Tên", detail: "Chi tiết", quantity: "Số lượng", note: "Ghi chú" };
 /**
  * Bảng dịch vụ co theo bề rộng khung (mở panel thì hẹp lại): hẹp thì Thanh toán xuống dưới Tình trạng và ẩn Vốn báo giá
  * (chênh lệch vẫn hiện dưới Giá đặt); hẹp nữa thì NCC xuống dưới tên dịch vụ. Bản in luôn đủ cột.
@@ -72,6 +74,9 @@ const FULL_COL = "@max-[68rem]/svc:hidden print:table-cell!";
 const FULL_SUB = "hidden @max-[68rem]/svc:block print:hidden!";
 const NCC_COL = "@max-[62rem]/svc:hidden print:table-cell!";
 const NCC_SUB = "hidden @max-[62rem]/svc:block print:hidden!";
+
+/** Bảng nhiều cột khi in: chữ nhỏ, xuống dòng để không mất mép phải */
+const PRINT_TABLE = "print:text-[10px] print:[&_*]:text-[length:inherit] print:[&_td]:p-1 print:[&_td]:whitespace-normal print:[&_th]:h-7 print:[&_th]:px-1";
 
 /** Giá trị cũ → mới của 1 trường Cần đổi */
 function fmtField(k: FormField, s: OpsService, det: PendingDetail): string {
@@ -99,6 +104,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   // Hộp thoại dịch vụ tải danh mục (dịch vụ, giá, NCC) khi mở — `loadOpsCatalog`; trang chỉ gửi phần nhẹ
   const programQuoteId = b.acceptedQuoteId;
   const programFrom = programStart(d.quotes.find((q) => q.id === programQuoteId), b);
+  const flights = d.flights.filter((x) => x.bookingId === b.id);
   const catalog = {
     cityOfDate: Object.fromEntries(d.quoteDays.filter((x) => programQuoteId && x.quoteId === programQuoteId && x.cityId).map((x) => [addDays(programFrom, x.dayNo - 1), x.cityId!])),
     usdRate: d.settings.usdRate,
@@ -106,6 +112,11 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
     canCreateSupplier: canEditSuppliers(user),
     pax: b.adults + b.children,
     defaultDate: b.startDate,
+    flightOfDate: Object.fromEntries(Array.from({ length: Math.min(60, Math.max(0, diffDays(b.startDate, b.endDate)) + 1) }, (_, i) => addDays(b.startDate, i)).flatMap((day) => {
+      const { pickups, dropoffs } = flightsOnDay(flights, day);
+      const label = [...new Set([...pickups, ...dropoffs].map(flightLabel))].join("; ");
+      return label ? [[day, label]] : [];
+    })),
   };
   const { finance: f } = await bookingView(b, today);
   const services = d.services.filter((s) => s.bookingId === b.id);
@@ -116,7 +127,6 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const programDays = acceptedQuote ? d.quoteDays.filter((x) => x.quoteId === acceptedQuote.id).sort((a, c) => a.dayNo - c.dayNo) : [];
   const newerQuote = acceptedQuote ? quotesOfOwner(d.quotes, { bookingId: b.id }).filter((q) => q.revision > acceptedQuote.revision && q.status !== "DRAFT" && q.status !== "DECLINED").at(-1) : undefined;
   const travellers = d.travellers.filter((t) => t.bookingId === b.id);
-  const flights = d.flights.filter((x) => x.bookingId === b.id);
   const logs = d.opsLogs.filter((l) => l.bookingId === b.id).sort((a, x) => (a.date < x.date ? 1 : -1));
   const paidBySvc = new Map<string, number>();
   for (const p of d.supplierPayments) paidBySvc.set(p.opsServiceId, (paidBySvc.get(p.opsServiceId) ?? 0) + p.amount);
@@ -140,7 +150,10 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const groups = groupBySupplier(services);
   const requests = d.supplierRequests.filter((r) => r.bookingId === b.id);
   // Số trên thanh icon của panel: NCC còn dịch vụ chưa gửi yêu cầu · phân công trùng lịch đoàn khác
-  const toRequest = groups.filter((g) => g.services.some((x) => x.status === "PENDING" || x.status === "DECLINED")).length;
+  const toRequest = groups.filter((g) => !guideIdOf(g.key) && g.services.some((x) => canRequestSupplier(x) && x.status !== "REQUESTED")).length;
+  const groupOf = new Map(groups.map((g) => [g.key, g]));
+  // Ghi chú chung của bản Booking form đang làm theo (không phải nháp sales chưa gửi)
+  const formNote = b.opsStatus === "NOT_SENT" ? undefined : (await loadBookingForm(b.id)).versions.at(-1)?.note;
   const clashCount = myAssignments.filter((a) => conflictsFor(a, activeAssignments(d)).some((x) => x.bookingId !== b.id)).length;
   const showProfit = canSeeProfit(user, b);
   // Bảng dịch vụ chia theo loại như sheet điều tour, trong loại xếp theo ngày (chưa có ngày xuống cuối)
@@ -148,7 +161,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const liveServices = services.filter((s) => s.status !== "CANCELLED");
   // Bản xác nhận cuối không ghi tình trạng: khách đọc như đã chắc chắn hết
   const expired = (kind: "voucher" | "guide") => ((kind === "voucher" ? b.voucherToken : b.guideToken) && docLinkUntil(kind, b) < today ? `Link đã hết hạn ${fmtDate(docLinkUntil(kind, b))}` : undefined);
-  const unsure = liveServices.filter((s) => s.status !== "BOOKED" && !s.selfBooked && s.category !== "CANCELLATION").length;
+  const unsure = liveServices.filter((s) => (s.status !== "BOOKED" || s.pendingAction) && !s.selfBooked && s.category !== "CANCELLATION").length;
   const liveTotal = liveServices.reduce((t, s) => t + serviceAmount(s), 0);
   // Vốn báo giá từng dòng (dòng của bản chính); dịch vụ thêm ngoài báo giá để trống
   const quotedBy = acceptedQuote ? quotedCostByService(linesWithSingles(acceptedQuote, d.quoteLines.filter((l) => l.quoteId === acceptedQuote.id)), services) : undefined;
@@ -178,8 +191,16 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   // Ô tick: đổi tình trạng nhiều dòng (phiếu đang mở) hoặc đề nghị thanh toán
   const showPick = editable || canPick;
   const payable = new Set(payPicks.map((p) => p.serviceId));
-  const rowPicks = showPick ? sortedServices.filter((s) => editable || payable.has(s.id)).map((s) => ({ serviceId: s.id, label: s.description, amount: s.status === "CANCELLED" ? 0 : serviceAmount(s) })) : [];
+  const rowPicks = showPick ? sortedServices.filter((s) => editable || payable.has(s.id)).map((s) => ({ serviceId: s.id, label: s.description, amount: s.status === "CANCELLED" ? 0 : serviceAmount(s), off: s.status === "CANCELLED" })) : [];
   const reqTime = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+  /** Gửi NCC từ menu của dòng: cả nhóm dòng còn mở của NCC đó đi chung 1 yêu cầu */
+  const sendProps = (s: OpsService) => {
+    if (s.selfBooked || s.category === "CANCELLATION" || isImportCostLine(s) || guideIdOf(payeeKey(s)) || !(canRequestSupplier(s) || (s.pendingAction === "CHANGE" && s.status !== "CANCELLED"))) return undefined;
+    const g = payeeKey(s) ? groupOf.get(payeeKey(s)!) : undefined;
+    const rows = g?.services.filter(canRequestSupplier) ?? [];
+    return { key: g?.key ?? "", name: g?.supplierName ?? "", count: rows.length, resend: rows.every((x) => x.status === "REQUESTED"), blocked: !g ? "Chọn NCC trong danh sách trước" : s.pendingAction ? "Bấm Đã đổi trước" : undefined };
+  };
 
   /** Nội dung từng ô của 1 dòng — dùng chung cho bảng (máy tính, bản in) và thẻ (điện thoại) */
   const cells = (s: OpsService) => {
@@ -193,7 +214,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
     const canCell = editable && !isImportCostLine(s);
     const dateText = s.date ? (
       <>
-        <span className="block">{fmtDate(s.date).slice(0, 5)}{s.checkOut && ` → ${fmtDate(s.checkOut).slice(0, 5)}`}</span>
+        <span className="block">{fmtDate(s.date).slice(0, 5)}{s.startTime && <b className="font-medium"> {s.startTime}</b>}{s.checkOut && ` → ${fmtDate(s.checkOut).slice(0, 5)}`}</span>
         <span className="block text-xs text-muted-foreground">{s.checkOut ? `${diffDays(s.date, s.checkOut)} đêm` : [WEEKDAY[new Date(`${s.date}T00:00:00Z`).getUTCDay()], dayNo >= 1 && `ngày ${dayNo}`].filter(Boolean).join(" · ")}</span>
       </>
     ) : <span className="text-muted-foreground">{s.checkOut ? `→ ${fmtDate(s.checkOut).slice(0, 5)}` : canCell ? <span className="print:hidden">+ ngày</span> : "—"}</span>;
@@ -204,7 +225,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
     return {
       date: (
         <>
-          {canCell ? <DateCell {...ref} date={s.date} checkOut={s.checkOut} hotel={hotel}>{dateText}</DateCell> : dateText}
+          {canCell ? <DateCell {...ref} date={s.date} checkOut={s.checkOut} startTime={s.startTime} hotel={hotel}>{dateText}</DateCell> : dateText}
           {outOfTour(s, b) && !isImportCostLine(s) && <div className="text-xs font-medium text-rose-700">Ngoài ngày tour</div>}
         </>
       ),
@@ -222,6 +243,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         <>
           {canCell && s.category !== "CANCELLATION" ? <PayeeCell {...ref} category={s.category} payee={payeeKey(s)} name={s.supplierName} canCreate={catalog.canCreateSupplier}>{payeeText}</PayeeCell> : payeeText}
           {canCell ? <RefCell {...ref} value={s.bookingRef} /> : s.bookingRef && <div className="text-xs text-muted-foreground">{s.bookingRef}</div>}
+          {s.category === "TRANSPORT" && (canCell ? <RefCell {...ref} field="driverInfo" value={s.driverInfo} /> : s.driverInfo && <div className="text-xs text-muted-foreground">Lái xe: {s.driverInfo}</div>)}
           {s.contactInfo && <div className="text-xs text-muted-foreground">{s.contactInfo}</div>}
           {s.vat && <div className={cn("text-xs", s.vat === "VAT" ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground")}>{VAT_LABEL[s.vat]}</div>}
           {s.invoiceReceivedAt && <div className="text-xs text-emerald-700">✓ Đã nhận HĐ{s.invoiceNo ? ` ${s.invoiceNo}` : ""}</div>}
@@ -244,15 +266,17 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           {editable
             ? <div className={s.quantity !== 1 ? "text-xs text-muted-foreground" : "font-medium"}><NumberCell {...ref} field="unitPrice" value={s.unitPrice} />{s.quantity !== 1 && (hotel ? " / đêm" : " / đv")}</div>
             : s.quantity !== 1 && <div className="text-xs text-muted-foreground">{money(s.unitPrice)}{hotel ? " / đêm" : " / đv"}</div>}
+          {s.status === "BOOKED" && unpriced(s) && <div className="text-xs font-medium text-rose-700">Chưa có giá</div>}
           {quoted && s.status !== "CANCELLED" && Math.abs(amt - quoted) >= 0.5 && <div className={cn("text-xs", amt > quoted ? "text-rose-700" : "text-emerald-700")}>{amt > quoted ? "+" : "−"}{money(Math.abs(amt - quoted))}</div>}
         </>
       ),
       status: (
         <>
           {s.selfBooked ? <Pill tone={s.status === "CANCELLED" ? "gray" : "green"}>{s.status === "CANCELLED" ? text : "Khách tự đặt"}</Pill>
-            : editable ? <StatusCell {...ref} status={s.status} tone={tone} text={text} holdUntil={s.holdUntil} depositDue={s.depositDue} />
+            : editable ? <StatusCell {...ref} status={s.status} tone={tone} text={text} holdUntil={s.holdUntil} depositDue={s.depositDue} reconfirmed={s.status === "BOOKED" && !s.pendingAction && s.category !== "CANCELLATION" ? !!s.reconfirmedAt : undefined} />
             : <Pill tone={tone}>{text}</Pill>}
           {s.pendingAction && <div className="text-xs font-medium text-rose-700">{s.pendingAction === "CHANGE" ? "Cần đổi" : "Cần huỷ"}</div>}
+          {s.reconfirmedAt && s.status === "BOOKED" && <div className="text-xs text-emerald-700">✓ Chốt lại {fmtDate(vnDay(s.reconfirmedAt)).slice(0, 5)}</div>}
           {s.depositDue && s.status !== "CANCELLED" && <div className={cn("text-xs", s.depositDue <= today && paid + (requested.get(s.id) ?? 0) < amt ? "font-medium text-rose-700" : "text-muted-foreground")}>hạn cọc {fmtDate(s.depositDue)}</div>}
           {s.supplierNote && <div className="max-w-40 text-xs whitespace-normal italic text-muted-foreground">“{s.supplierNote}”</div>}
         </>
@@ -272,6 +296,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           {editable && <DeleteServiceButton bookingId={b.id} serviceId={s.id} />}
           <ServiceRowMenu
             bookingId={b.id} bookingNo={b.bookingNo} serviceId={s.id} label={s.description} today={today}
+            send={editable ? sendProps(s) : undefined}
             copy={editable && !isImportCostLine(s) ? { hotel, dated: !!s.date } : undefined}
             invoice={ops && s.status !== "CANCELLED" && !s.selfBooked ? { invoiceNo: s.invoiceNo, receivedAt: s.invoiceReceivedAt } : undefined}
             pay={canManageFinance(user) && s.status !== "CANCELLED" && paid < amt ? { due: amt - paid, funds, methods: d.settings.paymentMethods, bankUnverified: !!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? []) } : undefined}
@@ -288,7 +313,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           <PrintButton />
           {ops && b.opsStatus !== "NOT_SENT" && canChangeCode(user, b) && <ChangeCodeDialog bookingId={b.id} code={b.code} />}
           {ops && b.opsStatus === "IN_PROGRESS" && b.status !== "CANCELLED" && <ShiftTourDialog bookingId={b.id} start={b.startDate} />}
-          {ops && b.opsStatus === "IN_PROGRESS" && <CompleteOpsButton bookingId={b.id} ended={f.ended || b.status === "CANCELLED"} blocker={check.ok ? undefined : check.reason} />}
+          {ops && b.opsStatus === "IN_PROGRESS" && <CompleteOpsButton bookingId={b.id} ended={f.ended || b.status === "CANCELLED"} blocker={check.ok ? undefined : check.reason} sum={{ revenue: f.revenue, cost: f.cost, profit: showProfit ? f.profit : undefined, supplierDue: f.supplierDue, receivable: f.receivable, zero: check.zero }} />}
           {ops && b.opsStatus === "COMPLETED" && <ReopenDialog bookingId={b.id} />}
         </PageActions>
         {importCost && b.opsStatus !== "COMPLETED" && (
@@ -324,6 +349,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
               {todo.map((s) => {
                 const det = (s.pendingDetail ?? {}) as PendingDetail;
                 const changes = FORM_FIELDS.filter((k) => k in det).map((k) => `${FIELD_LABEL[k]}: ${fmtField(k, s, det)}`);
+                const sup = s.supplierId ? d.suppliers.find((x) => x.id === s.supplierId) : undefined;
                 return (
                   <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
                     <div className="min-w-0">
@@ -332,12 +358,26 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                       <span className="text-muted-foreground"> · {fmtDate(s.date)}{s.supplierName ? ` · ${s.supplierName}` : ""}{det.version ? ` · Booking form v${det.version}` : ""}</span>
                       {changes.length > 0 && <div className="text-xs">{changes.join(" · ")}</div>}
                     </div>
-                    {editable && (s.pendingAction === "CHANGE" ? <ResolveChangeButton bookingId={b.id} serviceId={s.id} /> : <ResolveCancelButton bookingId={b.id} serviceId={s.id} description={s.description} />)}
+                    {editable && (
+                      <div className="flex shrink-0 items-center gap-1">
+                        {payeeKey(s) && s.status !== "PENDING" && s.status !== "DECLINED" && <SupplierNoteButton phone={sup?.phone} text={supplierChangeMessage({ booking: b, service: s, changes, operator: { name: user.name, phone: user.whatsapp } })} />}
+                        {s.pendingAction === "CHANGE"
+                          ? <ResolveChangeButton bookingId={b.id} serviceId={s.id} title={s.description} changes={changes} category={det.category ?? s.category} other={otherService(s, det)} payee={payeeKey(s)} supplierName={s.supplierName} unitPrice={s.unitPrice} bookingRef={s.bookingRef} status={s.status} hotel={(det.category ?? s.category) === "HOTEL"} canCreate={catalog.canCreateSupplier} />
+                          : <ResolveCancelButton bookingId={b.id} serviceId={s.id} description={s.description} />}
+                      </div>
+                    )}
                   </li>
                 );
               })}
             </ul>
           </section>
+        )}
+
+        {formNote && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm dark:border-amber-800 dark:bg-amber-950/40">
+            <span className="font-semibold">Ghi chú chung của sales</span>
+            <p className="whitespace-pre-line">{formNote}</p>
+          </div>
         )}
 
         {/* Thanh chi phí: tổng chi phí NCC (+ lãi) · đã chi / chờ kế toán / còn phải trả */}
@@ -538,7 +578,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             <CardContent className="divide-y text-sm">
               {groups.length === 0 && <p className="text-muted-foreground">Chưa có dịch vụ.</p>}
               {groups.map((g) => {
-                const open = g.services.filter((x) => x.status === "PENDING" || x.status === "DECLINED");
+                const open = g.services.filter((x) => canRequestSupplier(x) && x.status !== "REQUESTED"), resend = g.services.filter((x) => canRequestSupplier(x) && x.status === "REQUESTED").length;
                 const waiting = g.services.filter((x) => x.status === "REQUESTED" || x.status === "ON_HOLD" || x.status === "WAITLIST");
                 const done = g.services.filter((x) => x.status === "BOOKED").length;
                 const last = requests.filter((r) => (g.supplierId ? r.supplierId === g.supplierId : r.supplierName.toLowerCase() === g.supplierName.toLowerCase())).at(-1);
@@ -551,8 +591,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                         {last && <> · gửi {reqTime.format(new Date(last.createdAt))}{last.respondedAt ? " · NCC đã trả lời" : last.viewedAt ? " · NCC đã mở link" : " · NCC chưa mở"}</>}
                       </div>
                     </div>
-                    {editable && g.supplierName !== "Chưa có nhà cung cấp" && !guideIdOf(g.key) && open.length + waiting.filter((x) => x.status === "REQUESTED").length > 0 && (
-                      <SupplierRequestButton bookingId={b.id} supplierKey={g.key} supplierName={g.supplierName} count={open.length + waiting.filter((x) => x.status === "REQUESTED").length} resend={open.length === 0} />
+                    {editable && g.supplierName !== "Chưa có nhà cung cấp" && !guideIdOf(g.key) && open.length + resend > 0 && (
+                      <SupplierRequestButton bookingId={b.id} supplierKey={g.key} supplierName={g.supplierName} count={open.length + resend} resend={open.length === 0} />
                     )}
                   </div>
                 );
@@ -665,7 +705,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
               <CardAction className="print:hidden"><Button asChild size="sm" variant="outline"><Link href={bookingQuoteUrl(b, acceptedQuote.revision)}>Mở chương trình</Link></Button></CardAction>
             </CardHeader>
             <CardContent className="px-0">
-              <Table>
+              <Table className={PRINT_TABLE}>
                 <TableHeader>
                   <TableRow><TableHead className="px-6">Ngày</TableHead><TableHead>Lịch trình</TableHead><TableHead>Bữa ăn</TableHead><TableHead className="pr-6">Nghỉ đêm</TableHead></TableRow>
                 </TableHeader>
@@ -685,11 +725,11 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         )}
 
         {acceptedQuote && (
-          <CostComparisonCard
+          <div className="print:hidden"><CostComparisonCard
             c={compareCosts(linesWithSingles(acceptedQuote, d.quoteLines.filter((l) => l.quoteId === acceptedQuote.id)), services)}
             revision={acceptedQuote.revision}
             quoteId={acceptedQuote.id}
-          />
+          /></div>
         )}
 
         <Card>
@@ -699,10 +739,10 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             <CardAction className="print:hidden"><Button asChild size="sm" variant="outline"><Link href={bookingUrl(b, "travellers")}>{canEditTravellers(user, b) ? "Sửa danh sách" : "Xem danh sách"}</Link></Button></CardAction>
           </CardHeader>
           <CardContent className="px-0">
-            <Table>
+            <Table className={PRINT_TABLE}>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="px-6">#</TableHead><TableHead>Họ tên</TableHead><TableHead>Giới tính</TableHead><TableHead>Ngày sinh</TableHead>
+                  <TableHead className="px-6">#</TableHead><TableHead>Họ tên</TableHead><TableHead className="print:hidden">Giới tính</TableHead><TableHead>Ngày sinh</TableHead>
                   <TableHead>Hộ chiếu</TableHead><TableHead>Quốc tịch</TableHead><TableHead>Visa</TableHead><TableHead className="pr-6">Ghi chú</TableHead>
                 </TableRow>
               </TableHeader>
@@ -711,7 +751,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                   <TableRow key={t.id}>
                     <TableCell className="px-6">{i + 1}</TableCell>
                     <TableCell className="font-medium">{t.name}</TableCell>
-                    <TableCell>{t.sex}</TableCell>
+                    <TableCell className="print:hidden">{t.sex}</TableCell>
                     <TableCell>{fmtDate(t.dob)}</TableCell>
                     <TableCell>{t.passportNo}</TableCell>
                     <TableCell>{t.nationality}</TableCell>

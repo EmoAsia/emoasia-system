@@ -13,7 +13,7 @@ import { citiesData, dayCity } from "@/lib/data/cities";
 import { PRODUCT_CATEGORIES, UNITS } from "@/lib/domain/catalog";
 import { BLOCK_KINDS, blocksForQuote, newShareToken } from "@/lib/domain/program";
 import { randomBytes } from "node:crypto";
-import { diffDays, followUpAfterQuote, todayISO } from "@/lib/domain/dates";
+import { diffDays, followUpAfterQuote, todayISO, vnDay } from "@/lib/domain/dates";
 import { stateAfter } from "@/lib/domain/request-list";
 import { lockRequest, saveState } from "@/lib/data/request-state";
 import { ITINERARY_SOURCES, defaultMargins, quoteTotals, QUOTE_STATUS_LABEL, cleanRevName, type Quote } from "@/lib/domain/quote";
@@ -37,7 +37,6 @@ import { applyQuoteToForm, insertServicesWithForm, sendFormVersion } from "@/lib
 import { applyTripChange, lockTrip } from "@/lib/data/trip-change";
 import { txOrError } from "@/lib/data/pay-guard";
 import { saleLock } from "@/lib/domain/booking-state";
-import { diffSummary } from "@/lib/domain/booking-form";
 import { impactText } from "@/lib/domain/trip-change";
 import { notifyOps } from "@/lib/data/trip-notify";
 import { requireUser } from "@/lib/session";
@@ -594,7 +593,7 @@ export async function pushQuoteToOps(id: string, opts: { price?: boolean } = {})
     await makeMain(tx, d, b, q, services);
     const sent = await sendFormVersion(tx, b.id, user.id, new Map(services.map((x) => [x.quoteLineId!, x])));
     version = sent.version;
-    await notifyOps(tx, b, user, [`${user.name} gửi Booking form v${version}${newMain ? ` theo RV${q.revision}` : ""}: ${diffSummary(sent.diff.counts)}`, ...sent.clashes].join(". "));
+    await notifyOps(tx, b, user, `${user.name} gửi Booking form v${version}${newMain ? ` theo RV${q.revision}` : ""}: ${sent.summary}`);
   });
   if ("error" in res) return { error: res.error };
   if (newMain) await audit(user.id, "booking", b.id, "quote.main", { revision: q.revision, from: d.quotes.find((x) => x.id === b.acceptedQuoteId)?.revision });
@@ -640,7 +639,7 @@ async function sourceContext(owner: Owner) {
   return error ? { error } : { user, d, own, r, b, info: newQuoteInfo(own, r, b) };
 }
 
-const shortDate = (iso?: string) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
+const shortDate = (iso?: string) => (iso ? vnDay(iso).split("-").reverse().join("/") : "");
 const usdText = (n: number) => (n > 0 ? `USD ${n.toLocaleString("en-US")}` : "");
 const revState = (q: Quote) => (q.status === "DRAFT" ? "nháp" : q.sentAt ? `gửi ${shortDate(q.sentAt)}` : QUOTE_STATUS_LABEL[q.status].toLowerCase());
 

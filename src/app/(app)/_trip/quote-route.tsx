@@ -2,7 +2,7 @@ import Link from "next/link";
 import { pricesInBooking, sellingPrice, sellingPriceRaw } from "@/lib/domain/finance";
 import { notFound } from "next/navigation";
 import { dbWithCatalog } from "@/lib/data/repo";
-import { addDays, todayISO } from "@/lib/domain/dates";
+import { addDays, todayISO, vnDay } from "@/lib/domain/dates";
 import { slimPrices, slimProduct, supplierStars } from "@/lib/domain/catalog-slim";
 import { packRows } from "@/lib/pack-rows";
 import { messageVars } from "@/lib/domain/message";
@@ -122,7 +122,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
       opsHref: bookingUrl(b!, "ops"),
       base: base ? {
         revision: base.revision,
-        label: base.customerConfirmedAt ? `khách xác nhận ${fmtDate(base.customerConfirmedAt.slice(0, 10)).slice(0, 5)}` : base.id === main?.id ? "bản chính" : "đã gửi khách",
+        label: base.customerConfirmedAt ? `khách xác nhận ${fmtDate(vnDay(base.customerConfirmedAt)).slice(0, 5)}` : base.id === main?.id ? "bản chính" : "đã gửi khách",
         href: url(base.revision),
         days: d.quoteDays.filter((x) => x.quoteId === base.id),
         lines: d.quoteLines.filter((x) => x.quoteId === base.id).map((l) => ({ dayNo: l.dayNo, category: l.category, name: l.name, productId: l.productId, unit: l.unit, times: l.times })),

@@ -8,7 +8,7 @@ import { createPaymentRequest } from "@/app/actions/payment-requests";
 import { MoneyInput } from "@/components/money-input";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { fmtDate } from "@/lib/domain/dates";
@@ -32,7 +32,7 @@ export type PayPick = {
 };
 
 /** Dòng chọn được: đề nghị thanh toán và / hoặc đổi tình trạng */
-export type RowPick = { serviceId: string; label: string; amount: number };
+export type RowPick = { serviceId: string; label: string; amount: number; /** Dòng đã huỷ: "Chọn tất cả" bỏ qua, tick riêng vẫn được */ off?: boolean };
 
 type Ctx = { items: Map<string, PayPick>; rows: Map<string, RowPick>; sel: string[]; toggle: (id: string) => void; setAll: (on: boolean) => void; clear: () => void };
 const PayCtx = createContext<Ctx | null>(null);
@@ -48,7 +48,7 @@ export function PaySelectProvider({ items, rows, children }: { items: PayPick[];
   // Dòng vừa bị xoá / vừa đề nghị xong thì tự rời khỏi phần đang chọn
   const sel = picked.filter((id) => rowMap.has(id));
   const toggle = (id: string) => setSel(sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]);
-  const setAll = (on: boolean) => setSel(on ? rows.map((r) => r.serviceId) : []);
+  const setAll = (on: boolean) => setSel(on ? rows.filter((r) => !r.off).map((r) => r.serviceId) : []);
   return <PayCtx.Provider value={{ items: map, rows: rowMap, sel, toggle, setAll, clear: () => setSel([]) }}>{children}</PayCtx.Provider>;
 }
 
@@ -64,7 +64,8 @@ export function PaySelectBox({ id, label }: { id: string; label: string }) {
 export function PaySelectAll() {
   const c = useContext(PayCtx);
   if (!c || c.rows.size === 0) return null;
-  return <input type="checkbox" className="size-4 accent-primary" aria-label="Chọn tất cả dịch vụ" checked={c.sel.length === c.rows.size} ref={(el) => { if (el) el.indeterminate = c.sel.length > 0 && c.sel.length < c.rows.size; }} onChange={(e) => c.setAll(e.target.checked)} />;
+  const n = [...c.rows.values()].filter((r) => !r.off).length;
+  return <input type="checkbox" className="size-4 accent-primary" aria-label="Chọn tất cả dịch vụ" checked={n > 0 && c.sel.length >= n} ref={(el) => { if (el) el.indeterminate = c.sel.length > 0 && c.sel.length < n; }} onChange={(e) => c.setAll(e.target.checked)} />;
 }
 
 /** Thanh nổi đáy khi đang chọn: Đã chọn N · tổng — Bỏ chọn / Đổi tình trạng / Đề nghị thanh toán */
@@ -82,12 +83,12 @@ export function PaySelectBar({ bookingId, bookingNo, today, canStatus, canReques
     if (!oneSupplier) return toast.error("Một đề nghị chỉ gồm dịch vụ của 1 nhà cung cấp");
     setOpen(true);
   };
-  const setStatus = (status: ServiceStatus) =>
+  const apply = (patch: { status: ServiceStatus } | { reconfirmed: true }) =>
     start(async () => {
-      const r = await patchServices(bookingId, c.sel, { status });
+      const r = await patchServices(bookingId, c.sel, patch);
       if (r.error) return void toast.error(r.error);
-      if (r.count) toast.success(`Đã chuyển ${r.count} dịch vụ sang “${SERVICE_STATUS_LABEL[status]}”`);
-      if (r.skipped?.length) toast.warning(`${r.skipped.length} dòng chưa đổi vì chưa chọn NCC / guide: ${r.skipped.join(", ")}`, { duration: 8000 });
+      if (r.count) toast.success("status" in patch ? `Đã chuyển ${r.count} dịch vụ sang “${SERVICE_STATUS_LABEL[patch.status]}”` : `Đã chốt lại ${r.count} dịch vụ`);
+      if (r.skipped?.length) toast.warning(`${r.skipped.length} dòng không đổi: ${r.skipped.join(", ")}`, { duration: 8000 });
       c.clear();
     });
   return (
@@ -97,7 +98,9 @@ export function PaySelectBar({ bookingId, bookingNo, today, canStatus, canReques
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button size="sm" variant="secondary" disabled={pending}>Đổi tình trạng <ChevronDown /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end" side="top">
-              {SERVICE_STATUSES.map((x) => <DropdownMenuItem key={x} onSelect={() => setStatus(x)}>{SERVICE_STATUS_LABEL[x]}</DropdownMenuItem>)}
+              {SERVICE_STATUSES.map((x) => <DropdownMenuItem key={x} onSelect={() => apply({ status: x })}>{SERVICE_STATUS_LABEL[x]}</DropdownMenuItem>)}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => apply({ reconfirmed: true })}>Đã chốt lại với NCC</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         )}

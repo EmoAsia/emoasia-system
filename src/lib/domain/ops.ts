@@ -1,5 +1,6 @@
 import { addDays, diffDays } from "./dates";
-import type { Flight } from "./flights";
+import { flightLabel, flightsOnDay, type Flight } from "./flights";
+import { roomingList } from "./ops-docs";
 import { isImportCostLine, payeeKey } from "./suppliers";
 import type { Booking, ISODate, OpsService, ServiceStatus, SupplierPayment, Traveller } from "./types";
 
@@ -29,6 +30,9 @@ export const SUPPLIER_REPLIES = ["CONFIRM", "HOLD", "WAITLIST", "DECLINE"] as co
 export type SupplierReply = (typeof SUPPLIER_REPLIES)[number];
 export const REPLY_TO_STATUS: Record<SupplierReply, ServiceStatus> = { CONFIRM: "BOOKED", HOLD: "ON_HOLD", WAITLIST: "WAITLIST", DECLINE: "DECLINED" };
 
+/** Dòng gửi yêu cầu đặt cho NCC được. Đang Cần đổi / Cần huỷ thì chưa: tin sẽ mang ngày, số lượng cũ */
+export const canRequestSupplier = (s: Pick<OpsService, "status" | "pendingAction">) => !s.pendingAction && (s.status === "PENDING" || s.status === "DECLINED" || s.status === "REQUESTED");
+
 /** Gom dịch vụ còn mở của booking theo nhà cung cấp để gửi 1 yêu cầu / NCC */
 export function groupBySupplier(services: OpsService[]): { key: string; supplierId?: string; supplierName: string; services: OpsService[] }[] {
   const map = new Map<string, { key: string; supplierId?: string; supplierName: string; services: OpsService[] }>();
@@ -45,31 +49,128 @@ export function groupBySupplier(services: OpsService[]): { key: string; supplier
 
 const vnDate = (d?: ISODate) => (d ? d.split("-").reverse().join("/") : "");
 
+/** Giờ gõ tự do ("8h30", "8:30", "830", "2pm") → "HH:MM"; trống → undefined, không hiểu → null */
+export function timeText(v?: string | null): string | undefined | null {
+  const t = (v ?? "").trim().toLowerCase();
+  if (!t) return undefined;
+  const m = t.match(/^(\d{1,2})(?:\s*[:h.]\s*(\d{1,2})?)?\s*(am|pm)?$/) ?? t.match(/^(\d{1,2})(\d{2})$/);
+  if (!m) return null;
+  const h = Number(m[1]) + (m[3] === "pm" && Number(m[1]) < 12 ? 12 : 0) - (m[3] === "am" && Number(m[1]) === 12 ? 12 : 0), min = Number(m[2] ?? 0);
+  return h > 23 || min > 59 ? null : `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+}
+
+/** Đổi NCC, ngày, giờ, số lượng, nội dung hoặc tình trạng → lần chốt lại với NCC trước đó không còn đúng */
+export function reconfirmReset(old: OpsService, patch: object): { reconfirmedAt?: null } {
+  if (!old.reconfirmedAt) return {};
+  const p = patch as Record<string, unknown>;
+  const diff = (["supplierId", "resourceId", "date", "checkOut", "startTime", "quantity", "description", "detail", "status"] as const).some((k) => k in p && String(p[k] ?? "") !== String(old[k] ?? ""));
+  return diff ? { reconfirmedAt: null } : {};
+}
+
+type RequestLine = Pick<OpsService, "category" | "description" | "detail" | "date" | "checkOut" | "startTime" | "quantity" | "note">;
+const stayName = (s?: Pick<OpsService, "supplierName" | "description">) => s && (s.supplierName || s.description);
+
+/**
+ * Thông tin NCC cần để làm đúng 1 dịch vụ, lấy từ phần khác của booking: xe / fast track → chuyến bay trong ngày;
+ * xe → khách sạn đón / trả; khách sạn → chia phòng của đoàn. Dùng chung cho tin đặt và trang NCC xác nhận.
+ */
+export function requestExtras(s: RequestLine, trip: { flights?: Flight[]; services?: OpsService[]; travellers?: Pick<Traveller, "id" | "name" | "sex" | "nationality" | "passportNo" | "room" | "note">[] }): string[] {
+  const out: string[] = [];
+  if (s.date && (s.category === "TRANSPORT" || s.category === "VISA")) {
+    const { pickups, dropoffs } = flightsOnDay(trip.flights ?? [], s.date);
+    out.push(...[...new Map([...pickups, ...dropoffs].map((f) => [f.flightNo + f.depDate, f])).values()].map((f) => `Chuyến bay: ${flightLabel(f)}`));
+  }
+  if (s.date && s.category === "TRANSPORT") {
+    const hotels = (trip.services ?? []).filter((x) => x.category === "HOTEL" && x.status !== "CANCELLED" && x.pendingAction !== "CANCEL" && x.date && x.checkOut);
+    const from = stayName(hotels.find((x) => x.date! < s.date! && s.date! <= x.checkOut!)), to = stayName(hotels.find((x) => x.date! <= s.date! && s.date! < x.checkOut!));
+    if (from && to && from !== to) out.push(`Khách ở: ${from} → ${to}`);
+    else if (from || to) out.push(`Khách ở: ${from ?? to}`);
+  }
+  if (s.category === "HOTEL") {
+    const { rooms, unassigned } = roomingList((trip.travellers ?? []) as Parameters<typeof roomingList>[0]);
+    if (rooms.length && !unassigned.length) out.push(`Chia phòng: ${rooms.map((x) => `${x.room} (${x.guests.length} khách)`).join(", ")}`);
+  }
+  return out;
+}
+
+const requestLineText = (s: RequestLine) => {
+  const when = [s.startTime, s.checkOut ? `${vnDate(s.date)} → ${vnDate(s.checkOut)}` : vnDate(s.date)].filter(Boolean).join(" ");
+  return `${s.description}${s.detail ? ` – ${s.detail}` : ""}${when ? ` · ${when}` : ""}${s.quantity ? ` · ${serviceQtyText(s)}` : ""}${s.note ? ` · ${s.note}` : ""}`;
+};
+const signOff = (operator?: { name: string; phone?: string }) => `Cảm ơn anh/chị!${operator ? `\n${operator.name} – EmoAsia Travel${operator.phone ? ` · ${operator.phone}` : ""}` : ""}`;
+
 /** Tin đặt dịch vụ gửi NCC (tiếng Việt — NCC trong nước) */
 export function supplierRequestMessage(input: {
   booking: Pick<Booking, "code" | "customerName" | "adults" | "children" | "dietary" | "otherNotes">;
-  services: Pick<OpsService, "category" | "description" | "detail" | "date" | "checkOut" | "quantity" | "note">[];
+  services: RequestLine[];
   travellers: Pick<Traveller, "name">[];
+  /** Chuyến bay, khách sạn, chia phòng của booking — `requestExtras` */
+  trip?: Parameters<typeof requestExtras>[1];
   operator?: { name: string; phone?: string };
   link?: string;
 }): string {
-  const { booking: b, services, travellers, operator, link } = input;
+  const { booking: b, services, travellers, trip, operator, link } = input;
   const pax = b.adults + b.children;
-  const lines = services.map((s, i) => {
-    const when = s.checkOut ? `${vnDate(s.date)} → ${vnDate(s.checkOut)}` : vnDate(s.date);
-    return `${i + 1}. ${s.description}${s.detail ? ` – ${s.detail}` : ""}${when ? ` · ${when}` : ""}${s.quantity ? ` · ${serviceQtyText(s)}` : ""}${s.note ? ` · ${s.note}` : ""}`;
-  });
   const parts = [
     "Chào anh/chị,",
     `EmoAsia Travel xin đặt dịch vụ cho đoàn ${b.customerName} (code ${b.code}), ${pax} khách${b.children ? ` (${b.children} trẻ em)` : ""}:`,
-    ...lines,
+    ...services.flatMap((s, i) => [`${i + 1}. ${requestLineText(s)}`, ...requestExtras(s, trip ?? {}).map((x) => `   ${x}`)]),
   ];
   if (travellers.length) parts.push(`Danh sách khách: ${travellers.map((t) => t.name).join(", ")}`);
   if (b.dietary) parts.push(`Ăn uống: ${b.dietary}`);
   if (link) parts.push(`Anh/chị vui lòng xác nhận (hoặc báo giữ chỗ / hết chỗ) và nhập mã đặt chỗ tại: ${link}`);
   else parts.push("Anh/chị vui lòng xác nhận và gửi mã đặt chỗ giúp em.");
-  parts.push(`Cảm ơn anh/chị!${operator ? `\n${operator.name} – EmoAsia Travel${operator.phone ? ` · ${operator.phone}` : ""}` : ""}`);
+  parts.push(signOff(operator));
   return parts.join("\n");
+}
+
+/** Tin báo NCC đổi / huỷ dịch vụ đã đặt (dòng Cần đổi / Cần huỷ) */
+export function supplierChangeMessage(input: {
+  booking: Pick<Booking, "code" | "customerName" | "adults" | "children">;
+  service: OpsService;
+  /** "Số lượng: 2 phòng × 3 đêm → 3 phòng × 3 đêm" */
+  changes: string[];
+  operator?: { name: string; phone?: string };
+}): string {
+  const { booking: b, service: s, changes, operator } = input;
+  const cancel = s.pendingAction === "CANCEL";
+  return [
+    "Chào anh/chị,",
+    `EmoAsia Travel xin ${cancel ? "HUỶ" : "ĐỔI"} dịch vụ của đoàn ${b.customerName} (code ${b.code})${s.bookingRef ? `, mã đặt chỗ ${s.bookingRef}` : ""}:`,
+    requestLineText({ ...s, note: undefined }),
+    ...(cancel ? [] : [...changes, `Số khách: ${b.adults + b.children}`]),
+    cancel ? "Anh/chị xác nhận huỷ và báo giúp em phí huỷ (nếu có)." : "Anh/chị xác nhận giúp em, kèm mã đặt chỗ và giá mới nếu thay đổi.",
+    signOff(operator),
+  ].join("\n");
+}
+
+/**
+ * Đêm chưa có chỗ ngủ trong phiếu điều tour. Tính là có: khách sạn / tàu phủ đêm đó (kể cả Khách tự đặt), hoặc vé / xe đi đêm trong ngày.
+ * Phiếu import còn dòng chi phí tổng, hoặc khách sạn chưa điền ngày, thì chưa xét được.
+ */
+export function nightGaps(services: OpsService[], b: Pick<Booking, "startDate" | "endDate">): ISODate[] {
+  const live = services.filter((s) => s.status !== "CANCELLED" && s.pendingAction !== "CANCEL");
+  if (!live.length || live.some((s) => isImportCostLine(s) || (s.category === "HOTEL" && !s.date))) return [];
+  const n = Math.min(60, diffDays(b.startDate, b.endDate));
+  return Array.from({ length: Math.max(0, n) }, (_, i) => addDays(b.startDate, i)).filter((d) => !live.some((s) =>
+    s.category === "HOTEL" ? !!s.date && (s.checkOut ? s.date <= d && d < s.checkOut : s.date === d)
+      : s.date === d && (s.category === "FLIGHT" || s.category === "TRANSPORT") && /đêm|overnight|night|giường nằm|sleeper|cabin/i.test(`${s.description} ${s.detail ?? ""}`)));
+}
+
+/** Tổng số phòng đặt mỗi đêm khác số phòng đã chia ở Rooming (mọi khách đã xếp phòng) → câu báo; khớp / chưa chia xong thì undefined */
+export function roomMismatch(services: OpsService[], travellers: { room?: string }[], pax: number): string | undefined {
+  const names = travellers.map((t) => t.room?.trim().toLowerCase()).filter(Boolean);
+  if (!names.length || names.length < Math.max(pax, travellers.length)) return undefined;
+  const want = new Set(names).size;
+  const nights = new Map<string, number>();
+  for (const s of services) {
+    if (s.category !== "HOTEL" || s.status === "CANCELLED" || s.pendingAction || s.selfBooked) continue;
+    const h = hotelRooms(s);
+    if (!h) return undefined;
+    for (let i = 0; i < h.nights; i++) { const d = addDays(s.date!, i); nights.set(d, (nights.get(d) ?? 0) + h.rooms); }
+  }
+  const bad = [...nights].sort().find(([, n]) => n !== want);
+  return bad ? `đêm ${vnDate(bad[0]).slice(0, 5)} đặt ${bad[1]} phòng, Rooming ${want} phòng` : undefined;
 }
 
 export interface CheckItem {
@@ -79,11 +180,14 @@ export interface CheckItem {
   detail?: string;
 }
 
+/** Vé máy bay / tàu, du thuyền: NCC cần số hộ chiếu từng khách */
+export const needsPassport = (s: Pick<OpsService, "category" | "description">) => s.category === "FLIGHT" || /cruise|du thuyền|tàu/i.test(s.description);
+
 /** Danh sách kiểm tra trước khởi hành */
 export function departureChecklist(input: {
   booking: Pick<Booking, "adults" | "children" | "finalConfirmationAt" | "startDate" | "endDate">;
-  travellers: Pick<Traveller, "name" | "passportNo" | "visaStatus">[];
-  flights: Pick<Flight, "direction">[];
+  travellers: Pick<Traveller, "name" | "passportNo" | "visaStatus" | "room">[];
+  flights: Pick<Flight, "direction" | "depDate" | "arrDate">[];
   services: OpsService[];
   paid: number;
   today: ISODate;
@@ -93,14 +197,17 @@ export function departureChecklist(input: {
   const live = services.filter((s) => s.status !== "CANCELLED");
   const open = live.filter(isOpenService);
   const { outside, pending } = serviceHealth(services, b);
-  const needPassport = live.some((s) => s.category === "FLIGHT" || /cruise|du thuyền|tàu/i.test(s.description));
+  const gaps = nightGaps(services, b), rooms = roomMismatch(services, travellers, pax);
+  const needPassport = live.some(needsPassport);
   const noPassport = travellers.filter((t) => !t.passportNo?.trim()).length;
   const supplierDepositSoon = live.filter((s) => s.depositDue && diffDays(today, s.depositDue) <= 3 && s.status !== "BOOKED");
   return [
     { key: "travellers", label: "Đủ danh sách khách", ok: travellers.length >= pax, detail: `${travellers.length}/${pax}` },
     ...(needPassport ? [{ key: "passports", label: "Đủ số hộ chiếu (có vé / tàu)", ok: travellers.length > 0 && noPassport === 0, detail: noPassport ? `thiếu ${noPassport}` : undefined }] : []),
     visaCheck(travellers),
-    flightCheck(flights),
+    flightCheck(flights, b),
+    ...(gaps.length ? [{ key: "nights", label: "Đêm nào cũng có chỗ nghỉ", ok: false, detail: `thiếu đêm ${gaps.map((d) => vnDate(d).slice(0, 5)).join(", ")}` }] : []),
+    ...(rooms ? [{ key: "rooms", label: "Số phòng khớp Rooming", ok: false, detail: rooms }] : []),
     { key: "services", label: "Mọi dịch vụ đã được NCC xác nhận", ok: live.length > 0 && open.length === 0 && pending === 0, detail: [open.length && `còn ${open.length}`, pending && `${pending} cần đổi / huỷ`].filter(Boolean).join(", ") || undefined },
     ...(outside ? [{ key: "dates", label: "Dịch vụ trong ngày tour", ok: false, detail: `${outside} dịch vụ ngoài ngày tour` }] : []),
     { key: "holds", label: "Không có giữ chỗ / hạn cọc NCC sắp hết", ok: supplierDepositSoon.length === 0 && !live.some((s) => s.status === "ON_HOLD" && s.holdUntil && diffDays(today, s.holdUntil) <= 2), detail: supplierDepositSoon.length ? `${supplierDepositSoon.length} hạn cọc ≤ 3 ngày` : undefined },
@@ -185,9 +292,12 @@ export function handoffChecklist(input: {
   ];
 }
 
-function flightCheck(flights: Pick<Flight, "direction">[]): CheckItem {
+function flightCheck(flights: (Pick<Flight, "direction"> & Partial<Pick<Flight, "depDate" | "arrDate">>)[], b?: Pick<Booking, "startDate" | "endDate">): CheckItem {
   const arr = flights.some((f) => f.direction === "ARRIVAL");
   const dep = flights.some((f) => f.direction === "DEPARTURE");
+  // Tour đã dời mà vé khách chưa đổi (lệch 1 ngày là đến sớm / bay đêm)
+  const off = b && flights.some((f) => (f.arrDate && f.arrDate < addDays(b.startDate, -1)) || (f.depDate && f.depDate > addDays(b.endDate, 1)) || (f.direction === "ARRIVAL" && f.arrDate && f.arrDate > b.endDate) || (f.direction === "DEPARTURE" && f.depDate && f.depDate < b.startDate));
+  if (off) return { key: "flights", label: "Có chuyến bay đến / về", ok: false, detail: "có chuyến lệch ngày tour" };
   return { key: "flights", label: "Có chuyến bay đến / về", ok: arr && dep, detail: arr && dep ? undefined : !arr && !dep ? "chưa có" : !arr ? "thiếu chuyến đến" : "thiếu chuyến về" };
 }
 
@@ -283,11 +393,11 @@ export function hotelRooms(s: { category: string; quantity: number; date?: strin
   return Number.isInteger(rooms) && rooms > 0 ? { rooms, nights } : undefined;
 }
 
-/** Số lượng ghi trên phiếu / tin gửi NCC: "2 phòng × 3 đêm"; không tách được thì nói rõ là phòng × đêm */
+/** Số lượng ghi trên phiếu / tin gửi NCC: "2 phòng × 3 đêm", "1 xe", "4 khách"; phòng không tách được thì nói rõ là phòng × đêm */
 export function serviceQtyText(s: { category: string; quantity: number; date?: string | null; checkOut?: string | null }): string {
   const h = hotelRooms(s);
   if (h) return `${h.rooms} phòng × ${h.nights} đêm`;
-  return s.category === "HOTEL" ? `SL ${s.quantity} (phòng × đêm${s.date && s.checkOut && s.checkOut > s.date ? `, ở ${hotelNights(s.date, s.checkOut)} đêm` : ""})` : `SL ${s.quantity}`;
+  return s.category === "HOTEL" ? `SL ${s.quantity} (phòng × đêm${s.date && s.checkOut && s.checkOut > s.date ? `, ở ${hotelNights(s.date, s.checkOut)} đêm` : ""})` : requestQuantityText(s.category, s.quantity);
 }
 
 /** Hiển thị số lượng của yêu cầu: "2 phòng × 3 đêm", "4 khách"… */
@@ -296,6 +406,7 @@ export function requestQuantityText(category: string, quantity: number, checkIn?
     const nights = hotelNights(checkIn, checkOut);
     return `${requestUnits(category, quantity, checkIn, checkOut)} phòng × ${nights} đêm`;
   }
+  const n = String(quantity).replace(".", ",");
   const unit = { TRANSPORT: "xe", GUIDE: "ngày", JOIN_TOUR: "khách", MEAL: "suất", FLIGHT: "khách", TICKET: "khách", VISA: "khách" }[category];
-  return unit ? `${quantity} ${unit}` : `SL ${quantity}`;
+  return unit ? `${n} ${unit}` : `SL ${n}`;
 }
