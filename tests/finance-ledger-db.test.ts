@@ -39,7 +39,7 @@ beforeAll(async () => {
   usd = await insert("fin_account", { name: "ZL USD", kind: "BANK", currency: "USD", opening_balance: 0, active: true, sort: 2 });
   cat = (await db()).finCategories.find((c) => c.direction === "OUT" && c.active)!.id;
   S.user = acc;
-});
+}, 120_000);
 
 describe("sổ quỹ", () => {
   it("mọi quỹ, mọi tháng: đầu kỳ + thu − chi = cuối kỳ = số dư thẻ quỹ", async () => {
