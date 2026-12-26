@@ -50,7 +50,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
-import { useRun } from "@/components/use-run";
+import { actionErrorText, needsUser, toastActionError, useRun } from "@/components/use-run";
 import {
   PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASON_LABEL, UNIT_LABEL, effectivePrice, type Product, type ProductCategory, type ProductPrice, type Region, type Unit,
   priceVnd,
@@ -773,7 +773,12 @@ export function QuoteEditor({
       setSaving(true);
       const snap = snapRef.current;
       const r: Awaited<ReturnType<typeof saveQuote>> & { offline?: boolean } = await (tourMode ? saveTour(tourMode.tour.id, tourPayload(), { quiet }) : saveQuote(quote.id, payloadRef.current(), { quiet }))
-        .catch(() => ({ error: navigator.onLine ? "không tới được máy chủ, đang thử lại" : "mất mạng, có mạng sẽ tự lưu", offline: true }));
+        .catch((e) => {
+          const need = needsUser(e);
+          if (need === "login") toastActionError(e);
+          if (need) return { error: actionErrorText(e), stale: need === "reload", offline: need === "login" };
+          return { error: navigator.onLine ? "không tới được máy chủ, đang thử lại" : "mất mạng, có mạng sẽ tự lưu", offline: true };
+        });
       savingRef.current = false;
       setSaving(false);
       if (r.error) {

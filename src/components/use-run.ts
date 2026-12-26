@@ -14,6 +14,9 @@ const digestOf = (e: unknown) => (typeof (e as { digest?: unknown } | null)?.dig
 const isNextControl = (e: unknown) => !!digestOf(e)?.startsWith("NEXT_");
 const isSessionExpired = (e: unknown) => digestOf(e) === SESSION_EXPIRED || (e as Error | null)?.message === SESSION_EXPIRED;
 
+/** Lỗi không tự hết khi thử lại: phải đăng nhập lại / tải lại trang */
+export const needsUser = (e: unknown): "login" | "reload" | undefined => (isSessionExpired(e) ? "login" : unstable_isUnrecognizedActionError(e) ? "reload" : undefined);
+
 export function actionErrorText(e: unknown): string {
   if (isSessionExpired(e)) return "Hết phiên đăng nhập, chưa lưu. Đăng nhập lại ở tab mới rồi quay lại đây bấm lần nữa";
   if (unstable_isUnrecognizedActionError(e)) return "App vừa cập nhật, chưa lưu. Tải lại trang rồi làm lại";
