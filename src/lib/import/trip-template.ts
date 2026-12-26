@@ -655,6 +655,12 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
           fields.splice(fields.findIndex((x) => x.field === "status"), 1);
           c.warn(`Trạng thái giữ nguyên ${prev.status} — huỷ / khôi phục booking trong app`);
         }
+        // Hoàn tất / mở lại tour trong app chụp số liệu, chốt hoa hồng — import chỉ đổi chữ thì số chụp còn nguyên mà tour thành đang điều
+        if (values.opsStatus && prev.closeSnapshot) {
+          delete values.opsStatus;
+          fields.splice(fields.findIndex((x) => x.field === "ops_status"), 1);
+          c.warn("Tour đã hoàn tất trong app: giữ nguyên tình trạng điều hành, mở lại tour ở Phiếu điều tour");
+        }
         // Hoàn tất trong app: lợi nhuận, hoa hồng đã chốt theo số cũ (tour cũ nhập từ sheet không có bản chốt thì vẫn sửa được)
         const frozen = prev.closeSnapshot || prev.status === "CANCELLED" ? SALE_FIELDS.filter((f) => f in values) : [];
         if (frozen.length) {
@@ -855,6 +861,7 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
   if (t5) {
     const { sh, present, sum } = t5;
     const supByCode = new Map(ex.suppliers.map((s) => [s.code.toUpperCase(), s]));
+    const closedInApp = new Set(ex.bookings.filter((x) => x.closeSnapshot).map((x) => x.id));
     const usedIds = new Set<string>();
     const usedDesc = new Set<string>();
     for (const r of sh.rows) {
@@ -883,6 +890,8 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
       }
       if (prev && usedIds.has(prev.id)) { c.err("Dòng chi phí này đã có ở dòng khác trong file"); continue; }
       if (prev) usedIds.add(prev.id);
+      // Lãi tour, hoa hồng đã chốt theo chi phí lúc hoàn tất (tour cũ nhập từ sheet không có bản chốt thì vẫn sửa được)
+      if (b.id && closedInApp.has(b.id)) { c.warn(`${bc}: tour đã hoàn tất, chi phí đã khoá — mở lại tour trước khi nhập`); sum.unchanged++; continue; }
       const read = readFields("COSTS", r, c, users, present, !prev);
       if (!read) continue;
       let supplier: Vals = {};

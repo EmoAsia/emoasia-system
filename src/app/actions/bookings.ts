@@ -31,7 +31,7 @@ import { conflictNotice } from "@/lib/data/customers";
 import { tripProfilePatch } from "@/lib/domain/customer";
 import { addDays, diffDays, todayISO } from "@/lib/domain/dates";
 import { BOOKING_CURRENCIES } from "@/lib/domain/types";
-import { canCompleteOps, opsCost } from "@/lib/domain/finance";
+import { canCompleteOps } from "@/lib/domain/finance";
 import {
   PAYMENT_KINDS, SERVICE_CATEGORIES, SERVICE_STATUSES, type Booking, type CloseSnapshot, type OpsService, type User, VAT_OPTIONS, VISA_STATUSES,
 } from "@/lib/domain/types";
@@ -940,8 +940,11 @@ export async function completeOps(bookingId: string, opts: { /** Đã xem các d
     const [row] = await t("SELECT * FROM app.booking WHERE id = $1 FOR UPDATE", [b.id]);
     const now = row && fromRow<Booking>(row);
     if (!now || now.status !== b.status || now.opsStatus !== b.opsStatus || EDIT_KEYS.some((k) => !sameVal(editOf(now)[k], editOf(b)[k]))) throw new PayError("Booking vừa thay đổi — tải lại trang");
-    const [cost] = await t<{ n: number }>("SELECT coalesce(sum(unit_price * quantity), 0) AS n FROM app.ops_service WHERE booking_id = $1 AND status <> 'CANCELLED'", [b.id]);
-    if (Math.abs(Number(cost.n) - opsCost(rowsOf(d.services, "bookingId", b.id))) >= 1) throw new PayError("Chi phí vừa được sửa — tải lại trang");
+    // Gồm chi khác gắn booking (Kế toán ghi ở Thu chi)
+    const [c] = await t<{ cost: number }>(
+      `SELECT (SELECT coalesce(sum(unit_price * quantity), 0) FROM app.ops_service WHERE booking_id = $1 AND status <> 'CANCELLED')
+            + (SELECT coalesce(sum(amount), 0) FROM app.fin_txn WHERE booking_id = $1 AND kind = 'EXPENSE' AND voided_at IS NULL AND NOT needs_confirm) AS cost`, [b.id]);
+    if (Math.abs(Number(c.cost) - v.finance.cost) > 0.5) throw new PayError("Chi phí vừa được sửa — tải lại trang");
     await updateRow(t, "booking", b.id, { opsStatus: "COMPLETED", opsCompletedAt: todayISO(), opsCompletedById: user.id, commissionSnapshot: snapshot, closeSnapshot: JSON.stringify(closeSnapshot) });
     await insertRow(t, "ops_log", { bookingId: b.id, date: todayISO(), content: `Hoàn tất tour (${user.name})`, byId: user.id });
     await notifySales(t, b, user, b.status === "CANCELLED" ? `${user.name} đã hoàn tất tour (booking huỷ) — huỷ xong với NCC` : `${user.name} đã hoàn tất tour — hoa hồng đã chốt`);

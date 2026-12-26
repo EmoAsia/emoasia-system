@@ -8,6 +8,8 @@ export interface BookingCommission {
   /** Tháng nhận hoa hồng = tháng tour kết thúc (D5) */
   month: string;
   state: CommissionState;
+  /** Chưa nhập chi phí nào: chưa tính được lợi nhuận, để 0 thay vì lấy cả giá bán làm lãi */
+  noCost?: boolean;
   profit: number;
   main: { userId: ID; rate: number; amount: number };
   support?: { userId: ID; rate: number; amount: number };
@@ -21,7 +23,7 @@ export interface BookingCommission {
  */
 export function bookingCommission(
   b: Booking,
-  fin: Pick<BookingFinance, "profit" | "ended">,
+  fin: Pick<BookingFinance, "profit" | "cost" | "ended">,
   users: Map<ID, User>,
 ): BookingCommission {
   const month = monthOf(b.endDate)!;
@@ -46,14 +48,23 @@ export function bookingCommission(
 
   const mainRate = main ? (support ? main.ratePairMain : main.rateSolo) : 0;
   const supportRate = support ? support.ratePairSub : 0;
-  const profit = fin.profit;
+  const noCost = fin.cost <= 0 && b.opsStatus !== "COMPLETED";
+  const profit = noCost ? 0 : fin.profit;
   return {
     month,
+    ...(noCost ? { noCost } : {}),
     state: fin.ended && b.opsStatus === "COMPLETED" ? "FINAL" : "ESTIMATED",
     profit,
     main: { userId: b.salesId, rate: mainRate, amount: profit * mainRate },
     support: b.supportSalesId ? { userId: b.supportSalesId, rate: supportRate, amount: profit * supportRate } : undefined,
   };
+}
+
+/** Phần hoa hồng người đang xem được thấy: quyền xem tất cả → cả sales chính và hỗ trợ; sales → đúng phần của mình; không có phần nào → undefined */
+export function visibleCommission(c: BookingCommission, viewerId: ID, all: boolean): { main?: number; support?: number; total: number } | undefined {
+  const main = all || c.main.userId === viewerId ? c.main.amount : undefined;
+  const support = c.support && (all || c.support.userId === viewerId) ? c.support.amount : undefined;
+  return main === undefined && support === undefined ? undefined : { main, support, total: (main ?? 0) + (support ?? 0) };
 }
 
 /**

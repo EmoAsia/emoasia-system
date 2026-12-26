@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildTourCode, checkTourCode, nameToken, salesTag } from "@/lib/domain/code";
-import { bookingCommission, DEFAULT_KPI_TIERS, kpiRevenue, kpiTier } from "@/lib/domain/commission";
+import { bookingCommission, visibleCommission, DEFAULT_KPI_TIERS, kpiRevenue, kpiTier } from "@/lib/domain/commission";
 import { bookingFinance, canCompleteOps, minMarginFor } from "@/lib/domain/finance";
 import type { Booking, OpsService, Settings, User } from "@/lib/domain/types";
 
@@ -79,6 +79,23 @@ describe("tài chính & hoa hồng — đối chiếu số liệu sheet Manage B
     expect(c.main.amount).toBeCloseTo(593_399.4, 1);
     expect(c.support!.amount).toBeCloseTo(356_039.64, 2);
     expect(c.state).toBe("ESTIMATED"); // điều hành chưa "Điều xong"
+  });
+
+  it("chưa nhập chi phí: hoa hồng 0, không lấy cả giá bán làm lãi; hoàn tất rồi thì theo số thật", () => {
+    const b = booking({ salesId: "s2", landTourVN: 50_000_000 });
+    const c = (o: Partial<Booking>) => bookingCommission({ ...b, ...o }, bookingFinance({ ...b, ...o }, [], [], [], settings, "2026-11-30"), users);
+    expect(c({})).toMatchObject({ noCost: true, profit: 0, main: { amount: 0 } });
+    expect(c({ opsStatus: "COMPLETED" }).profit).toBe(50_000_000);
+  });
+
+  it("sales chỉ thấy phần hoa hồng của mình, người xem được tất cả thấy cả hai", () => {
+    const b = booking({ salesId: "s2", supportSalesId: "s5", landTourVN: 60_216_000 });
+    const c = bookingCommission(b, bookingFinance(b, [svc(48_348_012)], [], [], settings, "2026-11-30"), users);
+    const seen = (id: string, all = false) => { const v = visibleCommission(c, id, all); return v && [v.main, v.support, v.total].map((x) => (x === undefined ? "" : Math.round(x))); };
+    expect(seen("s2")).toEqual([593_399, "", 593_399]);
+    expect(seen("s5")).toEqual(["", 356_040, 356_040]);
+    expect(seen("acc", true)).toEqual([593_399, 356_040, 949_439]);
+    expect(seen("khac")).toBeUndefined();
   });
 
   it("chi phí gồm giá vốn vé MB, bỏ dịch vụ huỷ; công nợ theo tiền thực trả", () => {

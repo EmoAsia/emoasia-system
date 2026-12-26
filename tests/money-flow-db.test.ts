@@ -99,7 +99,7 @@ async function screens(id: string) {
     near(ov.profitEnding, tour.profit, "Tổng quan ↔ Lãi tour: lãi");
   }
   near(tour.profit, f.profit, "Lãi tour ↔ booking");
-  if (b.status !== "CANCELLED") near(v.commission.profit, f.profit, "Hoa hồng ↔ booking");
+  if (b.status !== "CANCELLED") near(v.commission.profit, v.commission.noCost ? 0 : f.profit, "Hoa hồng ↔ booking");
 
   // Tiền thật ra / vào quỹ = lãi + chênh tỷ giá + các khoản còn treo
   const held = guideAdvances(txns).reduce((t, g) => t + g.outstanding, 0);
