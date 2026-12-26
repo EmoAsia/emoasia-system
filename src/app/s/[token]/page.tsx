@@ -3,7 +3,7 @@ import { ServiceStatusBadge } from "@/components/status-badge";
 import { markSupplierViewed } from "@/app/actions/ops";
 import { isOutsideVisitor } from "@/lib/data/program-views";
 import { db } from "@/lib/data/repo";
-import { fmtDate } from "@/lib/domain/dates";
+import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { serviceQtyText } from "@/lib/domain/ops";
 import { ReplyForm } from "./reply-form";
 
@@ -50,10 +50,10 @@ export default async function SupplierRequestPage({ params }: { params: Promise<
             <ServiceStatusBadge s={s.status} />
           </div>
           {s.bookingRef && <p className="text-sm">Mã đặt chỗ: <b>{s.bookingRef}</b></p>}
-          {!closed && s.status !== "CANCELLED" && <ReplyForm token={token} serviceId={s.id} defaultRef={s.bookingRef} />}
+          {!closed && s.status !== "CANCELLED" && <ReplyForm token={token} serviceId={s.id} defaultRef={s.bookingRef} booked={s.status === "BOOKED"} />}
         </section>
       ))}
-      {travellers.length > 0 && (
+      {!closed && b.endDate >= todayISO() && travellers.length > 0 && (
         <section className="rounded-xl border bg-background p-4 text-sm">
           <h2 className="mb-1 font-medium">Danh sách khách</h2>
           <ol className="list-decimal pl-5">{travellers.map((t) => <li key={t.id}>{t.name}</li>)}</ol>

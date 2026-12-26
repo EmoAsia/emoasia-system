@@ -9,11 +9,12 @@ import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { supplierExtras } from "@/lib/data/suppliers";
 import {
-  CONTACT_ROLES, PAYMENT_METHODS, SUPPLIER_CODE_RE, SUPPLIER_STATUSES, SUPPLIER_TYPES, similarSupplier, suggestSupplierCode, supplierKey,
+  CONTACT_ROLES, PAYMENT_METHODS, SUPPLIER_CODE_RE, SUPPLIER_STATUSES, SUPPLIER_TYPES, maskAccount, similarSupplier, suggestSupplierCode, supplierKey,
   type SupplierStatus, type SupplierType,
   payeeKey,
 } from "@/lib/domain/suppliers";
-import { canChangeSupplierCode, canEditSuppliers, canManageSupplierBank, canManageSupplierStatus } from "@/lib/rbac";
+import { canChangeSupplierCode, canEditSuppliers, canManageSupplierBank, canManageSupplierStatus, canVerifySupplierBank } from "@/lib/rbac";
+import { notifyRoles } from "@/lib/data/trip-notify";
 import { requireUser } from "@/lib/session";
 
 const opt = z.string().trim().max(2000).transform((v) => v || null);
@@ -177,37 +178,48 @@ const BankSchema = z.object({
   isDefault: z.enum(["on"]).optional(),
 });
 
-/** Sửa số tài khoản / ngân hàng / chủ tài khoản → bỏ xác minh (ghi audit_log để tra lại) */
+/** Thêm / đổi số tài khoản, ngân hàng, chủ tài khoản → chưa xác minh, báo Kế toán + Quản lý (đổi số nhận tiền là cách lừa hay gặp nhất) */
 export async function saveBank(supplierId: string, bankId: string | null, _: ActionState, form: FormData): Promise<ActionState> {
   const user = await requireUser();
   if (!canManageSupplierBank(user)) return { error: "Chỉ Kế toán / Quản lý sửa tài khoản ngân hàng NCC" };
-  if (!(await supplierOf(supplierId))) return { error: "Không tìm thấy NCC" };
+  const s = await supplierOf(supplierId);
+  if (!s) return { error: "Không tìm thấy NCC" };
   const p = BankSchema.safeParse(Object.fromEntries(form));
   if (!p.success) return errors(p.error);
   const v = { ...p.data, accountNo: p.data.accountNo.replace(/\s+/g, " "), isDefault: p.data.isDefault === "on" };
-  const q = (await sql()).query;
-  if (v.isDefault) await q("UPDATE app.supplier_bank_account SET is_default = false WHERE supplier_id = $1", [supplierId]);
-  if (bankId) {
-    const old = (await supplierExtras()).banks.find((b) => b.id === bankId && b.supplierId === supplierId);
-    if (!old) return { error: "Không tìm thấy" };
-    const changed = old.accountNo !== v.accountNo || old.bankName !== v.bankName || (old.accountName ?? null) !== v.accountName;
-    await updateRow(q, "supplier_bank_account", bankId, { ...v, ...(changed ? { verifiedById: null, verifiedAt: null } : {}) });
-    await audit(user.id, "supplier", supplierId, "bank_update", { bankId, ...(changed ? { accountNo: [old.accountNo, v.accountNo], bankName: [old.bankName, v.bankName], unverified: true } : {}) });
-  } else {
-    const n = await q<{ n: number }>("SELECT count(*)::int AS n FROM app.supplier_bank_account WHERE supplier_id = $1", [supplierId]);
-    const nid = await insertRow(q, "supplier_bank_account", { supplierId, ...v, isDefault: v.isDefault || n[0].n === 0 });
-    await audit(user.id, "supplier", supplierId, "bank_create", { bankId: nid, bankName: v.bankName, accountNo: v.accountNo });
-  }
+  const old = bankId ? (await supplierExtras()).banks.find((b) => b.id === bankId && b.supplierId === supplierId) : undefined;
+  if (bankId && !old) return { error: "Không tìm thấy" };
+  const changed = !old || old.accountNo !== v.accountNo || old.bankName !== v.bankName || (old.accountName ?? null) !== v.accountName;
+  const fresh = { enteredById: user.id, verifiedById: null, verifiedAt: null };
+  let nid = bankId;
+  await (await sql()).tx(async (q) => {
+    if (v.isDefault) await q("UPDATE app.supplier_bank_account SET is_default = false WHERE supplier_id = $1", [supplierId]);
+    if (bankId) await updateRow(q, "supplier_bank_account", bankId, { ...v, ...(changed ? fresh : {}) });
+    else {
+      const [n] = await q<{ n: number }>("SELECT count(*)::int AS n FROM app.supplier_bank_account WHERE supplier_id = $1", [supplierId]);
+      nid = await insertRow(q, "supplier_bank_account", { supplierId, ...v, ...fresh, isDefault: v.isDefault || n.n === 0 });
+    }
+    if (changed) {
+      const what = old ? `đổi tài khoản của NCC ${s.name}: ${old.bankName} ${maskAccount(old.accountNo)} → ${v.bankName} ${maskAccount(v.accountNo)}` : `thêm tài khoản của NCC ${s.name}: ${v.bankName} ${maskAccount(v.accountNo)}`;
+      await notifyRoles(q, ["ACCOUNTANT", "MANAGER"], user.id, `${user.name} ${what}. Gọi NCC theo số đã có để kiểm tra trước khi trả`, `/suppliers/${supplierId}`);
+    }
+  });
+  if (old) await audit(user.id, "supplier", supplierId, "bank_update", { bankId, ...(changed ? { accountNo: [old.accountNo, v.accountNo], bankName: [old.bankName, v.bankName], unverified: true } : {}) });
+  else await audit(user.id, "supplier", supplierId, "bank_create", { bankId: nid, bankName: v.bankName, accountNo: v.accountNo });
   touch(supplierId);
   return { ok: true };
 }
 
-export async function verifyBank(supplierId: string, bankId: string): Promise<{ error?: string }> {
+/** `accountNo`: số người bấm đang nhìn thấy — vừa bị đổi thì không xác minh nhầm số mới */
+export async function verifyBank(supplierId: string, bankId: string, accountNo: string): Promise<{ error?: string }> {
   const user = await requireUser();
   if (!canManageSupplierBank(user)) return { error: "Bạn không có quyền" };
+  const b = (await supplierExtras()).banks.find((x) => x.id === bankId && x.supplierId === supplierId);
+  if (!b) return { error: "Không tìm thấy" };
+  if (!canVerifySupplierBank(user, b)) return { error: "Bạn vừa nhập tài khoản này — nhờ người khác hoặc Quản lý xác minh" };
   const q = (await sql()).query;
-  const r = await q("UPDATE app.supplier_bank_account SET verified_by_id = $3, verified_at = now() WHERE id = $1 AND supplier_id = $2 RETURNING id", [bankId, supplierId, user.id]);
-  if (!r.length) return { error: "Không tìm thấy" };
+  const r = await q("UPDATE app.supplier_bank_account SET verified_by_id = $3, verified_at = now() WHERE id = $1 AND supplier_id = $2 AND account_no = $4 AND entered_by_id IS NOT DISTINCT FROM $5 RETURNING id", [bankId, supplierId, user.id, accountNo, b.enteredById ?? null]);
+  if (!r.length) return { error: "Số tài khoản vừa được đổi — tải lại trang rồi kiểm lại" };
   await audit(user.id, "supplier", supplierId, "bank_verify", { bankId });
   touch(supplierId);
   return {};
@@ -227,7 +239,7 @@ export async function deleteBank(supplierId: string, bankId: string) {
 
 const ContractSchema = z.object({
   code: z.string().trim().toUpperCase().max(40).optional().transform((v) => v || undefined),
-  title: opt, fileUrl: z.union([z.literal("").transform(() => null), z.string().trim().url("Link không hợp lệ").max(1000)]),
+  title: opt, fileUrl: z.union([z.literal("").transform(() => null), z.string().trim().url("Link không hợp lệ").max(1000).refine((v) => /^https?:\/\//i.test(v), "Link phải bắt đầu bằng http(s)://")]),
   cancellationPolicy: opt, childPolicy: opt, note: opt,
   validFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày"),
   validTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày"),

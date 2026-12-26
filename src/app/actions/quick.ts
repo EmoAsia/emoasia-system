@@ -8,7 +8,7 @@ import { addDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { DEPOSIT_STATE_LABEL, depositState } from "@/lib/domain/booking-state";
 import { OPS_STATUS_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { money } from "@/lib/format";
-import { can, canEditOps, canEditRequest, canRecordPayment, canSeeBooking, canSeeTrip, canViewCustomers, canViewSuppliers, isSalesTeam } from "@/lib/rbac";
+import { can, canEditOps, canEditRequest, canManageFinance, canRecordPayment, canSeeBooking, canSeeTrip, canViewCustomers, canViewSuppliers, isSalesTeam } from "@/lib/rbac";
 import { canSeeCustomer } from "@/lib/data/customers";
 import { supplierLines, isOutstanding } from "@/lib/domain/supplier-ledger";
 import { SUPPLIER_TYPE_LABEL, supplierTypes } from "@/lib/domain/suppliers";
@@ -32,7 +32,7 @@ export async function quickPayContext() {
       invoices: d.customerInvoices.filter((i) => i.bookingId === b.id && i.status !== "VOID").map((i) => ({ id: i.id, label: `${i.invoiceNo}${i.title ? ` · ${i.title}` : ""}${i.billTo?.name ? ` · ${i.billTo.name}` : ""}` })),
     }))
     .sort((a, b) => Number(b.receivable > 0) - Number(a.receivable > 0) || a.start.localeCompare(b.start));
-  return { bookings, methods: d.settings.paymentMethods, usdRate: d.settings.usdRate, today, funds: fundOptionsOf(d) };
+  return { bookings, methods: d.settings.paymentMethods, usdRate: d.settings.usdRate, today, funds: bookings.length || canManageFinance(user) ? fundOptionsOf(d) : undefined };
 }
 
 /** Dữ liệu cho "Request mới" mở từ thanh trên (như trang Requests) */
