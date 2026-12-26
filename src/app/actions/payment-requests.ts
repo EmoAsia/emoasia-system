@@ -131,11 +131,11 @@ export async function markOrdered(ids: string[], opts: { confirmUnverified?: boo
   if ("error" in r) return { error: r.error };
   const { user, picked, lines, d } = r;
   const un = await unverifiedOf(d, picked);
-  if (un.reqs.length && !opts.confirmUnverified) return UNVERIFIED(un.names);
   const s = await sql();
   const res = await txOrError(s, async (q) => {
     const dead = await deadRequestLines(q, picked.map((x) => x.id));
     if (dead.length) throw new PayError(`${dead.map((x) => x.text).join("; ")} — bấm Từ chối đề nghị này thay vì lập lệnh`);
+    if (un.reqs.length && !opts.confirmUnverified) throw new PayError(UNVERIFIED(un.names).error);
     // Trong lúc chờ, khoản này có thể đã được trả thẳng / hoàn rồi: báo trước khi tiền thật đi
     await checkAmounts(q, picked, lines, {});
     await q("UPDATE app.payment_request SET status = 'ORDERED', ordered_by_id = $2, ordered_at = now() WHERE id = ANY($1::uuid[]) AND status = 'PENDING'", [picked.map((x) => x.id), user.id]);
