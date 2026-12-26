@@ -157,9 +157,9 @@ export function canEditTravellers(user: User, b: Booking): boolean {
   return canOperateBooking(user, b) || can(user, "booking.edit_any") || (user.role === "SALES" && (b.salesId === user.id || b.supportSalesId === user.id));
 }
 
-/** Ghi yêu cầu dịch vụ cho điều hành (cần đặt gì): sales của booking, quản lý, điều hành */
+/** Soạn + gửi Booking form: sales của booking, quản lý. Điều hành chỉ xem bản đã gửi (D24), thêm dịch vụ thì thêm ở phiếu điều tour */
 export function canRequestServices(user: User, b: Booking): boolean {
-  return canEditTravellers(user, b);
+  return canMarkFinalConfirmation(user, b);
 }
 
 /** Gửi xác nhận cuối cho khách là việc của sales (điều hành không liên hệ khách) — quản lý cũng đánh dấu được */

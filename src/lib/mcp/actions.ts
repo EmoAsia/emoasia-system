@@ -63,7 +63,7 @@ const RUN: Record<ActionName, Run> = {
   update_ops_info: (a, f) => updateOpsInfo(S(a.bookingId), st, f),
   add_ops_log: (a, f) => addOpsLog(S(a.bookingId), st, f),
   set_ops_owner: (a) => setOpsOwner(S(a.bookingId), S(a.ownerId)),
-  complete_ops: (a) => completeOps(S(a.bookingId)),
+  complete_ops: (a) => completeOps(S(a.bookingId), { zeroOk: a.zeroOk === true }),
   reopen_ops: (a, f) => reopenOps(S(a.bookingId), st, f),
   set_final_confirmation: (a) => setFinalConfirmation(S(a.bookingId), a.sent === true),
   create_supplier_request: (a) => createSupplierRequest(S(a.bookingId), S(a.supplierKey)),

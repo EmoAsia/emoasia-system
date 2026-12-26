@@ -1,5 +1,6 @@
 "use client";
 
+import { CUTOFF_DAYS } from "@/lib/domain/booking-state";
 import { saveSettings } from "@/app/actions/settings";
 import { InlineActionForm } from "@/components/action-dialog";
 import { Field } from "@/components/form-field";
@@ -23,6 +24,7 @@ export function PricingSettingsForm({ s }: { s: Settings }) {
           <Field label="Cộng thêm cho giá cũ (% mỗi năm)" htmlFor="oldPricePct" error={e.oldPricePct} info="Dịch vụ chưa có giá cho ngày sử dụng thì báo giá tự lấy giá cùng ngày năm trước, cộng thêm % này cho mỗi năm. 0 = giữ nguyên giá cũ."><Input id="oldPricePct" name="oldPricePct" inputMode="decimal" defaultValue={s.oldPricePct ?? 0} /></Field>
           <Field label="% cọc" info="Gợi ý cho báo giá mới, tính trên land tour" htmlFor="depositPercent" error={e.depositPercent}><Input id="depositPercent" name="depositPercent" inputMode="decimal" defaultValue={s.depositPercent ?? 30} /></Field>
           <Field label="Hiệu lực báo giá (ngày)" htmlFor="quoteValidDays" error={e.quoteValidDays} info="Hiện trên chương trình gửi khách"><Input id="quoteValidDays" name="quoteValidDays" inputMode="numeric" defaultValue={s.quoteValidDays ?? 14} /></Field>
+          <Field label="Hạn chốt dịch vụ (ngày trước ngày đến)" htmlFor="serviceCutoffDays" error={e.serviceCutoffDays} info="Booking mới tự có hạn này; quá hạn mà còn dịch vụ chưa xác nhận thì báo đỏ. Sửa cho từng booking ở Thông tin điều hành."><Input id="serviceCutoffDays" name="serviceCutoffDays" inputMode="numeric" defaultValue={s.serviceCutoffDays ?? CUTOFF_DAYS} /></Field>
         </>
       )}
     </InlineActionForm>

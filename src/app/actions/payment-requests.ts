@@ -37,9 +37,15 @@ const CreateSchema = z.object({
 const money = (n: number) => `${Math.round(n).toLocaleString("vi-VN")}đ`;
 
 export async function createPaymentRequest(input: z.input<typeof CreateSchema>): Promise<{ error?: string; id?: string }> {
+  const r = await createPaymentRequests([input]);
+  return r.error ? { error: r.error } : { id: r.ids?.[0] };
+}
+
+/** Nhiều NCC gửi một lần: mỗi NCC một đề nghị, cùng một transaction (sai 1 NCC thì không gửi NCC nào) */
+export async function createPaymentRequests(inputs: z.input<typeof CreateSchema>[]): Promise<{ error?: string; ids?: string[] }> {
   const user = await requireUser();
   if (!(canEditOps(user) || canManageFinance(user))) return { error: "Chỉ điều hành / kế toán gửi được đề nghị thanh toán" };
-  const p = CreateSchema.safeParse(input);
+  const p = z.array(CreateSchema).min(1, "Chọn ít nhất 1 khoản").max(50).safeParse(inputs);
   if (!p.success) return { error: p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ" };
   const d = await db();
   const { requests, lines } = await payRequestsData();
@@ -47,40 +53,50 @@ export async function createPaymentRequest(input: z.input<typeof CreateSchema>):
   const paid = new Map<string, number>();
   for (const x of d.supplierPayments) paid.set(x.opsServiceId, (paid.get(x.opsServiceId) ?? 0) + x.amount);
   const cover = guideCover(d);
-  const rows: { sv: OpsService; b: Booking; amount: number; supplierKey?: string; due: number; requested: number; label: string; serviceId: string }[] = [];
-  for (const it of p.data.items) {
-    const sv = d.services.find((x) => x.id === it.serviceId);
-    if (!sv) return { error: "Có dịch vụ không tồn tại" };
-    const b = d.bookings.find((x) => x.id === sv.bookingId);
-    if (!b) return { error: "Có dịch vụ không thuộc booking nào" };
-    if (!canManageFinance(user) && !canOperateBooking(user, b)) return { error: `Booking ${b.bookingNo} bạn không phụ trách` };
-    if (sv.pendingAction === "CANCEL") return { error: `“${sv.description}” đang Cần huỷ — huỷ với NCC xong rồi đề nghị trả phần phí huỷ` };
-    if (missingPayee(sv)) return { error: `Gắn “${sv.supplierName || sv.description}” vào NCC / guide trong danh sách trước` };
-    rows.push({ sv, b, amount: it.amount, supplierKey: payeeKey(sv) ?? sv.supplierName?.toLowerCase(), due: serviceAmount(sv) - (paid.get(sv.id) ?? 0) - (cover.get(sv.id) ?? 0), requested: requested.get(sv.id) ?? 0, label: sv.description, serviceId: sv.id });
-  }
-  const err = payRequestError(rows);
-  if (err) return { error: err };
-  const first = rows[0].sv;
-  const total = rows.reduce((t, r) => t + r.amount, 0);
-  const s = await sql();
-  const res = await txOrError(s, async (q) => {
-    await assertPayable(q, rows.map((r) => ({ serviceId: r.sv.id, amount: r.amount })), { withRequested: true });
-    const rid = await insertRow(q, "payment_request", {
-      supplierId: first.supplierId, resourceId: first.resourceId, supplierName: first.supplierName ?? d.suppliers.find((x) => x.id === first.supplierId)?.name, kind: p.data.kind, amount: total,
-      dueDate: p.data.dueDate || undefined, note: p.data.note || undefined, attachments: JSON.stringify(p.data.attachment ? [p.data.attachment] : []), requestedById: user.id,
-    });
-    await insertMany(q, "payment_request_line", rows.map((r) => ({ requestId: rid, bookingId: r.b.id, opsServiceId: r.sv.id, amount: r.amount })));
-    for (const b of uniq(rows.map((r) => r.b))) {
-      await insertRow(q, "ops_log", { bookingId: b.id, date: todayISO(), content: `Đề nghị thanh toán ${first.supplierName ?? "NCC"} (${PAY_REQ_KIND_LABEL[p.data.kind]}): ${money(rows.filter((r) => r.b.id === b.id).reduce((t, r) => t + r.amount, 0))}`, byId: user.id });
+  const seen = new Set<string>();
+  const batch: { v: z.output<typeof CreateSchema>; rows: { sv: OpsService; b: Booking; amount: number; supplierKey?: string; due: number; requested: number; label: string; serviceId: string }[]; total: number }[] = [];
+  for (const v of p.data) {
+    const rows: (typeof batch)[number]["rows"] = [];
+    for (const it of v.items) {
+      const sv = d.services.find((x) => x.id === it.serviceId);
+      if (!sv || seen.has(sv.id)) return { error: sv ? `“${sv.description}” chọn 2 lần` : "Có dịch vụ không tồn tại" };
+      seen.add(sv.id);
+      const b = d.bookings.find((x) => x.id === sv.bookingId);
+      if (!b) return { error: "Có dịch vụ không thuộc booking nào" };
+      if (!canManageFinance(user) && !canOperateBooking(user, b)) return { error: `Booking ${b.bookingNo} bạn không phụ trách` };
+      if (sv.pendingAction === "CANCEL") return { error: `“${sv.description}” đang Cần huỷ — huỷ với NCC xong rồi đề nghị trả phần phí huỷ` };
+      if (missingPayee(sv)) return { error: `Gắn “${sv.supplierName || sv.description}” vào NCC / guide trong danh sách trước` };
+      rows.push({ sv, b, amount: it.amount, supplierKey: payeeKey(sv) ?? sv.supplierName?.toLowerCase(), due: serviceAmount(sv) - (paid.get(sv.id) ?? 0) - (cover.get(sv.id) ?? 0), requested: requested.get(sv.id) ?? 0, label: sv.description, serviceId: sv.id });
     }
-    await notifyFinance(q, rows[0].b, user, `${user.name} đề nghị thanh toán ${first.supplierName ?? "NCC"} ${money(total)} — chờ lập lệnh`);
-    return rid;
+    const err = payRequestError(rows);
+    if (err) return { error: err };
+    batch.push({ v, rows, total: rows.reduce((t, r) => t + r.amount, 0) });
+  }
+  const res = await txOrError(await sql(), async (q) => {
+    // Khoá mọi dòng theo thứ tự id trước, rồi mới kiểm từng NCC
+    if (batch.length > 1) await lockServices(q, [...seen]);
+    const ids: string[] = [];
+    for (const { v, rows, total } of batch) {
+      const first = rows[0].sv;
+      await assertPayable(q, rows.map((r) => ({ serviceId: r.sv.id, amount: r.amount })), { withRequested: true });
+      const rid = await insertRow(q, "payment_request", {
+        supplierId: first.supplierId, resourceId: first.resourceId, supplierName: first.supplierName ?? d.suppliers.find((x) => x.id === first.supplierId)?.name, kind: v.kind, amount: total,
+        dueDate: v.dueDate || undefined, note: v.note || undefined, attachments: JSON.stringify(v.attachment ? [v.attachment] : []), requestedById: user.id,
+      });
+      await insertMany(q, "payment_request_line", rows.map((r) => ({ requestId: rid, bookingId: r.b.id, opsServiceId: r.sv.id, amount: r.amount })));
+      for (const b of uniq(rows.map((r) => r.b))) {
+        await insertRow(q, "ops_log", { bookingId: b.id, date: todayISO(), content: `Đề nghị thanh toán ${first.supplierName ?? "NCC"} (${PAY_REQ_KIND_LABEL[v.kind]}): ${money(rows.filter((r) => r.b.id === b.id).reduce((t, r) => t + r.amount, 0))}`, byId: user.id });
+      }
+      ids.push(rid);
+    }
+    const all = batch.reduce((t, x) => t + x.total, 0), names = batch.map((x) => x.rows[0].sv.supplierName ?? "NCC");
+    await notifyFinance(q, batch[0].rows[0].b, user, `${user.name} đề nghị thanh toán ${names.length > 1 ? `${names.length} NCC (${names.join(", ")})` : names[0]} ${money(all)} — chờ lập lệnh`);
+    return ids;
   });
   if ("error" in res) return { error: res.error };
-  const id = res.value;
-  await audit(user.id, "payment_request", id, "create", { total, count: rows.length, kind: p.data.kind });
+  for (const [i, id] of res.value.entries()) await audit(user.id, "payment_request", id, "create", { total: batch[i].total, count: batch[i].rows.length, kind: batch[i].v.kind });
   revalidatePath("/", "layout");
-  return { id };
+  return { ids: res.value };
 }
 
 function uniq<T extends { id: string }>(xs: T[]): T[] {

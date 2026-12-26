@@ -38,7 +38,6 @@ import { applyQuoteToForm, insertServicesWithForm, sendFormVersion } from "@/lib
 import { applyTripChange, lockTrip } from "@/lib/data/trip-change";
 import { txOrError } from "@/lib/data/pay-guard";
 import { saleLock } from "@/lib/domain/booking-state";
-import { diffSummary } from "@/lib/domain/booking-form";
 import { impactText } from "@/lib/domain/trip-change";
 import { notifyOps } from "@/lib/data/trip-notify";
 import { requireUser } from "@/lib/session";
@@ -596,7 +595,7 @@ export async function pushQuoteToOps(id: string, opts: { price?: boolean } = {})
     await makeMain(tx, d, b, q, services);
     const sent = await sendFormVersion(tx, b.id, user.id, new Map(services.map((x) => [x.quoteLineId!, x])));
     version = sent.version;
-    await notifyOps(tx, b, user, [`${user.name} gửi Booking form v${version}${newMain ? ` theo RV${q.revision}` : ""}: ${diffSummary(sent.diff.counts)}`, ...sent.clashes].join(". "));
+    await notifyOps(tx, b, user, `${user.name} gửi Booking form v${version}${newMain ? ` theo RV${q.revision}` : ""}: ${sent.summary}`);
   });
   if ("error" in res) return { error: res.error };
   if (newMain) await audit(user.id, "booking", b.id, "quote.main", { revision: q.revision, from: d.quotes.find((x) => x.id === b.acceptedQuoteId)?.revision });
