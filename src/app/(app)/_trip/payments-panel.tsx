@@ -171,7 +171,7 @@ export async function PaymentsPanel({
                     </div>
                     {(inv.title || inv.billTo?.name) && <p className="truncate text-xs text-muted-foreground">{[inv.title, inv.billTo?.name && `Người trả: ${inv.billTo.name}`].filter(Boolean).join(" · ")}</p>}
                     <p className="text-xs tabular-nums text-muted-foreground">
-                      Tổng <b className="text-foreground">{f(calc.total)}</b> · đã nhận {f(calc.received)} {!off && <> · còn <b className={cn(calc.balanceDue > 0.5 ? "text-amber-700" : "text-foreground")}>{f(Math.max(0, calc.balanceDue))}</b></>}
+                      Tổng <b className="text-foreground">{f(calc.total)}</b> · đã nhận {f(calc.received)} {!off && <> · còn <b className={cn(calc.paidInFull ? "text-foreground" : "text-amber-700")}>{f(calc.paidInFull ? 0 : calc.balanceDue)}</b></>}
                       {calc.overpaid > 0.5 && <span className="text-amber-700"> · trả thừa {f(calc.overpaid)}</span>}
                     </p>
                   </div>
@@ -183,8 +183,8 @@ export async function PaymentsPanel({
                     const state = due?.state ?? x.state;
                     return (
                       <li key={x.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 sm:px-4">
-                        <div className="min-w-0 flex-1 basis-40">
-                          <div className="truncate font-medium">{x.label}</div>
+                        <div className="min-w-0 basis-full @lg:flex-1 @lg:basis-40">
+                          <div className="font-medium @lg:truncate">{x.label}</div>
                           <div className="text-xs text-muted-foreground">Hạn {fmtDate(x.dueDate)}{x.dueDate === b.startDate ? " (ngày đến)" : ""}</div>
                         </div>
                         <span className="tabular-nums">{f(x.amount)}</span>
@@ -193,7 +193,7 @@ export async function PaymentsPanel({
                           <AddPaymentDialog
                             {...form}
                             preset={{ kind: x.part, currency: inv.currency, amount: due.owed, invoiceId: inv.id, note: due.label }}
-                            trigger={<Button size="sm" variant="outline" className="h-7"><Banknote /> Ghi tiền</Button>}
+                            trigger={<Button size="sm" variant="outline" className="ml-auto h-7"><Banknote /> Ghi tiền</Button>}
                           />
                         )}
                       </li>

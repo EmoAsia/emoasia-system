@@ -108,6 +108,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
       category, noun: category === "HOTEL" ? "hạng phòng" : "loại cabin", slots: g.slots,
       options: rooms.map((o) => ({ id: o.id, label: optionLabelOf(o, serviceBaseName(o.name, o.optionLabel)) || o.name, active: o.active })),
       cells: Object.fromEntries([...g.cells].map(([pid, m]) => [pid, Object.fromEntries([...m].map(([k, x]) => [k, x.cost]))])),
+      dups: Object.fromEntries([...g.dups].map(([pid, m]) => [pid, Object.fromEntries(m)])),
     };
   });
   // Dịch vụ xe tính từ biểu giá: xem / sửa ở tab Biểu giá xe, không lặp lại ở đây (sửa tay sẽ mất ở lần tính sau)
@@ -246,7 +247,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
             {roomGrids.map((g) => (
               <Card key={g.category} className="gap-3 pt-4 pb-0">
                 <CardHeader><CardTitle>{g.category === "HOTEL" ? "Hạng phòng" : "Loại cabin"} và giá ({g.options.filter((o) => o.active).length})<InfoTip>Mỗi dòng là một dịch vụ. Gõ giá vào ô rồi Enter; xoá trắng ô = bỏ giá. Dán được cả khối từ Excel. Cột là khung giá: mùa, khoảng ngày, ngày thường / cuối tuần.</InfoTip></CardTitle></CardHeader>
-                <CardContent className="px-0"><OptionsGrid supplierId={s.id} category={g.category} noun={g.noun} options={g.options} slots={g.slots} cells={g.cells} years={pillYears} year={year} canEdit={rates} allowUsd /></CardContent>
+                <CardContent className="px-0"><OptionsGrid supplierId={s.id} category={g.category} noun={g.noun} options={g.options} slots={g.slots} cells={g.cells} dups={g.dups} years={pillYears} year={year} canEdit={rates} allowUsd /></CardContent>
               </Card>
             ))}
             {autoCount > 0 && <p className="text-sm text-muted-foreground">{autoCount} dịch vụ xe theo tuyến tính từ biểu giá. {showTransport && <Link href={tariffHref(s.id)} className="font-medium text-primary hover:underline">Mở biểu giá xe</Link>}</p>}

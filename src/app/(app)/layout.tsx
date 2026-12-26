@@ -113,10 +113,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const nav = shellNav(navFor(user, d, counts.badges));
   return (
     <LiveProvider initial={counts} build={appBuild()}>
-      <ShellB4 sections={nav.sections} gear={nav.gear} personal={nav.personal} user={userInfo}
-        quick={{ pay: can(user, "finance.manage") || can(user, "booking.edit_any") || user.role === "SALES", request: can(user, "request.create"), note: canViewRequests(user) || can(user, "booking.view") }}>
-        <EmailProvider caps={emailCaps}>{children}</EmailProvider>
-      </ShellB4>
+      {/* Bọc cả khung: ngăn invoice nằm trong ShellB4 cũng gửi email */}
+      <EmailProvider caps={emailCaps}>
+        <ShellB4 sections={nav.sections} gear={nav.gear} personal={nav.personal} user={userInfo}
+          quick={{ pay: can(user, "finance.manage") || can(user, "booking.edit_any") || user.role === "SALES", request: can(user, "request.create"), note: canViewRequests(user) || can(user, "booking.view") }}>
+          {children}
+        </ShellB4>
+      </EmailProvider>
       {imp && <ImpersonationBanner userName={user.name} adminName={imp.admin.name} expiresAt={imp.expiresAt} />}
     </LiveProvider>
   );

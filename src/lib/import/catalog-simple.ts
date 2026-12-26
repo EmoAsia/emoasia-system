@@ -305,6 +305,8 @@ export function expandSimple(simple: SimpleBook, base: TemplateBook, ex: Existin
     const list = editRates(room.code);
     const at = (f: string, t: string) => list.filter((x) => plain(x) && x.valid_from === f && x.valid_to === t);
     let changed = false;
+    // Chỉ sửa vài ô mà khung lúc xuất đã bị đổi / xoá trong app: ghi tiếp sẽ ra khung giá thiếu ô
+    if (kept && !at(from, to).length && PRICE_COLS.some((c) => was!.cells[c.key])) { fail("ROOMS", r, `“${label}”: khung giá ${fmtDate(from)} – ${fmtDate(to)} không còn trong app, xuất lại file mới`); continue; }
     if (!at(from, to).length) {
       // Khung mới trong file: đổi ngày của khung đang có (khung cũ không còn trong file), hay là khung thêm vào?
       const same = (x: Record<string, ExportCell>) => plain(x) && x.valid_from === from && filled.some((c) => c.season === x.season && (x.day_type === c.dayType || (c.key === "thường" && x.day_type === "WEEKDAY")));

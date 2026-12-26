@@ -17,6 +17,8 @@ export interface LineCostInfo {
   noTet?: boolean;
   /** Xe chưa có định mức, đang lấy giá nhà xe */
   tariff?: boolean;
+  /** Giá danh mục ghi rõ chưa gồm VAT */
+  noVat?: boolean;
 }
 
 export function lineCoster(o: {
@@ -37,6 +39,9 @@ export function lineCoster(o: {
   };
 }
 export type LineCoster = ReturnType<typeof lineCoster>;
+
+/** Cộng % dịp lễ của nhà xe vào đơn giá: thành giá sửa tay (đổi ngày không tự tính lại, xoá trống ô giá để về giá danh mục) */
+export const holidayPatch = (l: Pick<QuoteLine, "unitCost">, pct: number): Pick<QuoteLine, "unitCost" | "costManual"> => ({ unitCost: Math.round((l.unitCost * (100 + pct)) / 100_000) * 1000, costManual: true });
 
 /** Giá danh mục dùng cho 1 dòng, undefined = không có */
 type CostOf = (l: CostLine) => number | undefined;

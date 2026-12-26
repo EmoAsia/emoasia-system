@@ -11,6 +11,8 @@ import { InfoTip } from "@/components/info-tip";
 import { NumCell as CostCell } from "@/components/num-cell";
 import { useRun } from "@/components/use-run";
 import { lowPrice } from "@/lib/domain/price-edit";
+import { holidayPatch } from "@/lib/domain/quote-reprice";
+import type { HolidayRate } from "@/lib/domain/transport";
 import { NUM_ERROR, parseNumText, readNum, selectAllProps, showNum } from "@/lib/num-text";
 import { cn } from "@/lib/utils";
 import { money } from "@/lib/format";
@@ -99,7 +101,7 @@ const captionOf = (p?: Product) => (p ? [p.vehicleSeats ? `${p.vehicleSeats} ch�
  * - Chip cài đặt (khách, % lãi, tỉ giá…) + thanh tổng dính đáy (cỡ nhóm, chỗ thiếu); Toàn màn hình (phím F).
  */
 /** Sửa mọi dòng (ngày) của 1 hàng; hàm = tính riêng từng dòng (đổi km khi mỗi ngày một giá) */
-type PriceNoteOf = (l: QuoteLine) => { oldYear?: number; noTet?: boolean; tariff?: boolean } | undefined;
+type PriceNoteOf = (l: QuoteLine) => { oldYear?: number; noTet?: boolean; tariff?: boolean; holiday?: HolidayRate; noVat?: boolean } | undefined;
 type CostOf = (l: Pick<QuoteLine, "productId" | "dayNo" | "times" | "km">) => number | undefined;
 type RowPatch = Partial<QuoteLine> | ((l: QuoteLine) => Partial<QuoteLine>);
 
@@ -1478,7 +1480,8 @@ function ChosenRow({
             )}
           </PriceCell>
         ) : byDay(range("unitCost"))}
-        {note && <span className={NOTE}>{[note.noTet && "chưa có giá Tết", note.oldYear && `giá ${note.oldYear}`, note.tariff && "giá nhà xe"].filter(Boolean).join(" · ")}</span>}
+        {note && <span className={NOTE}>{[note.noTet && "chưa có giá Tết", note.oldYear && `giá ${note.oldYear}`, note.tariff && "giá nhà xe", note.noVat && "chưa VAT"].filter(Boolean).join(" · ")}</span>}
+        {note?.holiday && <span className={NOTE} title={`${note.holiday.name}: nhà xe cộng ${note.holiday.pct}%, giá định mức chưa cộng`}>lễ, nhà xe +{note.holiday.pct}%{editable && <> · <button type="button" className="underline underline-offset-2" onClick={() => onPatch((x) => holidayPatch(x, note.holiday!.pct))}>cộng</button></>}</span>}
         {mixed && <span className="block text-[10px] text-muted-foreground" title={nights.map((c, i) => `Đêm ${l.dayNo! + i}: ${c === undefined ? "chưa có giá" : money(c)}`).join("\n")}>bình quân {nights.length} đêm</span>}
       </td>
       <td className="border-b py-2 pr-3 text-right align-top font-medium tabular-nums max-sm:col-start-4 max-sm:row-start-1">{money(amount)}</td>

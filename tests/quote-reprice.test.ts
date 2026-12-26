@@ -94,6 +94,9 @@ describe("giá cỡ nhóm cùng mặt bằng với đoàn đang báo", () => {
     // Tính tay 4 khách: phòng 1.350.000 × 2 × 2 + ghép 850.000 × 4 + xe 16 chỗ 650.000
     expect(base).toBe(5_400_000 + 3_400_000 + 650_000);
   });
+  it("xe đã cộng 30% dịp lễ: cỡ nhóm đi xe lớn hơn cũng có 30% đó", () => {
+    expect(catalogTier(q, [{ ...car, unitCost: 650_000, costManual: true }], 4, { repick: of, groupOf }).totalCost).toBe(845_000);
+  });
   it("cỡ nhóm cần xe chưa có giá → báo thiếu, không tính theo giá xe nhỏ", () => {
     const t = catalogTier(q, [car], 12, { repick: of, groupOf });
     expect(t.missing).toEqual(["Đón sân bay · 29 chỗ"]);
