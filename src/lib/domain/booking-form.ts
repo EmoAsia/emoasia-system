@@ -149,7 +149,7 @@ export interface OpsSyncPlan {
  * Áp 1 bản đã gửi lên Phiếu điều tour (D24 — bảng "Phiếu điều tour khi nhận bản mới").
  * `prev` = bản gửi trước (nếu có): chỉ áp trường thực sự đổi giữa 2 bản, để không ghi đè chỉnh sửa riêng của điều hành.
  * Chưa có bản trước (gửi lần đầu): so thẳng với dòng phiếu (sinh lúc chốt).
- * `services` = dòng Phiếu điều tour của booking. Dòng có `paid` (đã trả tiền NCC) coi như đã đặt.
+ * `services` = dòng Phiếu điều tour của booking. Dòng có `paid` (đã trả tiền hoặc đang đề nghị thanh toán) coi như đã đặt.
  */
 export function planOpsSync(next: FormSnap[], prev: FormSnap[] | undefined, services: OpsService[], version: number, paid: Set<ID> = new Set()): OpsSyncPlan {
   const plan: OpsSyncPlan = { update: [], insert: [], remove: [], change: [], settled: [], cancel: [] };

@@ -10,7 +10,7 @@ import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { payRequestsData } from "@/lib/data/payment-requests";
 import { supplierExtras } from "@/lib/data/suppliers";
-import { todayISO, vnDay } from "@/lib/domain/dates";
+import { addDays, todayISO, vnDay } from "@/lib/domain/dates";
 import { PAY_REQ_KIND_LABEL, PAY_REQ_STATUS_LABEL } from "@/lib/domain/payment-request";
 import { bankUnverified } from "@/lib/domain/supplier-alerts";
 import { payBank } from "@/lib/domain/suppliers";
@@ -41,7 +41,7 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
   const prepaid = prepaidFunds(d);
   const today = todayISO();
   const incoming = incomingRows(d, today);
-  const doneFrom = new Date(Date.now() - 60 * 86400e3).toISOString().slice(0, 10);
+  const doneFrom = addDays(today, -60), vnDay = (iso: string) => todayISO(new Date(iso));
   const reqRows: RequestRow[] = requests.map((r) => {
     const ls = lines.filter((l) => l.requestId === r.id);
     const bks = [...new Set(ls.map((l) => l.bookingId))].map((id) => bookings.get(id)).filter((b) => !!b);
