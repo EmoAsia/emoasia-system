@@ -132,8 +132,9 @@ export function StatusCell({ status, tone, text: shown, holdUntil, depositDue, p
   const [dep, setDep] = useState("");
   const id = `st-${ref.serviceId}`;
   const dirty = hold !== (holdUntil ?? "") || dep !== (depositDue ?? "");
-  if (cancelling) return <CancelServiceDialog description={ref.label} paid={paid} onClose={() => setCancelling(false)} run={(fee) => patchServices(ref.bookingId, [ref.serviceId], { status: "CANCELLED", cancelFee: fee })} />;
   return (
+    <>
+      {cancelling && <CancelServiceDialog description={ref.label} paid={paid} onClose={() => setCancelling(false)} run={(fee) => patchServices(ref.bookingId, [ref.serviceId], { status: "CANCELLED", cancelFee: fee })} />}
     <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) { setHold(holdUntil ?? ""); setDep(depositDue ?? ""); } }}>
       <PopoverTrigger asChild>
         <button type="button" disabled={pending} aria-label={`Tình trạng ${shown} · ${ref.label}`} className={cn(pillCls(tone), "cursor-pointer hover:brightness-95 disabled:opacity-50")}>
@@ -160,6 +161,7 @@ export function StatusCell({ status, tone, text: shown, holdUntil, depositDue, p
         <Button size="sm" disabled={!dirty || pending} onClick={() => save({ holdUntil: hold, depositDue: dep }, undefined, () => setOpen(false))}>Lưu hạn</Button>
       </PopoverContent>
     </Popover>
+    </>
   );
 }
 
