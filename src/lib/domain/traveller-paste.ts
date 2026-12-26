@@ -16,13 +16,18 @@ type Col = keyof PastedTraveller | "surname" | "given" | "skip";
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
+/** Ngày viết toàn số, năm ở cuối: 03/04/1980 — không tự nói được đâu là ngày, đâu là tháng */
+const NUM_DATE = /^(\d{1,2})[-/.\s](\d{1,2})[-/.\s](\d{4}|\d{2})$/;
+/** Thứ tự ngày / tháng của một cột ngày */
+export type DateOrder = "DMY" | "MDY";
+
 /** Ngày kiểu Việt / hộ chiếu: 31/12/1990, 31-12-90, 1990-12-31, 31 Dec 1990, 31DEC1990 → YYYY-MM-DD. Năm 2 số: `future` (hạn hộ chiếu) luôn 20xx. */
-export function parseLooseDate(raw: string, opts: { future?: boolean; today?: Date } = {}): string | undefined {
+export function parseLooseDate(raw: string, opts: { future?: boolean; today?: Date; order?: DateOrder } = {}): string | undefined {
   const s = raw.trim();
   let y: number, m: number, d: number;
   let x: RegExpMatchArray | null;
   if ((x = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/))) [y, m, d] = [+x[1], +x[2], +x[3]];
-  else if ((x = s.match(/^(\d{1,2})[-/.\s](\d{1,2})[-/.\s](\d{4}|\d{2})$/))) [d, m, y] = [+x[1], +x[2], +x[3]];
+  else if ((x = s.match(NUM_DATE))) [d, m, y] = opts.order === "MDY" ? [+x[2], +x[1], +x[3]] : [+x[1], +x[2], +x[3]];
   else if ((x = s.match(/^(\d{1,2})[-/.\s]*([a-z]{3})[a-z]*[-/.,\s]*(\d{4}|\d{2})$/i))) [d, m, y] = [+x[1], MONTHS.indexOf(x[2].toLowerCase()) + 1, +x[3]];
   else return undefined;
   if (y < 100) y += opts.future || y <= (opts.today ?? new Date()).getUTCFullYear() % 100 ? 2000 : 1900;
@@ -41,7 +46,7 @@ const HEADERS: [Col, RegExp][] = [
   ["dob", /(birth|dob|ngay sinh|nam sinh)/],
   ["passportNo", /(passport|ho chieu|^hc$|^so hc|^pp)/],
   ["nationality", /(national|quoc tich|country)/],
-  ["sex", /(sex|gender|gioi tinh|^gt$)/],
+  ["sex", /(sex|gender|gioi tinh|^gt$|^title$|^danh xung$|^mr ms( mrs)?$)/],
   ["room", /(room|phong)/],
   ["note", /(note|remark|ghi chu)/],
   ["name", /(name|ho ten|ho va ten|ten khach|^ten$|khach)/],
@@ -67,13 +72,29 @@ function clean(name: string): { name: string; sex?: "M" | "F" } {
   return t ? { name: t[2].trim(), sex: sexOf(t[1]) } : { name: s };
 }
 
-/** Đọc bảng dán: có dòng tiêu đề → theo tiêu đề; không có → đoán theo nội dung từng ô. `skipped` = dòng không đọc được tên. */
-export function parseTravellers(text: string, today = new Date()): { rows: PastedTraveller[]; skipped: string[] } {
+/** Số người ở được theo tên phòng: ô Phòng gộp trên sheet chỉ có chữ ở dòng đầu, điền xuống không quá số này */
+const roomCap = (room: string) => (/\b(sgl|single|don)\b/.test(norm(room)) ? 1 : /\b(trp|triple|ba)\b/.test(norm(room)) ? 3 : /\b(quad|family)\b/.test(norm(room)) ? 4 : 2);
+
+/** Thứ tự ngày / tháng của cột, suy từ các ô: có ô chỉ hợp lệ theo một kiểu thì cả cột theo kiểu đó. "?" = chưa rõ */
+function columnOrder(cells: string[]): DateOrder | "?" | undefined {
+  const xs = cells.flatMap((c) => { const x = c.match(NUM_DATE); return x ? [[+x[1], +x[2]]] : []; }).filter(([a, b]) => a !== b);
+  if (!xs.length) return undefined;
+  const dmy = xs.some(([a]) => a > 12), mdy = xs.some(([, b]) => b > 12);
+  return dmy === mdy ? "?" : dmy ? "DMY" : "MDY";
+}
+
+/**
+ * Đọc bảng dán: có dòng tiêu đề → theo tiêu đề; không có → đoán theo nội dung từng ô. `skipped` = dòng không đọc được tên.
+ * `unclear` = có cột ngày đọc được theo cả hai kiểu (03/04/1980): người dán chọn `order`. `badDates` = ô ngày không đọc được.
+ */
+export function parseTravellers(text: string, today = new Date(), order?: DateOrder): { rows: PastedTraveller[]; skipped: string[]; order: DateOrder; unclear: boolean; badDates: number } {
   const lines = text.replace(/\r/g, "").split("\n").filter((l) => l.trim());
   const rows: PastedTraveller[] = [];
   const skipped: string[] = [];
-  if (!lines.length) return { rows, skipped };
-  const split = (l: string) => (l.includes("\t") ? l.split("\t") : l.includes(";") ? l.split(";") : [l]).map((c) => c.trim());
+  if (!lines.length) return { rows, skipped, order: "DMY", unclear: false, badDates: 0 };
+  // Dấu phẩy chỉ là dấu ngăn cột khi dòng có ngày hoặc số hộ chiếu ("SMITH, JOHN" là một tên)
+  const comma = lines.some((l) => !/[\t;]/.test(l) && l.split(",").length >= 3 && l.split(",").some((c) => NUM_DATE.test(c.trim()) || parseLooseDate(c) || isPassport(c)));
+  const split = (l: string) => (l.includes("\t") ? l.split("\t") : l.includes(";") ? l.split(";") : comma && l.split(",").length >= 3 ? l.split(",") : [l]).map((c) => c.trim());
   const head = split(lines[0]).map(headerOf);
   // Có cột họ mà không có cột "Given name": cột "Name" / "Tên" trơ trọi là tên riêng, ghép với họ
   if (head.includes("surname") && !head.includes("given")) {
@@ -82,15 +103,25 @@ export function parseTravellers(text: string, today = new Date()): { rows: Paste
   }
   const known = head.filter((h) => h && h !== "skip");
   const hasHead = known.some((h) => h === "name" || h === "surname" || h === "given") && (known.length >= 2 || split(lines[0]).length === 1);
-  for (const line of hasHead ? lines.slice(1) : lines) {
-    const cells = split(line);
+  const body = (hasHead ? lines.slice(1) : lines).map((line) => ({ line, cells: split(line) }));
+  // Cả bảng một người gõ: cột chưa rõ theo cột đã rõ, không cột nào rõ thì theo người dán chọn (mặc định ngày / tháng)
+  const width = Math.max(...body.map((x) => x.cells.length), 0);
+  const seen = Array.from({ length: width }, (_, i) => columnOrder(body.map((x) => x.cells[i] ?? "")));
+  const sure = [...new Set(seen.filter((x): x is DateOrder => x === "DMY" || x === "MDY"))];
+  const unclear = seen.includes("?") && sure.length !== 1;
+  const base = order && unclear ? order : sure.length === 1 ? sure[0] : "DMY";
+  const orderAt = (i: number): DateOrder => { const x = seen[i]; return x === "DMY" || x === "MDY" ? x : base; };
+  let room: { name: string; left: number } | undefined, badDates = 0;
+  for (const { line, cells } of body) {
+    /** Ngày đọc theo thứ tự của cột chứa nó */
+    const readDate = (raw: string, future?: boolean) => parseLooseDate(raw, { today, future, order: orderAt(cells.indexOf(raw)) });
     const v: Partial<Record<Col, string>> = {};
     if (hasHead) cells.forEach((c, i) => { const k = head[i]; if (k && c) v[k] ??= c; });
     else {
       const dates: string[] = [];
       for (const c of cells) {
         if (!c || /^\d{1,3}\.?$/.test(c)) continue;
-        if (parseLooseDate(c, { today })) dates.push(c);
+        if (readDate(c)) dates.push(c);
         else if (!v.sex && sexOf(c)) v.sex = c;
         else if (!v.passportNo && isPassport(c)) v.passportNo = c;
         else if (!v.name) v.name = c;
@@ -101,15 +132,19 @@ export function parseTravellers(text: string, today = new Date()): { rows: Paste
       // Ngày trong tương lai = hạn hộ chiếu, ngày đã qua = ngày sinh
       const now = today.toISOString().slice(0, 10);
       for (const c of dates) {
-        const iso = parseLooseDate(c, { today })!;
+        const iso = readDate(c)!;
         if (iso > now) v.passportExpiry ??= c; else if (!v.dob) v.dob = c; else v.passportExpiry ??= c;
       }
     }
     const { name, sex } = clean(v.name ?? [v.surname, v.given].filter(Boolean).join(" "));
     if (name.length < 2 || !/\p{L}/u.test(name)) { skipped.push(line.replace(/\t/g, " ").slice(0, 60)); continue; }
     const notes = [v.note];
-    const dob = v.dob ? parseLooseDate(v.dob, { today }) : undefined;
-    const exp = v.passportExpiry ? parseLooseDate(v.passportExpiry, { today, future: true }) : undefined;
+    const dob = v.dob ? readDate(v.dob) : undefined;
+    const exp = v.passportExpiry ? readDate(v.passportExpiry, true) : undefined;
+    badDates += Number(!!v.dob && !dob) + Number(!!v.passportExpiry && !exp);
+    // Ô phòng gộp: dòng dưới trống → cùng phòng với dòng trên, tới khi phòng đủ người
+    if (v.room) room = { name: v.room, left: v.room === room?.name ? room.left - 1 : roomCap(v.room) - 1 };
+    else if (hasHead && head.includes("room") && room && room.left > 0) { v.room = room.name; room.left--; }
     // Ô không đọc được không bỏ im lặng: chuyển vào ghi chú
     if (v.dob && !dob) notes.push(`Ngày sinh: ${v.dob}`);
     if (v.passportExpiry && !exp) notes.push(`Hạn HC: ${v.passportExpiry}`);
@@ -120,7 +155,7 @@ export function parseTravellers(text: string, today = new Date()): { rows: Paste
       nationality: nat, room: v.room, note: notes.filter(Boolean).join(" · ") || undefined,
     });
   }
-  return { rows, skipped };
+  return { rows, skipped, order: base, unclear, badDates };
 }
 
 function normalizeKnown(s: string): string | undefined {

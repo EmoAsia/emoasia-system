@@ -37,7 +37,7 @@ const KINDS: TxnKind[] = ["EXPENSE", "INCOME", "TRANSFER", "SUPPLIER_PAY", "SUPP
 const INTO_FUND: TxnKind[] = ["GUIDE_RETURN", "CUSTOMER_IN", "INCOME", "SUPPLIER_REFUND"];
 
 /** "+ Thu / chi": một form cho mọi loại giao dịch — ô hiện theo loại */
-export function TxnDialog({ data }: { data: TxnFormData }) {
+export function TxnDialog({ data, variant }: { data: TxnFormData; variant?: "outline" }) {
   const [kind, setKind] = useState<TxnKind>("EXPENSE");
   const [cur, setCur] = useState<"VND" | "USD">("VND");
   const [code, setCode] = useState("");
@@ -61,7 +61,7 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
   const mismatch = [fund, kind === "TRANSFER" ? toFundId : ""].map((id) => funds.find((f) => f.id === id)).filter((f): f is FundOption => !!f && f.currency !== cur);
   return (
     <ActionDialog
-      trigger={<Button size="sm"><Plus /> Thu / chi</Button>}
+      trigger={<Button size="sm" variant={variant}><Plus /> Thu / chi</Button>}
       title="Ghi thu / chi"
       info="Tiền khách và trả NCC cũng ghi được ngay trong booking / phiếu điều tour; trả trước NCC ở hồ sơ NCC › Công nợ. Trả lương: bấm Đã trả lương ở Nhân sự › Bảng lương, app tự ghi khoản chi."
       action={saveTxn}

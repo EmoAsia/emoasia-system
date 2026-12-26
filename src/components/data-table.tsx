@@ -12,6 +12,7 @@ import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { textMatcher } from "@/lib/search-text";
@@ -521,11 +522,68 @@ export function DataTable<T>({
     </div>
   );
 
+  /** Ô lọc theo cột + thời gian: hàng ngang trên thanh lọc, hoặc xếp dọc trong ngăn Lọc của điện thoại */
+  const filterBar = (stack: boolean) => (
+    <>
+      {facets.filter((f, i) => stack || i < 2 || moreOpen || (table.getColumn(f.columnId)?.getFilterValue() ?? "__all") !== "__all").map((f) => (
+        <Select
+          key={f.columnId}
+          value={(table.getColumn(f.columnId)?.getFilterValue() as string) ?? "__all"}
+          onValueChange={(v) => table.getColumn(f.columnId)?.setFilterValue(v === "__all" ? undefined : v)}
+        >
+          <SelectTrigger size="sm" aria-label={`Lọc ${f.label}`} className={stack ? "w-full" : "min-w-36"}>
+            <SelectValue placeholder={f.label} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all">{f.label}: tất cả</SelectItem>
+            {f.options.map((o) => (
+              <SelectItem key={o.value} value={o.value}>
+                {o.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ))}
+      {period && perField && (
+        <>
+          {period.fields.length > 1 && (
+            <Select value={perField.key} onValueChange={(v) => setPer((p) => ({ ...p, field: v }))}>
+              <SelectTrigger size="sm" aria-label="Lọc thời gian theo" className={cn(stack && "w-full")}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {period.fields.map((f) => <SelectItem key={f.key} value={f.key}>{f.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          )}
+          <Select
+            value={custom ? "custom" : (per.key ?? "__all")}
+            onValueChange={(v) => setPer((p) => ({ ...p, key: v === "__all" ? undefined : v === "custom" ? `custom:${period.today}:${period.today}` : (v as PeriodKey) }))}
+          >
+            <SelectTrigger size="sm" aria-label="Thời gian" className={cn(stack && "w-full")}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all">{period.fields.length > 1 ? "Mọi lúc" : `${perField.label}: mọi lúc`}</SelectItem>
+              {periodOptions(perField.dir ?? "past").map((o) => <SelectItem key={o.value} value={o.value}>{period.fields.length > 1 ? o.label : `${perField.label}: ${o.label.toLowerCase()}`}</SelectItem>)}
+              <SelectItem value="custom">Tuỳ chọn…</SelectItem>
+            </SelectContent>
+          </Select>
+          {custom && (
+            <span className="flex items-center gap-1">
+              <Input type="date" aria-label="Từ ngày" value={custom[1]} onChange={(e) => setPer((p) => ({ ...p, key: `custom:${e.target.value}:${custom[2]}` }))} className="h-8 w-36" />
+              <span className="text-muted-foreground">–</span>
+              <Input type="date" aria-label="Đến ngày" value={custom[2]} onChange={(e) => setPer((p) => ({ ...p, key: `custom:${custom[1]}:${e.target.value}` }))} className="h-8 w-36" />
+            </span>
+          )}
+        </>
+      )}
+    </>
+  );
+  const filterCount = activeFilters - (query ? 1 : 0) - (quickDef ? 1 : 0);
+  const hasFilters = facets.length > 0 || !!period || !!storageKey || !!pagerStart;
+
   return (
     <div className="space-y-3">
       {summaryTop && summary?.(baseRows, ctl)}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-56 2xl:w-72">
+        <div className="relative min-w-40 flex-1 sm:w-56 sm:flex-none 2xl:w-72">
           <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
@@ -534,57 +592,29 @@ export function DataTable<T>({
             className="h-8 pl-8"
           />
         </div>
-        {facets.filter((f, i) => i < 2 || moreOpen || (table.getColumn(f.columnId)?.getFilterValue() ?? "__all") !== "__all").map((f) => (
-          <Select
-            key={f.columnId}
-            value={(table.getColumn(f.columnId)?.getFilterValue() as string) ?? "__all"}
-            onValueChange={(v) => table.getColumn(f.columnId)?.setFilterValue(v === "__all" ? undefined : v)}
-          >
-            <SelectTrigger size="sm" aria-label={`Lọc ${f.label}`} className="min-w-36">
-              <SelectValue placeholder={f.label} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__all">{f.label}: tất cả</SelectItem>
-              {f.options.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ))}
-        {period && perField && (
-          <>
-            {period.fields.length > 1 && (
-              <Select value={perField.key} onValueChange={(v) => setPer((p) => ({ ...p, field: v }))}>
-                <SelectTrigger size="sm" aria-label="Lọc thời gian theo"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {period.fields.map((f) => <SelectItem key={f.key} value={f.key}>{f.label}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            )}
-            <Select
-              value={custom ? "custom" : (per.key ?? "__all")}
-              onValueChange={(v) => setPer((p) => ({ ...p, key: v === "__all" ? undefined : v === "custom" ? `custom:${period.today}:${period.today}` : (v as PeriodKey) }))}
-            >
-              <SelectTrigger size="sm" aria-label="Thời gian"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all">{period.fields.length > 1 ? "Mọi lúc" : `${perField.label}: mọi lúc`}</SelectItem>
-                {periodOptions(perField.dir ?? "past").map((o) => <SelectItem key={o.value} value={o.value}>{period.fields.length > 1 ? o.label : `${perField.label}: ${o.label.toLowerCase()}`}</SelectItem>)}
-                <SelectItem value="custom">Tuỳ chọn…</SelectItem>
-              </SelectContent>
-            </Select>
-            {custom && (
-              <span className="flex items-center gap-1">
-                <Input type="date" aria-label="Từ ngày" value={custom[1]} onChange={(e) => setPer((p) => ({ ...p, key: `custom:${e.target.value}:${custom[2]}` }))} className="h-8 w-36" />
-                <span className="text-muted-foreground">–</span>
-                <Input type="date" aria-label="Đến ngày" value={custom[2]} onChange={(e) => setPer((p) => ({ ...p, key: `custom:${custom[1]}:${e.target.value}` }))} className="h-8 w-36" />
-              </span>
-            )}
-          </>
+        {/* Điện thoại: mọi ô lọc nằm trong một ngăn, danh sách hiện ngay dưới ô tìm */}
+        {hasFilters && (
+          <Sheet>
+            <SheetTrigger asChild>
+              <Button variant="outline" size="sm" className={cn("md:hidden", filterCount > 0 && "border-primary bg-primary/10 text-primary")}><ListFilter /> Lọc{filterCount > 0 && ` (${filterCount})`}</Button>
+            </SheetTrigger>
+            <SheetContent side="bottom" className="max-h-[85svh] gap-0 overflow-y-auto rounded-t-xl md:hidden">
+              <SheetHeader><SheetTitle>Lọc</SheetTitle></SheetHeader>
+              <div className="grid gap-2.5 px-4 pb-4">
+                {filterBar(true)}
+                {pagerStart && <div className="pt-1">{pagerStart}</div>}
+                <div className="flex items-center gap-2 pt-2">
+                  {storageKey && savedViews(<Button variant="outline" size="sm"><Bookmark /> Bộ lọc{views.length > 0 && ` ${views.length}`}</Button>)}
+                  {activeFilters > 0 && <Button variant="ghost" size="sm" onClick={clearFilters}>Xoá lọc <X /></Button>}
+                  <SheetClose asChild><Button size="sm" className="ml-auto">Xem {filteredRows.length} dòng</Button></SheetClose>
+                </div>
+              </div>
+            </SheetContent>
+          </Sheet>
         )}
+        <div className="hidden md:contents">{filterBar(false)}</div>
         {(showMore || storageKey || !rowMenu) && (
-          <div className="flex h-8 items-stretch overflow-hidden rounded-md border bg-card shadow-xs">
+          <div className="flex h-8 items-stretch overflow-hidden rounded-md border bg-card shadow-xs max-md:hidden">
             {showMore && (
               <Button variant="ghost" size="sm" className="h-full rounded-none" onClick={() => setMoreOpen(true)}>
                 <ListFilter /> Lọc thêm
@@ -628,7 +658,7 @@ export function DataTable<T>({
 
       {pagerTop && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-          <div className="flex items-center">{pagerStart}</div>
+          <div className="flex items-center max-md:hidden">{pagerStart}</div>
           <div className="ml-auto flex items-center gap-3">
             {count}
             {pages}
@@ -681,6 +711,7 @@ export function DataTable<T>({
                   return (
                     <TableHead
                       key={h.id}
+                      aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined}
                       className={cn(
                         "whitespace-nowrap",
                         hi === 0 && STICKY_HEAD,
