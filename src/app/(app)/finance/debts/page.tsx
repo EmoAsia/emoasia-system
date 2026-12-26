@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Download } from "lucide-react";
 import { FinanceNav } from "../_lib/finance-nav";
 import { financePage } from "../_lib/context";
 import { ArTable, arRowsOf } from "../_lib/ar-table";
@@ -46,7 +47,7 @@ export default async function DebtsPage() {
   const cell = (v: number, cls?: string) => <TableCell className={cn("text-right tabular-nums", v ? cls : "text-muted-foreground")}>{v ? money(v) : "—"}</TableCell>;
   return (
     <>
-      <PageHeader title="Tài chính" />
+      <PageHeader title="Tài chính" actions={<Button asChild variant="outline" size="sm"><a href="/api/finance/report?t=debts"><Download /> Excel</a></Button>} />
       <PageBody>
         <FinanceNav tabs={tabs} active="debts" />
         <div className="grid gap-4 sm:grid-cols-3">

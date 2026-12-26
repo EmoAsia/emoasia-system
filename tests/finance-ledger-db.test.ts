@@ -10,8 +10,13 @@ vi.mock("@/lib/session", () => ({ requireUser: async () => S.user, currentUser: 
 import * as FI from "@/app/actions/finance";
 import { confirmCustomerPayments } from "@/app/actions/payment-confirm";
 import { GET } from "@/app/api/finance/txns/route";
+import { GET as report } from "@/app/api/finance/report/route";
+import { tourRows } from "@/app/(app)/finance/_lib/tour-rows";
+import { receivables } from "@/lib/domain/cashflow";
+import { guideCover } from "@/lib/domain/finance/guide";
+import { outstandingBySupplier } from "@/lib/domain/supplier-ledger";
 import { fundBook, ledgerView, parseLedgerFilter } from "@/lib/data/finance-ledger";
-import { db } from "@/lib/data/repo";
+import { allBookingViews, db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
 import { monthAdd, monthlyReport } from "@/lib/domain/finance/reports";
 import { fundBalances } from "@/lib/domain/finance/txn";
@@ -114,6 +119,17 @@ describe("Excel", () => {
     const wait = lines.filter((r) => r["Trạng thái"]);
     expect(wait.length).toBeGreaterThan(0);
     expect(wait.every((r) => !r["Thu (VND)"] && !r["Chi (VND)"] && num(r["Không tính (VND)"]) > 0)).toBe(true);
+  });
+  it("Công nợ, Lãi tour: tổng trên file = tổng trên màn; không có quyền tài chính thì không tải được", async () => {
+    const book = async (qs: string) => { const res = await report({ nextUrl: new URL(`http://x/api/finance/report?${qs}`) } as never); if (res.status !== 200) return res.status; const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await res.arrayBuffer()); return wb; };
+    const total = (wb: ExcelJS.Workbook, sheet: string, col: string) => { const ws = wb.getWorksheet(sheet)!, k = (ws.getRow(1).values as string[]).indexOf(col); return (ws.getRow(ws.rowCount).getCell(k).value as { result: number }).result; };
+    const d = await db(), debts = await book("t=debts") as ExcelJS.Workbook;
+    expect(total(debts, "Khách còn nợ", "Còn phải thu")).toBeCloseTo((await allBookingViews(today)).flatMap((v) => receivables(v.finance.dues, today)).reduce((t, x) => t + x.amount, 0), 0);
+    expect(total(debts, "Còn nợ NCC", "Còn nợ")).toBeCloseTo(outstandingBySupplier(d.services, d.supplierPayments, d.bookings, undefined, guideCover(d)).reduce((t, g) => t + g.total, 0), 0);
+    const m = today.slice(0, 7), rows = (await tourRows(acc, today, { m })).rows;
+    expect(rows.length).toBeGreaterThan(0);
+    expect(total(await book(`t=tours&m=${m}`) as ExcelJS.Workbook, "Lãi tour", "Lãi")).toBeCloseTo(rows.reduce((t, r) => t + r.profit, 0), 0);
+    S.user = sales; expect(await book("t=debts")).toBe(403); S.user = acc;
   });
   it("lọc 1 quỹ: có số dư từng dòng, dòng cuối = số dư quỹ", async () => {
     const d = await db(), a = d.finAccounts.find((x) => x.currency === "USD" && d.finTxns.some((t) => t.accountId === x.id))!;
