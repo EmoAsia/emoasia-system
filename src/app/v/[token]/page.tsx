@@ -75,7 +75,7 @@ export default async function VoucherPage({ params }: { params: Promise<{ token:
   const link = hasProgram ? undefined : programDocOf(b, d.documents, d.quotes)?.url;
   const f = computeView(d, b, todayISO()).finance;
   // Khoản khách đã trả, Kế toán chưa xác nhận tiền về: không đòi lại khách
-  const owing = f.receivable - f.awaiting > 1000;
+  const owing = f.dues.some((x) => x.state !== "PAID" && !x.waiting);
   // Cùng số, cùng tiền tệ với invoice khách đang giữ
   const balance = owing ? messageVars({ customer: b.customerName, ...(await bookingMoneyVars(d, b, todayISO())) }).balance : undefined;
   const phone = emergencyPhone(d, b);

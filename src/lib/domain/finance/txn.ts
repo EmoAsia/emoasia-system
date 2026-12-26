@@ -214,3 +214,11 @@ export function balancesByHolder(rows: Pick<FundBalance, "account" | "balance">[
     total,
   };
 }
+
+/** Tiền công ty đang có: các quỹ đang dùng, không gồm tiền trả trước ở NCC; `total` quy USD ra VND theo `usdRate` */
+export function cashOnHand(accounts: FinAccount[], txns: FinTxn[], usdRate: number): { funds: number; vnd: number; usd: number; total: number } {
+  const rows = fundBalances(accounts.filter((a) => a.active && !isPrepaid(a)), txns, usdRate);
+  const of = (c: FinAccount["currency"]) => rows.filter((r) => r.account.currency === c).reduce((t, r) => t + r.balance, 0);
+  const vnd = of("VND"), usd = of("USD");
+  return { funds: rows.length, vnd, usd, total: vnd + usd * usdRate };
+}

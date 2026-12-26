@@ -11,6 +11,7 @@ import { noFund } from "@/lib/data/finance-ledger";
 import { computeView } from "@/lib/data/repo";
 import { fmtMonth } from "@/lib/domain/dates";
 import { inTourReport, monthAdd, monthlyReport, tourProfit, type MonthlyReport } from "@/lib/domain/finance/reports";
+import { parseMonth } from "@/lib/domain/period";
 import { PL_GROUP_LABEL, TXN_KIND_LABEL } from "@/lib/domain/labels";
 import { money, moneyShort } from "@/lib/format";
 import { showNum } from "@/lib/num-text";
@@ -26,8 +27,7 @@ const PAYROLL_STATUS: Record<NonNullable<MonthlyReport["payrollStatus"]>, string
 export default async function MonthlyPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const { user, d, tabs, today } = await financePage("monthly");
   const thisMonth = today.slice(0, 7);
-  const sp = await searchParams;
-  const month = sp.m && /^\d{4}-\d{2}$/.test(sp.m) ? sp.m : thisMonth;
+  const month = parseMonth((await searchParams).m, thisMonth);
   const tours = d.bookings.map((b) => ({ b, f: computeView(d, b, today).finance })).filter(({ b, f }) => inTourReport(b, f, today)).map(({ b, f }) => tourProfit(b, f));
   const payroll = new Map((await payrollCostByMonth()).map((p) => [p.month, { status: p.status, gross: p.byDepartment.reduce((t, x) => t + x.gross + x.employerInsurance, 0) }]));
   const report = (m: string) => monthlyReport({ month: m, tours, txns: d.finTxns, categories: d.finCategories, accounts: d.finAccounts, usdRate: d.settings.usdRate, payroll: payroll.get(m) });

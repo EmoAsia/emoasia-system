@@ -10,7 +10,7 @@ const COLUMNS = BOOKING_COLUMNS.map((id) => ({ id, label: BOOKING_COLUMN_LABEL[i
 /** "Xem tất cả" của cột dài → List lọc gần đúng cột đó */
 const LIST: Record<BookingColumn, string> = {
   UNPAID: "tab=active&quick=deposit", NOT_SENT: "tab=active&quick=notsent", OPERATING: "tab=active&f.opsStatus=IN_PROGRESS",
-  TRAVELING: "tab=active", ENDED: "tab=all&quick=unclosed", COMPLETED: "tab=all&f.opsStatus=COMPLETED",
+  TRAVELING: "tab=active&quick=running", ENDED: "tab=all&quick=unclosed", COMPLETED: "tab=all&f.opsStatus=COMPLETED",
 };
 
 /** Bookings · view Board: cột suy từ tiền cọc, điều hành và ngày đi nên không kéo thả */

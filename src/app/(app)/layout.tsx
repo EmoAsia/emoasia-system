@@ -5,7 +5,7 @@ import { db, type CoreDB } from "@/lib/data/repo";
 import { appBuild, shellCounts } from "@/lib/data/shell-counts";
 import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { User } from "@/lib/domain/types";
-import { can, canManageBusinessSettings, canManageContentBlocks, canManageTemplates, canViewCatalog, canViewCustomers, canViewRequests, canViewSuppliers, canViewTours, isAdmin } from "@/lib/rbac";
+import { can, canManageBusinessSettings, canManageContentBlocks, canManageTemplates, canViewCatalog, canViewCustomers, canViewOverview, canViewRequests, canViewSuppliers, canViewTours, isAdmin } from "@/lib/rbac";
 import { emailSendEnabled, mcpEnabled, quotesEnabled, releaseMenuEnabled } from "@/lib/features";
 import { ShellB4, type ShellSection } from "@/components/shell-b4";
 import { impersonation, requireUser } from "@/lib/session";
@@ -39,7 +39,7 @@ function navFor(user: User, d: CoreDB, badges: Record<string, number>): NavGroup
   if (can(user, "ops.view") && user.role !== "SALES") catalog.items.push({ href: "/operations/resources", label: "Guide & tài xế", icon: "idcard" });
 
   const mgmt: NavGroup = { label: "Quản lý", items: [] };
-  if (user.role !== "USER") mgmt.items.push({ href: "/overview", label: "Tổng quan", icon: "chart" });
+  if (canViewOverview(user)) mgmt.items.push({ href: "/overview", label: "Tổng quan", icon: "chart" });
   if (can(user, "commission.view_all") || user.role === "SALES")
     mgmt.items.push({ href: "/reports/commission", label: "Hoa hồng & KPI", icon: "percent" });
   if (canManageTemplates(user) || canManageContentBlocks(user)) mgmt.items.push({ href: "/templates", label: "Mẫu nội dung", icon: "template" });

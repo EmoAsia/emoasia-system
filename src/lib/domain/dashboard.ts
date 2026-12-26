@@ -1,7 +1,7 @@
-import { diffDays } from "./dates";
+import { opsGroup } from "./booking-list";
 import { isJunk } from "./lost";
 import { winRate } from "./overview";
-import { shiftMonth } from "./period";
+import { inPeriod, prevPeriod } from "./period";
 import { isWon } from "./request-list";
 
 /**
@@ -36,7 +36,8 @@ const live = (v: DashView) => v.booking.status !== "CANCELLED";
 
 export interface SalesFigures {
   revenue: number;
-  revenuePrev: number;
+  /** Doanh thu chốt của kỳ trước để so (`prevPeriod`) */
+  prev: { revenue: number; label: string } | null;
   closed: number;
   received: number;
   won: number;
@@ -47,8 +48,8 @@ export interface SalesFigures {
 }
 
 /** Số tháng của một nhóm booking + request (một sales, hoặc cả công ty khi không lọc) */
-export function salesFigures(views: DashView[], requests: RequestLike[], month: string): SalesFigures {
-  const prev = shiftMonth(month, -1);
+export function salesFigures(views: DashView[], requests: RequestLike[], month: string, today: string): SalesFigures {
+  const prev = prevPeriod(month, today);
   const act = views.filter(live);
   const closed = act.filter((v) => v.booking.closedAt.startsWith(month));
   const recv = requests.filter((r) => r.receivedAt.startsWith(month));
@@ -56,7 +57,7 @@ export function salesFigures(views: DashView[], requests: RequestLike[], month: 
   const owing = act.filter((v) => v.finance.receivable > 0);
   return {
     revenue: closed.reduce((t, v) => t + v.finance.price, 0),
-    revenuePrev: act.filter((v) => v.booking.closedAt.startsWith(prev)).reduce((t, v) => t + v.finance.price, 0),
+    prev: prev && { revenue: act.filter((v) => inPeriod(v.booking.closedAt, prev.range)).reduce((t, v) => t + v.finance.price, 0), label: prev.label },
     closed: closed.length,
     received: recv.length,
     won,
@@ -66,49 +67,59 @@ export function salesFigures(views: DashView[], requests: RequestLike[], month: 
   };
 }
 
-/** Số của riêng một sales — chỉ booking / request người đó là sales chính */
-export function mySalesFigures(views: DashView[], requests: RequestLike[], salesId: string, month: string): SalesFigures {
+/** Số của riêng một sales — chỉ booking / request người đó là sales chính; "" = request chưa chia sales */
+export function mySalesFigures(views: DashView[], requests: RequestLike[], salesId: string, month: string, today: string): SalesFigures {
   return salesFigures(
-    views.filter((v) => v.booking.salesId === salesId),
-    requests.filter((r) => r.salesId === salesId),
+    views.filter((v) => (v.booking.salesId ?? "") === salesId),
+    requests.filter((r) => (r.salesId ?? "") === salesId),
     month,
+    today,
   );
 }
 
 export interface SalesRow extends SalesFigures {
+  /** "" = request chưa chia sales */
   salesId: string;
 }
 
-/** Bảng theo từng sales (quản lý) — sắp theo doanh thu tháng giảm dần */
-export function bySales(views: DashView[], requests: RequestLike[], salesIds: string[], month: string): SalesRow[] {
-  return salesIds
-    .map((id) => ({ salesId: id, ...mySalesFigures(views, requests, id, month) }))
+/**
+ * Bảng theo từng sales (quản lý), doanh thu tháng giảm dần, chưa chia sales xuống cuối. Lấy người từ chính dữ liệu
+ * (kể cả người đã nghỉ / rời team) nên cộng các dòng luôn bằng số cả công ty.
+ */
+export function bySales(views: DashView[], requests: RequestLike[], month: string, today: string): SalesRow[] {
+  return [...new Set([...views.map((v) => v.booking.salesId ?? ""), ...requests.map((r) => r.salesId ?? "")])]
+    .map((id) => ({ salesId: id, ...mySalesFigures(views, requests, id, month, today) }))
     .filter((r) => r.revenue > 0 || r.received > 0 || r.receivable > 0 || r.closed > 0)
-    .sort((a, b) => b.revenue - a.revenue || b.received - a.received);
+    .sort((a, b) => Number(!a.salesId) - Number(!b.salesId) || b.revenue - a.revenue || b.received - a.received);
 }
 
 export interface OpsFigures {
-  /** Khởi hành trong `days` ngày tới (kể cả hôm nay) */
+  /** Đến trong `days` ngày tới (kể cả hôm nay) */
   departing: number;
-  /** Dịch vụ chưa xác nhận của các chuyến đó */
+  /** Dịch vụ chưa xác nhận của các chuyến đó (đã gửi điều hành) */
   departingPending: number;
-  /** Đang đi */
   running: number;
   /** Quá cut-off mà còn dịch vụ chưa xác nhận */
   cutoffLate: number;
-  /** Đã kết thúc (tới ngày về), chưa Hoàn tất tour — cùng cách tính "kết thúc" với phiếu điều tour */
+  /** Đã về, chưa Hoàn tất tour */
   toComplete: number;
+  /** Đã gửi điều hành mà chưa ai phụ trách */
+  unassigned: number;
+  /** Đến trong 14 ngày mà sales chưa gửi điều hành */
+  notSentSoon: number;
 }
 
-export function opsFigures(views: DashView[], today: string, days = 14): OpsFigures {
-  const act = views.filter(live);
-  const dep = act.filter((v) => v.booking.startDate >= today && diffDays(today, v.booking.startDate) <= days);
+export function opsFigures(views: DashView[], today: string, days = 7): OpsFigures {
+  const count = (test: (b: BookingLike) => boolean) => views.filter((v) => test(v.booking)).length;
+  const dep = views.filter((v) => opsGroup.soon(v.booking, today, days));
   return {
     departing: dep.length,
-    departingPending: dep.reduce((t, v) => t + v.finance.pendingServices, 0),
-    running: act.filter((v) => v.booking.startDate <= today && v.booking.endDate > today).length,
-    cutoffLate: act.filter((v) => !!v.booking.cutOffDate && v.booking.cutOffDate < today && v.booking.endDate > today && v.finance.pendingServices > 0).length,
-    toComplete: act.filter((v) => v.booking.endDate <= today && v.booking.opsStatus !== "COMPLETED").length,
+    departingPending: dep.reduce((t, v) => t + (v.booking.opsStatus === "IN_PROGRESS" ? v.finance.pendingServices : 0), 0),
+    running: count((b) => opsGroup.running(b, today)),
+    cutoffLate: views.filter((v) => opsGroup.cutoffLate(v.booking, v.finance.pendingServices, today)).length,
+    toComplete: count((b) => opsGroup.unclosed(b, today)),
+    unassigned: count((b) => opsGroup.unassigned(b, today)),
+    notSentSoon: count((b) => opsGroup.notSentSoon(b, today)),
   };
 }
 

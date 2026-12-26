@@ -20,6 +20,16 @@ const vnd = (n: number) => `${Math.round(Math.max(0, n)).toLocaleString("vi-VN")
 /** Khoá booking trước khi ghi tiền khách / tiền guide: hai người cùng bấm thì người sau thấy số của người trước */
 export const lockBookings = (q: Query, ids: string[]) => q("SELECT id FROM app.booking WHERE id = ANY($1::uuid[]) ORDER BY id FOR NO KEY UPDATE", [[...new Set(ids)].sort()]);
 
+/**
+ * Ghi / huỷ chi, thu khác gắn booking: máy khác vừa bấm Hoàn tất tour thì lãi, hoa hồng đã chụp, đổi thêm là số chụp lệch.
+ * Khoá booking nên Hoàn tất tour phải chờ và thấy số mới (sửa dịch vụ: `stillOperating`).
+ */
+export async function assertTourOpen(q: Query, bookingId: string): Promise<void> {
+  await lockBookings(q, [bookingId]);
+  const [b] = await q<{ no: string }>("SELECT booking_no AS no FROM app.booking WHERE id = $1 AND close_snapshot IS NOT NULL", [bookingId]);
+  if (b) throw new PayError(`Tour ${b.no} đã hoàn tất — mở lại tour trước khi sửa chi phí`);
+}
+
 /** Khoá booking rồi tới dịch vụ (theo thứ tự id) — mọi đường ghi tiền, quyết toán guide, huỷ booking, gửi Booking form khoá cùng thứ tự này nên không khoá chéo */
 export async function lockServices(q: Query, ids: string[]) {
   const sorted = [...new Set(ids)].sort();

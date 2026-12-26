@@ -8,9 +8,9 @@ import { fundOptionsOf, prepaidFunds } from "@/lib/data/funds";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { serviceAmount } from "@/lib/domain/finance";
 import { bookingContact, guideIdOf, payBank, payeeKey, paymentTermsLabel, supplierKey } from "@/lib/domain/suppliers";
-import { addDays, todayISO } from "@/lib/domain/dates";
+import { todayISO } from "@/lib/domain/dates";
 import { coverByGuide, guideCover } from "@/lib/domain/finance/guide";
-import { missingInvoice, outstandingBySupplier, supplierOverpaid } from "@/lib/domain/supplier-ledger";
+import { missingInvoice, outstandingBySupplier, payableDue, supplierOverpaid } from "@/lib/domain/supplier-ledger";
 import { SupplierRefundList } from "../../_trip/supplier-refunds";
 import { agingBySupplier, bankUnverified } from "@/lib/domain/supplier-alerts";
 import { moneyShort } from "@/lib/format";
@@ -73,16 +73,14 @@ export default async function PayablesPage({ searchParams }: { searchParams: Pro
   });
   const all = raw.flatMap((g) => g.items);
   const sum = (xs: typeof all) => xs.reduce((t, x) => t + x.due, 0);
-  const overdue = all.filter((x) => x.dueDate && x.dueDate < today);
-  const week = all.filter((x) => x.dueDate && x.dueDate >= today && x.dueDate <= addDays(today, 7));
+  const { overdue, week } = payableDue(all, today);
   const byId = new Map(visible.map((b) => [b.id, b]));
   const unsure = all.filter((x) => x.service.status !== "BOOKED" && x.service.status !== "ON_HOLD");
   const noInvoice = services.filter((s) => missingInvoice(s, byId.get(s.bookingId), today));
   const view = (to: View, everyone = !!showAll) => { const q = new URLSearchParams({ ...(everyone ? { all: "1" } : {}), ...(to ? { v: to } : {}) }).toString(); return `/operations/payables${q ? `?${q}` : ""}`; };
   // Nhiều quá hạn lên trước; mở từ hồ sơ NCC (?open=) thì luôn có NCC đó
   const aging = new Map(agingBySupplier(raw, today).map((a, i) => [a.key, { a, i }]));
-  const soon = addDays(today, 7);
-  const inView = (g: PayGroup) => (pick === "late" ? g.items.some((i) => !!i.dueDate && i.dueDate < today) : pick === "week" ? g.items.some((i) => !!i.dueDate && i.dueDate >= today && i.dueDate <= soon) : true);
+  const inView = (g: PayGroup) => (pick === "late" || pick === "week" ? payableDue(g.items, today)[pick === "late" ? "overdue" : "week"].length > 0 : true);
   const shown = groups.filter(inView).sort((a, b) => aging.get(a.key)!.i - aging.get(b.key)!.i);
   const chips: [View, string, number][] = [["", "Khoản phải trả", all.length], ["late", "Quá hạn", overdue.length], ["week", "Đến hạn 7 ngày", week.length], ["inv", "Thiếu hoá đơn", noInvoice.length]];
   return (
