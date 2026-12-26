@@ -9,9 +9,9 @@ import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { computeView } from "@/lib/data/repo";
+import { allBookingViews } from "@/lib/data/repo";
 import { fmtDate, fmtMonth } from "@/lib/domain/dates";
-import { inTourReport, monthAdd, tourMonth, tourProfit } from "@/lib/domain/finance/reports";
+import { monthAdd, monthTours } from "@/lib/domain/finance/reports";
 import { money, moneyShort } from "@/lib/format";
 import { canSeeBooking } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
@@ -26,11 +26,7 @@ export default async function ToursProfitPage({ searchParams }: { searchParams: 
   const month = sp.m && /^\d{4}-\d{2}$/.test(sp.m) ? sp.m : thisMonth;
   const st = sp.st === "closed" || sp.st === "open" ? sp.st : "";
   const users = new Map(d.users.map((u) => [u.id, u.name]));
-  const rows = d.bookings
-    .filter((b) => canSeeBooking(user, b) && tourMonth(b) === month)
-    .map((b) => ({ b, f: computeView(d, b, today).finance }))
-    .filter(({ b, f }) => inTourReport(b, f, today))
-    .map(({ b, f }) => tourProfit(b, f))
+  const rows = monthTours((await allBookingViews(today)).filter((v) => canSeeBooking(user, v.booking)), month, today)
     .filter((p) => (st === "closed" ? p.closed : st === "open" ? !p.closed : true))
     .sort((a, b) => a.booking.endDate.localeCompare(b.booking.endDate));
   const sum = rows.reduce((t, r) => ({ revenue: t.revenue + r.revenue, cost: t.cost + r.cost, profit: t.profit + r.profit, paidSup: t.paidSup + r.supplierPaid }), { revenue: 0, cost: 0, profit: 0, paidSup: 0 });

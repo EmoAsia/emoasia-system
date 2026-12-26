@@ -98,13 +98,13 @@ async function assertPrepaid(q: Query, t: TxnInput, accountId: string, supplierI
 
 /**
  * Huỷ giao dịch (không xoá cứng) — người gọi ghi audit_log. Chặn (PayError) khi huỷ xong số liệu thành âm: huỷ khoản trả
- * mà NCC đã hoàn, huỷ tiền khách đã hoàn lại, huỷ khoản nạp trả trước đã dùng.
+ * mà NCC đã hoàn, huỷ tiền khách đã hoàn lại, huỷ tạm ứng guide đã hoàn ứng, huỷ khoản nạp trả trước đã dùng.
  */
 export async function voidTxns(q: Query, ids: string[], userId: string, reason?: string) {
   if (!ids.length) return 0;
-  const r = await q<{ id: string; kind: string; booking_id: string | null; ops_service_id: string | null; account_id: string | null; to_account_id: string | null; needs_confirm: boolean }>(
+  const r = await q<{ id: string; kind: string; booking_id: string | null; ops_service_id: string | null; resource_id: string | null; account_id: string | null; to_account_id: string | null; needs_confirm: boolean }>(
     `UPDATE app.fin_txn SET voided_at = now(), voided_by_id = $2, void_reason = $3, updated_at = now() WHERE id = ANY($1::uuid[]) AND voided_at IS NULL
-      RETURNING id, kind, booking_id, ops_service_id, account_id, to_account_id, needs_confirm`,
+      RETURNING id, kind, booking_id, ops_service_id, resource_id, account_id, to_account_id, needs_confirm`,
     [ids, userId, reason ?? null],
   );
   const live = r.filter((x) => !x.needs_confirm);
@@ -116,6 +116,9 @@ export async function voidTxns(q: Query, ids: string[], userId: string, reason?:
   if (await over(`SELECT 1 AS n FROM app.fin_txn WHERE booking_id = ANY($1::uuid[]) AND kind IN ('CUSTOMER_IN', 'CUSTOMER_REFUND') AND voided_at IS NULL AND NOT needs_confirm
       GROUP BY booking_id HAVING sum(CASE WHEN kind = 'CUSTOMER_REFUND' THEN -amount ELSE amount END) < -0.5`, uniq(live.filter((x) => x.kind === "CUSTOMER_IN").map((x) => x.booking_id))))
     throw new PayError("Đã hoàn tiền khách từ khoản này — huỷ khoản hoàn trước, hoặc ghi khoản đúng rồi mới huỷ");
+  if (await over(`SELECT 1 AS n FROM app.fin_txn WHERE booking_id = ANY($1::uuid[]) AND resource_id IS NOT NULL AND kind IN ('GUIDE_ADVANCE', 'CUSTOMER_IN', 'GUIDE_RETURN') AND voided_at IS NULL AND (kind = 'GUIDE_RETURN' OR NOT needs_confirm)
+      GROUP BY booking_id, resource_id HAVING sum(CASE WHEN kind = 'GUIDE_RETURN' THEN -amount ELSE amount END) < -0.5`, uniq(live.filter((x) => x.resource_id && (x.kind === "GUIDE_ADVANCE" || x.kind === "CUSTOMER_IN")).map((x) => x.booking_id))))
+    throw new PayError("Guide đã hoàn ứng từ khoản này — huỷ khoản hoàn ứng trước");
   const accs = uniq(live.flatMap((x) => [x.account_id, x.to_account_id]));
   for (const a of accs.length ? await q<{ id: string }>("SELECT id FROM app.fin_account WHERE id = ANY($1::uuid[]) AND supplier_id IS NOT NULL ORDER BY id", [accs]) : []) {
     const { name, balance } = await prepaidBalance(q, a.id);

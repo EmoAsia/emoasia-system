@@ -90,7 +90,7 @@ const ON_TOUR = ["MEAL", "TICKET", "VISA", "OTHER"];
 export interface SettleLine { service: OpsService; amount: number; paid: number; left: number }
 export interface GuideSettle {
   balance: GuideAdvance;
-  /** Còn phải chi, người nhận là guide */
+  /** Còn phải chi, người nhận là guide (cả phí huỷ trả cho guide) */
   mine: SettleLine[];
   /** Vé, ăn, khác của tour chưa trả, chưa đề nghị — guide có thể đã trả hộ */
   others: SettleLine[];
@@ -112,13 +112,13 @@ export function guideSettle(
   const paid = new Map<ID, number>();
   for (const p of d.supplierPayments) if (ids.has(p.opsServiceId)) paid.set(p.opsServiceId, (paid.get(p.opsServiceId) ?? 0) + p.amount);
   const line = (s: OpsService): SettleLine => ({ service: s, amount: amountOf(s), paid: paid.get(s.id) ?? 0, left: amountOf(s) - (paid.get(s.id) ?? 0) });
-  const open = services.filter((s) => s.status !== "CANCELLED" && !s.selfBooked && s.category !== "CANCELLATION").map(line).filter((l) => l.left > 0.5).sort((a, b) => byPayOrder(a.service, b.service));
+  const open = services.filter((s) => s.status !== "CANCELLED" && !s.selfBooked).map(line).filter((l) => l.left > 0.5).sort((a, b) => byPayOrder(a.service, b.service));
   const mine = open.filter((l) => l.service.resourceId === resourceId && isGuideLine(l.service));
   const others = open.filter((l) => !l.service.resourceId && ON_TOUR.includes(l.service.category) && !((requested.get(l.service.id) ?? 0) > 0.5));
   const spent = new Map<ID, number>();
   for (const t of txns) if (isLive(t) && t.kind === "GUIDE_SPEND" && t.resourceId === resourceId && t.opsServiceId) spent.set(t.opsServiceId, (spent.get(t.opsServiceId) ?? 0) + t.amount);
   const done = services.filter((s) => spent.has(s.id)).map((s) => ({ service: s, amount: spent.get(s.id)! })).sort((a, b) => byPayOrder(a.service, b.service));
-  const onTour = mine.filter((l) => l.service.category !== "GUIDE").reduce((t, l) => t + l.left, 0);
+  const onTour = mine.filter((l) => l.service.category !== "GUIDE" && l.service.category !== "CANCELLATION").reduce((t, l) => t + l.left, 0);
   return { balance, mine, others, done, suggest: Math.max(0, Math.round(onTour - Math.max(0, balance.outstanding))) };
 }
 

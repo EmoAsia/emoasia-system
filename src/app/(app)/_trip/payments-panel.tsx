@@ -16,6 +16,7 @@ import { changedSinceSent, fmtInv, invoiceRate, invoiceTotals, linesFromBooking,
 import { vndPerUnit } from "@/lib/domain/receivable";
 import { invoiceDefaults } from "@/lib/invoice-create";
 import { PAYMENT_KIND_LABEL } from "@/lib/domain/labels";
+import { txnMoney } from "@/lib/domain/pay-check";
 import type { Booking, User } from "@/lib/domain/types";
 import { money } from "@/lib/format";
 import { bookingInvoiceCalcs, invoiceDocData } from "@/lib/invoice-view";
@@ -52,6 +53,8 @@ export async function PaymentsPanel({
   const off = b.status === "CANCELLED";
   // Mọi khoản khách trả, kể cả khoản đã báo chờ Kế toán xác nhận (D26 — chưa tính vào đã thu)
   const txns = d.finTxns.filter((t) => t.bookingId === b.id && !t.voidedAt && (t.kind === "CUSTOMER_IN" || t.kind === "CUSTOMER_REFUND"));
+  // Phí ngân hàng công ty chịu của từng khoản (ghi lúc xác nhận tiền về): quỹ nhận ít hơn số khách trả
+  const feeOf = new Map(d.finTxns.filter((t) => t.kind === "EXPENSE" && t.batchId && !t.voidedAt).map((t) => [t.batchId!, t]));
   const gap = active.length && !off ? priceGap(active.reduce((t, x) => t + x.calc.total * vndPerUnit(b, x.inv), 0), finance.price) : undefined;
   // Booking đổi giá / số khách sau khi lập invoice: 1 invoice thì dựng lại theo booking được, nhiều invoice phải tự chia
   const only = gap !== undefined && canPay && active.length === 1 ? active[0] : undefined;
@@ -129,7 +132,7 @@ export async function PaymentsPanel({
                         ? <AssignInvoiceSelect txnId={t.id} value={active.some((x) => x.inv.id === t.invoiceId) ? t.invoiceId : undefined} invoices={form.invoices} label={`${kind} ${money(t.amount)}`} />
                         : <span className="font-mono text-xs font-normal text-muted-foreground">{active.find((x) => x.inv.id === t.invoiceId)?.inv.invoiceNo}</span>)}
                     </div>
-                    <div className="truncate text-xs text-muted-foreground">{[t.currency === "USD" && t.originalAmount && `${fmtInv("USD", t.originalAmount)} × ${money(t.fxRate)}`, !refund && t.resourceId && `Guide ${guideName(t.resourceId)} thu hộ`, t.method, t.note].filter(Boolean).join(" · ")}</div>
+                    <div className="truncate text-xs text-muted-foreground">{[t.currency === "USD" && t.originalAmount && `${fmtInv("USD", t.originalAmount)} × ${money(t.fxRate)}`, feeOf.has(t.id) && `phí ngân hàng ${txnMoney(feeOf.get(t.id)!)} công ty chịu`, !refund && t.resourceId && `Guide ${guideName(t.resourceId)} thu hộ`, t.method, t.note].filter(Boolean).join(" · ")}</div>
                     {waiting && (t.flagNote
                       ? <div className="text-xs text-rose-700">Kế toán chưa thấy tiền: {t.flagNote}</div>
                       : <div className="text-xs text-amber-700">Đã báo trả, chờ kế toán xác nhận</div>)}
