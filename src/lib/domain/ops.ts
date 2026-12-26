@@ -1,7 +1,9 @@
+import { headCount, paxNote } from "./guests";
 import { addDays, diffDays } from "./dates";
 import { flightLabel, flightsOnDay, type Flight } from "./flights";
 import { roomingList } from "./ops-docs";
-import { isImportCostLine, payeeKey } from "./suppliers";
+import { serviceDueDate } from "./supplier-ledger";
+import { depositMet, isImportCostLine, owesSupplier, payeeKey, type PayTerms } from "./suppliers";
 import type { Booking, ISODate, OpsService, ServiceStatus, SupplierPayment, Traveller } from "./types";
 
 /**
@@ -101,7 +103,7 @@ const signOff = (operator?: { name: string; phone?: string }) => `Cảm ơn anh/
 
 /** Tin đặt dịch vụ gửi NCC (tiếng Việt — NCC trong nước) */
 export function supplierRequestMessage(input: {
-  booking: Pick<Booking, "code" | "customerName" | "adults" | "children" | "dietary" | "otherNotes">;
+  booking: Pick<Booking, "code" | "customerName" | "adults" | "children" | "infants" | "dietary" | "otherNotes">;
   services: RequestLine[];
   travellers: Pick<Traveller, "name">[];
   /** Chuyến bay, khách sạn, chia phòng của booking — `requestExtras` */
@@ -110,10 +112,10 @@ export function supplierRequestMessage(input: {
   link?: string;
 }): string {
   const { booking: b, services, travellers, trip, operator, link } = input;
-  const pax = b.adults + b.children;
+  const note = paxNote(b);
   const parts = [
     "Chào anh/chị,",
-    `EmoAsia Travel xin đặt dịch vụ cho đoàn ${b.customerName} (code ${b.code}), ${pax} khách${b.children ? ` (${b.children} trẻ em)` : ""}:`,
+    `EmoAsia Travel xin đặt dịch vụ cho đoàn ${b.customerName} (code ${b.code}), ${b.adults + b.children} khách${note && ` (${note})`}:`,
     ...services.flatMap((s, i) => [`${i + 1}. ${requestLineText(s)}`, ...requestExtras(s, trip ?? {}).map((x) => `   ${x}`)]),
   ];
   if (travellers.length) parts.push(`Danh sách khách: ${travellers.map((t) => t.name).join(", ")}`);
@@ -126,19 +128,19 @@ export function supplierRequestMessage(input: {
 
 /** Tin báo NCC đổi / huỷ dịch vụ đã đặt (dòng Cần đổi / Cần huỷ) */
 export function supplierChangeMessage(input: {
-  booking: Pick<Booking, "code" | "customerName" | "adults" | "children">;
+  booking: Pick<Booking, "code" | "customerName" | "adults" | "children" | "infants">;
   service: OpsService;
   /** "Số lượng: 2 phòng × 3 đêm → 3 phòng × 3 đêm" */
   changes: string[];
   operator?: { name: string; phone?: string };
 }): string {
   const { booking: b, service: s, changes, operator } = input;
-  const cancel = s.pendingAction === "CANCEL";
+  const cancel = s.pendingAction === "CANCEL", note = paxNote(b);
   return [
     "Chào anh/chị,",
     `EmoAsia Travel xin ${cancel ? "HUỶ" : "ĐỔI"} dịch vụ của đoàn ${b.customerName} (code ${b.code})${s.bookingRef ? `, mã đặt chỗ ${s.bookingRef}` : ""}:`,
     requestLineText({ ...s, note: undefined }),
-    ...(cancel ? [] : [...changes.map((c) => c.replace(": — → ", ": ")), `Số khách: ${b.adults + b.children}`]),
+    ...(cancel ? [] : [...changes.map((c) => c.replace(": — → ", ": ")), `Số khách: ${b.adults + b.children}${note && ` (${note})`}`]),
     cancel ? "Anh/chị xác nhận huỷ và báo giúp em phí huỷ (nếu có)." : "Anh/chị xác nhận giúp em, kèm mã đặt chỗ và giá mới nếu thay đổi.",
     signOff(operator),
   ].join("\n");
@@ -185,22 +187,24 @@ export const needsPassport = (s: Pick<OpsService, "category" | "description">) =
 
 /** Danh sách kiểm tra trước khởi hành */
 export function departureChecklist(input: {
-  booking: Pick<Booking, "adults" | "children" | "finalConfirmationAt" | "startDate" | "endDate">;
+  booking: Pick<Booking, "adults" | "children" | "infants" | "finalConfirmationAt" | "startDate" | "endDate">;
   travellers: Pick<Traveller, "name" | "passportNo" | "visaStatus" | "room">[];
   flights: Pick<Flight, "direction" | "depDate" | "arrDate">[];
   services: OpsService[];
   paid: number;
+  /** Đã trả NCC theo dịch vụ (đã cọc thì hết nhắc hạn cọc) */
+  supplierPaid?: ReadonlyMap<string, number>;
   today: ISODate;
 }): CheckItem[] {
   const { booking: b, travellers, flights, services, paid, today } = input;
-  const pax = b.adults + b.children;
+  const pax = headCount(b);
   const live = services.filter((s) => s.status !== "CANCELLED");
   const open = live.filter(isOpenService);
   const { outside, pending } = serviceHealth(services, b);
   const gaps = nightGaps(services, b), rooms = roomMismatch(services, travellers, pax);
   const needPassport = live.some(needsPassport);
   const noPassport = travellers.filter((t) => !t.passportNo?.trim()).length;
-  const supplierDepositSoon = live.filter((s) => s.depositDue && diffDays(today, s.depositDue) <= 3 && s.status !== "BOOKED");
+  const supplierDepositSoon = live.filter((s) => s.depositDue && diffDays(today, s.depositDue) <= 3 && !depositMet(s.unitPrice * s.quantity, input.supplierPaid?.get(s.id) ?? 0));
   return [
     { key: "travellers", label: "Đủ danh sách khách", ok: travellers.length >= pax, detail: `${travellers.length}/${pax}` },
     ...(needPassport ? [{ key: "passports", label: "Đủ số hộ chiếu (có vé / tàu)", ok: travellers.length > 0 && noPassport === 0, detail: noPassport ? `thiếu ${noPassport}` : undefined }] : []),
@@ -250,18 +254,21 @@ export interface SupplierDeadline {
 }
 
 /**
- * Các hạn NCC của 1 booking, gần nhất trước. Hạn cọc hết tính khi đã trả đủ, hoặc phần còn lại đã nằm trong đề nghị
- * gửi kế toán (`covered` = đã chi + đang đề nghị, theo dịch vụ).
+ * Các hạn NCC của 1 booking, gần nhất trước. Hạn cọc hết tính khi đã đủ cọc; phần còn lại nhắc theo điều khoản ở hồ sơ NCC (NCC chưa ghi
+ * điều khoản, dịch vụ chưa đặt thì không nhắc). `covered` = đã chi + đang đề nghị Kế toán, theo dịch vụ.
  */
-export function supplierDeadlines(services: OpsService[], covered: ReadonlyMap<string, number>): SupplierDeadline[] {
+export function supplierDeadlines(services: OpsService[], covered: ReadonlyMap<string, number>, b?: Pick<Booking, "startDate">, termsOf?: (supplierId: string) => PayTerms | undefined): SupplierDeadline[] {
   const out: SupplierDeadline[] = [];
   for (const s of services) {
     if (s.status === "CANCELLED" || s.status === "DECLINED") continue;
     const label = s.supplierName?.trim() || s.description;
     if (s.status === "ON_HOLD" && s.holdUntil) out.push({ kind: "HOLD", date: s.holdUntil, serviceId: s.id, label });
-    if (s.depositDue && s.unitPrice * s.quantity - (covered.get(s.id) ?? 0) > 0.5) out.push({ kind: "DEPOSIT", date: s.depositDue, serviceId: s.id, label });
+    const amount = s.unitPrice * s.quantity, done = covered.get(s.id) ?? 0, terms = s.supplierId ? termsOf?.(s.supplierId) : undefined;
+    if (!owesSupplier(s) || amount - done <= 0.5) continue;
+    const date = s.depositDue && !depositMet(amount, done, terms?.depositPct) ? s.depositDue : b && terms?.paymentMethod && s.status !== "PENDING" ? serviceDueDate(s, b, terms, done) : undefined;
+    if (date) out.push({ kind: "DEPOSIT", date, serviceId: s.id, label });
   }
-  return out.sort((a, b) => a.date.localeCompare(b.date));
+  return out.sort((x, y) => x.date.localeCompare(y.date));
 }
 
 /** Giữ chỗ sắp hết hạn trong N ngày (để nhắc) */
@@ -272,7 +279,7 @@ export const holdExpiring = (s: OpsService, today: ISODate, days = 2) => s.statu
  * (danh sách khách / chuyến bay thường đến sau, bổ sung ở tab Danh sách khách).
  */
 export function handoffChecklist(input: {
-  booking: Pick<Booking, "adults" | "children">;
+  booking: Pick<Booking, "adults" | "children" | "infants">;
   travellers: Pick<Traveller, "name" | "visaStatus">[];
   flights: Pick<Flight, "direction">[];
   services: Pick<OpsService, "status">[];
@@ -281,7 +288,7 @@ export function handoffChecklist(input: {
   paid: number;
 }): CheckItem[] {
   const { booking: b, travellers, flights, services, hasProgram, paid } = input;
-  const pax = b.adults + b.children;
+  const pax = headCount(b);
   const live = services.filter((s) => s.status !== "CANCELLED").length;
   return [
     { key: "deposit", label: "Đã nhận cọc của khách", ok: paid > 0 },

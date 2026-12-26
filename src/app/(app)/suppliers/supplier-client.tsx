@@ -222,7 +222,7 @@ export function SupplierDialog({ s, cities, canStatus, canCode, trigger }: { s?:
             </NativeSelect>
           </Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Số ngày" htmlFor="paymentDays" error={e.paymentDays} info="Trả sau dịch vụ: sau ngày dùng. Cuối tháng: sau ngày cuối tháng.">
+            <Field label="Số ngày" htmlFor="paymentDays" error={e.paymentDays} info="Trả trước: trước ngày dùng. Trả sau dịch vụ: sau ngày dùng xong (khách sạn: ngày trả phòng). Cuối tháng: sau ngày cuối tháng dùng xong.">
               <Input id="paymentDays" name="paymentDays" type="number" min={0} defaultValue={s?.paymentDays} />
             </Field>
             <Field label="Cọc %" htmlFor="depositPct" error={e.depositPct}>

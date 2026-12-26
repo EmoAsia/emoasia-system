@@ -12,6 +12,8 @@ import { addDocument, assignRequestSales, changeRequestCustomer, convertToBookin
 import { CustomerPicker, type CustomerPick } from "@/components/customer-picker";
 import { BookingDatesFields, TravelDatesFields } from "@/components/travel-dates-fields";
 import { ActionDialog } from "@/components/action-dialog";
+import { GuestFields, useGuests } from "@/components/guest-fields";
+import { partyText } from "@/lib/domain/guests";
 import { LostReasonFields, useLostReason } from "@/components/lost-reason";
 import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
@@ -244,9 +246,7 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
   const [intl, setIntl] = useState(first ? String(first.landTourIntl) : "");
   const [air, setAir] = useState(first ? String(first.airfare) : "");
   const total = (Number(vn) || 0) + (Number(intl) || 0) + (Number(air) || 0);
-  const [adults, setAdults] = useState(String(fromQuote?.adults ?? r.pax ?? 2));
-  const [children, setChildren] = useState(String(fromQuote?.children ?? 0));
-  const paxNow = (Number(adults) || 0) + (Number(children) || 0);
+  const guests = useGuests(fromQuote ?? { adults: r.pax ?? 2 }), paxNow = guests.pax;
   const [name, setName] = useState(r.customerName);
   const [start, setStart] = useState<string>(fromQuote?.startDate ?? r.travelStart ?? "");
   const [end, setEnd] = useState<string>(fromQuote?.endDate ?? (r.travelStart && r.days ? addDays(r.travelStart, r.days - 1) : ""));
@@ -260,7 +260,10 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
   const optionsOf = (x?: QuoteForBooking) => (x ? [{ pax: x.adults + x.children, landTourVN: x.landTourVN, landTourIntl: x.landTourIntl, airfare: x.airfare }, ...(x.tiers ?? [])] : []);
   const quotePax = q ? q.adults + q.children : 0;
   const options = optionsOf(q);
-  const match = q ? options.find((o) => o.pax === paxNow) : undefined;
+  // Có giá trẻ em thì cùng số khách chưa chắc cùng giá: bản chính phải đúng số trẻ em, giá cỡ nhóm chỉ đúng khi toàn người lớn
+  const sameSplit = !q?.childRate || guests.children === q.children;
+  const match = q ? options.find((o, i) => o.pax === paxNow && (i === 0 ? sameSplit : !q.childRate || !guests.children)) : undefined;
+  const partyOf = (p: { adults: number; children: number }) => (q?.childRate ? partyText({ adults: p.adults, children: p.children }) : `${p.adults + p.children} khách`);
   const matchPrice = match && priced(match);
   const matchApplied = matchPrice && Number(vn) === matchPrice.landTourVN && Number(intl) === matchPrice.landTourIntl && Number(air) === matchPrice.airfare;
   const applyTier = (o: (typeof options)[number], cur = currency, rate = fx, src = q) => {
@@ -271,7 +274,7 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
   const pick = (x?: QuoteForBooking) => {
     setSourceId(x?.id);
     if (!x) { setVn(""); setIntl(""); setAir(""); return; }
-    setAdults(String(x.adults)); setChildren(String(x.children));
+    guests.setV({ adults: String(x.adults), children: String(x.children), infants: String(x.infants) });
     if (x.startDate) setStart(x.startDate);
     if (x.endDate) setEnd(x.endDate);
     const rate = String(x.usdRate || usdRate);
@@ -318,7 +321,7 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
                   <label key={x.id} className="flex items-center gap-2">
                     <input type="radio" name="priceSource" checked={sourceId === x.id} onChange={() => pick(x)} />
                     <span>
-                      <b className="font-medium">RV{x.revision}</b>{x.priceText && ` · ${x.priceText}`} · {x.adults + x.children} khách
+                      <b className="font-medium">RV{x.revision}</b>{x.priceText && ` · ${x.priceText}`} · {x.children || x.infants ? partyText(x) : `${x.adults} khách`}
                       {x.agreed && <span className="text-emerald-700"> · {x.agreed}</span>}
                       {x.expired && !x.agreed && <span className="text-amber-700"> · báo giá đã hết hạn</span>}
                     </span>
@@ -348,10 +351,7 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
           <Field label="Ngày chốt *" htmlFor="closedAt" error={e.closedAt} info="Dùng để tính doanh thu KPI">
             <Input id="closedAt" name="closedAt" type="date" defaultValue={today} />
           </Field>
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="Người lớn" htmlFor="adults" error={e.adults}><Input id="adults" name="adults" inputMode="numeric" value={adults} onChange={(ev) => setAdults(ev.target.value.replace(/\D/g, ""))} /></Field>
-            <Field label="Trẻ em" htmlFor="children"><Input id="children" name="children" inputMode="numeric" value={children} onChange={(ev) => setChildren(ev.target.value.replace(/\D/g, ""))} /></Field>
-          </div>
+          <GuestFields guests={guests} errors={e} />
           {q && paxNow > 0 && (match ? (
             !matchApplied && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm sm:col-span-2">
@@ -362,15 +362,15 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
               </div>
             )
           ) : (
-            paxNow !== quotePax && (
+            (paxNow !== quotePax || !sameSplit) && (
               <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 sm:col-span-2 dark:bg-amber-500/10 dark:text-amber-100">
-                Báo giá RV{q.revision} tính cho {quotePax} khách{q.tiers?.length ? ` (và nhóm ${q.tiers.map((t) => t.pax).join(", ")} khách)` : ""}, đang chốt {paxNow} khách — kiểm tra lại giá bán.
+                Báo giá RV{q.revision} tính cho {partyOf(q)}{q.tiers?.length ? ` (và nhóm ${q.tiers.map((t) => t.pax).join(", ")} khách)` : ""}, đang chốt {partyOf(guests)} — kiểm tra lại giá bán.
               </p>
             )
           ))}
-          {q && !q.manual && paxNow > 0 && (paxNow !== quotePax || (!!start && start !== q.startDate)) && (
+          {q && !q.manual && paxNow > 0 && (paxNow !== quotePax || !sameSplit || (!!start && start !== q.startDate)) && (
             <p className="rounded-lg bg-muted px-3 py-2 text-sm sm:col-span-2">
-              Dịch vụ, số phòng, loại xe và giá vốn sẽ tính lại cho <b>{paxNow} khách</b>{start && start !== q.startDate && <>, ngày đến <b>{fmtDate(start)}</b></>}.
+              Dịch vụ, số phòng, loại xe và giá vốn sẽ tính lại cho <b>{partyOf(guests)}</b>{start && start !== q.startDate && <>, ngày đến <b>{fmtDate(start)}</b></>}.
               {!!q.handCosts && ` ${q.handCosts} dòng giá vốn sửa tay / tự nhập giữ nguyên giá, kiểm lại ở Tính giá của booking.`}
             </p>
           )}

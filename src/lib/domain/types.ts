@@ -157,6 +157,8 @@ export interface Booking {
   nationality?: string;
   adults: number;
   children: number;
+  /** Em bé dưới 4 tuổi: không tính vào số khách, có trong danh sách khách (guests.ts) */
+  infants?: number;
   closedAt: ISODate;
   startDate: ISODate;
   endDate: ISODate;
@@ -413,6 +415,8 @@ export interface Settings {
   fundHolders?: string[];
   /** % land tour gợi ý cho đợt cọc khi tạo lịch thanh toán (mặc định 30) */
   depositPercent?: number;
+  /** Trẻ em 4–9 tuổi trả bao nhiêu % giá land người lớn ở báo giá mới (mặc định 50) */
+  childPct?: number;
   /** Thông tin công ty hiện trên chương trình gửi khách */
   companyWhatsapp?: string;
   companyEmail?: string;

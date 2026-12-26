@@ -248,7 +248,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     { id: id("fu"), requestId: b3.id, date: T(-3), feedback: "Không trả lời", noReply: true, byId: U.sales3.id, channel: "EMAIL" },
   );
   const mkCatalogQuote = (r: Lead, rev: number, extra: Partial<Quote>) => {
-    const it = demoItinerary(db, r.travelStart ?? T(30), r.pax ?? 2);
+    const it = demoItinerary(db, r.travelStart ?? T(30), extra.adults ? { adults: extra.adults, children: extra.children ?? 0, childPct: extra.childPct, foc: extra.foc } : r.pax ?? 2);
     const qid = id("quo");
     const t = quoteTotals(it.head, it.lines);
     const q: Quote = {
@@ -266,6 +266,14 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   const b4 = req({ customerName: "Mr. Lucas Silva", status: "QUOTED", salesId: U.sales2.id, receivedAt: T(-6), quoteSentAt: T(-4), source: "Fanpage", pax: 2, days: 4, travelStart: T(50), nextFollowUpAt: T(2), priority: true }, { phone: "+55 11 98765 4321", nationality: "Brazil" });
   mkCatalogQuote(b4, 1, { viewCount: 4, firstViewedAt: at(T(-4), "13:00"), lastViewedAt: at(T(-1), "15:20") });
   db.seedNotifications!.push({ id: id("ntf"), userId: U.sales2.id, kind: "QUOTE_VIEWED", requestId: b4.id, createdAt: at(T(-1), "15:20") });
+  // B4b. Gia đình có trẻ em (giá 50%, ngủ chung) + em bé miễn phí, kèm giá cỡ nhóm. B4c. Đoàn 16 có 1 trưởng đoàn miễn phí
+  const b4b = req({ customerName: "Mrs. Hannah Fischer", status: "QUOTED", salesId: U.sales3.id, receivedAt: T(-5), quoteSentAt: T(-3), source: "Website", pax: 4, days: 4, travelStart: T(56), nextFollowUpAt: T(2), customerNotes: "Kids are 7 and 2 years old" }, { email: "hannah.fischer@example.com", nationality: "Austria" });
+  {
+    const q = mkCatalogQuote(b4b, 1, { adults: 2, children: 1, infants: 1, childPct: 50, viewCount: 1, firstViewedAt: at(T(-2), "09:10"), lastViewedAt: at(T(-2), "09:10") });
+    q.paxTiers = [{ pax: 6, price: Math.round(q.pricePerPaxUsd * 0.8), auto: false }];
+  }
+  const b4c = req({ customerName: "Ms. Linda Park (group)", status: "QUOTED", salesId: U.sales2.id, receivedAt: T(-8), quoteSentAt: T(-6), source: "B2B", pax: 16, days: 4, travelStart: T(80), nextFollowUpAt: T(3), customerNotes: "15 students + 1 leader free of charge" }, { email: "linda.park@example.com", nationality: "South Korea" });
+  mkCatalogQuote(b4c, 1, { adults: 16, children: 0, foc: 1, viewCount: 0 });
   // B5. Báo giá giá tay (USD), nhiều dòng — bản cũ: request không tạo bản giá tay mới nữa, bản đã có vẫn xem / chốt được
   const b5 = req({ customerName: "Ms. Aisha Khan", status: "QUOTED", salesId: U.salesManager.id, receivedAt: T(-9), quoteSentAt: T(-7), source: "Email", pax: 4, days: 4, travelStart: T(65), nextFollowUpAt: T(3) }, { email: "aisha.khan@example.com", nationality: "India" });
   {
@@ -477,8 +485,8 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   const bank = fundId.get("TK công ty VND")!, cash = fundId.get("Tiền mặt")!;
   for (let back = 5; back >= 0; back--) {
     const day = (n: number) => { const d = addDays(monthDay(back, 1), n - 1); return d <= today ? d : undefined; };
-    const out = (n: number, cat: string, amount: number, accountId: ID, note?: string, counterparty?: string) => { const date = day(n); if (date) txn({ kind: "EXPENSE", date, amount, accountId, categoryId: `cat:${cat}`, note, counterparty, method: accountId === cash ? "Tiền mặt" : "Chuyển khoản" }); };
-    out(5, "Thuê văn phòng", 15_000_000, bank, "Tiền thuê tháng", "Chủ nhà (mẫu)");
+    const out = (n: number, cat: string, amount: number, accountId: ID, note?: string, counterparty?: string, extra?: Partial<FinTxn>) => { const date = day(n); if (date) txn({ kind: "EXPENSE", date, amount, accountId, categoryId: `cat:${cat}`, note, counterparty, method: accountId === cash ? "Tiền mặt" : "Chuyển khoản", ...extra }); };
+    out(5, "Thuê văn phòng", 15_000_000, bank, "Tiền thuê tháng", "Chủ nhà (mẫu)", { hasInvoice: true, attachment: "https://example.com/hoa-don-thue-nha" });
     out(8, "Điện, nước, internet, điện thoại", 1_200_000 + back * 50_000, bank);
     out(10, "Phần mềm & dịch vụ online", 2_400_000, bank, "Google Workspace, hosting");
     out(12, "Quảng cáo & marketing", 8_000_000 + (back % 3) * 2_000_000, bank, "Quảng cáo mạng xã hội");

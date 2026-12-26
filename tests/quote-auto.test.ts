@@ -72,7 +72,7 @@ describe("autoQty", () => {
       L({ category: "GUIDE", unit: "DAY", name: "Phụ thu Guide đưa đi ăn tối", times: 1 }),
     ];
     expect(guideDays(lines)).toBe(4);
-    expect(autoCtx({ adults: 3, children: 1, rooms: 0 }, 0, lines)).toEqual({ pax: 4, rooms: 1, days: 1, guideDays: 4 });
+    expect(autoCtx({ adults: 3, children: 1, rooms: 0 }, 0, lines)).toEqual({ pax: 4, beds: 4, rooms: 1, days: 1, guideDays: 4 });
   });
 });
 

@@ -5,9 +5,9 @@
  *
  * Dịch vụ nào là nợ NCC: `countsAsSupplierCost` (finance/index.ts), dùng chung với số "Còn phải trả NCC" của booking.
  */
-import type { Supplier } from "./catalog";
 import { countsAsSupplierCost, overpaidOf, serviceAmount } from "./finance";
-import { payeeKey, supplierDueDate, supplierKey } from "./suppliers";
+import { monthEnd } from "./finance/reports";
+import { depositMet, isImportCostLine, payeeKey, supplierDueDate, supplierKey, type PayTerms } from "./suppliers";
 import type { Booking, ISODate, OpsService, SupplierPayment } from "./types";
 
 /** Một dịch vụ trong sổ NCC */
@@ -25,11 +25,15 @@ export interface SupplierLine {
   covered: number;
   /** Còn phải trả */
   due: number;
-  /** Hạn trả: hạn cọc NCC → điều khoản thanh toán của NCC → ngày dịch vụ → ngày khởi hành */
+  /** Hạn trả: hạn cọc NCC (tới khi trả đủ cọc) → điều khoản thanh toán của NCC → ngày dịch vụ → ngày đến */
   dueDate?: ISODate;
 }
 
-type Terms = (supplierId: string) => Pick<Supplier, "paymentMethod" | "paymentDays"> | undefined;
+type Terms = (supplierId: string) => PayTerms | undefined;
+
+/** Hạn trả phần còn lại của 1 dịch vụ; `paid` = đã trả (nơi nhắc việc cộng cả phần đang đề nghị) */
+export const serviceDueDate = (s: Pick<OpsService, "date" | "checkOut" | "depositDue" | "unitPrice" | "quantity">, b: Pick<Booking, "startDate">, terms: PayTerms | undefined, paid: number): ISODate | undefined =>
+  supplierDueDate(terms, { date: s.date ?? b.startDate, checkOut: s.checkOut }, s.depositDue && !depositMet(serviceAmount(s), paid, terms?.depositPct) ? s.depositDue : undefined);
 
 /** `cover`: phần đã nằm trong tiền guide giữ — `guideCover(d)` */
 export function supplierLines(services: OpsService[], payments: SupplierPayment[], bookings: Booking[], termsOf?: Terms, cover?: ReadonlyMap<string, number>): SupplierLine[] {
@@ -47,7 +51,7 @@ export function supplierLines(services: OpsService[], payments: SupplierPayment[
     const paid = pays.reduce((t, p) => t + p.amount, 0);
     const covered = cover?.get(s.id) ?? 0;
     const terms = s.supplierId ? termsOf?.(s.supplierId) : undefined;
-    out.push({ service: s, booking: b, key, name, supplierId: s.supplierId, amount, payments: pays, paid, covered, due: amount - paid - covered, dueDate: supplierDueDate(terms, s.date ?? b.startDate, s.depositDue) });
+    out.push({ service: s, booking: b, key, name, supplierId: s.supplierId, amount, payments: pays, paid, covered, due: amount - paid - covered, dueDate: serviceDueDate(s, b, terms, paid + covered) });
   }
   return out;
 }
@@ -101,3 +105,47 @@ export function supplierOverpaid(services: OpsService[], payments: SupplierPayme
     return over ? [{ service: s, booking: booking!, name: s.supplierName?.trim() || "Chưa có nhà cung cấp", supplierId: s.supplierId, paid: n, over }] : [];
   }).sort((a, b) => b.over - a.over);
 }
+
+/** Kỳ đối chiếu với NCC: cả tháng hoặc nửa tháng (nhà xe, nhà hàng hay chốt ngày 15 và cuối tháng) */
+export function statementPeriod(month: string, half?: string): { from: ISODate; to: ISODate; half: "" | "1" | "2" } {
+  const end = monthEnd(month);
+  return half === "1" ? { from: `${month}-01`, to: `${month}-15`, half } : half === "2" ? { from: `${month}-16`, to: end, half } : { from: `${month}-01`, to: end, half: "" };
+}
+
+export interface SupplierStatement {
+  /** Công ty nợ NCC đầu / cuối kỳ (âm = NCC đang giữ tiền của công ty: cọc trước, trả thừa, chưa hoàn) */
+  opening: number;
+  incurred: number;
+  paid: number;
+  closing: number;
+  /** Dịch vụ dùng trong kỳ, theo ngày */
+  lines: SupplierLine[];
+  /** Tiền trả (+) / NCC hoàn (−) trong kỳ */
+  payments: { payment: SupplierPayment; service: OpsService; booking: Booking }[];
+}
+
+/**
+ * Bảng đối chiếu với 1 NCC: đầu kỳ + phát sinh (theo ngày dùng) − đã trả = cuối kỳ. `services`: mọi dịch vụ của NCC, kể cả đã huỷ —
+ * tiền đã trả cho dịch vụ huỷ vẫn là tiền NCC đang giữ.
+ */
+export function supplierStatement(services: OpsService[], payments: SupplierPayment[], bookings: Booking[], from: ISODate, to: ISODate, termsOf?: Terms): SupplierStatement {
+  const all = supplierLines(services, payments, bookings, termsOf), used = (l: SupplierLine) => l.service.date ?? l.booking.endDate;
+  const bk = new Map(bookings.map((b) => [b.id, b])), sv = new Map(services.filter((s) => bk.has(s.bookingId)).map((s) => [s.id, s]));
+  const mine = payments.filter((p) => sv.has(p.opsServiceId));
+  const cost = (ls: SupplierLine[]) => ls.reduce((t, l) => t + l.amount, 0), sum = (ps: SupplierPayment[]) => ps.reduce((t, p) => t + p.amount, 0);
+  const opening = cost(all.filter((l) => used(l) < from)) - sum(mine.filter((p) => p.date < from));
+  const lines = all.filter((l) => used(l) >= from && used(l) <= to).sort((a, b) => used(a).localeCompare(used(b)));
+  const inPeriod = mine.filter((p) => p.date >= from && p.date <= to).sort((a, b) => a.date.localeCompare(b.date));
+  const incurred = cost(lines), paid = sum(inPeriod);
+  return {
+    opening, incurred, paid, closing: opening + incurred - paid, lines,
+    payments: inPeriod.map((payment) => { const service = sv.get(payment.opsServiceId)!; return { payment, service, booking: bk.get(service.bookingId)! }; }),
+  };
+}
+
+/**
+ * Dịch vụ đã dùng xong mà chưa nhận hoá đơn của NCC. Bỏ: chưa xác nhận, khách tự đặt, guide, phí huỷ, chi phí chuẩn import, NCC không xuất VAT, giá 0.
+ */
+export const missingInvoice = (s: OpsService, b: Pick<Booking, "opsStatus"> | undefined, today: ISODate): boolean =>
+  !!b && b.opsStatus !== "NOT_SENT" && s.status === "BOOKED" && !s.invoiceReceivedAt && !s.selfBooked && !s.resourceId && s.category !== "CANCELLATION"
+  && !isImportCostLine(s) && s.vat !== "NO_VAT" && serviceAmount(s) > 0.5 && !!s.date && (s.checkOut ?? s.date) < today;

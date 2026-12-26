@@ -33,7 +33,7 @@ describe("điều hành với nhà cung cấp", () => {
       operator: { name: "Hoàng Văn Điều", phone: "0900" },
       link: "https://x/s/abc",
     });
-    expect(t).toContain("3 khách (1 trẻ em)");
+    expect(t).toContain("3 khách (1 trẻ em 4–9 tuổi)");
     expect(t).toContain("10/03/2027 → 12/03/2027 · 1 phòng × 2 đêm");
     expect(t).toContain("Alice Walker, Tom Walker");
     expect(t).toContain("1 vegetarian");

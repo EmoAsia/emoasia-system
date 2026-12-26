@@ -10,7 +10,8 @@ import {
 import { InfoTip } from "@/components/info-tip";
 import { ListBox, Pill, pillCls, Section, type PillTone } from "@/components/lean";
 import { TripSubTabs, TripTabs } from "@/components/trip-tabs";
-import { QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
+import { headCount, partyText } from "@/lib/domain/guests";
+import { QUOTE_STATUS_LABEL, priceUnit } from "@/lib/domain/quote";
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { AutoRefresh } from "@/components/live";
 import { SendMessageDialog } from "@/components/send-message-dialog";
@@ -120,7 +121,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
     bookingNo: b?.bookingNo,
     startDate: b?.startDate ?? r.travelStart,
     endDate: b?.endDate,
-    pax: b ? b.adults + b.children : paxText(r) || undefined,
+    pax: b ? headCount(b) : paxText(r) || undefined,
     days: b ? diffDays(b.startDate, b.endDate) + 1 : r.days,
     ...(b ? await bookingMoneyVars(d, b, today) : {}),
   });
@@ -224,7 +225,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
                   {x.status !== "DRAFT" && x.shareToken && (
                     <span className={cn((x.viewCount ?? 0) > 0 ? "text-emerald-700" : "text-muted-foreground")}>{(x.viewCount ?? 0) > 0 ? `khách mở ${x.viewCount} lần` : "khách chưa mở"}</span>
                   )}
-                  {x.pricePerPaxUsd > 0 && <span className="ml-auto tabular-nums">USD {x.pricePerPaxUsd.toLocaleString("vi-VN")}/khách</span>}
+                  {x.pricePerPaxUsd > 0 && <span className="ml-auto tabular-nums">USD {x.pricePerPaxUsd.toLocaleString("vi-VN")}/{priceUnit(x)}</span>}
                 </Link>
               ))}
             </ListBox>
@@ -300,7 +301,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
                     <h2 className="font-semibold">Chuyến đi</h2>
                     <Dl rows={b ? [
                       ["Ngày", `${fmtDate(b.startDate)} → ${fmtDate(b.endDate)} · ${diffDays(b.startDate, b.endDate) + 1} ngày`],
-                      ["Số khách", `${b.adults} người lớn${b.children ? ` + ${b.children} trẻ em` : ""}`],
+                      ["Số khách", partyText(b)],
                       ["Sales", <>{users.get(b.salesId)?.name}{b.supportSalesId && <> + {users.get(b.supportSalesId)?.name}</>}</>],
                       ["Ngày chốt", fmtDate(b.closedAt)],
                       ["Chuyến bay đến", flightText("ARRIVAL") ?? <span className="text-muted-foreground">Chưa có</span>],

@@ -67,7 +67,7 @@ export const TEMPLATE_COLUMNS: Record<TemplateTab, TemplateColumn[]> = {
     C("address"), C("website"),
     C("currency", { ref: "currency" }),
     C("payment_method", { ref: "payment_method" }),
-    C("payment_days", { type: "number" }), C("deposit_pct", { type: "number" }), C("rating", { type: "number", help: "1–5" }),
+    C("payment_days", { type: "number", help: "Trả trước: số ngày trước ngày dùng. Sau dịch vụ / cuối tháng: số ngày sau" }), C("deposit_pct", { type: "number" }), C("rating", { type: "number", help: "1–5" }),
     C("star", { type: "number", help: "Hạng sao khách sạn / du thuyền 1–6" }),
     C("note"),
   ],

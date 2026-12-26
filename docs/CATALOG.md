@@ -115,7 +115,7 @@ Giữ bảng, thêm cột:
 | `supplier_id` | Trống = **giá chuẩn**; có = **giá NCC** |
 | `contract_id` | Hợp đồng nguồn của giá NCC |
 | `currency` | `VND` (mặc định) / `USD` — báo giá quy đổi theo tỉ giá của báo giá rồi chụp lại |
-| `pax_type` | `ALL` · `ADULT` · `CHILD` · `INFANT` — vé, tour ghép có giá trẻ em |
+| `pax_type` | `ALL` · `ADULT` (dòng cũ có thể là `CHILD` · `INFANT`: chỉ lưu, không dùng tính tiền — giá trẻ em theo % của báo giá, form chỉ còn Mọi khách / Người lớn) |
 | `vat_included` | `TRUE` / `FALSE` / trống (chưa rõ) |
 
 Giữ nguyên: mùa (`NORMAL` / `PEAK` / `TET`), hiệu lực từ–đến, loại ngày, khoảng khách, giá, ghi chú.

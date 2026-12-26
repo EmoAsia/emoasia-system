@@ -8,6 +8,7 @@ import { bookingDocData, customerNames, docLinkUntil, emergencyPhone, findByToke
 import { computeView, db, withQuotes } from "@/lib/data/repo";
 import { serviceTime } from "@/lib/domain/board";
 import { todayISO } from "@/lib/domain/dates";
+import { partyEn } from "@/lib/domain/guests";
 import { messageVars, waDigits, whatsappLink } from "@/lib/domain/message";
 import { bookingMoneyVars } from "@/lib/data/trip-message";
 import { richBlocks } from "@/lib/domain/program";
@@ -19,7 +20,6 @@ const en = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeForm
 const dShort = (iso: string) => en(iso, { day: "numeric", month: "short" });
 const dLong = (iso: string) => en(iso, { weekday: "short", day: "numeric", month: "short" });
 const dFull = (iso: string) => en(iso, { day: "numeric", month: "short", year: "numeric" });
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const CAT_EN: Record<string, string> = { TRANSPORT: "Private transport", GUIDE: "Tour guide", JOIN_TOUR: "Tour", FLIGHT: "Flight / train", TICKET: "Entrance tickets", MEAL: "Meal", VISA: "Visa / fast track" };
 const MEALS: [string, string][] = [["B", "Breakfast"], ["L", "Lunch"], ["D", "Dinner"]];
 const clean = (n?: string) => n?.replace(/\s*\(.*?\)\s*/g, " ").trim();
@@ -47,7 +47,7 @@ function Shell({ b, children, pdf }: { b: Booking; children: React.ReactNode; pd
           <h1 className="mt-1 text-[22px] leading-tight font-semibold sm:text-[26px]">{b.customerName}</h1>
           <div className="mt-2.5 flex flex-wrap gap-2 text-[13px]">
             <span className="rounded-lg border bg-card px-2.5 py-1 font-semibold">{dShort(b.startDate)} – {dFull(b.endDate)}</span>
-            <span className="rounded-lg border bg-card px-2.5 py-1">{b.children ? `${plural(b.adults, "adult")} + ${b.children} ${b.children === 1 ? "child" : "children"}` : plural(b.adults, "traveller")}</span>
+            <span className="rounded-lg border bg-card px-2.5 py-1">{partyEn(b)}</span>
           </div>
         </header>
         {children}

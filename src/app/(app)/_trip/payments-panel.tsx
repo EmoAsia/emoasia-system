@@ -58,7 +58,7 @@ export async function PaymentsPanel({
   const gap = active.length && !off ? priceGap(active.reduce((t, x) => t + x.calc.total * vndPerUnit(b, x.inv), 0), finance.price) : undefined;
   // Booking đổi giá / số khách sau khi lập invoice: 1 invoice thì dựng lại theo booking được, nhiều invoice phải tự chia
   const only = gap !== undefined && canPay && active.length === 1 ? active[0] : undefined;
-  const synced = only && { ...only.inv, fxRate: invoiceRate(only.inv, b), lines: linesFromBooking(only.inv, b, invoiceDefaults(d.settings, d.quotes.find((q) => q.id === b.acceptedQuoteId)).single) };
+  const synced = only && { ...only.inv, fxRate: invoiceRate(only.inv, b), lines: linesFromBooking(only.inv, b, invoiceDefaults(d.settings, d.quotes.find((q) => q.id === b.acceptedQuoteId)).split) };
   const unassigned = active.length > 1 ? txns.filter((t) => !active.some((x) => x.inv.id === t.invoiceId)).length : 0;
   const m = bookingMoney(b, finance);
   const nextDue = finance.dues.find((x) => x.state !== "PAID" && !x.waiting);

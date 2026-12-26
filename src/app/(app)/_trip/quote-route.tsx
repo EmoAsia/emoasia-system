@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { headCount } from "@/lib/domain/guests";
 import { pricesInBooking, sellingPrice, sellingPriceRaw } from "@/lib/domain/finance";
 import { notFound } from "next/navigation";
 import { dbWithCatalog, withQuotes } from "@/lib/data/repo";
@@ -87,7 +88,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
           sales: owner2?.name,
           bookingNo: b?.bookingNo,
           startDate: q.startDate,
-          pax: q.adults + q.children,
+          pax: headCount(q),
           days: qDays || r?.days,
         }),
         phone: b?.phone ?? r?.phone,
