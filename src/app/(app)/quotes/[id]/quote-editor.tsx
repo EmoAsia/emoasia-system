@@ -26,7 +26,7 @@ import { ProgramStudio, dayFlag, type StudioSel } from "./program-studio";
 import { DayContent, type Snippet } from "./day-content";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import type { ServiceStatus } from "@/lib/domain/types";
-import { tripNights, coverage, coverageGaps, gapSummary, gridRows, hasOnDay, skipsAfterInsert, skipsAfterRemove, withBreakfast, type CoverageSkip } from "@/lib/domain/tick-grid";
+import { tripNights, coverage, coverageGaps, freshMornings, gapSummary, gridRows, hasOnDay, skipsAfterInsert, skipsAfterRemove, withBreakfast, type CoverageSkip } from "@/lib/domain/tick-grid";
 import { costDiffs, holidayPatch, lineCoster, repriceMoved, repriceTrip } from "@/lib/domain/quote-reprice";
 import { holidayOf, type HolidayRate } from "@/lib/domain/transport";
 import { autoProduct, doubleGuideDays, insertProgramDay, moveProgramDay, movedDayNo, offPlaceDays, realignAfterInsert, removeProgramDay, resizeProgram, syncAutoDays } from "@/lib/domain/auto-days";
@@ -337,6 +337,9 @@ export function QuoteEditor({
     if (!editable || manual || prev.undo) return;
     const auto = prev.ctx.pax !== ctx.pax || prev.ctx.rooms !== ctx.rooms || prev.ctx.singles !== ctx.singles || prev.ctx.days !== ctx.days || prev.ctx.guideDays !== ctx.guideDays;
     const trip = prev.h.startDate !== h.startDate || prev.ctx.pax !== ctx.pax || prev.h.usdRate !== h.usdRate;
+    // Vừa chọn khách sạn / tàu cho đêm nào thì sáng hôm sau có sẵn bữa sáng
+    const mornings = prev.lines === lines ? [] : freshMornings(prev.lines, lines, ctx.days);
+    if (mornings.length) setDays((ds) => (ds.some((d) => mornings.includes(d.dayNo) && !d.meals) ? withBreakfast(ds, lines, mornings) : ds));
     if (!auto && !trip && prev.lines === lines) return;
     const counted = (ls: Line[]) => (auto ? swapVehicles(syncAuto(ls, prev.ctx, ctx), groupOf, prev.ctx.pax, ctx.pax, (l, p) => costOf({ ...l, productId: p.id }, ctx.pax), ctx.vehicles, prev.catalogOf) : ls);
     const priced = (ls: Line[]) => (trip ? repriceTrip(ls, prev.catalogOf, catalogOf, { was: prev.holidayPct, now: holidayPct }) : ls);
@@ -534,6 +537,7 @@ export function QuoteEditor({
   const holidayText = holidays.length ? `Xe đi dịp ${[...new Set(holidays.map((x) => `${x.holiday!.name} (nhà xe +${x.holiday!.pct}%)`))].join(", ")}, giá chưa cộng: ${names(holidays)}` : "";
   const addHoliday = () => edit<Line[]>((ls) => ls.map((l) => { const x = priceNote(l)?.holiday; return x ? { ...l, ...holidayPatch(l, x.pct) } : l; }), setLines);
   const refreshFix = { label: "Cập nhật giá", onClick: refreshPrices };
+  const titleWarn = tourMode ? null : titleDaysWarning(h.title, days.length);
   const extraWarnings: QuoteWarn[] = [
     ...(!manual && !h.startDate ? ["Chưa có ngày đến: giá vốn đang lấy tạm theo hôm nay, chọn ngày thì tính lại"] : []),
     ...(diffs.stale.length ? [{ text: `Danh mục đã đổi giá: ${names(diffs.stale)} đang tính theo giá cũ`, action: refreshFix }] : []),
@@ -553,7 +557,7 @@ export function QuoteEditor({
     ...(misplaced.length ? [`Dịch vụ ở ngày chương trình không tới nơi đó: ${misplaced.join(", ")}`] : []),
     ...(twoGuides ? [`Ngày ${twoGuides.days.join(", ")} đang tính ${twoGuides.names.length} guide: ${twoGuides.names.join(", ")}`] : []),
     ...(manual ? [] : overnightWarnings(days, lines)),
-    ...(!manual && !tourMode && titleDaysWarning(h.title, days.length) ? [titleDaysWarning(h.title, days.length)!] : []),
+    ...(titleWarn ? [{ text: titleWarn, action: { label: "Mở", onClick: () => goFix("common") } }] : []),
     ...(manual || tourMode ? [] : tierWarnings({ pax, landUsd: main.landPerPax }, tiers, tierCalc, h.usdRate)),
   ];
   const warnings = [...totals.warnings, ...extraWarnings];
@@ -886,7 +890,6 @@ export function QuoteEditor({
 
   // --- Gửi khách: kiểm tra trước, khoá bản + tạo link, rồi soạn tin (quote-send.tsx) ---
   const unitOdd = manual ? unitOddWarning(mTotals) : null;
-  const titleWarn = tourMode ? null : titleDaysWarning(h.title, days.length);
   const sendErrs = sendErrors({
     manual,
     lineCount: lines.length,
@@ -923,8 +926,10 @@ export function QuoteEditor({
     ...tripWarn, ...daysWarn,
     ...(tourMode ? [] : programNotes({ days, builder: h.itinerarySource !== "LINK", title: h.title, blocks, included: incItems, unlisted: unlistedServices(blocks, autoInc), incomplete })).map(fixable),
     ...(introTour ? [fixable({ text: `Lời mở đầu chép nguyên từ tour ${tourDayCount(introTour.tour.durationDays)} ngày, chương trình có ${days.length} ngày`, go: "common" })] : []),
-    ...viNames.slice(0, 3).map((l): QuoteWarn => ({ text: `“${l.name}” chưa có tên tiếng Anh, khách thấy “${serviceNameEn(l).name}”`, href: l.productId && catalogEdit?.all ? `/catalog/${l.productId}` : undefined })),
-    ...(viNames.length > 3 ? [`${viNames.length - 3} dịch vụ khác chưa có tên tiếng Anh`] : []),
+    ...(viNames.length ? [{
+      text: `Chưa có tên tiếng Anh, khách thấy ${viNames.slice(0, 3).map((l) => `“${serviceNameEn(l).name}”`).join(", ")}${viNames.length > 3 ? ` và ${viNames.length - 3} dịch vụ khác` : ""}`,
+      href: viNames.length === 1 && viNames[0].productId && catalogEdit?.all ? `/catalog/${viNames[0].productId}` : undefined,
+    }] : []),
     ...(manual
       ? [...(unitOdd ? [toPricing(unitOdd)] : []), ...(titleWarn ? [fixable({ text: titleWarn, go: "common" })] : [])]
       : warnings.map((w): QuoteWarn => (typeof w === "string" ? toPricing(w) : w))),
