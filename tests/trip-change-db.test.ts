@@ -352,3 +352,40 @@ describe("Booking form v2 và giá theo RV", () => {
     }
   });
 });
+
+describe("sales đổi giá bán sau khi gửi điều hành", () => {
+  const told = async (id: string) => (await q<{ text: string }>("SELECT text FROM app.notification WHERE booking_id = $1 AND user_id = $2 ORDER BY created_at DESC, id LIMIT 1", [id, opsU]))[0]?.text;
+  const logged = async (id: string, action: string) => (await q("SELECT 1 FROM app.audit_log WHERE entity = 'booking' AND entity_id = $1 AND action = $2 AND user_id = $3", [id, action, sales])).length;
+
+  it("Sửa booking: đổi giá, tiền tệ được; điều hành được báo, có nhật ký; ngày chốt vẫn khoá; sales khác và điều hành không sửa được", async () => {
+    const t = await trip();
+    expect(await edit(t.id, { landTourVN: 700 }, sales)).toMatchObject({ ok: true });
+    expect((await getBooking(t.id))!.landTourVN).toBe(700);
+    expect(await told(t.id)).toContain("sửa booking: giá bán 600 USD → 700 USD");
+    expect(await logged(t.id, "update")).toBe(1);
+    expect((await edit(t.id, { closedAt: addDays(todayISO(), -1) }, sales)).fieldErrors?.closedAt).toContain("khoá");
+    for (const u of [sales2, opsU]) expect((await edit(t.id, { landTourVN: 1 }, u)).error).toBeTruthy();
+    for (const set of ["ops_status = 'COMPLETED'", "ops_status = 'IN_PROGRESS', status = 'CANCELLED'"]) {
+      await q(`UPDATE app.booking SET ${set} WHERE id = $1`, [t.id]);
+      expect((await edit(t.id, { landTourVN: 800 }, sales)).fieldErrors?.landTourVN).toBeTruthy();
+    }
+  });
+
+  it("Dùng làm revision chính + cập nhật giá, và cập nhật giá theo RV chính: báo giá cũ → giá mới", async () => {
+    const t = await trip();
+    const old = (await getBooking(t.id))!.acceptedQuoteId!;
+    await actAs(sales, () => Q.createQuote({ bookingId: t.id }, old)).catch(() => undefined);
+    const rv = (await db()).quotes.filter((x) => x.bookingId === t.id).sort((a, c) => c.revision - a.revision)[0];
+    expect(rv.id).not.toBe(old);
+    expect(await actAs(sales, () => Q.setMainQuote(rv.id, { price: true }))).toMatchObject({ ok: true });
+    const price = (await getBooking(t.id))!.landTourVN;
+    expect(price).not.toBe(600);
+    expect(await told(t.id)).toMatch(new RegExp(`làm revision chính · giá bán 600 USD → ${price.toLocaleString("en-US")} USD`));
+    expect(await edit(t.id, { landTourVN: price + 50 }, sales)).toMatchObject({ ok: true });
+    expect((await actAs(sales2, () => Q.resolvePriceDrift(t.id, true))).error).toBeTruthy();
+    expect(await actAs(sales, () => Q.resolvePriceDrift(t.id, true))).toMatchObject({ ok: true });
+    expect((await getBooking(t.id))!.landTourVN).toBe(price);
+    expect(await told(t.id)).toContain(`cập nhật giá bán theo RV${rv.revision}: giá bán ${(price + 50).toLocaleString("en-US")} USD → ${price.toLocaleString("en-US")} USD`);
+    expect([await logged(t.id, "quote.main"), await logged(t.id, "price.from_quote")]).toEqual([1, 1]);
+  });
+});

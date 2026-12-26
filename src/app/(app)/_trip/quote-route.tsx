@@ -13,7 +13,7 @@ import { quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote
 import { quotesEnabled } from "@/lib/features";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { saleLock } from "@/lib/domain/booking-state";
-import { canMessageCustomer, canEditSupplierRates, canManageCatalog, canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canManageTours, canViewBookingQuotes, canViewQuotes } from "@/lib/rbac";
+import { canMessageCustomer, canEditSupplierRates, canManageCatalog, canEditBookingQuotes, canEditQuotes, canManageTours, canViewBookingQuotes, canViewQuotes } from "@/lib/rbac";
 import { activeTourCount } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
 import { transportHolidayInfo } from "@/lib/data/transport";
@@ -196,7 +196,6 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
                 current={{ landTourVN: b!.landTourVN, landTourIntl: b!.landTourIntl, airfare: b!.airfare }}
                 next={newPrice ? { landTourVN: newPrice.landTourVN, landTourIntl: newPrice.landTourIntl, airfare: newPrice.airfare } : undefined}
                 currency={b!.currency}
-                canPrice={canEditBookingPrice(user, b!)}
                 form={formPreview}
                 locks={q.status === "DRAFT"}
               />}
@@ -217,7 +216,6 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
                 current={{ landTourVN: b!.landTourVN, landTourIntl: b!.landTourIntl, airfare: b!.airfare }}
                 next={newPrice ? { landTourVN: newPrice.landTourVN, landTourIntl: newPrice.landTourIntl, airfare: newPrice.airfare } : undefined}
                 currency={b!.currency}
-                canPrice={canEditBookingPrice(user, b!)}
                 form={formPreview}
                 locks={q.status === "DRAFT"}
               />

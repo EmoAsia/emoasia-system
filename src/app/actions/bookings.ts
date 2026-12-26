@@ -15,6 +15,7 @@ import { impactText, tripDatesError, untold, type ImpactLine, type TripImpact } 
 import { resolvePayee, samePayee, stillOperating } from "@/lib/data/ops-sheet";
 import { IMPORT_COST_DESCRIPTION, guideIdOf, isImportCostLine, missingPayee, needsSupplier } from "@/lib/domain/suppliers";
 import { describeBookingChanges } from "@/lib/domain/resources";
+import { saleChange } from "@/lib/booking-money";
 import { dropFromRequests, payRequestsData } from "@/lib/data/payment-requests";
 import { requestedByService } from "@/lib/domain/payment-request";
 import { audit, computeView, db, dbWithCatalog, getBooking, withQuotes } from "@/lib/data/repo";
@@ -38,7 +39,7 @@ import {
   PAYMENT_KINDS, SERVICE_CATEGORIES, SERVICE_STATUSES, type Booking, type OpsService, type User, VAT_OPTIONS, VISA_STATUSES,
 } from "@/lib/domain/types";
 import {
-  can, canChangeCode, canEditBookingPrice, canEditBookingSales, canEditOps, canEditTravellers, canManageFinance, canRecordPayment, canSeeBooking,
+  can, canChangeCode, canEditBookingSales, canEditClosedAt, canEditOps, canEditTravellers, canManageFinance, canRecordPayment, canSeeBooking,
   canOperateBooking, canWriteOpsLog, isOpsTeam, isSalesTeam,
   canReassignBookingSales,
 } from "@/lib/rbac";
@@ -183,11 +184,8 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
   const frozen = lock ? SALE_FIELDS.filter((k) => changedKeys.includes(k)) : [];
   if (frozen.length) return { fieldErrors: Object.fromEntries(frozen.map((k) => [k, lock!])) };
   const badDate = changedKeys.includes("closedAt") ? closedAtError(v.closedAt, todayISO(), can(user, "booking.edit_any")) : undefined;
-  // Đã gửi điều hành: sales vẫn sửa được khách / ngày / số khách (điều hành được báo), còn giá bán + ngày chốt thì khoá
-  if (!canEditBookingPrice(user, b)) {
-    const locked = (["landTourVN", "landTourIntl", "airfare", "currency", "fxRate", "closedAt"] as const).filter((k) => changedKeys.includes(k));
-    if (locked.length) return { fieldErrors: Object.fromEntries(locked.map((k) => [k, "Đã khoá sau khi gửi điều hành — nhờ Quản lý sửa"])) };
-  }
+  // Đã gửi điều hành: sales vẫn sửa được khách, ngày, số khách, giá bán (điều hành được báo); ngày chốt quyết định tháng KPI nên khoá
+  if (changedKeys.includes("closedAt") && !canEditClosedAt(user, b)) return { fieldErrors: { closedAt: "Đã khoá sau khi gửi điều hành — nhờ Quản lý sửa" } };
   if (badDate) return { fieldErrors: { closedAt: badDate } };
   // Đổi tiền tệ mà con số giữ nguyên (1.000 USD thành 1.000 đồng): form tự quy đổi, tới đây là nhập sai
   const PRICES = ["landTourVN", "landTourIntl", "airfare"] as const;
@@ -252,6 +250,8 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
   await audit(user.id, "booking", b.id, "update", changed);
   // Đã gửi điều hành: báo người phụ trách (hoặc mọi điều hành nếu chưa phân công) phần thay đổi ảnh hưởng điều tour
   const diff = describeBookingChanges(b as unknown as Record<string, unknown>, v as unknown as Record<string, unknown>);
+  const sale = saleChange(b, { ...b, ...v });
+  if (sale) diff.unshift(sale);
   if (v.code !== b.code) diff.unshift(`Code ${b.code} → ${v.code}`);
   const say = (xs: ImpactLine[]) => [`${user.name} sửa booking: ${diff.join(" · ")}`, ...xs.map((x) => x.text)].join(". ");
   if (diff.length) await notifyOps(await q(), b, user, say(lines.filter((x) => !x.sales)));
@@ -263,7 +263,7 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
   return { ok: true, notice: [clash.notice, ...untold(lines, form.get("told")), drift].filter(Boolean).join(". ") || undefined, noticeHref: clash.noticeHref };
 }
 
-/** Sales gửi điều hành → khoá code & giá (D11, mục 5.1); bắt buộc chọn 1 người team Ops phụ trách và báo cho người đó */
+/** Sales gửi điều hành → khoá code (D11, mục 5.1); bắt buộc chọn 1 người team Ops phụ trách và báo cho người đó */
 export async function sendToOps(id: string, ownerId: string): Promise<FormState> {
   const { user, b } = await load(id);
   if (!b || !canEditBookingSales(user, b)) return { error: "Bạn không có quyền" };

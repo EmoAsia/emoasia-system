@@ -51,6 +51,7 @@
 
 - **`booking.status`** chỉ còn ACTIVE | CANCELLED (db/0166). Chưa cọc / Cọc chờ xác nhận / Đã cọc suy từ tiền. Huỷ / Khôi phục là thao tác riêng (lý do, phí huỷ); doanh thu booking huỷ = phí huỷ, không tính KPI.
 - Tour đã Hoàn tất khoá ngày, số khách, giá, huỷ với mọi vai trò: kiểm `saleLock(b)` (`src/lib/domain/booking-state.ts`) ở cả server (trong transaction, trên dòng đã khoá — `lockTrip`) và giao diện.
+- Sales phụ trách sửa giá bán được cả sau khi gửi điều hành (`canEditBookingSales`; điều hành được báo giá cũ → giá mới, có nhật ký); chỉ ngày chốt (`canEditClosedAt`) và code (`canChangeCode`) khoá theo việc đã gửi.
 - **Đổi ngày / số khách / giá** ở mọi đường đi qua `lockTrip` + `applyTripChange` (`src/lib/data/trip-change.ts`), hộp thoại báo hậu quả bằng `ChangeImpact`; không `updateRow` thẳng các cột đó. Lịch guide đi theo dòng Guide qua `moveGuideAssignment`.
 - **Gửi Booking form**: `sendFormVersion(q, bookingId, userId, fill)` tự khoá và đọc lại phiếu; ghép dòng bằng `matchRows`. Chỉ sales của booking và quản lý soạn / gửi (`canRequestServices`).
 - **Sửa dòng dịch vụ**: `stillOperating` (`ops-sheet.ts`) rồi `guardedServiceUpdate`; đổi NCC dùng `resolvePayee`. Đổi loại hoặc tên dịch vụ (`otherService`) là dịch vụ khác: bỏ NCC, giá, mã cũ. `reconfirmed_at` tự mất khi đổi NCC / ngày / giờ / số lượng.

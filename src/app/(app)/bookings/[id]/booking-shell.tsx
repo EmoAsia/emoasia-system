@@ -17,10 +17,8 @@ import { messageVars } from "@/lib/domain/message";
 import { serviceHealth } from "@/lib/domain/ops";
 import { bookingStage, nextStep } from "@/lib/domain/trip";
 import type { Booking, User } from "@/lib/domain/types";
-import { canMessageCustomer, canChangeCode, canEditBookingPrice, canEditBookingQuotes, canEditBookingSales, canReassignBookingSales, isOpsTeam, isSalesTeam } from "@/lib/rbac";
+import { canMessageCustomer, canChangeCode, canEditBookingSales, canEditClosedAt, canReassignBookingSales, isOpsTeam, isSalesTeam } from "@/lib/rbac";
 import { tripBarProps } from "@/lib/trip-bar-data";
-import { quotesEnabled } from "@/lib/features";
-import { bookingUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
 import { TripActivity } from "../../_trip/activity";
 import { bookingPanel } from "./booking-panel";
@@ -108,7 +106,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
           actions={
             <>
               <PanelSheetButton count={noteCount} />
-              {editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} priceLocked={!canEditBookingPrice(user, b)} canReassign={canReassignBookingSales(user) && b.opsStatus !== "COMPLETED" && !b.commissionSnapshot} usdRate={d.settings.usdRate} quotesHref={quotesEnabled(d.settings) && canEditBookingQuotes(user, b) ? bookingUrl(b, "quotes") : undefined} />}
+              {editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} closedAtLocked={!canEditClosedAt(user, b)} canReassign={canReassignBookingSales(user) && b.opsStatus !== "COMPLETED" && !b.commissionSnapshot} usdRate={d.settings.usdRate} />}
               {holding && editBk && <ConfirmHoldButton id={b.id} today={today} sent={b.opsStatus !== "NOT_SENT"} variant={sendOk ? "outline" : undefined} />}
               {sendOk && <SendToOpsButton id={b.id} opsTeam={d.users.filter(isOpsTeam).map((u) => ({ id: u.id, name: u.name }))} defaultOwnerId={b.opsOwnerId} checks={handoffChecks(d, b, f)} />}
               {canMessage && templates.length > 0 && (
@@ -128,7 +126,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
             <>
               <Pill tone={pill.tone} title={pillTitle}>{pill.label}</Pill>
               {b.status === "CANCELLED" && b.cancelReason && <span className="text-xs text-muted-foreground">{b.cancelledAt && `${fmtDate(b.cancelledAt)} · `}{CANCEL_REASON_LABEL[b.cancelReason]}</span>}
-              {b.opsStatus !== "NOT_SENT" && <span className="text-muted-foreground" title="Đã gửi điều hành: code & giá bán đã khoá"><Lock className="size-3.5" /><span className="sr-only">code & giá đã khoá</span></span>}
+              {b.opsStatus !== "NOT_SENT" && <span className="text-muted-foreground" title="Đã gửi điều hành: code tour đã khoá"><Lock className="size-3.5" /><span className="sr-only">code tour đã khoá</span></span>}
               {issues.length > 0 && <span className="text-xs text-amber-700">⚠ {issues.map((i) => CODE_ISSUE_LABEL[i]).join(" · ")}</span>}
             </>
           }
