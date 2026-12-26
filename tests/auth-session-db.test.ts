@@ -284,14 +284,11 @@ describe("thiết bị đang đăng nhập", () => {
     expect(await verifyApiToken(query, two.token)).toBeNull();
   });
 
-  it("tự đổi mật khẩu: tick thì ngắt cả kết nối AI, bỏ tick thì giữ; chỉ Quản trị đăng xuất người khác", async () => {
+  it("tự đổi mật khẩu: ngắt cả kết nối AI; chỉ Quản trị đăng xuất người khác", async () => {
     const u = await user("SALES", { password: true });
     await createSession(u.id, "password");
     const query = (await sql()).query, t = await createApiToken(query, u.id, "Claude");
-    const change = (current: string, next: string, o = {}) => goesTo(SES.changePassword({}, fd({ current, next, confirm: next, ...o })));
-    expect(await change(PASS, "matkhau-moi-22")).toBe("/");
-    expect(await verifyApiToken(query, t.token)).not.toBeNull();
-    expect(await change("matkhau-moi-22", "matkhau-moi-33", { revokeAi: "on" })).toBe("/");
+    expect(await goesTo(SES.changePassword({}, fd({ current: PASS, next: "matkhau-moi-22", confirm: "matkhau-moi-22" })))).toBe("/");
     expect(await verifyApiToken(query, t.token)).toBeNull();
     expect((await signOutEverywhere((await user("ADMIN")).id)).error).toBeTruthy();
   });

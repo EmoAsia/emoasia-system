@@ -184,7 +184,7 @@ export function GuideTxnDialog({ bookingId, guides, funds, methods, today, reque
           <Field label="Loại" htmlFor="gkind">
             <NativeSelect id="gkind" name="kind" value={kind} onChange={(ev) => setKind(ev.target.value as typeof kind)}>
               <option value="GUIDE_ADVANCE">{requestOnly ? "Đề nghị tạm ứng (kế toán chi)" : "Tạm ứng (quỹ → guide)"}</option>
-              <option value="GUIDE_RETURN">Hoàn ứng (guide → quỹ)</option>
+              {!requestOnly && <option value="GUIDE_RETURN">Hoàn ứng (guide → quỹ)</option>}
               <option value="GUIDE_SPEND">Guide chi từ tạm ứng</option>
             </NativeSelect>
           </Field>
