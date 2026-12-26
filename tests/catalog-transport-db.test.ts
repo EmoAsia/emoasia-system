@@ -107,3 +107,16 @@ describe("giá xe tự sinh không sửa tay được ở đường nào", () =>
     expect((await q("SELECT name, active, rule_note, quote_sort FROM app.product WHERE id = $1", [x.pid]))[0]).toEqual(was);
   });
 });
+
+describe("hai người lưu cùng lúc", () => {
+  it("giá xe tự sinh không nhân đôi; lưu biểu giá cùng một mốc thì chỉ một người được", async () => {
+    const [r] = await q<{ id: string }>("SELECT id FROM app.transport_route WHERE active AND km IS NOT NULL ORDER BY code LIMIT 1");
+    await as(() => Promise.all([220, 221, 222, 223].map((km) => saveTransportStd({ kind: "km", routeId: r.id, value: km }))));
+    expect(await q("SELECT product_id FROM app.product_price WHERE std_auto GROUP BY product_id HAVING count(*) > 1")).toEqual([]);
+    const [t] = await q<{ id: string; u: string }>(`SELECT id, to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS u FROM app.transport_tariff WHERE active LIMIT 1`);
+    const save = () => saveTariffGrid(t.id, { updatedAt: t.u, rates: [{ vehicleTypeId: v7, perKm: 9_000 }], kms: [], prices: [] });
+    const out = await as(() => Promise.all([save(), save(), save()]));
+    expect(out.filter((x) => x.ok)).toHaveLength(1);
+    expect(out.filter((x) => x.error?.includes("người khác"))).toHaveLength(2);
+  });
+});

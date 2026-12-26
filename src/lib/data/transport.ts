@@ -1,5 +1,6 @@
 import "server-only";
 import { cache } from "react";
+import { holidayRates, type HolidayRate } from "../domain/transport";
 import type { RouteToll, StdPrice, StdRate, TariffKm, TariffPrice, TariffRate, TollSegment, TransportHoliday, TransportRoute, TransportTariff, VehicleType } from "../domain/transport";
 import { fromRow } from "./rows";
 import { sql, type Query } from "./sql";
@@ -48,6 +49,12 @@ export const transportStd = cache(async (): Promise<{ rates: StdRate[]; prices: 
   ]);
   return { rates: rates.map((r) => fromRow<StdRate>(r)), prices: prices.map((r) => ({ ...fromRow<StdPrice>(r), price: num(r.price), perKm: num(r.per_km) })) };
 });
+
+/** Màn báo giá: dịp lễ nhà xe cộng % + số ngày của tuyến nhiều ngày */
+export async function transportHolidayInfo(): Promise<{ rates: HolidayRate[]; routeDays: Record<string, number> }> {
+  const { holidays, tariffs, routes } = await transportData();
+  return { rates: holidayRates(holidays, tariffs), routeDays: Object.fromEntries(routes.flatMap((r) => ((r.days ?? 0) > 1 ? [[r.id, Math.ceil(r.days!)]] : []))) };
+}
 
 /** Bảng con của biểu giá (một hoặc tất cả) */
 export async function tariffDetail(tariffId?: string) {

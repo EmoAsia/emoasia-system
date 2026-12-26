@@ -55,11 +55,16 @@ export async function setGridPrices(entries: { productId: string; slot: PriceSlo
   const logs: [string, string, Record<string, unknown>][] = [];
   await (await sql()).tx(async (q) => {
     const std = (await lockPrices(q, [...new Set(parsed.data.flatMap((e) => serviceOptions(d.products, byId.get(e.productId)!).map((x) => x.id)))])).filter((x) => !x.supplierId);
-    const find = (productId: string, key: string) => std.find((x) => x.productId === productId && slotKey(slotOf(x)) === key);
+    const find = (productId: string, key: string) => std.filter((x) => x.productId === productId && slotKey(slotOf(x)) === key);
     for (const e of parsed.data) {
       const slot = e.slot as PriceSlot;
       const key = slotKey(slotOf({ ...slot, minPax: slot.minPax, maxPax: slot.maxPax }));
-      const old = find(e.productId, key);
+      // Ô trùng giá: ghi / xoá ô là áp cho cả các dòng trùng, không thì dòng kia vẫn được dùng để báo giá
+      const [old, ...twins] = find(e.productId, key);
+      for (const x of twins) {
+        await q("DELETE FROM app.product_price WHERE id = $1", [x.id]);
+        logs.push([e.productId, "price.delete", { cost: x.cost, ...priceLog(x), via: "grid" }]);
+      }
       if (old && e.cost === null) {
         await q("DELETE FROM app.product_price WHERE id = $1", [old.id]);
         logs.push([e.productId, "price.delete", { cost: old.cost, ...priceLog(old), via: "grid" }]);
@@ -126,6 +131,7 @@ export async function editPriceColumn(input: z.input<typeof ColumnSchema>): Prom
         await insertRow(q, "product_price", {
           productId: x.productId, ...(op.to as PriceSlot), minPax: x.minPax ?? null, maxPax: x.maxPax ?? null, cost, supplierId: null, note: x.note ?? null, contractId: null, vatIncluded: x.vatIncluded ?? null,
         });
+        taken.add(x.productId); // ô trùng giá: chỉ chép giá đang dùng (dòng cao hơn đứng trước)
         logs.push([x.productId, "price.create", { cost, ...priceLog(op.to as PriceSlot), via: "column" }]);
       }
     }
