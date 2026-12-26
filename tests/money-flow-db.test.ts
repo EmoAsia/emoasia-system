@@ -328,6 +328,19 @@ describe("tiền guide", () => {
     expect([s.held, s.f.supplierDue, s.cash, Math.round(s.f.profit)]).toEqual([0, 0, 32_800_000, 32_800_000]);
   });
 
+  it("(6a) thu hộ sales báo, Kế toán chưa xác nhận: tiền đã ở tay guide nên không chi bù / trả thẳng thêm phần đó", async () => {
+    const b = await booking(), cong = await guideLine(b, 5 * M, "GUIDE"), an = await guideLine(b, M, "MEAL");
+    await as(U.sales, () => customerPays(b, 4 * M, { accountId: `guide:${guide}` }));
+    expect((await pay(b, cong, 3 * M)).fieldErrors?.amount).toContain("thu hộ chờ xác nhận");
+    const settle = (amount: number) => as(U.ops, () => GS.settleGuide(b, guide, { date: D, held: 0, items: [{ serviceId: cong, due: 5 * M, actual: 5 * M }, { serviceId: an, due: M, actual: M }], extras: [], topUp: { amount, payeeInfo: "Tiền mặt" } }));
+    expect((await settle(6 * M)).error).toContain("2.000.000đ");
+    expect(await settle(2 * M)).toEqual(ok);
+    await as(U.acc, async () => PR.markPaid([(await lastReq(b)).id], { date: D, accountId: bank }));
+    await as(U.acc, async () => confirmCustomerPayments([{ id: (await lastTxn(b, "CUSTOMER_IN")).id }]));
+    const s = await screens(b);
+    expect([s.held, s.f.supplierDue, s.f.paid, s.cash]).toEqual([0, 0, 4 * M, -2 * M]);
+  });
+
   it("(6b) quyết toán dư: hoàn ứng về quỹ, tiền ra đúng bằng thực chi", async () => {
     const b = await booking();
     const an = await guideLine(b, 3 * M, "MEAL");
@@ -467,7 +480,7 @@ describe("bấm ngẫu nhiên", () => {
         "khách trả VND": () => as(U.acc, () => customerPays(b, vnd())),
         "khách trả USD": () => as(U.acc, () => customerPays(b, dollars(), usd(24_500 + Math.floor(rnd() * 15) * 100))),
         "sales báo": () => as(U.sales, () => (rnd() < 0.5 ? customerPays(b, vnd()) : customerPays(b, dollars(), usd(25_000)))),
-        "guide thu hộ": () => as(U.acc, () => customerPays(b, vnd(), { accountId: `guide:${guide}` })),
+        "guide thu hộ": () => as(pick([U.acc, U.sales]), () => customerPays(b, vnd(), { accountId: `guide:${guide}` })),
         "xác nhận": async () => {
           const t = (await now()).tx.find((x) => x.needsConfirm);
           const said = t && (t.currency === "USD" ? t.originalAmount! : t.amount);
@@ -489,7 +502,7 @@ describe("bấm ngẫu nhiên", () => {
           const { d, tx } = await now(), held = guideAdvances(tx).find((g) => g.resourceId === guide)?.outstanding ?? 0;
           const items = guideSettle(guide, b, d).mine.filter(() => rnd() < 0.7).map((l) => ({ serviceId: l.service.id, due: l.left, actual: Math.round(l.left * pick([1, 1, 1.1])) }));
           const left = Math.round(held - items.reduce((t, x) => t + x.actual, 0));
-          return as(U.acc, () => GS.settleGuide(b, guide, { date: D, held, items, extras: [], ...(left > 0 ? { giveBack: { amount: left, accountId: bank } } : {}) }));
+          return as(U.acc, () => GS.settleGuide(b, guide, { date: D, held, items, extras: [], ...(left > 0 ? { giveBack: { amount: left, accountId: bank } } : left < 0 ? { topUp: { amount: -left, accountId: bank } } : {}) }));
         },
         "chi khác": () => as(U.acc, () => other("EXPENSE")),
         "thu khác": () => as(U.acc, () => other("INCOME")),
