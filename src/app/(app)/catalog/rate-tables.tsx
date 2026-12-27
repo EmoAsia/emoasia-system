@@ -71,6 +71,8 @@ export interface RoomRow {
   /** Vị trí trong danh sách nhóm */
   g: number;
   label: string;
+  /** Tàu: giá tính cho "khách" / "cabin 2 khách" */
+  unit: string;
   normal: string;
   /** Giá cuối tuần (khi khác giá thường) */
   weekend: string;
@@ -171,7 +173,7 @@ export function RoomRatesTable({ groups: pg, rooms: pr, noun, room, others, init
               </button>
               {on && rooms.map((r) => (
                 <Link key={r.id} href={`/catalog/${r.id}`} className={cn("block border-t px-3 py-2 pl-8", !r.active && "opacity-60")}>
-                  <span className="flex items-baseline justify-between gap-3"><span className="min-w-0">{r.label || g.name}{r.clash && <ToneBadge t="amber" className="ml-2">Trùng giá</ToneBadge>}</span><span className="shrink-0 tabular-nums">{r.normal || "—"}</span></span>
+                  <span className="flex items-baseline justify-between gap-3"><span className="min-w-0">{r.label || g.name}{r.unit && !r.unclear && <span className="text-xs text-muted-foreground"> / {r.unit}</span>}{r.unclear && <ToneBadge t="amber" className="ml-2">Chưa rõ đơn vị giá</ToneBadge>}{r.clash && <ToneBadge t="amber" className="ml-2">Trùng giá</ToneBadge>}</span><span className="shrink-0 tabular-nums">{r.normal || "—"}</span></span>
                   <span className="flex justify-between gap-3 text-xs text-muted-foreground"><span className={cn(r.old && "text-amber-700 dark:text-amber-300")}>{r.period}</span>
                     <span className="text-right tabular-nums">{[r.weekend && `cuối tuần ${r.weekend}`, r.peak && `cao điểm ${r.peak}`, r.tet && `Tết ${r.tet}`].filter(Boolean).join(" · ")}</span></span>
                 </Link>
@@ -218,6 +220,7 @@ export function RoomRatesTable({ groups: pg, rooms: pr, noun, room, others, init
                   <tr key={r.id} className={cn("border-t", !r.active && "opacity-60")}>
                     <td className="py-1.5 pr-3 pl-9">
                       <Link href={`/catalog/${r.id}`} className="hover:underline">{r.label || g.name}</Link>
+                      {r.unit && !r.unclear && <span className="text-xs text-muted-foreground"> / {r.unit}</span>}
                       {!r.active && <ToneBadge t="gray" className="ml-2">Ngưng</ToneBadge>}
                       {r.unclear && <ToneBadge t="amber" className="ml-2">Chưa rõ đơn vị giá</ToneBadge>}
                       {r.clash && <ToneBadge t="amber" className="ml-2">Trùng giá</ToneBadge>}

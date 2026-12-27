@@ -22,6 +22,7 @@ const SUPPLIERS: Omit<Supplier, "id">[] = [
   { code: "HTL-HANOI-PHOCO", types: ["HOTEL"], paymentMethod: "PREPAY", star: 3, name: "Phố Cổ Boutique", category: "HOTEL", region: "NORTH", email: "res@phoco.example", paymentTerms: "Trả trước 3 ngày", active: true },
   { code: "HTL-HO_CHI_MINH-BENTHUYEN", types: ["HOTEL"], paymentMethod: "PREPAY", star: 5, name: "Bến Thuyền Saigon Hotel", category: "HOTEL", region: "SOUTH", email: "sales@benthuyen.example", active: true },
   { code: "CRU-HA_LONG-HAIAU", types: ["CRUISE"], paymentMethod: "PREPAY", depositPct: 50, cancelPolicy: [{ under: 30, pct: 30 }, { under: 14, pct: 50 }, { under: 7, pct: 100 }], name: "Du thuyền Hải Âu", category: "CRUISE", region: "NORTH", email: "sales@haiau.example", paymentTerms: "Cọc 50%", active: true },
+  { code: "CRU-HA_LONG-SAOBIEN", types: ["CRUISE"], paymentMethod: "PREPAY", depositPct: 50, name: "Du thuyền Sao Biển", category: "CRUISE", region: "NORTH", email: "sales@saobien.example", paymentTerms: "Cọc 50%", active: true },
   { code: "GDE-NORTH-TUDO", types: ["GUIDE"], paymentMethod: "ON_SERVICE", name: "Guide tự do", category: "GUIDE", note: "Danh sách guide cộng tác", active: true },
   { code: "ATT-ALL-TAICHO", types: ["ATTRACTION"], paymentMethod: "ON_SERVICE", name: "Vé thắng cảnh (mua tại chỗ)", category: "TICKET", active: true },
 ];
@@ -58,6 +59,9 @@ const PRODUCTS: Def[] = [
   ["CRUISE", "NORTH", "Du thuyền Hải Âu – 2N1Đ – Deluxe Double", "PAX", 5_200_000, { peak: 6_000_000, note: "giá / cabin", span: [-1, 0] }],
   ["CRUISE", "NORTH", "Du thuyền Hải Âu – 3N2Đ – Deluxe Double", "PAX", 9_600_000, { note: "giá / cabin" }],
   ["CRUISE", "NORTH", "Du thuyền Hải Âu – 2N1Đ – Suite Balcony", "PAX", 7_400_000, { clash: 2_100_000 }],
+  // Tàu bán theo khách: đổi qua lại với tàu bán theo cabin
+  ["CRUISE", "NORTH", "Du thuyền Sao Biển – 2N1Đ – Ocean Double", "PAX", 2_900_000, { note: "giá / khách" }],
+  ["CRUISE", "NORTH", "Du thuyền Sao Biển – 2N1Đ – Ocean Suite", "PAX", 3_600_000, { note: "giá / khách" }],
 ];
 
 const SUPPLIER_OF: Partial<Record<string, string>> = {

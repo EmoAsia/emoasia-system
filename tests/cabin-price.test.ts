@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { cabinPax, withCabinPax } from "@/lib/domain/cabin-price";
 import type { Product, ProductPrice } from "@/lib/domain/catalog";
-import { autoQty, cabinPerPaxFor } from "@/lib/domain/quote-auto";
+import { autoQty, cabinPerPaxFor, swapUnits } from "@/lib/domain/quote-auto";
 import { singleSupplementCost } from "@/lib/domain/tour";
 
 const P = (o: Partial<Product> = {}) => ({ id: "c", category: "CRUISE", unit: "PAX", name: "Tàu", active: true, ...o }) as Product;
 const X = (note: string | undefined, o: Partial<ProductPrice> = {}) => ({ id: String(note), productId: "c", season: "NORMAL", dayType: "ALL", validFrom: "2026-01-01", validTo: "2027-12-31", cost: 10_000_000, currency: "VND", paxType: "ALL", note, ...o }) as ProductPrice;
 const T = "2026-12-24";
+const C4 = { pax: 4, rooms: 2, days: 3, guideDays: 0 };
 const pax = (notes: (string | undefined)[], label?: string) => cabinPax(P({ optionLabel: label }), notes.map((x) => X(x)), T);
 
 describe("du thuyền: 1 giá cabin cho mấy khách", () => {
@@ -41,9 +42,38 @@ describe("du thuyền: 1 giá cabin cho mấy khách", () => {
   });
   it("dòng báo giá cũ nhân theo khách: nhận ra để cập nhật; số lượng sửa tay thì không đụng", () => {
     const l = { category: "CRUISE" as const, unit: "PAX" as const, quantity: 4, perPax: null };
-    expect(cabinPerPaxFor(l, P({ perPax: 2 }), 4)).toBe(2);
-    expect(cabinPerPaxFor({ ...l, quantity: 3 }, P({ perPax: 2 }), 4)).toBeUndefined();
-    expect(cabinPerPaxFor(l, P(), 4)).toBeUndefined();
+    expect(cabinPerPaxFor(l, P({ perPax: 2 }), C4)).toBe(2);
+    expect(cabinPerPaxFor({ ...l, quantity: 3 }, P({ perPax: 2 }), C4)).toBeUndefined();
+    expect(cabinPerPaxFor(l, P(), C4)).toBeUndefined();
+    // Danh mục vừa đổi cabin → khách: dòng đang tính 2 cabin cũng nhận ra; danh mục chưa rõ thì không đụng
+    expect(cabinPerPaxFor({ ...l, perPax: 2, quantity: 2 }, P({ perPax: 1 }), C4)).toBe(1);
+    expect(cabinPerPaxFor({ ...l, perPax: 2, quantity: 2 }, P({ perPaxUnclear: true }), C4)).toBeUndefined();
+  });
+  it("đảo tàu nhiều lần: đơn vị và số lượng luôn theo tàu đang chọn, kể cả đi qua bước chưa chọn cabin", () => {
+    const cabin = P({ id: "a", perPax: 2 }), person = P({ id: "b" }), said = P({ id: "e", perPax: 1 }), triple = P({ id: "t", perPax: 3 }), night = P({ id: "n", unit: "ROOM_NIGHT" });
+    const want: [Product, number][] = [[cabin, 2], [person, 4], [cabin, 2], [said, 4], [person, 4], [triple, 2], [night, 2], [person, 4], [cabin, 2]];
+    let l = { category: "CRUISE" as const, unit: "PAX" as Product["unit"], name: "Tàu", quantity: 4, perPax: null as number | null, productId: undefined as string | undefined };
+    for (const [p, quantity] of want) {
+      l = { ...l, productId: undefined }; // chọn tàu mới, chưa chọn cabin (setRoomGroup)
+      l = { ...l, ...swapUnits(l, p, C4), unit: p.unit, productId: p.id };
+      expect([p.id, l.quantity, l.perPax]).toEqual([p.id, quantity, p.perPax ?? null]);
+    }
+    // Cùng đơn vị: giữ số cabin sales đã sửa tay
+    expect(swapUnits({ ...l, quantity: 3 }, P({ id: "a2", perPax: 2 }), C4).quantity).toBe(3);
+  });
+  it("giá hết hạn hoặc giá năm sau mất ghi chú → vẫn theo đơn vị của giá vừa hết hạn, không lật sang theo khách", () => {
+    const old = X("giá / cabin", { validTo: "2026-12-31" }), next = X("Tạm chép từ kỳ trước", { validFrom: "2027-01-01", validTo: "2027-12-31" });
+    const at = (prices: ProductPrice[], o: Partial<Product> = {}) => withCabinPax([P(o)], prices, "2027-01-05")[0];
+    expect(at([old]).perPax).toBe(2);
+    expect(at([old, next]).perPax).toBe(2);
+    expect(at([old, { ...next, note: "giá / khách" }]).perPax).toBeUndefined();
+    expect(at([X("giá / khách", { validTo: "2026-12-31" })]).perPaxUnclear).toBeUndefined();
+    expect(at([]).perPaxUnclear).toBe(true);
+  });
+  it("tàu ăn tối / đi trong ngày: theo khách, không hỏi cabin; thuê nguyên tàu thì vẫn chưa rõ", () => {
+    const at = (note: string) => withCabinPax([P({ name: "Tàu ăn tối" })], [X(note)], T)[0];
+    expect(at("Low season").perPaxUnclear).toBeUndefined();
+    expect(at("Giá thuê tàu").perPaxUnclear).toBe(true);
   });
   it("dòng giường phụ, dòng trống ghi chú không lật cách tính; có dòng nói khác hoặc không ai nói thì tính theo khách", () => {
     expect(pax(["giá / cabin", "Giá hợp đồng/giường phụ", undefined, "High season"])).toBe(2);

@@ -87,7 +87,7 @@ const CITY_CLS = ["bg-sky-100 text-sky-900", "bg-emerald-100 text-emerald-900", 
 const UNIT_SHORT: Record<Unit, string> = { VEHICLE_TRIP: "xe", PAX: "khách", ROOM_NIGHT: "phòng", DAY: "ngày", MEAL: "suất", TICKET: "vé", ITEM: "lần" };
 
 /** Đơn vị ngắn; du thuyền có giá theo cabin → "cabin" */
-const unitShort = (l: { unit: Unit; category: ProductCategory; perPax?: number | null }) => (l.category === "CRUISE" && l.perPax && l.perPax > 1 ? "cabin" : UNIT_SHORT[l.unit]);
+const unitShort = (l: { unit: Unit; category: ProductCategory; perPax?: number | null }) => (l.category === "CRUISE" && (l.unit === "ROOM_NIGHT" || (l.perPax && l.perPax > 1)) ? "cabin" : UNIT_SHORT[l.unit]);
 
 const sectionOf = (c: ProductCategory) => GRID_SECTIONS.find((s) => s.cats.includes(c))?.key ?? "misc";
 const optLabel = (g: ProductGroup, p: Product) => g.options.find((o) => o.product.id === p.id)?.label || g.name;
@@ -1225,7 +1225,7 @@ const secOf = (key: string) => GRID_SECTIONS.find((s) => s.key === key)!;
 const COL_SECTIONS: SectionCols[] = [
   { ...secOf("transport"), title: "Xe", cats: ["TRANSPORT"], type: "Loại xe", mid: "Km", qty: "Số xe" },
   { key: "join", title: "Tour ghép", cats: ["JOIN_TOUR"], add: "JOIN_TOUR", addLabel: "Tự nhập tour ghép", qty: "Số khách" },
-  { key: "cruise", title: "Tàu ngủ đêm", cats: ["CRUISE"], add: "CRUISE", addLabel: "Tự nhập tàu", type: "Loại cabin", mid: "Số đêm", qty: "Số cabin" },
+  { key: "cruise", title: "Tàu ngủ đêm", cats: ["CRUISE"], add: "CRUISE", addLabel: "Tự nhập tàu", type: "Loại cabin", mid: "Số đêm", qty: "Số lượng" },
   { ...secOf("hotel"), type: "Hạng phòng", mid: "Số đêm", qty: "Số phòng" },
   { ...secOf("guide"), mid: "Số ngày", qty: "Số guide" },
   { ...secOf("meal"), mid: "Số ngày", qty: "Số suất" },
@@ -1237,7 +1237,7 @@ const COL_SECTIONS: SectionCols[] = [
 /** Đơn vị của ô Số lượng: dịch vụ giá / ngày thì số lượng là guide, xe hoặc khách (số ngày ở cột riêng) */
 const qtyUnit = (l: Line) => (l.unit === "DAY" ? (l.category === "GUIDE" ? "guide" : l.category === "TRANSPORT" ? "xe" : "khách") : unitShort(l));
 /** Đơn vị ghi cạnh số lượng khi tiêu đề cột chưa nói đủ */
-const unitTag = (col: SectionCols, l: Line) => (["ticket", "misc", "flight", "overseas"].includes(col.key) || (col.key === "transport" && l.unit !== "VEHICLE_TRIP") || (col.type && col.mid === "Số đêm" && l.unit !== "ROOM_NIGHT") ? qtyUnit(l) : "");
+const unitTag = (col: SectionCols, l: Line) => (["ticket", "misc", "flight", "overseas"].includes(col.key) || (col.key === "transport" && l.unit !== "VEHICLE_TRIP") || (col.type && col.mid === "Số đêm" && (l.category === "CRUISE" || l.unit !== "ROOM_NIGHT")) ? qtyUnit(l) : "");
 
 const CELL = "h-7 rounded-md border bg-transparent px-1 text-right tabular-nums disabled:opacity-70";
 const CELL_MAN = "border-amber-500 bg-amber-50 dark:bg-amber-500/10";

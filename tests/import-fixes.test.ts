@@ -240,6 +240,25 @@ const simple = (rows: Partial<Record<SimpleTab, Record<string, ExportCell>[]>>) 
 const again = (e: Existing, edit: (r: Record<SimpleTab, Record<string, ExportCell>[]>) => void = () => {}, rc: Parameters<typeof expandSimple>[3] = RC) => { const r = exportSimpleRows(e, rc, TODAY); edit(r); return expandSimple(simple(r), {}, e, rc, TODAY); };
 
 describe("danh mục 3 sheet gọn", () => {
+  it("tàu: cột tính theo xuất → nhập không đổi; sửa một dòng là đổi cả loại cabin; cabin mới; ghi trái nhau hoặc không rõ → lỗi", () => {
+    const ship = { ...HOTEL, id: "s1", code: "CRU-A", name: "Tàu A", types: ["CRUISE"] } as Supplier;
+    const cabin = (o: Partial<Product> = {}) => room("dlx", "Deluxe", { category: "CRUISE", unit: "PAX", name: "Tàu A — Deluxe", ...o });
+    const prices = [price("a", "dlx"), price("b", "dlx", { validFrom: "2027-01-01", validTo: "2027-12-31" })];
+    const e = cat({ suppliers: [ship], products: [cabin({ perPax: 2 })], prices });
+    expect(exportSimpleRows(e, RC, TODAY).ROOMS.map((r) => r["tính theo"])).toEqual(["Cabin 2 khách", "Cabin 2 khách"]);
+    expect(again(e).book).toEqual({});
+    const x = again(e, (r) => { r.ROOMS[1]["tính theo"] = "khách"; });
+    expect([x.issues, x.book.PRODUCTS!.rows.map((r) => [r.code, r.per_pax]), x.book.RATES]).toEqual([[], [["HTL-A-DLX", "1"]], undefined]);
+    expect(planTemplateImport(x.book, e, TODAY).ops.products).toEqual([expect.objectContaining({ id: "dlx", values: expect.objectContaining({ perPax: 1 }) })]);
+    expect(again(e, (r) => { r.ROOMS[0]["tính theo"] = "Khách"; r.ROOMS[1]["tính theo"] = "Cabin 3 khách"; }).issues).toHaveLength(1);
+    expect(again(e, (r) => { r.ROOMS[0]["tính theo"] = "tàu"; }).issues).toHaveLength(1);
+    const add = again(e, (r) => { r.ROOMS.push({ ncc: "Tàu A", "loại phòng": "Suite", "tính theo": "Khách", thường: 5_000_000, "từ ngày": "2027-01-01", "đến ngày": "2027-12-31" }); });
+    expect(add.book.PRODUCTS!.rows.map((r) => [r.option_label, r.unit, r.per_pax])).toEqual([["Suite", "PAX", "1"]]);
+    // Khách sạn: luôn theo phòng / đêm
+    const h = cat({ products: [room("dlx", "Deluxe")], prices });
+    expect(again(h).book).toEqual({});
+    expect(again(h, (r) => { r.ROOMS[0]["tính theo"] = "Khách"; }).issues).toHaveLength(1);
+  });
   it("cùng khung có giá mọi ngày + giá ngày thường: xuất → nhập không đổi giá, sửa đúng dòng ngày thường", () => {
     for (const order of [["ALL", "WEEKDAY"], ["WEEKDAY", "ALL"]] as const) {
       const e = cat({ products: [room("dlx", "Deluxe")], prices: order.map((d) => price(d, "dlx", { dayType: d, cost: d === "ALL" ? 1_000_000 : 800_000 })) });
