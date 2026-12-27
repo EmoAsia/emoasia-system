@@ -4,7 +4,7 @@
  * Ô trống = giữ nguyên, không xoá gì. File xuất có cột ẩn `_goc` ghi các ô lúc xuất: dòng, ô không sửa thì bỏ qua,
  * nên nhập file cũ không trả giá về cũ và không ghi đè chỗ người khác vừa sửa trong app.
  */
-import { roomUnit } from "../domain/cabin-price";
+import { asksCabinUnit, cabinUnitLabel, roomUnit } from "../domain/cabin-price";
 import {
   PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASON_LABEL, UNIT_LABEL, listPrice, suggestProductCode, suggestServiceCode,
   type DayType, type Product, type ProductCategory, type ProductPrice, type Region, type Season, type Unit,
@@ -41,7 +41,8 @@ const ORIGIN_COL: TemplateColumn = { key: "_goc", hidden: true };
 export const SIMPLE_COLUMNS: Record<SimpleTab, TemplateColumn[]> = {
   ROOMS: [
     { key: "ncc", required: true, help: "Tên khách sạn / tàu như trong app (trùng tên thì ghi mã NCC)" }, { key: "loại phòng", required: true, help: "Hạng phòng / loại cabin; chưa có = thêm mới" },
-    ...PRICE_COLS.map((c): TemplateColumn => ({ key: c.key, type: "number", help: `Giá ${SEASON_LABEL[c.season].toLowerCase()} / phòng / đêm (VND), trống = giữ nguyên` })),
+    { key: "tính theo", help: "Tàu trọn chuyến: Khách · Cabin 2 khách · Cabin 3 khách. Trống = giữ nguyên" },
+    ...PRICE_COLS.map((c): TemplateColumn => ({ key: c.key, type: "number", help: `Giá ${SEASON_LABEL[c.season].toLowerCase()} (VND), trống = giữ nguyên` })),
     { key: "từ ngày", required: true, type: "date" }, { key: "đến ngày", required: true, type: "date", help: "Sửa ô này = đổi hạn của khung giá đó" },
     NOTE_COL, ORIGIN_COL,
   ],
@@ -93,6 +94,14 @@ function perText(p: Product) {
   if (p.perPax && p.perPax > 1) return `${p.perPax} khách / chiếc`;
   return p.unit === "ITEM" ? "Cả đoàn" : p.unit === "DAY" ? "Ngày" : ["PAX", "TICKET", "MEAL"].includes(p.unit) ? "Khách" : UNIT_LABEL[p.unit];
 }
+/** Đơn vị giá của phòng / cabin; tàu chưa chọn đơn vị → trống */
+const roomPer = (p: Product) => (p.unit === "ROOM_NIGHT" ? (p.category === "CRUISE" ? "Cabin / đêm" : "Phòng / đêm") : asksCabinUnit(p) && p.perPax ? cabinUnitLabel(p.perPax) : "");
+/** "Khách" → 1, "Cabin 2 khách" → 2, "Cabin" → 2 */
+function parseCabin(t: string): number | undefined {
+  const k = key(t), m = k.match(/^cabin(?: (\d+)(?: khach)?)?$/);
+  const n = k === "khach" ? 1 : m ? Number(m[1] ?? 2) : 0;
+  return n >= 1 && n <= 10 ? n : undefined;
+}
 function parsePer(t: string, cat: ProductCategory): { unit: Unit; perPax: number | null } | undefined {
   const k = key(t);
   const n = k.match(/^(\d+) khach/);
@@ -132,10 +141,10 @@ export function exportSimpleRows(ex: Existing, rc: RouteCtx, today: string): Rec
     const spans = new Map<string, Record<string, ExportCell>>();
     for (const [k, xs] of groups) {
       const costs = PRICE_COLS.flatMap((c) => { const x = slotRows(xs, c, (y) => y)[0]; return x ? [[c.key, Number(x.cost)] as const] : []; });
-      if (costs.length) spans.set(k, { ncc: sup.get(p.supplierId!)!, "loại phòng": names.get(p.id)!, "từ ngày": xs[0].validFrom, "đến ngày": xs[0].validTo, ...Object.fromEntries(costs) });
+      if (costs.length) spans.set(k, { ncc: sup.get(p.supplierId!)!, "loại phòng": names.get(p.id)!, "tính theo": roomPer(p) || null, "từ ngày": xs[0].validFrom, "đến ngày": xs[0].validTo, ...Object.fromEntries(costs) });
     }
     const y = today.slice(0, 4);
-    const rows: Record<string, ExportCell>[] = spans.size ? [...spans.values()].sort((a, b) => String(a["từ ngày"]).localeCompare(String(b["từ ngày"]))) : [{ ncc: sup.get(p.supplierId!)!, "loại phòng": names.get(p.id)!, "từ ngày": `${y}-01-01`, "đến ngày": `${y}-12-31` }];
+    const rows: Record<string, ExportCell>[] = spans.size ? [...spans.values()].sort((a, b) => String(a["từ ngày"]).localeCompare(String(b["từ ngày"]))) : [{ ncc: sup.get(p.supplierId!)!, "loại phòng": names.get(p.id)!, "tính theo": roomPer(p) || null, "từ ngày": `${y}-01-01`, "đến ngày": `${y}-12-31` }];
     return rows.map((x): Record<string, ExportCell> => ({ ...x, "ghi chú": usdNote(p.id, String(x["từ ngày"]), String(x["đến ngày"])), _goc: originCell("ROOMS", x, p.code ?? "") }));
   }).sort((a, b) => vi(String(a.ncc), String(b.ncc)) || vi(String(a["loại phòng"]), String(b["loại phòng"])));
   const SERVICES = ex.products.filter((p) => p.active && SERVICE_CATS.includes(p.category)).map((p) => ({ p, now: listPrice(byProduct.get(p.id) ?? [], p.unit, today) })).map(({ p, now }) => ({
@@ -258,6 +267,7 @@ export function expandSimple(simple: SimpleBook, base: TemplateBook, ex: Existin
   }
   const newSvc = new Map<string, string>();
   const seenRoom = new Set<string>();
+  const roomPers = new Map<string, number>();
   const roomRows = rowsOf("ROOMS");
   const spanKey = (ncc: string, label: string, from: string, to: string) => `${key(ncc)}|${key(label)}|${from}|${to}`;
   const spansInFile = new Set(roomRows.map((r) => spanKey(r.ncc ?? "", r["loại phòng"] ?? "", (r["từ ngày"] ?? "").trim(), (r["đến ngày"] ?? "").trim())));
@@ -304,6 +314,19 @@ export function expandSimple(simple: SimpleBook, base: TemplateBook, ex: Existin
     else if (p && !p.active) warn("ROOMS", r, `“${label}” đang ngưng trong app, sửa giá không làm phòng dùng lại`);
     const usd = p ? ex.prices.find((x) => x.productId === p.id && !x.supplierId && x.currency === "USD" && x.validFrom <= to && x.validTo >= from && filled.some((c) => c.season === x.season)) : undefined;
     if (usd) { fail("ROOMS", r, `“${label}” đang có giá USD ${showNum(Number(usd.cost), "USD")} trong khung ngày này, sửa ở hồ sơ NCC`); continue; }
+    // Đơn vị giá của tàu: một loại cabin một đơn vị, dòng không sửa ô này thì bỏ qua
+    const perRaw = own && was.same("tính theo") ? "" : (r["tính theo"] ?? "").trim();
+    if (perRaw && !(p && key(perRaw) === key(roomPer(p)))) {
+      const code = room.code, target = products.find((x) => x.code === code), n = parseCabin(perRaw);
+      const cruise = (p?.category ?? target?.category) === "CRUISE", nightly = /^(phong|cabin)\s*\/?\s*dem$/.test(key(perRaw));
+      if (!cruise ? !nightly : !n || (p && !asksCabinUnit(p))) { fail("ROOMS", r, cruise && p && !asksCabinUnit(p) ? `“${label}” đang tính giá theo đêm, đổi cách tính ở trang dịch vụ` : `Tính theo “${perRaw}” không rõ (${cruise ? "Khách · Cabin 2 khách" : "khách sạn luôn là Phòng / đêm"})`); continue; }
+      if (cruise && n) {
+        if ((roomPers.get(code) ?? n) !== n) { fail("ROOMS", r, `“${label}” ghi hai cách tính giá khác nhau trong file`); continue; }
+        roomPers.set(code, n);
+        if (target) Object.assign(target, { unit: "PAX", per_pax: String(n) });
+        else if (p) products.push({ __row: r.__row, __tab: "ROOMS", code, service_code: p.serviceCode ?? code, category: p.category, name_vi: serviceBaseName(p.name, p.optionLabel), option_label: p.optionLabel ?? "", unit: p.unit, per_pax: String(n), supplier_code: s.code } as TemplateRow);
+      }
+    }
     const list = editRates(room.code);
     const at = (f: string, t: string) => list.filter((x) => plain(x) && x.valid_from === f && x.valid_to === t);
     let changed = false;

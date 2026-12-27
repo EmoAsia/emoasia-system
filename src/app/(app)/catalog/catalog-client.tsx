@@ -6,6 +6,7 @@ import Link from "next/link";
 import { CalendarPlus, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { lookupPrices, type PriceLookupRow } from "@/app/actions/price-lookup";
+import { cabinUnitLabel, cabinUnitOptions } from "@/lib/domain/cabin-price";
 import { autoTagProductCities, copyPrices, deletePrice, saveCity, savePrice, saveProduct } from "@/app/actions/catalog";
 import { ActionDialog } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
@@ -109,7 +110,7 @@ export function ProductDialog({ p, suppliers, cities = [] }: { p: Product; suppl
 }
 
 export function PriceDialog({
-  productId, price, defaultYear, supplier, contracts = [], allowUsd, trigger,
+  productId, price, defaultYear, supplier, contracts = [], allowUsd, trigger, cabin,
 }: {
   productId: string;
   price?: ProductPrice;
@@ -119,6 +120,8 @@ export function PriceDialog({
   contracts?: { id: string; code: string }[];
   /** Cho ghi USD (giá NCC / dịch vụ thuộc NCC) */
   allowUsd?: boolean;
+  /** Tàu trọn chuyến: đơn vị giá đang dùng (`cabinUnitNo`) */
+  cabin?: number;
   trigger?: React.ReactNode;
 }) {
   const [cur, setCur] = useState<"VND" | "USD">(price?.currency ?? "VND");
@@ -164,6 +167,14 @@ export function PriceDialog({
               {(allowUsd || price?.currency === "USD") && <option value="USD">USD</option>}
             </NativeSelect>
           </Field>
+          {cabin !== undefined && (
+            <Field label="Giá tính theo *" htmlFor="perPax" error={e.perPax} className="sm:col-span-2" info="Áp dụng cho mọi dòng giá của loại cabin này.">
+              <NativeSelect id="perPax" name="perPax" defaultValue={cabin || ""}>
+                {!cabin && <option value="">Chọn…</option>}
+                {cabinUnitOptions(cabin).map((n) => <option key={n} value={n}>{cabinUnitLabel(n)}</option>)}
+              </NativeSelect>
+            </Field>
+          )}
           <Field label="Loại khách" htmlFor="paxType">
             <NativeSelect id="paxType" name="paxType" defaultValue={price?.paxType ?? "ALL"}>
               {paxTypeOptions(price?.paxType).map((t) => <option key={t} value={t}>{PAX_TYPE_LABEL[t]}</option>)}

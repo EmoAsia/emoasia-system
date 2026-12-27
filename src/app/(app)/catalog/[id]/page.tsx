@@ -1,4 +1,4 @@
-import { cabinUnit } from "@/lib/domain/cabin-price";
+import { asksCabinUnit, cabinUnit, cabinUnitNo } from "@/lib/domain/cabin-price";
 import { catalogData } from "@/lib/data/repo";
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
@@ -96,6 +96,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
   // Giá xe tự sinh: không thêm / sửa / xoá ở đây (server cũng chặn). Hạng phòng: Ops Manager sửa được như ở lưới giá của NCC
   const auto = isAutoPriced(p), editPrices = !auto && canEditServiceOptions(user, p);
 
+  const cabin = asksCabinUnit(p) ? cabinUnitNo(p) : undefined;
   return (
     <>
       <PageHeader
@@ -180,7 +181,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             {editPrices && (
               <CardAction className="flex flex-wrap gap-2 max-sm:col-start-1 max-sm:row-start-2 max-sm:justify-self-start">
                 {years.length > 0 && manage && <CopyPricesButton scope={{ productId: p.id }} what={p.name} year={thisYear} />}
-                <PriceDialog productId={p.id} defaultYear={years.at(-1) ?? thisYear} allowUsd={!!supplier} />
+                <PriceDialog productId={p.id} defaultYear={years.at(-1) ?? thisYear} allowUsd={!!supplier} cabin={cabin} />
               </CardAction>
             )}
           </CardHeader>
@@ -206,11 +207,11 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                       <TableCell className="whitespace-nowrap">{fmtDate(x.validFrom)} – {fmtDate(x.validTo)} {now && <ToneBadge t="green" className="ml-1">Đang áp dụng</ToneBadge>}</TableCell>
                       <TableCell>{DAY_TYPE_LABEL[x.dayType]}</TableCell>
                       <TableCell>{x.minPax !== undefined || x.maxPax !== undefined ? `${x.minPax ?? 1}–${x.maxPax ?? "∞"}` : "Mọi"}</TableCell>
-                      <TableCell className="text-right font-medium tabular-nums">{priceText(x)}{x.paxType && x.paxType !== "ALL" && <div className="text-xs font-normal text-muted-foreground">{PAX_TYPE_LABEL[x.paxType]}</div>}</TableCell>
+                      <TableCell className="text-right font-medium tabular-nums">{priceText(x)}{cabin ? <span className="text-xs font-normal text-muted-foreground"> / {cabinUnit(p)}</span> : null}{x.paxType && x.paxType !== "ALL" && <div className="text-xs font-normal text-muted-foreground">{PAX_TYPE_LABEL[x.paxType]}</div>}</TableCell>
                       <TableCell className="max-w-48 truncate text-sm text-muted-foreground" title={x.note}>{x.note}</TableCell>
                       {editPrices && (
                         <TableCell className="pr-6 text-right">
-                          <PriceDialog productId={p.id} price={x} defaultYear={thisYear} allowUsd={!!supplier} />
+                          <PriceDialog productId={p.id} price={x} defaultYear={thisYear} allowUsd={!!supplier} cabin={cabin} />
                           <DeletePriceButton productId={p.id} id={x.id} />
                         </TableCell>
                       )}

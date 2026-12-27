@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { ActionState } from "@/components/action-dialog";
-import { chosenPerPax } from "@/lib/domain/cabin-price";
+import { asksCabinUnit, chosenPerPax } from "@/lib/domain/cabin-price";
 import { copyPlan } from "@/lib/domain/price-expiry";
 import { priceLog } from "@/lib/data/price-write";
 import { audit, dbWithCatalog, pricesByProduct } from "@/lib/data/repo";
@@ -209,7 +209,14 @@ export async function savePrice(productId: string, id: string | undefined, _: Ac
   if (low) return { fieldErrors: { cost: low } };
   // Giá chuẩn dùng để báo giá (VND); USD chỉ cho giá NCC — báo giá / điều tour quy đổi theo tỷ giá
   if (!sid && !product!.supplierId && p.data.currency === "USD") return { fieldErrors: { currency: "Giá chuẩn ghi VND; USD chỉ dùng cho giá NCC" } };
+  // Tàu trọn chuyến: đơn vị giá chọn ngay khi nhập giá, ghi vào loại cabin (mọi dòng giá dùng chung)
+  const perPax = asksCabinUnit(product!) && !sid && form.has("perPax") ? Number(form.get("perPax")) : undefined;
+  if (perPax !== undefined && !(Number.isInteger(perPax) && perPax >= 1 && perPax <= 10)) return { fieldErrors: { perPax: "Chọn giá / khách hay giá / cabin" } };
   const q = (await sql()).query;
+  if (perPax && perPax !== chosenPerPax(product!)) {
+    await updateRow(q, "product", productId, { perPax, updatedAt: new Date() });
+    await audit(user.id, "product", productId, "update", { name: product!.name, perPax, was: chosenPerPax(product!) ?? null });
+  }
   const row = { ...p.data, cost, supplierId: sid }, at = priceLog({ ...p.data, minPax: undefined, maxPax: undefined, supplierId: sid });
   if (id) {
     await updateRow(q, "product_price", id, row);

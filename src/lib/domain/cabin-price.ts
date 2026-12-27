@@ -112,6 +112,14 @@ export function withCabinPax(products: Product[], prices: ProductPrice[], today:
 export const cabinUnit = (p: Pick<Product, "category" | "unit" | "perPax">): string =>
   p.category !== "CRUISE" ? "" : p.unit === "ROOM_NIGHT" ? "cabin / đêm" : p.unit !== "PAX" ? "" : p.perPax && p.perPax > 1 ? `cabin ${p.perPax} khách` : "khách";
 
+/** Tàu giá trọn chuyến: phải chọn giá / khách hay giá / cabin (tàu theo đêm, khách sạn không cần) */
+export const asksCabinUnit = (p: Pick<Product, "category" | "unit">) => p.category === "CRUISE" && p.unit === "PAX";
+/** Đơn vị đang dùng để chọn sẵn: 1 = khách, 2… = cabin mấy khách, 0 = chưa rõ */
+export const cabinUnitNo = (p: Pick<Product, "perPax" | "perPaxUnclear">) => (p.perPaxUnclear ? 0 : Math.max(1, p.perPax ?? 1));
+export const cabinUnitLabel = (n: number) => (n > 1 ? `Cabin ${n} khách` : n === 1 ? "Khách" : "Chưa rõ");
+/** Các đơn vị cho chọn (kèm số đang dùng nếu lạ) */
+export const cabinUnitOptions = (now = 0) => [...new Set([1, 2, 3, 4, ...(now ? [now] : [])])];
+
 /** Đơn vị của hạng phòng / cabin tạo mới: khách sạn theo phòng/đêm; tàu theo các cabin đã có của tàu, tàu mới thì trọn chuyến */
 export const roomUnit = (category: string, like?: Product): { unit: Product["unit"]; perPax: number | null } =>
   category !== "CRUISE" ? { unit: "ROOM_NIGHT", perPax: null } : { unit: like?.unit ?? "PAX", perPax: (like && chosenPerPax(like)) ?? null };
