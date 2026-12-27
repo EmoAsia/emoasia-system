@@ -1,5 +1,6 @@
 import { normalizeNationality } from "./countries";
 import { tourDayCount } from "./tour";
+import { daysFromTag } from "../integrations/pancake";
 import { parsePaxRange } from "./pax-range";
 import { maskContacts } from "../mcp/mask";
 
@@ -20,6 +21,13 @@ export interface LeadFill {
   /** Tour mẫu khách đang hỏi (chỉ khi khớp rõ) + lý do để sales thấy */
   tourProductId?: string;
   tourReason?: string;
+  /** Nguồn request (trong danh sách nguồn của công ty) khi khách nói biết công ty từ đâu */
+  source?: string;
+  /** Ghi chú nội bộ: thông tin còn thiếu để báo giá (cho sales, không gửi khách) */
+  internalNote?: string;
+  /** SĐT / email lấy thẳng từ chat (không qua AI) khi chỉ có đúng một */
+  phone?: string;
+  email?: string;
 }
 
 /** Bản AI trả về (chưa kiểm) */
@@ -34,6 +42,8 @@ export interface RawLeadFill {
   /** Mã ngắn T1, T2… của tour mẫu */
   tour?: string | null;
   tourReason?: string | null;
+  source?: string | null;
+  internalNote?: string | null;
 }
 
 /** Tour mẫu gửi AI (chỉ tour nhiều ngày đang dùng — như ô Ref package) */
@@ -72,7 +82,7 @@ export function leadTranscript(messages: Msg[], maxChars = TRANSCRIPT_MAX_CHARS)
 }
 
 /** Chữ gửi AI: ngày hôm nay, bài viết / quảng cáo / tag khách bấm vào, tour mẫu (mã ngắn T1…), đoạn chat */
-export function leadAiInput(o: { today: string; transcript: string; postText?: string; adName?: string; tags?: string[]; tours?: LeadTour[] }): { text: string; refs: Map<string, string> } {
+export function leadAiInput(o: { today: string; transcript: string; postText?: string; adName?: string; tags?: string[]; tours?: LeadTour[]; sources?: string[] }): { text: string; refs: Map<string, string> } {
   const refs = new Map<string, string>();
   const usable = (o.tours ?? []).filter((t) => t.active && t.durationDays > 1);
   const tourLines = usable.map((t, i) => {
@@ -85,6 +95,7 @@ export function leadAiInput(o: { today: string; transcript: string; postText?: s
     o.adName?.trim() ? `Ad the customer clicked: ${o.adName.trim()}` : "",
     o.tags?.length ? `Pancake tags: ${o.tags.join(", ")}` : "",
     tourLines.length ? `<sample_tours>\n${tourLines.join("\n")}\n</sample_tours>` : "",
+    o.sources?.length ? `<request_sources>\n${o.sources.join("\n")}\n</request_sources>` : "",
     `<chat>\n${o.transcript}\n</chat>`,
   ].filter(Boolean).join("\n\n");
   return { text, refs };
@@ -94,7 +105,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const validDay = (s: string) => ISO.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
 
 /** Kiểm bản AI: bỏ ô sai dạng, ngày đến đã qua chuyển sang ô Khoảng thời gian, quốc tịch phải nhận ra được */
-export function normalizeLeadFill(raw: RawLeadFill, today: string, refs: Map<string, string> = new Map()): LeadFill {
+export function normalizeLeadFill(raw: RawLeadFill, today: string, refs: Map<string, string> = new Map(), sources: string[] = []): LeadFill {
   const s = (v: string | null | undefined, max: number) => {
     const t = v?.replace(/\s+\n/g, "\n").trim();
     return t ? t.slice(0, max) : undefined;
@@ -114,8 +125,13 @@ export function normalizeLeadFill(raw: RawLeadFill, today: string, refs: Map<str
   }
   if (dateText) out.travelDateText = dateText;
   if (raw.days != null && Number.isInteger(raw.days) && raw.days >= 1 && raw.days <= 90) out.days = raw.days;
-  const notes = s(raw.customerNotes, 1500);
+  const notes = s(raw.customerNotes, 3000);
   if (notes) out.customerNotes = notes;
+  const src = raw.source?.trim().toLowerCase();
+  const source = src ? sources.find((x) => x.toLowerCase() === src) : undefined;
+  if (source) out.source = source;
+  const internal = s(raw.internalNote, 800);
+  if (internal) out.internalNote = internal;
   const tour = raw.tour?.trim();
   if (tour && refs.has(tour)) {
     out.tourProductId = refs.get(tour);
@@ -138,10 +154,40 @@ export interface LeadFormNow {
   defaultNotes: string;
   /** Tour mẫu đang chọn ở Ref package (trống = chưa chọn); không có ô tour (tắt báo giá) thì để undefined */
   tourProductId?: string;
+  /** Tên lúc mở form (tên Facebook trên Pancake) — chưa sửa thì AI thay bằng tên khách tự xưng */
+  defaultName: string;
+  phone: string;
+  email: string;
+  source: string;
+  /** Nguồn điền sẵn lúc mở form; `fromAd` = khách đến từ quảng cáo → giữ nguồn quảng cáo */
+  defaultSource: string;
+  fromAd: boolean;
+  note: string;
 }
 
-export function mergeLeadFill(now: LeadFormNow, fill: LeadFill): { patch: Partial<Omit<LeadFormNow, "defaultNotes">>; filled: string[] } {
-  const patch: Partial<Omit<LeadFormNow, "defaultNotes">> = {};
+/**
+ * Số ngày theo Ref package khi khách không nói số ngày: tour mẫu đang chọn (AI vừa chọn hoặc đã có trong form),
+ * không có tour thì chữ Ref package / tag Pancake ("7D6N - NC" → 7). Khách nói số ngày thì luôn lấy theo khách.
+ */
+export function refDaysOf(tour: { durationDays: number } | undefined, refText: string | undefined): number | undefined {
+  if (tour) return tourDayCount(tour.durationDays);
+  return refText?.trim() ? daysFromTag(refText) : undefined;
+}
+
+/** SĐT / email tìm thấy trong chat (app tự tìm, không qua AI): chỉ điền khi có đúng một — nhiều thì để sales chọn ở gợi ý */
+export const onlyOne = (xs: string[]) => (xs.length === 1 ? xs[0] : undefined);
+
+export type LeadPatch = Partial<Pick<LeadFormNow, "customerName" | "nationality" | "pax" | "travelStart" | "travelDateText" | "days" | "customerNotes" | "tourProductId" | "phone" | "email" | "source" | "note">>;
+
+/** Bản AI ngắn bất thường so với tin gốc của khách (dưới 1/3, tin gốc dài) → giữ cả tin gốc bên dưới, không để mất chi tiết */
+export function notesWithRaw(brief: string | undefined, raw: string): string | undefined {
+  const r = raw.trim();
+  if (!brief || r.length < 300 || brief.length * 3 >= r.length) return brief;
+  return `${brief}\n\nTin của khách:\n${r}`;
+}
+
+export function mergeLeadFill(now: LeadFormNow, fill: LeadFill): { patch: LeadPatch; filled: string[] } {
+  const patch: LeadPatch = {};
   const filled: string[] = [];
   const put = <K extends keyof typeof patch>(k: K, v: string | undefined, label: string, ok: boolean) => {
     if (v && ok && v !== now[k]) {
@@ -149,13 +195,17 @@ export function mergeLeadFill(now: LeadFormNow, fill: LeadFill): { patch: Partia
       filled.push(label);
     }
   };
-  put("customerName", fill.customerName, "tên khách", !now.customerName.trim());
+  put("customerName", fill.customerName, "tên khách", !now.customerName.trim() || now.customerName.trim() === now.defaultName.trim());
+  put("phone", fill.phone, "SĐT", !now.phone.trim());
+  put("email", fill.email, "email", !now.email.trim());
   put("nationality", fill.nationality, "quốc tịch", !now.nationality.trim());
   put("pax", fill.pax, "số khách", !now.pax.trim());
   put("travelStart", fill.travelStart, "ngày đến", !now.travelStart.trim());
   put("travelDateText", fill.travelDateText, "khoảng thời gian", !now.travelDateText.trim());
   put("days", fill.days ? String(fill.days) : undefined, "số ngày", !now.days.trim());
-  put("customerNotes", fill.customerNotes, "notes của khách", !now.customerNotes.trim() || now.customerNotes.trim() === now.defaultNotes.trim());
+  put("customerNotes", notesWithRaw(fill.customerNotes, now.defaultNotes), "notes của khách", !now.customerNotes.trim() || now.customerNotes.trim() === now.defaultNotes.trim());
   if (now.tourProductId !== undefined) put("tourProductId", fill.tourProductId, "tour mẫu", !now.tourProductId);
+  put("source", fill.source, "nguồn", !now.fromAd && (!now.source || now.source === now.defaultSource));
+  put("note", fill.internalNote, "ghi chú nội bộ", !now.note.trim());
   return { patch, filled };
 }

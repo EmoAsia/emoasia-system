@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { leadAiInput, leadTranscript, mergeLeadFill, normalizeLeadFill, type RawLeadFill } from "../src/lib/domain/lead-fill";
+import { leadAiInput, leadTranscript, mergeLeadFill, normalizeLeadFill, notesWithRaw, onlyOne, refDaysOf, type RawLeadFill } from "../src/lib/domain/lead-fill";
 
 const none: RawLeadFill = { customerName: null, nationality: null, pax: null, travelStart: null, travelDateText: null, days: null, customerNotes: null };
-const empty = { customerName: "", nationality: "", pax: "", travelStart: "", travelDateText: "", days: "", customerNotes: "", defaultNotes: "" };
+const empty = { customerName: "", nationality: "", pax: "", travelStart: "", travelDateText: "", days: "", customerNotes: "", defaultNotes: "", defaultName: "", phone: "", email: "", source: "", defaultSource: "", fromAd: false, note: "" };
 
 describe("leadTranscript", () => {
   it("ghi người nói + giờ Việt Nam, che email / SĐT, giữ ngày", () => {
@@ -84,5 +84,64 @@ describe("tour mẫu", () => {
     expect(mergeLeadFill({ ...empty, tourProductId: "" }, { tourProductId: "uuid-hl" }).patch).toEqual({ tourProductId: "uuid-hl" });
     expect(mergeLeadFill({ ...empty, tourProductId: "other" }, { tourProductId: "uuid-hl" }).patch).toEqual({});
     expect(mergeLeadFill(empty, { tourProductId: "uuid-hl" }).patch).toEqual({});
+  });
+});
+
+describe("notesWithRaw", () => {
+  const raw = "We are 2 adults and a 7 year old. ".repeat(20).trim();
+  it("bản AI đủ dài → dùng bản AI", () => {
+    expect(notesWithRaw("- a".repeat(100), raw)).toBe("- a".repeat(100));
+  });
+  it("bản AI ngắn bất thường so với tin gốc dài → giữ tin gốc bên dưới", () => {
+    expect(notesWithRaw("- Ha Long", raw)).toBe(`- Ha Long\n\nTin của khách:\n${raw}`);
+  });
+  it("tin gốc ngắn → dùng bản AI dù ngắn", () => {
+    expect(notesWithRaw("- 2 pax", "How much for 2 people in May?")).toBe("- 2 pax");
+  });
+  it("qua mergeLeadFill: notes chưa sửa + bản AI ngắn → kèm tin gốc", () => {
+    const now = { ...empty, customerNotes: raw, defaultNotes: raw };
+    expect(mergeLeadFill(now, { customerNotes: "- Ha Long" }).patch.customerNotes).toContain("Tin của khách:");
+  });
+});
+
+describe("thêm ô: tên, SĐT, email, nguồn, ghi chú nội bộ", () => {
+  it("tên Facebook chưa sửa → thay bằng tên khách tự xưng; đã sửa thì giữ", () => {
+    expect(mergeLeadFill({ ...empty, customerName: "Jen FB", defaultName: "Jen FB" }, { customerName: "Jennifer Smith" }).patch).toEqual({ customerName: "Jennifer Smith" });
+    expect(mergeLeadFill({ ...empty, customerName: "Ms. Jennifer", defaultName: "Jen FB" }, { customerName: "Jennifer Smith" }).patch).toEqual({});
+  });
+  it("SĐT / email từ chat: chỉ khi có đúng một và ô đang trống", () => {
+    expect(onlyOne(["+61412345678"])).toBe("+61412345678");
+    expect(onlyOne(["+61412345678", "0912345678"])).toBeUndefined();
+    expect(mergeLeadFill(empty, { phone: "+61412345678", email: "a@b.com" }).patch).toEqual({ phone: "+61412345678", email: "a@b.com" });
+    expect(mergeLeadFill({ ...empty, phone: "0900" }, { phone: "+61412345678" }).patch).toEqual({});
+  });
+  it("nguồn: chỉ trong danh sách; khách từ quảng cáo giữ nguồn quảng cáo; đã đổi tay thì giữ", () => {
+    const sources = ["Fanpage", "Giới thiệu", "TripAdvisor"];
+    expect(normalizeLeadFill({ ...none, source: "giới thiệu" }, "2026-12-20", new Map(), sources)).toEqual({ source: "Giới thiệu" });
+    expect(normalizeLeadFill({ ...none, source: "Google" }, "2026-12-20", new Map(), sources)).toEqual({});
+    const base = { ...empty, source: "Fanpage", defaultSource: "Fanpage" };
+    expect(mergeLeadFill(base, { source: "Giới thiệu" }).patch).toEqual({ source: "Giới thiệu" });
+    expect(mergeLeadFill({ ...base, fromAd: true }, { source: "Giới thiệu" }).patch).toEqual({});
+    expect(mergeLeadFill({ ...base, source: "TripAdvisor" }, { source: "Giới thiệu" }).patch).toEqual({});
+  });
+  it("ghi chú nội bộ: chỉ khi ô trống", () => {
+    expect(mergeLeadFill(empty, { internalNote: "Cần hỏi: ngày đi" }).patch).toEqual({ note: "Cần hỏi: ngày đi" });
+    expect(mergeLeadFill({ ...empty, note: "x" }, { internalNote: "Cần hỏi: ngày đi" }).patch).toEqual({});
+  });
+  it("danh sách nguồn gửi kèm AI", () => {
+    expect(leadAiInput({ today: "2026-12-27", transcript: "x", sources: ["Fanpage", "Giới thiệu"] }).text).toContain("<request_sources>\nFanpage\nGiới thiệu\n</request_sources>");
+  });
+});
+
+describe("refDaysOf", () => {
+  it("tour đang chọn → số ngày của tour (cả khi chữ Ref package khác)", () => {
+    expect(refDaysOf({ durationDays: 5 }, "7D6N")).toBe(5);
+    expect(refDaysOf({ durationDays: 3.5 }, undefined)).toBe(4);
+  });
+  it("không có tour → chữ Ref package / tag Pancake", () => {
+    expect(refDaysOf(undefined, "7D6N - NC")).toBe(7);
+    expect(refDaysOf(undefined, "5d4n")).toBe(5);
+    expect(refDaysOf(undefined, "honeymoon")).toBeUndefined();
+    expect(refDaysOf(undefined, "")).toBeUndefined();
   });
 });
