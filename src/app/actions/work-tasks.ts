@@ -43,7 +43,8 @@ export async function saveTask(id: string | null, _: ActionState, form: FormData
   await requireUser();
   const sent = Object.fromEntries(FIELDS.filter((k) => form.has(k)).map((k) => [k, text(form.get(k))])) as Partial<Record<Field, string>>;
   if (!id) {
-    const v = taskSchemas.create.safeParse(Object.fromEntries(Object.entries(sent).filter(([k, x]) => x || k === "title").map(([k, x]) => [k, k === "assigneeIds" ? ids(x) : x])));
+    // Form có ô người phụ trách mà để Chưa giao = chủ ý; không có ô (Sales) thì app tự giao theo booking
+    const v = taskSchemas.create.safeParse(Object.fromEntries(Object.entries(sent).filter(([k, x]) => x || k === "title" || k === "assigneeIds").map(([k, x]) => [k, k === "assigneeIds" ? ids(x) : x])));
     if (!v.success) return errorsOf(v.error.issues);
     return run((q, c) => createWorkTasks(q, c, [v.data]));
   }

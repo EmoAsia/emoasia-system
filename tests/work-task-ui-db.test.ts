@@ -106,6 +106,12 @@ describe("booking và menu", () => {
     expect(await actAs(U.saleB.id, () => findTaskBookings("khach ui"))).toEqual([]);
     expect(await actAs(U.acc.id, () => findTaskBookings("khach ui"))).toEqual([]);
     await actAs(U.admin.id, () => saveTask(null, {}, fd({ title: "UI bk", team: "SALES", assigneeIds: U.saleB.id, booking: b })));
+    // Ô để "Chưa giao" thì giữ trống; form Sales không có ô thì việc điều hành về người phụ trách booking
+    await q("UPDATE app.booking SET ops_owner_id = $2 WHERE id = $1", [b, U.ops.id]);
+    await actAs(U.admin.id, () => saveTask(null, {}, fd({ title: "UI trống", team: "OPS", assigneeIds: "", booking: b })));
+    await actAs(U.saleA.id, () => saveTask(null, {}, fd({ title: "UI nhờ ops", team: "OPS", booking: b })));
+    expect([(await byTitle("UI trống")).who, (await byTitle("UI nhờ ops")).who]).toEqual([[], [U.ops.id]]);
+    await q("DELETE FROM app.work_task WHERE title IN ('UI trống', 'UI nhờ ops')");
     const d = await db(), [t] = (await board(U.saleB, b)).open;
     expect(t.title).toBe("UI bk");
     expect(taskItem({ user: U.saleB, d }, t).trip).toBeUndefined();
