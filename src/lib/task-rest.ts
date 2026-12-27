@@ -11,8 +11,8 @@ import type { Tx } from "./mcp/write-tools";
 
 /** Khung chung của REST /api/v1/tasks (docs/TASKS.md): xác thực như MCP, lỗi trả `{ error: { code, message } }` */
 const CODE: Record<number, string> = { 400: "bad_request", 401: "unauthorized", 403: "forbidden", 404: "not_found", 409: "conflict", 500: "server_error" };
-const fail = (status: number, message: string) =>
-  Response.json({ error: { code: CODE[status], message } }, { status, headers: { "Cache-Control": "no-store", ...(status === 401 ? { "WWW-Authenticate": 'Bearer realm="emoasia"' } : {}) } });
+const fail = (status: number, message: string, details?: unknown) =>
+  Response.json({ error: { code: CODE[status], message, ...(details ? { details } : {}) } }, { status, headers: { "Cache-Control": "no-store", ...(status === 401 ? { "WWW-Authenticate": 'Bearer realm="emoasia"' } : {}) } });
 
 export const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -35,7 +35,7 @@ export async function taskRoute(req: Request, write: boolean, fn: (c: TaskApiCtx
     if (write) revalidatePath("/", "layout");
     return res;
   } catch (e) {
-    if (e instanceof TaskError) return fail(e.status, e.message);
+    if (e instanceof TaskError) return fail(e.status, e.message, e.details);
     if (e instanceof ZodError) return fail(400, e.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`).join("; "));
     console.error("[api/v1/tasks]", e);
     return fail(500, "Lỗi hệ thống, thử lại sau");

@@ -105,6 +105,40 @@ it("cùng hạn: giữ thứ tự bên gọi gửi, kể cả khi externalRef x�
   expect((await list("admin", `?query=${k}`)).body.tasks.map((t: { title: string }) => t.title)).toEqual(names);
 });
 
+it("nhiều việc sai: báo đủ trong một lần, không ghi việc nào; một việc giữ nguyên mã lỗi", async () => {
+  const before = (await list("admin")).body.total;
+  const r = await post("admin", { tasks: [{ team: "OPS", title: "đúng" }, { team: "OPS", title: "a", booking: "EA99-9999" }, { team: "OPS", title: "b", assigneeIds: [U.acc.id] }, { team: "OPS", title: "c", dueTime: "09:00" }] });
+  expect(r.status).toBe(400);
+  expect(r.body.error.details.map((x: { index: number }) => x.index)).toEqual([1, 2, 3]);
+  expect(r.body.error.message).toMatch(/^3\/4 việc sai[\s\S]*Việc thứ 2: .*EA99-9999[\s\S]*Việc thứ 3[\s\S]*Việc thứ 4/);
+  // Mã đã dùng ở việc không được xem: cũng gom đủ, việc hợp lệ gửi kèm không lọt vào DB
+  const k = `gom-${Date.now()}`;
+  await post("admin", { tasks: [1, 2].map((i) => ({ team: "OPS", title: "x", externalRef: `${k}-${i}` })) });
+  const c = await post("saleA", { tasks: [{ team: "SALES", title: `${k} mới` }, ...[2, 1].map((i) => ({ team: "SALES", title: "x", externalRef: `${k}-${i}` }))] });
+  expect(c.body.error.details.map((x: { index: number }) => x.index)).toEqual([1, 2]);
+  expect((await list("admin")).body.total).toBe(before + 2);
+  expect((await post("admin", { team: "OPS", title: "x", booking: "EA99-9999" })).body.error.details).toBeUndefined();
+});
+
+describe("tự giao theo booking", () => {
+  const who = async (w: Who, o: Record<string, unknown>) => ((await mk(w, { booking: noA, ...o })).assignees as { id: string }[]).map((x) => x.id);
+  it("việc Sales về sales chính, việc Điều hành về người phụ trách; ghi rõ người hoặc [] thì theo đúng", async () => {
+    await q("UPDATE app.booking SET ops_owner_id = $2 WHERE id = $1", [bkA, U.ops.id]);
+    const n = (await notes("ops")).length;
+    expect([await who("admin", { team: "SALES" }), await who("admin", { team: "OPS" }), await who("saleA", { team: "OPS" })]).toEqual([[U.saleA.id], [U.ops.id], [U.ops.id]]);
+    expect((await notes("ops")).length).toBe(n + 2);
+    expect([await who("admin", { team: "SALES", assigneeIds: [] }), await who("admin", { team: "SALES", assigneeIds: [U.saleB.id] })]).toEqual([[], [U.saleB.id]]);
+    expect((await mk("admin", { team: "SALES" })).assignees).toEqual([]); // không có booking
+  });
+  it("người phụ trách booking đã khoá: để trống, không báo lỗi", async () => {
+    await q("UPDATE app.app_user SET active = false WHERE id = $1", [U.saleA.id]);
+    expect(await who("admin", { team: "SALES" })).toEqual([]);
+    await q("UPDATE app.app_user SET active = true WHERE id = $1", [U.saleA.id]);
+    await q("UPDATE app.booking SET ops_owner_id = NULL WHERE id = $1", [bkA]);
+    expect(await who("admin", { team: "OPS" })).toEqual([]);
+  });
+});
+
 describe("externalRef", () => {
   it("gửi lại cùng mã: trả việc cũ, giữ trạng thái và chữ người dùng đã sửa", async () => {
     const externalRef = `ref-${Date.now()}`;
