@@ -39,7 +39,7 @@ import { inTourReport, monthlyReport, tourMonth, tourProfit } from "@/lib/domain
 import { fundBalances, inAccountCurrency, isLive, TXN_SIGN } from "@/lib/domain/finance/txn";
 import { feeLine, goodsTotal, priceGap, type FeePart, type InvoiceAdjustment } from "@/lib/domain/invoice";
 import { kpiRevenue } from "@/lib/domain/commission";
-import { figurePeriod, tourFigures } from "@/lib/domain/tour-figures";
+import { tourFigures } from "@/lib/domain/tour-figures";
 import { vndPerUnit } from "@/lib/domain/receivable";
 import { isOutstanding, supplierLines, supplierOverpaid } from "@/lib/domain/supplier-ledger";
 import type { User } from "@/lib/domain/types";
@@ -114,7 +114,7 @@ async function screens(id: string) {
     near(report.revenue, tour.revenue, "Báo cáo tháng ↔ Lãi tour: doanh thu");
     near(report.net, tour.profit + f.unbooked, "Báo cáo tháng: lãi ròng = lãi tour + phần chưa vào lãi tour");
     if (isSale(b) && !v.commission.noCost) {
-      const ov = tourFigures([v], { range: figurePeriod("m", month).range, by: "endDate" }, D);
+      const ov = tourFigures([v], { months: { endDate: [month] } }, D);
       near(ov.revenue, f.price, "Tổng quan: doanh thu là giá bán");
       near(ov.gross, tour.profit, "Tổng quan ↔ Lãi tour: lãi");
     }

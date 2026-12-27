@@ -17,11 +17,10 @@ import { followUpBySales, type FollowUpSalesRow } from "@/lib/domain/follow-up";
 import { LOST_LABEL, lostByReason } from "@/lib/domain/lost";
 import { marginToCheck } from "@/lib/domain/booking-list";
 import { fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
-import { monthFigures, monthRows, requestFunnel, salesRowUsers, sourceRows, winRate, type MonthRow, type SourceRow } from "@/lib/domain/overview";
+import { monthFigures, requestFunnel, salesRowUsers, sourceRows, winRate, type SourceRow } from "@/lib/domain/overview";
 import { inPeriod, parseMonth, prevPeriod, shiftMonth } from "@/lib/domain/period";
 import { isOpenRequest, markCancelled } from "@/lib/domain/request-list";
 import type { User } from "@/lib/domain/types";
-import { financeEnabled } from "@/lib/features";
 import { money, moneyShort, pct } from "@/lib/format";
 import { listHref, monthHref } from "@/lib/list-view";
 import { can, canSeeBooking, canSeeRequest, canViewOverview, canViewRequests } from "@/lib/rbac";
@@ -181,56 +180,6 @@ function SourceCard({ rows, month, money: seeMoney }: { rows: SourceRow[]; month
   );
 }
 
-/** 5 tháng trước tới 6 tháng sau theo tháng về: doanh thu đã có trong tay cho các tháng tới */
-function MonthsCard({ rows, current, month, link }: { rows: MonthRow[]; current: string; month: string; link: boolean }) {
-  const max = Math.max(1, ...rows.map((r) => r.revenue));
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          Doanh thu theo tháng về
-          <InfoTip>Tổng giá bán mọi booking có ngày về trong tháng, gồm tour chưa đi; không tính booking huỷ, giữ chỗ. Lãi chỉ của booking đã có chi phí.</InfoTip>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="relative overflow-x-auto px-0">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="px-6">Tháng</TableHead>
-              <TableHead className="text-right">Tour</TableHead>
-              <TableHead className="hidden text-right sm:table-cell">Khách</TableHead>
-              <TableHead className="hidden w-[24%] md:table-cell"><span className="sr-only">Biểu đồ doanh thu</span></TableHead>
-              <TableHead className="text-right">Doanh thu</TableHead>
-              <TableHead className="text-right">Chưa có chi phí</TableHead>
-              <TableHead className="text-right">Lãi</TableHead>
-              <TableHead className="pr-6 text-right">Còn phải thu</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((r) => (
-              <TableRow key={r.month} className={cn(r.month === month && "bg-muted/40")}>
-                <TableCell className="px-6 whitespace-nowrap">
-                  {link ? <Link href={`/finance/tours?m=${r.month}`} className="hover:underline">{fmtMonth(r.month)}</Link> : fmtMonth(r.month)}
-                  {r.month === current && <span className="text-xs text-muted-foreground"> · nay</span>}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">{r.tours || "—"}</TableCell>
-                <TableCell className="hidden text-right tabular-nums sm:table-cell">{r.pax || "—"}</TableCell>
-                <TableCell className="hidden md:table-cell" aria-hidden>
-                  <div className={cn("h-2 rounded", r.month > current ? "bg-primary/40" : "bg-primary/80")} style={{ width: `${(r.revenue / max) * 100}%` }} />
-                </TableCell>
-                <TableCell className="text-right font-medium tabular-nums">{r.revenue ? moneyShort(r.revenue) : "—"}</TableCell>
-                <TableCell className="text-right text-muted-foreground tabular-nums">{r.noCost.n ? `${r.noCost.n} · ${moneyShort(r.noCost.revenue)}` : "—"}</TableCell>
-                <TableCell className={cn("text-right tabular-nums", (r.profit ?? 0) < 0 && "text-rose-700")}>{r.profit === null ? "—" : moneyShort(r.profit)}</TableCell>
-                <TableCell className={cn("pr-6 text-right tabular-nums", r.receivable > 0 && "text-amber-700")}>{r.receivable ? moneyShort(r.receivable) : "—"}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </CardContent>
-    </Card>
-  );
-}
-
 /** Booking có margin bất thường */
 function MarginCard({ views, names, today }: { views: Views; names: Map<string, string>; today: string }) {
   const flagged = views.filter((v) => marginToCheck(v.booking, v.finance.marginFlag, today)).sort((a, b) => a.booking.startDate.localeCompare(b.booking.startDate));
@@ -271,7 +220,6 @@ function MarginCard({ views, names, today }: { views: Views; names: Map<string, 
 
 async function CompanyDashboard({ user, month, today, sp }: { user: User; month: string; today: string; sp: FigureParams }) {
   const d = await db();
-  const finOn = financeEnabled(d.settings);
   const prev = prevPeriod(month, today);
   const views = (await allBookingViews(today)).filter((v) => canSeeBooking(user, v.booking));
   const active = views.filter((v) => isSale(v.booking));
@@ -324,8 +272,6 @@ async function CompanyDashboard({ user, month, today, sp }: { user: User; month:
           href={listHref("/bookings", { quick: "receivable" })}
         />
       </div>
-
-      <MonthsCard rows={monthRows(views, today)} current={today.slice(0, 7)} month={month} link={finOn} />
 
       {seeReq && <FunnelCard reqs={reqs} quoted={quoted} month={month} today={today} />}
       {seeReq && <SourceCard rows={sourceRows(reqs, month, quoted, new Map(active.map((v) => [v.booking.id, v.finance.price])))} month={month} money />}

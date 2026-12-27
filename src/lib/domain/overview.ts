@@ -1,17 +1,14 @@
 import { isSale } from "./booking-state";
-import type { BookingCommission } from "./commission";
 import type { BookingFinance } from "./finance";
 import { isJunk } from "./lost";
-import { shiftMonth } from "./period";
 import { isWon } from "./request-list";
-import type { Booking, ISODate, RequestStatus } from "./types";
+import type { Booking, RequestStatus } from "./types";
 
 /** Số liệu tháng cho trang Tổng quan — hàm thuần */
 
 interface ViewLike {
   booking: Booking;
   finance: BookingFinance;
-  commission: Pick<BookingCommission, "noCost">;
 }
 interface RequestLike {
   id: string;
@@ -26,7 +23,7 @@ interface RequestLike {
 }
 
 /** Booking chốt trong tháng (theo ngày chốt) và tổng giá bán */
-export function monthFigures(views: Pick<ViewLike, "booking" | "finance">[], month: string): { closedCount: number; revenueClosed: number } {
+export function monthFigures(views: ViewLike[], month: string): { closedCount: number; revenueClosed: number } {
   const closed = views.filter((v) => isSale(v.booking) && v.booking.closedAt.startsWith(month));
   return { closedCount: closed.length, revenueClosed: closed.reduce((t, v) => t + v.finance.price, 0) };
 }
@@ -97,41 +94,6 @@ export function sourceRows(requests: RequestLike[], month: string, quotedIds: Re
     by.set(source, row);
   }
   return [...by.values()].map((r) => ({ ...r, winRate: winRate(r.won, r.received - r.junk) })).sort((a, b) => b.received - a.received || b.won - a.won);
-}
-
-export interface MonthRow {
-  month: string;
-  tours: number;
-  pax: number;
-  revenue: number;
-  /** Trong đó chưa có chi phí nên chưa tính lãi */
-  noCost: { n: number; revenue: number };
-  /** Lãi của các booking đã có chi phí; null khi chưa có booking nào */
-  profit: number | null;
-  receivable: number;
-}
-
-/**
- * Doanh thu tour theo tháng về, từ 5 tháng trước tới 6 tháng tới: tổng giá bán mọi booking đã chốt, gồm tour chưa đi và chưa gửi điều hành.
- * Cùng cách tính với `tourFigures` (không tính huỷ, giữ chỗ); lãi có phí huỷ, chênh tỷ giá xem ở Lãi tour.
- */
-export function monthRows(views: ViewLike[], today: ISODate, back = 5, ahead = 6): MonthRow[] {
-  const rows = new Map<string, MonthRow>();
-  for (let i = -back; i <= ahead; i++) {
-    const month = shiftMonth(today.slice(0, 7), i);
-    rows.set(month, { month, tours: 0, pax: 0, revenue: 0, noCost: { n: 0, revenue: 0 }, profit: null, receivable: 0 });
-  }
-  for (const { booking: b, finance: f, commission: c } of views) {
-    const r = isSale(b) ? rows.get(b.endDate.slice(0, 7)) : undefined;
-    if (!r) continue;
-    r.tours++;
-    r.pax += b.adults + b.children;
-    r.revenue += f.price;
-    r.receivable += f.receivable;
-    if (c.noCost) { r.noCost.n++; r.noCost.revenue += f.price; }
-    else r.profit = (r.profit ?? 0) + f.profit;
-  }
-  return [...rows.values()];
 }
 
 /** % chốt; null khi mẫu số = 0 */
