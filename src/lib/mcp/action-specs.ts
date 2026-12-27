@@ -88,7 +88,7 @@ const BOOKING_FIELDS = [
   req("adults", "người lớn"), f("children", "trẻ em"), f("infants", "em bé (bỏ trống = giữ)", { auto: true }), f("currency", "USD | VND (bỏ trống = giữ)", { auto: true }), f("fxRate", "VND / 1 USD"), f("landTourVN"), f("landTourIntl"), f("airfare"), f("salesId", "sales chính — chỉ người chia sales đổi được"), f("supportSalesId"), f("note"),
 ];
 const TRAVELLER_FIELDS = [
-  req("name"), f("sex"), f("dob", DATE), f("passportNo"), f("nationality"), f("passportExpiry", DATE), f("note"), f("room"),
+  req("name"), f("sex"), f("dob", DATE), f("passportNo"), f("nationality"), f("passportIssued", "ngày cấp hộ chiếu, YYYY-MM-DD"), f("passportExpiry", DATE), f("note"), f("room"),
   f("visaStatus", undefined, { values: VISA_STATUSES }),
 ];
 const FLIGHT_FIELDS = [

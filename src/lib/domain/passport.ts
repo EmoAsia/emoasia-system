@@ -16,19 +16,22 @@ export interface RawPassport {
   sex: "M" | "F" | "X" | null;
   dob: string | null;
   passportNo: string | null;
+  /** Ngày cấp: không có trong MRZ */
+  passportIssued: string | null;
   passportExpiry: string | null;
   nationality: string | null;
   mrzLine1: string | null;
   mrzLine2: string | null;
 }
 
-export type PassportField = "name" | "sex" | "dob" | "passportNo" | "passportExpiry" | "nationality";
+export type PassportField = "name" | "sex" | "dob" | "passportNo" | "passportIssued" | "passportExpiry" | "nationality";
 
 export interface ScannedPassport {
   name: string;
   sex?: "M" | "F";
   dob?: string;
   passportNo?: string;
+  passportIssued?: string;
   passportExpiry?: string;
   nationality?: string;
   /** Ô cần người xem lại → lý do */
@@ -130,13 +133,18 @@ export function reviewPassport(raw: RawPassport, today: string): ScannedPassport
   const dob = checked("dob", isoOf(raw.dob));
   const passportExpiry = checked("passportExpiry", isoOf(raw.passportExpiry));
   if (dob && dob > today) issues.dob = "Ngày sinh ở tương lai";
+  // Ngày cấp không có trong MRZ: chỉ bắt được khi vô lý so với các ngày khác
+  const passportIssued = isoOf(raw.passportIssued);
+  if (!passportIssued) issues.passportIssued = "Không đọc được";
+  else if (passportIssued > today) issues.passportIssued = "Ngày cấp ở tương lai";
+  else if ((dob && passportIssued < dob) || (passportExpiry && passportIssued >= passportExpiry)) issues.passportIssued = "Không khớp ngày sinh / ngày hết hạn";
   const seen = raw.sex === "M" || raw.sex === "F" ? raw.sex : undefined;
   const sex = seen ?? m?.sex;
   if (!sex) issues.sex = "Không đọc được";
   else if (m?.sex && m.sex !== sex) issues.sex = "Khác mã MRZ";
   const nationality = normalizeNationality(raw.nationality);
   if (!nationality) issues.nationality = raw.nationality ? `Chưa nhận ra "${raw.nationality}"` : "Không đọc được";
-  return { name, sex, dob, passportNo, passportExpiry, nationality, issues };
+  return { name, sex, dob, passportNo, passportIssued, passportExpiry, nationality, issues };
 }
 
 type Known = { id: string; name: string; dob?: string; passportNo?: string };

@@ -40,6 +40,7 @@ export function TravellerDialog({ bookingId, t }: { bookingId: string; t?: Trave
           </Field>
           <Field label="Ngày sinh" htmlFor="dob" info="Trẻ em: cần cho giá phòng / vé"><Input id="dob" name="dob" type="date" defaultValue={t?.dob} /></Field>
           <Field label="Số hộ chiếu" htmlFor="passportNo"><Input id="passportNo" name="passportNo" defaultValue={t?.passportNo} /></Field>
+          <Field label="Ngày cấp hộ chiếu" htmlFor="passportIssued"><Input id="passportIssued" name="passportIssued" type="date" defaultValue={t?.passportIssued} /></Field>
           <Field label="Hết hạn hộ chiếu" htmlFor="passportExpiry" info="Phải còn ≥ 6 tháng tính từ ngày đến"><Input id="passportExpiry" name="passportExpiry" type="date" defaultValue={t?.passportExpiry} /></Field>
           <Field label="Quốc tịch" htmlFor="nationality" error={e.nationality}><NationalitySelect id="nationality" defaultValue={t?.nationality} /></Field>
           <Field label="Ghi chú" htmlFor="note"><Input id="note" name="note" defaultValue={t?.note} placeholder="Tour leader, sinh nhật, dị ứng…" /></Field>
@@ -168,7 +169,7 @@ export function PasteTravellersDialog({ bookingId, existing }: { bookingId: stri
       <DialogTrigger asChild><Button variant="outline" size="sm"><ClipboardPaste /> Dán danh sách</Button></DialogTrigger>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-4xl">
         <DialogHeader><DialogTitle className="flex items-center">Dán danh sách khách<InfoTip>Chọn các ô trên Google Sheets / Excel rồi dán vào đây, có hoặc không có dòng tiêu đề đều được. App tự nhận họ tên, giới tính, ngày sinh, hộ chiếu, quốc tịch, phòng.</InfoTip></DialogTitle></DialogHeader>
-        <Textarea aria-label="Danh sách khách" rows={5} value={text} onChange={(e) => setText(e.target.value)} placeholder={"Họ tên\tGiới tính\tNgày sinh\tHộ chiếu\tHết hạn\tQuốc tịch"} className="max-h-48 font-mono text-xs whitespace-pre" />
+        <Textarea aria-label="Danh sách khách" rows={5} value={text} onChange={(e) => setText(e.target.value)} placeholder={"Họ tên\tGiới tính\tNgày sinh\tHộ chiếu\tNgày cấp\tHết hạn\tQuốc tịch"} className="max-h-48 font-mono text-xs whitespace-pre" />
         {unclear && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-amber-700">Ngày đọc được theo hai kiểu</span>
@@ -178,12 +179,12 @@ export function PasteTravellersDialog({ bookingId, existing }: { bookingId: stri
         {rows.length > 0 && (
           <div className="overflow-x-auto rounded-md border">
             <table className="w-full text-xs whitespace-nowrap">
-              <thead className="bg-muted/60 text-left text-muted-foreground"><tr>{["#", "Họ tên", "GT", "Ngày sinh", "Hộ chiếu", "Hết hạn", "Quốc tịch", "Phòng", "Ghi chú"].map((h) => <th key={h} className="px-2 py-1.5 font-medium">{h}</th>)}</tr></thead>
+              <thead className="bg-muted/60 text-left text-muted-foreground"><tr>{["#", "Họ tên", "GT", "Ngày sinh", "Hộ chiếu", "Ngày cấp", "Hết hạn", "Quốc tịch", "Phòng", "Ghi chú"].map((h) => <th key={h} className="px-2 py-1.5 font-medium">{h}</th>)}</tr></thead>
               <tbody>
                 {rows.map((r, i) => (
                   <tr key={i} className={dup[i] ? "border-t text-muted-foreground line-through" : "border-t"}>
                     <td className="px-2 py-1">{i + 1}</td><td className="px-2 py-1 font-medium">{r.name}</td><td className="px-2 py-1">{r.sex === "F" ? "Nữ" : r.sex === "M" ? "Nam" : ""}</td>
-                    <td className="px-2 py-1">{fmtDate(r.dob)}</td><td className="px-2 py-1 font-mono">{r.passportNo}</td><td className="px-2 py-1">{fmtDate(r.passportExpiry)}</td>
+                    <td className="px-2 py-1">{fmtDate(r.dob)}</td><td className="px-2 py-1 font-mono">{r.passportNo}</td><td className="px-2 py-1">{fmtDate(r.passportIssued)}</td><td className="px-2 py-1">{fmtDate(r.passportExpiry)}</td>
                     <td className="px-2 py-1">{r.nationality}</td><td className="px-2 py-1">{r.room}</td><td className="max-w-48 truncate px-2 py-1" title={r.note}>{r.note}</td>
                   </tr>
                 ))}

@@ -68,7 +68,7 @@ export function PassportScanDialog({ bookingId, existing, pax, startDate }: { bo
         {rows.length > 0 && <DialogFooter className="sticky -bottom-4 -mx-4 -mb-4 items-center border-t bg-background px-4 py-3">
           <span className={cn("text-sm sm:mr-auto", total !== pax && "text-amber-700 dark:text-amber-300")}>Danh sách sau khi lưu: {total}/{pax} khách</span>
           <Button disabled={saving || busy > 0 || !chosen.length || blocked} onClick={() => save(async () => {
-            const res = await savePassports(bookingId, chosen.map(({ name, sex, dob, passportNo, passportExpiry, nationality, travellerId, item }) => ({ name, sex, dob, passportNo, passportExpiry, nationality, travellerId: travellerId || undefined, file: items.find((x) => x.key === item)?.fileKey })), doneFiles());
+            const res = await savePassports(bookingId, chosen.map(({ name, sex, dob, passportNo, passportIssued, passportExpiry, nationality, travellerId, item }) => ({ name, sex, dob, passportNo, passportIssued, passportExpiry, nationality, travellerId: travellerId || undefined, file: items.find((x) => x.key === item)?.fileKey })), doneFiles());
             if (res.error) return void toast.error(res.error);
             toast.success([res.added && `Đã thêm ${res.added} khách`, res.updated && `Đã cập nhật ${res.updated} khách`].filter(Boolean).join(", ") || "Không có gì thay đổi");
             if (res.skipped?.length) toast.warning(`Bỏ qua ${res.skipped.join(", ")}: số hộ chiếu đã có trong đoàn, hoặc khách vừa bị xoá`);
@@ -95,7 +95,7 @@ function PassportCard({ r, it, existing, startDate, edit, scan, clash }: { r: Ro
   const text = (k: "name" | "passportNo", upper = true) => (
     <Input id={`${r.key}-${k}`} value={r[k] ?? ""} className={cn("h-8", upper && "uppercase", k === "passportNo" && "font-mono", warn(k))} onChange={(e) => edit({ [k]: e.target.value.toUpperCase() }, k)} />
   );
-  const day = (k: "dob" | "passportExpiry") => <Input id={`${r.key}-${k}`} type="date" value={r[k] ?? ""} className={cn("h-8", warn(k))} onChange={(e) => edit({ [k]: e.target.value || undefined }, k)} />;
+  const day = (k: "dob" | "passportIssued" | "passportExpiry") => <Input id={`${r.key}-${k}`} type="date" value={r[k] ?? ""} className={cn("h-8", warn(k))} onChange={(e) => edit({ [k]: e.target.value || undefined }, k)} />;
   return (
     <div className={cn("grid gap-3 rounded-md border p-3", !big && "md:grid-cols-[18rem_1fr]", !r.on && "opacity-60")}>
       <DocPreview it={it} alt={`Hộ chiếu ${r.name}`} big={big} onBig={setBig} />
@@ -114,9 +114,10 @@ function PassportCard({ r, it, existing, startDate, edit, scan, clash }: { r: Ro
           <NativeSelect id={`${r.key}-sex`} className={cn("h-8", warn("sex"))} value={r.sex ?? ""} onChange={(e) => edit({ sex: (e.target.value || undefined) as Row["sex"] }, "sex")}><option value="">—</option><option value="F">Nữ</option><option value="M">Nam</option></NativeSelect>
         ))}</div>
         <div className="sm:col-span-2">{field("passportNo", "Số hộ chiếu", text("passportNo"))}</div>
-        <div className="sm:col-span-2">{field("dob", "Ngày sinh", day("dob"))}</div>
+        <div className="sm:col-span-2">{field("passportIssued", "Ngày cấp", day("passportIssued"))}</div>
         <div className="sm:col-span-2">{field("passportExpiry", "Hết hạn", day("passportExpiry"), short ? `Hết hạn trước ${fmtDate(addMonths(startDate, PASSPORT_MIN_MONTHS))}` : undefined)}</div>
-        <div className="sm:col-span-6">{field("nationality", "Quốc tịch", <NationalitySelect id={`${r.key}-nationality`} defaultValue={r.nationality} onChange={(v) => edit({ nationality: v || undefined }, "nationality")} />)}</div>
+        <div className="sm:col-span-2">{field("dob", "Ngày sinh", day("dob"))}</div>
+        <div className="sm:col-span-4">{field("nationality", "Quốc tịch", <NationalitySelect id={`${r.key}-nationality`} defaultValue={r.nationality} onChange={(v) => edit({ nationality: v || undefined }, "nationality")} />)}</div>
       </div>
     </div>
   );

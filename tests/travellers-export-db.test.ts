@@ -22,7 +22,7 @@ const get = (u: User, cols = "") => actAs(u.id, () => GET(new NextRequest(`http:
 beforeAll(async () => {
   [sales, other] = (await db()).users.filter((u) => u.active && u.role === "SALES");
   id = (await q<{ id: string }>("INSERT INTO app.booking (code, customer_name, sales_id, adults, closed_at, start_date, end_date, land_tour_vn) VALUES ('010127-S5-ERIKA-5D-2P','Erika',$1,2,'2026-12-01','2027-01-01','2027-01-05',1000000) RETURNING id", [sales.id]))[0].id;
-  await q("INSERT INTO app.traveller (booking_id, name, sex, dob, passport_no, passport_expiry, nationality, room) VALUES ($1,'ERIKSSON ANNA','F','1974-08-12','001234567','2030-04-15','Australia','R1 DBL')", [id]);
+  await q("INSERT INTO app.traveller (booking_id, name, sex, dob, passport_no, passport_issued, passport_expiry, nationality, room) VALUES ($1,'ERIKSSON ANNA','F','1974-08-12','001234567','2020-04-16','2030-04-15','Australia','R1 DBL')", [id]);
 });
 
 describe("xuất danh sách đoàn", () => {
@@ -33,8 +33,8 @@ describe("xuất danh sách đoàn", () => {
     await wb.xlsx.load(await res.arrayBuffer());
     const ws = wb.worksheets[0], row = (n: number) => (ws.getRow(n).values as unknown[]).slice(1);
     expect([row(1)[0], row(2)[0]]).toEqual(["DANH SÁCH ĐOÀN", "CODE: 010127-S5-ERIKA-5D-2P"]);
-    expect(row(4)).toEqual(["STT", "Họ và tên", "Giới tính", "Ngày sinh", "Quốc tịch", "Hộ chiếu", "Ngày hết hạn", "Ghi chú"]);
-    expect(row(5).slice(0, 7)).toEqual([1, "ERIKSSON ANNA", "Nữ", new Date("1974-08-12T00:00:00Z"), "Australia", "001234567", new Date("2030-04-15T00:00:00Z")]);
+    expect(row(4)).toEqual(["STT", "Họ và tên", "Giới tính", "Ngày sinh", "Quốc tịch", "Hộ chiếu", "Ngày cấp", "Ngày hết hạn", "Ghi chú"]);
+    expect(row(5).slice(0, 8)).toEqual([1, "ERIKSSON ANNA", "Nữ", new Date("1974-08-12T00:00:00Z"), "Australia", "001234567", new Date("2020-04-16T00:00:00Z"), new Date("2030-04-15T00:00:00Z")]);
     expect(ws.getCell("D5").numFmt).toBe("dd/mm/yyyy");
     expect(await q("SELECT 1 FROM app.audit_log WHERE entity = 'export' AND action = 'travellers' AND entity_id = $1", [id])).toHaveLength(1);
   });

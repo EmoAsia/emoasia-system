@@ -774,6 +774,7 @@ const TravellerSchema = z.object({
   dob: optDate,
   passportNo: opt,
   nationality: nationalityField,
+  passportIssued: optDate,
   passportExpiry: optDate,
   note: opt,
   room: opt,
@@ -841,7 +842,7 @@ export async function saveOpsTodo(bookingId: string, text: string): Promise<{ er
 }
 
 /** Sửa 1 khách (giữ nguyên phòng nếu form không gửi ô phòng) */
-const PassportRows = z.array(TravellerSchema.pick({ name: true, sex: true, dob: true, passportNo: true, nationality: true, passportExpiry: true }).extend({ travellerId: z.string().uuid().optional(), file: z.string().max(200).optional() })).min(1, "Chưa chọn khách nào").max(200, "Tối đa 200 khách một lần");
+const PassportRows = z.array(TravellerSchema.pick({ name: true, sex: true, dob: true, passportNo: true, nationality: true, passportIssued: true, passportExpiry: true }).extend({ travellerId: z.string().uuid().optional(), file: z.string().max(200).optional() })).min(1, "Chưa chọn khách nào").max(200, "Tối đa 200 khách một lần");
 
 /** Lưu các hộ chiếu đã xem lại: `travellerId` = điền vào khách có sẵn (ô trống không xoá số cũ), không có = thêm khách; trùng số hộ chiếu với khách khác thì bỏ qua.
  * `doneFiles` = khoá các file Drive đã lưu hết hộ chiếu trong đó: chỉ nhớ khoá file (audit `passport_saved`) để lần sau không chọn sẵn, không nhớ dữ liệu hộ chiếu. */
@@ -864,7 +865,7 @@ export async function savePassports(bookingId: string, input: unknown, doneFiles
   const r = await s.tx(async (t) => {
     // Khoá booking: bấm Lưu hai lần thì lần sau thấy khách vừa thêm
     await t("SELECT id FROM app.booking WHERE id = $1 FOR UPDATE", [bookingId]);
-    const have = (await t<Record<string, unknown>>("SELECT id, name, sex, dob, passport_no, nationality, passport_expiry FROM app.traveller WHERE booking_id = $1", [bookingId])).map((x) => fromRow<Traveller>(x));
+    const have = (await t<Record<string, unknown>>("SELECT id, name, sex, dob, passport_no, nationality, passport_issued, passport_expiry FROM app.traveller WHERE booking_id = $1", [bookingId])).map((x) => fromRow<Traveller>(x));
     let added = 0, updated = 0;
     const skipped: string[] = [];
     for (const { travellerId, file, ...row } of p.data) {
@@ -904,17 +905,17 @@ export async function updateTraveller(bookingId: string, travellerId: string, _:
   if (!old) return { error: "Không tìm thấy khách" };
   const parsed = TravellerSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
-  const clash = keepNewer(form, TravellerSchema, parsed.data, pickOf(old, ["name", "sex", "dob", "passportNo", "nationality", "passportExpiry", "note", "visaStatus", ...(form.has("room") ? ["room" as const] : [])]));
+  const clash = keepNewer(form, TravellerSchema, parsed.data, pickOf(old, ["name", "sex", "dob", "passportNo", "nationality", "passportIssued", "passportExpiry", "note", "visaStatus", ...(form.has("room") ? ["room" as const] : [])]));
   if (clash) return clash;
   const v = { ...parsed.data, name: parsed.data.name.toUpperCase() };
-  const keys = ["name", "sex", "dob", "passportNo", "nationality", "passportExpiry", "note", "visaStatus", ...(form.has("room") ? ["room"] : [])] as const;
+  const keys = ["name", "sex", "dob", "passportNo", "nationality", "passportIssued", "passportExpiry", "note", "visaStatus", ...(form.has("room") ? ["room"] : [])] as const;
   const patch = nullify(Object.fromEntries(keys.map((k) => [k, v[k as keyof typeof v]])), keys.filter((k) => k !== "name") as never);
   const changed = keys.filter((k) => (old[k as keyof typeof old] ?? "") !== (v[k as keyof typeof v] ?? ""));
   if (changed.length === 0) return { ok: true };
   const query = await q();
   await updateRow(query, "traveller", travellerId, patch);
   await audit(user.id, "traveller", b.id, "update", { name: v.name, fields: changed });
-  const LABEL: Record<string, string> = { name: "họ tên", sex: "giới tính", dob: "ngày sinh", passportNo: "hộ chiếu", nationality: "quốc tịch", passportExpiry: "hạn hộ chiếu", note: "ghi chú", room: "phòng", visaStatus: "visa" };
+  const LABEL: Record<string, string> = { name: "họ tên", sex: "giới tính", dob: "ngày sinh", passportNo: "hộ chiếu", nationality: "quốc tịch", passportIssued: "ngày cấp hộ chiếu", passportExpiry: "hạn hộ chiếu", note: "ghi chú", room: "phòng", visaStatus: "visa" };
   await notifyOps(query, b, user, `${user.name} sửa ${v.name} (${changed.map((k) => LABEL[k]).join(", ")})`, { group: TRAVELLER_GROUP, log: false });
   touch(b.id);
   return { ok: true };

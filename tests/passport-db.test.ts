@@ -32,7 +32,7 @@ beforeAll(async () => {
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe("savePassports", () => {
-  const row = { name: "Eriksson Anna", sex: "F", dob: "1974-08-12", passportNo: "L898902C3", passportExpiry: "2030-04-15", nationality: "Australia" };
+  const row = { name: "Eriksson Anna", sex: "F", dob: "1974-08-12", passportNo: "L898902C3", passportIssued: "2020-04-16", passportExpiry: "2030-04-15", nationality: "Australia" };
   it("sales khác không ghi được", async () => {
     expect((await actAs(other.id, () => savePassports(bk, [row]))).error).toBeTruthy();
     expect(await list()).toHaveLength(0);
@@ -40,7 +40,7 @@ describe("savePassports", () => {
   it("thêm mới; lưu lại lần hai không thêm trùng", async () => {
     expect(await actAs(sales.id, () => savePassports(bk, [row]))).toEqual({ added: 1, updated: 0, skipped: [] });
     expect(await actAs(sales.id, () => savePassports(bk, [row]))).toMatchObject({ added: 0, skipped: ["ERIKSSON ANNA"] });
-    expect(await list()).toHaveLength(1);
+    expect(await list()).toMatchObject([{ passportIssued: "2020-04-16", passportExpiry: "2030-04-15" }]);
   });
   it("ghép khách có sẵn: điền ô có, ô trống không xoá ghi chú / số cũ", async () => {
     const id = (await q<{ id: string }>("INSERT INTO app.traveller (booking_id, name, note, nationality) VALUES ($1,'JOHN DOE','Ăn chay','Canada') RETURNING id", [bk]))[0].id;
