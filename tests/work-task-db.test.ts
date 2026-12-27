@@ -132,6 +132,24 @@ describe("quyền", () => {
     for (const w of ["saleA", "ops", "opsMgr"] as const) expect((await list(w, `?query=${encodeURIComponent(t.title)}`)).body.total).toBe(0);
     for (const w of ["saleB", "salesMgr", "admin"] as const) expect((await list(w, `?query=${encodeURIComponent(t.title)}`)).body.total).toBe(1);
   });
+  it("cùng booking: thấy việc của nhau, chỉ xem; người ngoài booking không thấy", async () => {
+    await q("UPDATE app.booking SET ops_owner_id = $2 WHERE id = $1", [bkA, U.ops.id]);
+    const o = await mk("admin", { booking: noA, assigneeId: U.ops.id }), s = await mk("saleA", { team: "SALES", booking: noA }), free = await mk("admin", { assigneeId: U.ops.id });
+    const seen = async (w: Who) => Object.fromEntries((await list(w, `?booking=${noA}&limit=200`)).body.tasks.map((t: { id: string; canEdit: boolean }) => [t.id, t.canEdit]));
+    expect(await seen("saleA")).toMatchObject({ [o.id]: false, [s.id]: true });
+    for (const w of ["ops", "opsMgr"] as const) expect(await seen(w)).toMatchObject({ [o.id]: true, [s.id]: false });
+    expect(await seen("salesMgr")).toMatchObject({ [o.id]: false, [s.id]: true });
+    // Chỉ xem: mở được, không sửa / xoá được
+    expect([(await get("saleA", o.id)).status, (await patch("saleA", o.id, { status: "DONE" })).status, (await del("saleA", o.id)).status, (await patch("ops", s.id, { status: "DONE" })).status]).toEqual([200, 403, 403, 403]);
+    // Danh sách việc của mình không lẫn việc team kia; việc không gắn booking vẫn kín
+    expect((await list("saleA", `?query=${encodeURIComponent(o.title)}`)).body.total).toBe(0);
+    expect((await get("saleA", free.id)).status).toBe(404);
+    // Sales khác, và sales hỗ trợ sau khi được thêm vào booking
+    expect([(await get("saleB", o.id)).status, (await list("saleB", `?booking=${noA}`)).status]).toEqual([404, 400]);
+    await q("UPDATE app.booking SET support_sales_id = $2 WHERE id = $1", [bkA, U.saleB.id]);
+    expect(await seen("saleB")).toMatchObject({ [o.id]: false, [s.id]: false });
+    await q("UPDATE app.booking SET support_sales_id = NULL, ops_owner_id = NULL WHERE id = $1", [bkA]);
+  });
   it("kế toán không dùng được; không gắn được booking không thấy", async () => {
     expect((await list("acc")).status).toBe(403);
     expect((await post("saleB", { team: "SALES", title: "x", booking: noA })).status).toBe(400);

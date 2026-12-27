@@ -25,10 +25,10 @@ export async function bookingPanel({ user, b, r, paid, awaiting, noteCount, toda
   const open = sent && b.opsStatus !== "COMPLETED" ? (await checklistOf(b, paid, awaiting, today)).filter((c) => !c.ok).length : 0;
   // Công việc gắn booking này mà người xem thấy được: có thì hiện cả khi chưa gửi điều hành (việc cần đặt sớm)
   const d = await db();
-  const tasks = tasksEnabled(d.settings) && canUseTasks(user) ? (await taskBoard((await sql()).query, user, b.id)).open.map((t) => taskItem({ user, d }, t, false)) : [];
+  const tasks = tasksEnabled(d.settings) && canUseTasks(user) ? (await taskBoard((await sql()).query, user, b)).open.map((t) => taskItem({ user, d }, t, false)) : [];
   return [
     ...(sent || tasks.length ? [{
-      id: "todo", icon: "todo", label: "Việc cần làm", count: open + tasks.length, tone: "warn",
+      id: "todo", icon: "todo", label: "Việc cần làm", count: open + tasks.filter((t) => t.canEdit).length, tone: "warn",
       node: (
         <div className="space-y-4">
           {sent ? <DeparturePanel user={user} b={b} paid={paid} awaiting={awaiting} today={today} /> : <h2 className="text-sm font-semibold">Việc cần làm</h2>}

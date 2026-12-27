@@ -1,7 +1,7 @@
 import { findBookingByRef, findRequestByRef } from "../domain/code";
 import type { Booking, ISODate, Lead, Role, User } from "../domain/types";
 import { WORK_TEAM_LABEL, type TaskCreate, type TaskFilter, type TaskPatch, type WorkTask, type WorkTeam } from "../domain/work-task";
-import { canDeleteTask, canManageTasks, canSeeBooking, canSeeRequest, canSeeTask, canTakeTask, canUseTasks, taskTeams } from "../rbac";
+import { canDeleteTask, canManageTasks, canSeeBooking, canSeeRequest, canSeeTask, canSeeTasksOf, canTakeTask, canUseTasks, taskTeams } from "../rbac";
 import { fromRow, insertRow, updateRow } from "./rows";
 import type { Query } from "./sql";
 import { notifyRoles, notifyUsers } from "./trip-notify";
@@ -31,13 +31,14 @@ const read = async (q: Query, where: string, params: unknown[]) => (await q(`SEL
 const NOT_FOUND = "Không tìm thấy việc (hoặc bạn không có quyền xem)";
 const mustUse = (user: User) => { if (!canUseTasks(user)) throw new TaskError(403, "Vai trò của bạn không dùng module Công việc"); };
 
-function bookingId(c: TaskCtx, ref: string): string {
+function bookingOf(c: TaskCtx, ref: string): Booking {
   const seen = c.d.bookings.filter((b) => canSeeBooking(c.user, b));
   const b = seen.find((x) => x.id === ref) ?? findBookingByRef(seen, ref);
   if (b === "AMBIGUOUS") throw new TaskError(400, `Code "${ref}" trùng nhiều booking — dùng số booking (EA26-0142) hoặc id`);
   if (!b) throw new TaskError(400, `Không tìm thấy booking "${ref}" (hoặc bạn không có quyền xem)`);
-  return b.id;
+  return b;
 }
+const bookingId = (c: TaskCtx, ref: string) => bookingOf(c, ref).id;
 function requestId(c: TaskCtx, ref: string): string {
   const r = findRequestByRef(c.d.requests.filter((x) => canSeeRequest(c.user, x)), c.d.bookings, ref);
   if (r === "AMBIGUOUS") throw new TaskError(400, `Mã "${ref}" trùng nhiều request — dùng id`);
@@ -88,7 +89,9 @@ function scope(user: User, params: unknown[]) {
 export async function listWorkTasks(q: Query, c: TaskCtx, f: TaskFilter = {}): Promise<{ total: number; tasks: WorkTask[] }> {
   mustUse(c.user);
   const p: unknown[] = [];
-  const w = [scope(c.user, p)];
+  // Hỏi đúng một booking mình phụ trách: thấy cả việc của team kia (chỉ xem)
+  const b = f.booking ? bookingOf(c, f.booking) : undefined;
+  const w = b && canSeeTasksOf(c.user, b) ? [] : [scope(c.user, p)];
   const add = (sql: (n: string) => string, v: unknown) => { p.push(v); w.push(sql(`$${p.length}`)); };
   if (f.team) add((n) => `team = ${n}`, f.team);
   if (f.status?.length) add((n) => `status = ANY(${n}::text[])`, f.status);
@@ -98,7 +101,7 @@ export async function listWorkTasks(q: Query, c: TaskCtx, f: TaskFilter = {}): P
     if (!isUuid(id)) throw new TaskError(400, "assignee phải là id người dùng, me hoặc none");
     add((n) => `assignee_id = ${n}::uuid`, id);
   }
-  if (f.booking) add((n) => `booking_id = ${n}::uuid`, bookingId(c, f.booking));
+  if (b) add((n) => `booking_id = ${n}::uuid`, b.id);
   if (f.request) add((n) => `request_id = ${n}::uuid`, requestId(c, f.request));
   if (f.externalRef) add((n) => `external_ref = ${n}`, f.externalRef);
   if (f.dueFrom) add((n) => `due_date >= ${n}::date`, f.dueFrom);
@@ -122,22 +125,26 @@ export async function dueTaskCount(q: Query, user: User, today: ISODate): Promis
   return r.n;
 }
 
-/** Trang Công việc: mọi việc chưa xong + việc xong trong 30 ngày. `bookingId`: chỉ việc chưa xong của booking đó (panel booking) */
-export async function taskBoard(q: Query, user: User, bookingId?: string): Promise<{ open: WorkTask[]; done: WorkTask[] }> {
+/** Trang Công việc: mọi việc chưa xong + việc xong trong 30 ngày. `booking`: chỉ việc chưa xong của booking đó (panel booking), người cùng phụ trách thấy cả việc của team kia */
+export async function taskBoard(q: Query, user: User, booking?: Booking): Promise<{ open: WorkTask[]; done: WorkTask[] }> {
   const p: unknown[] = [];
-  const w = scope(user, p);
-  if (bookingId) p.push(bookingId);
+  const w = booking && canSeeTasksOf(user, booking) ? "true" : scope(user, p);
+  if (booking) p.push(booking.id);
   const [open, done] = await Promise.all([
-    read(q, `${w} AND status <> 'DONE'${bookingId ? ` AND booking_id = $${p.length}::uuid` : ""} ORDER BY work_task.due_date NULLS LAST, due_time NULLS LAST, work_task.created_at, id LIMIT 1000`, p),
-    bookingId ? [] : read(q, `${w} AND status = 'DONE' AND work_task.done_at > now() - interval '30 days' ORDER BY work_task.done_at DESC, id LIMIT 300`, p),
+    read(q, `${w} AND status <> 'DONE'${booking ? ` AND booking_id = $${p.length}::uuid` : ""} ORDER BY work_task.due_date NULLS LAST, due_time NULLS LAST, work_task.created_at, id LIMIT 1000`, p),
+    booking ? [] : read(q, `${w} AND status = 'DONE' AND work_task.done_at > now() - interval '30 days' ORDER BY work_task.done_at DESC, id LIMIT 300`, p),
   ]);
   return { open, done };
 }
 
+/** `lock` = lấy để sửa: khoá dòng, việc chỉ xem được thì báo lỗi */
 export async function getWorkTask(q: Query, c: TaskCtx, id: string, lock = false): Promise<WorkTask> {
   mustUse(c.user);
   const [t] = isUuid(id) ? await read(q, `id = $1${lock ? " FOR UPDATE" : ""}`, [id]) : [];
-  if (!t || !canSeeTask(c.user, t)) throw new TaskError(404, NOT_FOUND);
+  if (t && canSeeTask(c.user, t)) return t;
+  const b = t?.bookingId ? c.d.bookings.find((x) => x.id === t.bookingId) : undefined;
+  if (!t || !b || !canSeeTasksOf(c.user, b)) throw new TaskError(404, NOT_FOUND);
+  if (lock) throw new TaskError(403, "Việc của người khác trong booking này: bạn chỉ xem được");
   return t;
 }
 

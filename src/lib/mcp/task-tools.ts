@@ -1,7 +1,7 @@
 import type { Query } from "../data/sql";
 import { TaskError, createWorkTasks, deleteWorkTask, getWorkTask, listWorkTasks, updateWorkTask, type TaskCtx } from "../data/work-tasks";
 import type { TaskCreate, TaskFilter, TaskPatch, WorkTask } from "../domain/work-task";
-import { canSeeBooking, canSeeRequest } from "../rbac";
+import { canSeeBooking, canSeeRequest, canSeeTask } from "../rbac";
 import { bookingUrl, leadUrl } from "../trip-nav";
 import { hasHidden, maskContacts } from "./mask";
 import type { Tx } from "./write-tools";
@@ -21,6 +21,8 @@ export function taskView(c: TaskApiCtx, t: WorkTask) {
     request: r && canSeeRequest(c.user, r) ? { id: r.id, code: r.code ?? null, url: url(leadUrl(r)) } : null,
     link: t.link ?? null, externalRef: t.externalRef ?? null,
     createdBy: person(t.createdBy), createdAt: t.createdAt, updatedAt: t.updatedAt, doneBy: person(t.doneBy), doneAt: t.doneAt ?? null,
+    // false = việc của người khác trong booking mình cùng phụ trách, chỉ xem
+    canEdit: canSeeTask(c.user, t),
   };
 }
 

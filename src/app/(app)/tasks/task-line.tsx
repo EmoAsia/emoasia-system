@@ -9,7 +9,7 @@ import { Pill } from "@/components/lean";
 import { useRun } from "@/components/use-run";
 import type { TaskItem } from "@/lib/data/task-item";
 import { fmtDate, vnDay } from "@/lib/domain/dates";
-import { dueText, taskGroup } from "@/lib/domain/work-task";
+import { WORK_TEAM_LABEL, dueText, taskGroup } from "@/lib/domain/work-task";
 import { cn } from "@/lib/utils";
 
 /** Các mảnh của một dòng việc, dùng chung cho bảng, thẻ điện thoại (`tasks-client.tsx`) và panel booking */
@@ -31,7 +31,7 @@ export function TaskTick({ t, className }: { t: TaskItem; className?: string }) 
   };
   return (
     <label className={cn("flex size-11 shrink-0 cursor-pointer items-center justify-center md:size-8", className)}>
-      <input type="checkbox" checked={done} disabled={pending} onChange={(e) => set(e.target.checked)} aria-label={`${done ? "Mở lại" : "Xong"}: ${t.title}`} className="size-[18px] cursor-pointer accent-primary disabled:opacity-60" />
+      <input type="checkbox" checked={done} disabled={pending || !t.canEdit} title={t.canEdit ? undefined : "Chỉ xem: việc của người khác"} onChange={(e) => set(e.target.checked)} aria-label={`${done ? "Mở lại" : "Xong"}: ${t.title}`} className="size-[18px] cursor-pointer accent-primary disabled:cursor-default disabled:opacity-60" />
     </label>
   );
 }
@@ -82,6 +82,8 @@ export const TaskWho = ({ t }: { t: TaskItem }) => <span className={t.assignee ?
 
 /** Việc còn mở của booking ở panel phải */
 export function PanelTasks({ tasks, today }: { tasks: TaskItem[]; today: string }) {
+  // Có việc của cả hai team, hoặc việc chỉ xem → ghi rõ việc của ai
+  const mixed = new Set(tasks.map((t) => t.team)).size > 1 || tasks.some((t) => !t.canEdit);
   return (
     <div className="text-sm">
       <div className="mb-1 flex items-center justify-between gap-2">
@@ -93,7 +95,7 @@ export function PanelTasks({ tasks, today }: { tasks: TaskItem[]; today: string 
           <div key={t.id} className="flex items-start gap-1 border-t py-1 first:border-t-0">
             <TaskTick t={t} />
             <div className="min-w-0 flex-1 py-1.5">
-              <TaskText t={t} />
+              <TaskText t={t} team={mixed ? WORK_TEAM_LABEL[t.team] : undefined} />
               <div className="mt-0.5 flex flex-wrap gap-x-3"><TaskDue t={t} today={today} /><TaskWho t={t} /><TaskLink t={t} /></div>
             </div>
           </div>

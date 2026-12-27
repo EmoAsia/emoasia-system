@@ -21,7 +21,7 @@ vi.setConfig({ testTimeout: 60_000 });
 const q = async <T = Record<string, unknown>,>(t: string, p?: unknown[]) => (await sql()).query<T>(t, p);
 const fd = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
 const U = {} as Record<"admin" | "ops" | "saleA" | "saleB" | "acc", User>;
-const board = async (u: User, b?: string) => taskBoard((await sql()).query, u, b);
+const board = async (u: User, b?: string) => taskBoard((await sql()).query, u, b ? (await db()).bookings.find((x) => x.id === b) : undefined);
 const byTitle = async (title: string) => (await q<{ id: string; team: string; detail: string | null; status: string; assignee_id: string | null; due: string | null }>("SELECT id, team, detail, status, assignee_id, to_char(due_date, 'YYYY-MM-DD') AS due FROM app.work_task WHERE title = $1", [title]))[0];
 const today = todayISO();
 
@@ -99,7 +99,11 @@ describe("booking và menu", () => {
     expect(t.title).toBe("UI bk");
     expect(taskItem({ user: U.saleB, d }, t).trip).toBeUndefined();
     expect(taskItem({ user: U.admin, d }, t).trip).toMatchObject({ ref: "UI-TASK-BK" });
-    expect((await board(U.saleA, b)).open).toEqual([]);
+    // Sales chính của booking thấy việc giao cho người khác trong booking, chỉ xem; trang Công việc của mình không lẫn việc đó
+    const [other] = (await board(U.saleA, b)).open;
+    expect(taskItem({ user: U.saleA, d }, other)).toMatchObject({ title: "UI bk", canEdit: false, canDelete: false });
+    expect((await board(U.saleA)).open.map((x) => x.id)).not.toContain(other.id);
+    expect((await actAs(U.saleA.id, () => patchTask(other.id, { status: "DONE" }))).error).toContain("chỉ xem");
   });
   it("số trên menu = quá hạn + hôm nay người đó thấy; tắt cờ thì mất; trang đang mở biết có thay đổi", async () => {
     const n = async (u: User) => (await shellCounts(u)).badges["/tasks"];
