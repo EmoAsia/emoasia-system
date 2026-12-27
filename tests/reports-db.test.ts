@@ -16,7 +16,7 @@ import { bySales, salesFigures } from "@/lib/domain/dashboard";
 import { todayISO } from "@/lib/domain/dates";
 import { cashOnHand, fundBalances, isPrepaid } from "@/lib/domain/finance/txn";
 import { monthFigures, requestFunnel, sourceRows } from "@/lib/domain/overview";
-import { monthRows, tourFigures } from "@/lib/domain/tour-figures";
+import { periodRows, tourFigures } from "@/lib/domain/tour-figures";
 import { isSale } from "@/lib/domain/booking-state";
 import { inTourReport } from "@/lib/domain/finance/reports";
 import { shiftMonth } from "@/lib/domain/period";
@@ -37,10 +37,10 @@ beforeAll(async () => {
 
 describe("số khớp giữa các màn", () => {
   it("tour về trong tháng: bộ số Tổng quan = bảng 12 tháng; lãi = Lãi tour bỏ phí huỷ và booking chưa có chi phí", async () => {
-    const views = await allBookingViews(D), rows = monthRows(views, D), noCost = new Set(views.filter((v) => v.commission.noCost).map((v) => v.booking.id));
+    const views = await allBookingViews(D), rows = periodRows(views, D), noCost = new Set(views.filter((v) => v.commission.noCost).map((v) => v.booking.id));
     expect(rows.some((r) => r.noCost) && rows.some((r) => r.profit)).toBe(true);
     for (const m of MONTHS) {
-      const f = tourFigures(views, { months: { endDate: [m] } }, D), r = rows.find((x) => x.month === m)!;
+      const f = tourFigures(views, { months: [m] }, D), r = rows.find((x) => x.period === m)!;
       expect([r.tours, r.pax, r.noCost], m).toEqual([f.bookings, f.pax, f.noCost]);
       expect(r.revenue, m).toBeCloseTo(f.revenue, 2);
       expect(r.profit ?? 0, m).toBeCloseTo(f.gross, 2);

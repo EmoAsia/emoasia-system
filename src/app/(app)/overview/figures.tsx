@@ -1,18 +1,17 @@
 import Link from "next/link";
 import { Delta } from "@/components/delta";
 import { Metric, MetricRow, Section } from "@/components/lean";
-import { ParamFilter } from "@/components/param-filter";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { fmtMonth } from "@/lib/domain/dates";
-import { shiftMonth } from "@/lib/domain/period";
-import { FIGURE_DATES, FIGURE_KEYS, monthRows, monthsLabel, monthsRange, tourFigures, type FigureDate, type FigureMonths, type FigureView } from "@/lib/domain/tour-figures";
+import { monthRange, shiftMonth } from "@/lib/domain/period";
+import { figureSpan, periodRows, tourFigures, type FigureDate, type FigureView } from "@/lib/domain/tour-figures";
 import type { User } from "@/lib/domain/types";
 import { money, moneyShort, pct } from "@/lib/format";
 import { listHref } from "@/lib/list-view";
 import { cn } from "@/lib/utils";
 import { FiguresBar } from "./figures-bar";
 
-export type FigureParams = Partial<Record<"m" | FigureDate | "by" | "s" | "est" | "cost" | "com", string | string[]>>;
+export type FigureParams = Partial<Record<"m" | "y" | "t" | "by" | "s" | "est" | "cost" | "com", string | string[]>>;
 
 const text = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
 const num = (v: string | string[] | undefined, max: number): number | null => {
@@ -23,38 +22,34 @@ const avg = (n: number, by: number) => (by ? money(n / by) : "—");
 const signed = (n: number) => (n ? moneyShort(n) : "—");
 
 /** Doanh thu, lợi nhuận, hoa hồng, số trung bình và dự kiến theo tháng — bộ số của dashboard cũ */
-export function FiguresCard({ views, names, month, today, sp }: { views: FigureView[]; names: Map<User["id"], string>; month: string; today: string; sp: FigureParams }) {
-  const picked: FigureMonths = {};
-  for (const k of FIGURE_KEYS) {
-    const ms = [...new Set(text(sp[k]).split(",").filter((m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m)))];
-    if (ms.length) picked[k] = ms;
-  }
-  // Chưa chọn tháng nào: theo tháng ở đầu trang
-  const months: FigureMonths = Object.keys(picked).length ? picked : { endDate: [month] };
-  const options = Object.fromEntries(FIGURE_KEYS.map((k) => [k, [...new Set([...views.map((v) => v.booking[k].slice(0, 7)), month, ...(months[k] ?? [])])].sort().reverse()])) as Record<FigureDate, string[]>;
+export function FiguresCard({ views, names, today, sp }: { views: FigureView[]; names: Map<User["id"], string>; today: string; sp: FigureParams }) {
+  const by: FigureDate = sp.by === "startDate" || sp.by === "closedAt" ? sp.by : "endDate";
+  const span = figureSpan(sp.y, sp.t, today), { months } = span, current = today.slice(0, 7);
+  const years = [...new Set([...views.map((v) => v.booking[by].slice(0, 4)), current.slice(0, 4), ...(months ? [span.year] : [])])].sort().reverse();
   const sales = [...new Set(views.map((v) => v.booking.salesId))].filter((id) => names.has(id)).map((id) => ({ value: id, label: names.get(id)! })).sort((a, b) => a.label.localeCompare(b.label, "vi"));
   const salesIds = text(sp.s).split(",").filter((id) => sales.some((x) => x.value === id));
   const est = num(sp.est, 100), cost = num(sp.cost, 1e12), com = sp.com !== "0";
-  const by = FIGURE_KEYS.find((k) => k === sp.by) ?? "endDate";
-  const of = (ms: FigureMonths) => tourFigures(views, { months: ms, salesIds, marginPct: est, monthlyCost: cost, deductCommission: com }, today);
+  const of = (ms?: string[]) => tourFigures(views, { months: ms, by, salesIds, marginPct: est, monthlyCost: cost, deductCommission: com }, today);
   const f = of(months);
 
-  // So kỳ liền trước cùng độ dài và mở danh sách: chỉ khi lọc 1 loại ngày, các tháng liền nhau
-  const keys = FIGURE_KEYS.filter((k) => months[k]), key = keys[0], own = months[key]!, range = keys.length === 1 ? monthsRange(own) : undefined;
-  const before = own.map((m) => shiftMonth(m, -own.length));
-  const last = range && range[0] <= today && (key !== "closedAt" || range[1] < today) ? of({ [key]: before }) : undefined;
-  const delta = (k: "revenue" | "gross") => last && <Delta cur={f[k]} prev={last[k]} label={monthsLabel(before)} />;
-  const list = range && salesIds.length < 2 ? listHref("/bookings", { per: `custom:${range.join(":")}`, pf: key, quick: "live", "f.salesId": salesIds[0] }) : undefined;
+  // So kỳ liền trước cùng độ dài; theo ngày chốt thì kỳ đang chạy mới có một phần nên không so
+  const before = months?.map((m) => shiftMonth(m, -months.length));
+  const last = before && months![0] <= current && (by !== "closedAt" || months!.at(-1)! < current) ? of(before) : undefined;
+  const beforeLabel = !before ? "" : before.length === 12 ? before[0].slice(0, 4) : before.length === 3 ? `Q${Math.ceil(Number(before[2].slice(5)) / 3)}` : `T${Number(before[0].slice(5))}`;
+  const delta = (k: "revenue" | "gross") => last && <Delta cur={f[k]} prev={last[k]} label={beforeLabel} />;
+  const list = salesIds.length < 2 ? listHref("/bookings", { ...(months && { per: `custom:${monthRange(months[0])[0]}:${monthRange(months.at(-1)!)[1]}`, pf: by }), quick: "live", "f.salesId": salesIds[0] }) : undefined;
   const note = [f.estimated > 0 && `${f.estimated} booking tạm tính ${pct(est)}`, f.noCost > 0 && `${f.noCost} booking chưa có chi phí`].filter(Boolean).join(" · ");
-  const rows = monthRows(views, today, { by, salesIds, marginPct: est }), max = Math.max(1, ...rows.map((r) => r.revenue)), current = today.slice(0, 7);
+  // Cả năm → 12 tháng của năm; tất cả → từng năm; một tháng / quý → quanh tháng này để thấy các tháng tới
+  const periods = !months ? years : months.length === 12 ? months : undefined, now = months ? current : current.slice(0, 4);
+  const rows = periodRows(views, today, { by, salesIds, marginPct: est }, periods), max = Math.max(1, ...rows.map((r) => r.revenue));
   return (
     <>
       <Section
-        title={`Doanh thu và lợi nhuận · ${keys.map((k) => `${FIGURE_DATES[k]} ${monthsLabel(months[k]!)}`).join(" · ")}`}
-        info="Tính cả tour chưa đi và chưa gửi điều hành; không tính booking huỷ, giữ chỗ. Chọn nhiều loại tháng thì booking phải khớp tất cả. Lọc sales theo sales chính. Lệch với Tài chính › Lãi tour ở doanh thu: bên đó cộng chênh tỷ giá, phí thanh toán, thu khác, phí huỷ và bỏ booking chưa gửi điều hành."
+        title={`Doanh thu và lợi nhuận · ${span.label}`}
+        info="Tính cả tour chưa đi và chưa gửi điều hành; không tính booking huỷ, giữ chỗ. Lọc sales theo sales chính. Lệch với Tài chính › Lãi tour ở doanh thu: bên đó cộng chênh tỷ giá, phí thanh toán, thu khác, phí huỷ và bỏ booking chưa gửi điều hành."
         bodyClassName="space-y-3"
       >
-        <FiguresBar months={months} options={options} sales={sales} salesIds={salesIds} est={est} cost={cost} com={com} />
+        <FiguresBar span={span} years={years} by={by} sales={sales} salesIds={salesIds} est={est} cost={cost} com={com} />
         <MetricRow>
           <Metric label="Booking" value={list ? <Link href={list} className="hover:underline">{f.bookings}</Link> : f.bookings} hint={f.upcoming > 0 && `${f.upcoming} chưa đi`} />
           <Metric label="Số khách" value={f.pax} />
@@ -75,7 +70,7 @@ export function FiguresCard({ views, names, month, today, sp }: { views: FigureV
         </MetricRow>
         {f.months > 1 && (
           <MetricRow>
-            <Metric label="Doanh thu / tháng" value={avg(f.revenue, f.months)} info={`Chia cho ${f.months} tháng đã chọn.`} />
+            <Metric label="Doanh thu / tháng" value={avg(f.revenue, f.months)} info={`Chia cho ${f.months} tháng${months && months.length < 12 ? "" : " có booking"}.`} />
             <Metric label="Lợi nhuận gộp / tháng" value={avg(f.gross, f.months)} />
             <Metric label="Lợi nhuận ròng / tháng" value={avg(f.net, f.months)} />
             <Metric label="Hoa hồng / tháng" value={avg(f.commission, f.months)} />
@@ -84,15 +79,14 @@ export function FiguresCard({ views, names, month, today, sp }: { views: FigureV
       </Section>
 
       <Section
-        title="Dự kiến theo tháng"
-        info="Theo Sales và Biên ước tính ở trên. Còn thu: tiền khách chưa trả. Còn chi: chi phí tour chưa trả NCC, guide; tour chưa đi có Biên ước tính thì lấy giá bán trừ lợi nhuận ước tính. Tiền xếp vào tháng của tour, không theo hạn từng đợt; chưa gồm hoa hồng, lương, chi phí công ty."
-        action={<ParamFilter param="by" label="Xếp theo" all={FIGURE_DATES.endDate} value={by === "endDate" ? "" : by} options={(["startDate", "closedAt"] as const).map((k) => ({ value: k, label: FIGURE_DATES[k] }))} />}
+        title={!months ? "Theo năm" : periods ? `Theo tháng · ${span.label}` : "Dự kiến theo tháng"}
+        info="Theo ngày, Sales và Biên ước tính đã chọn ở trên. Còn thu: tiền khách chưa trả. Còn chi: chi phí tour chưa trả NCC, guide; tour chưa đi có Biên ước tính thì lấy giá bán trừ lợi nhuận ước tính. Tiền xếp vào tháng của tour, không theo hạn từng đợt; chưa gồm hoa hồng, lương, chi phí công ty."
       >
         <div className="relative overflow-x-auto rounded-xl border bg-card">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="pl-4">Tháng</TableHead>
+                <TableHead className="pl-4">{months ? "Tháng" : "Năm"}</TableHead>
                 <TableHead className="text-right">Booking</TableHead>
                 <TableHead className="hidden text-right sm:table-cell">Khách</TableHead>
                 <TableHead className="hidden w-[16%] lg:table-cell"><span className="sr-only">Biểu đồ doanh thu</span></TableHead>
@@ -107,11 +101,11 @@ export function FiguresCard({ views, names, month, today, sp }: { views: FigureV
               {rows.map((r) => {
                 const why = [r.estimated > 0 && `${r.estimated} tạm tính`, r.noCost > 0 && `${r.noCost} chưa có chi phí`].filter(Boolean).join(" · "), left = r.cashIn - r.cashOut;
                 return (
-                  <TableRow key={r.month} className={cn(r.month === current && "bg-muted/40")}>
-                    <TableCell className="pl-4 whitespace-nowrap">{fmtMonth(r.month)}{r.month === current && <span className="text-xs text-muted-foreground"> · nay</span>}</TableCell>
+                  <TableRow key={r.period} className={cn(r.period === now && "bg-muted/40")}>
+                    <TableCell className="pl-4 whitespace-nowrap">{months ? fmtMonth(r.period) : r.period}{r.period === now && <span className="text-xs text-muted-foreground"> · nay</span>}</TableCell>
                     <TableCell className="text-right tabular-nums">{r.tours || "—"}</TableCell>
                     <TableCell className="hidden text-right tabular-nums sm:table-cell">{r.pax || "—"}</TableCell>
-                    <TableCell className="hidden lg:table-cell" aria-hidden><div className={cn("h-2 rounded", r.month > current ? "bg-primary/40" : "bg-primary/80")} style={{ width: `${(r.revenue / max) * 100}%` }} /></TableCell>
+                    <TableCell className="hidden lg:table-cell" aria-hidden><div className={cn("h-2 rounded", r.period > now ? "bg-primary/40" : "bg-primary/80")} style={{ width: `${(r.revenue / max) * 100}%` }} /></TableCell>
                     <TableCell className="text-right font-medium tabular-nums">{signed(r.revenue)}</TableCell>
                     <TableCell className={cn("text-right tabular-nums", (r.profit ?? 0) < 0 && "text-rose-700")}>{r.profit === null ? "—" : moneyShort(r.profit)}{why && <div className="text-xs text-amber-700">{why}</div>}</TableCell>
                     <TableCell className="text-right tabular-nums">{signed(r.cashIn)}</TableCell>

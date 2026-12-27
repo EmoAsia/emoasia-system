@@ -43,7 +43,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   const month = parseMonth(sp.m, current);
   return (
     <>
-      <PageHeader title="Tổng quan" actions={<MonthPicker value={month} current={current} />} />
+      <PageHeader title="Tổng quan" actions={user.role === "MARKETING" && <MonthPicker value={month} current={current} />} />
       <PageBody>
         {user.role === "MARKETING" ? <MarketingDashboard user={user} month={month} today={today} /> : <CompanyDashboard user={user} month={month} today={today} sp={sp} />}
       </PageBody>
@@ -254,7 +254,12 @@ async function CompanyDashboard({ user, month, today, sp }: { user: User; month:
 
   return (
     <>
-      <FiguresCard views={views} names={names} month={month} today={today} sp={sp} />
+      <FiguresCard views={views} names={names} today={today} sp={sp} />
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
+        <h2 className="text-[15px] font-semibold">Request và sales trong tháng</h2>
+        <MonthPicker value={month} current={today.slice(0, 7)} keepScroll />
+      </div>
 
       <div className="grid grid-cols-2 gap-3">
         <StatCard

@@ -1,16 +1,33 @@
 import { isSale } from "./booking-state";
 import type { BookingCommission } from "./commission";
 import type { BookingFinance } from "./finance";
-import { monthRange, shiftMonth } from "./period";
+import { shiftMonth } from "./period";
 import type { Booking, ISODate } from "./types";
 
 /** Bộ số doanh thu · lợi nhuận · hoa hồng của trang Tổng quan (thay dashboard Apps Script cũ) — hàm thuần */
 
-export const FIGURE_DATES = { closedAt: "Tháng chốt", startDate: "Tháng đến", endDate: "Tháng về" } as const;
+export const FIGURE_DATES = { endDate: "Ngày về", startDate: "Ngày đến", closedAt: "Ngày chốt" } as const;
 export type FigureDate = keyof typeof FIGURE_DATES;
-export const FIGURE_KEYS = Object.keys(FIGURE_DATES) as FigureDate[];
-/** Các tháng "YYYY-MM" đã chọn theo từng loại ngày; loại không có = không lọc, nhiều loại thì phải khớp hết */
-export type FigureMonths = Partial<Record<FigureDate, string[]>>;
+
+/** Kỳ đang xem: năm (hoặc mọi năm) + tháng "1".."12" / quý "q1".."q4" / "" = cả năm */
+export interface FigureSpan {
+  year: string;
+  part: string;
+  label: string;
+  /** Các tháng "YYYY-MM"; undefined = mọi thời gian */
+  months?: string[];
+}
+
+/** Đọc kỳ từ địa chỉ; chưa chọn năm thì là tháng này */
+export function figureSpan(year: unknown, part: unknown, today: ISODate): FigureSpan {
+  if (year === "all") return { year, part: "", label: "Tất cả" };
+  const chosen = typeof year === "string" && /^20\d{2}$/.test(year);
+  const y = chosen ? (year as string) : today.slice(0, 4), t = chosen ? part : String(Number(today.slice(5, 7)));
+  const months = (from: number, n: number) => Array.from({ length: n }, (_, i) => `${y}-${String(from + i).padStart(2, "0")}`);
+  if (typeof t === "string" && /^q[1-4]$/.test(t)) return { year: y, part: t, label: `Quý ${t[1]}/${y}`, months: months(Number(t[1]) * 3 - 2, 3) };
+  if (typeof t === "string" && /^([1-9]|1[0-2])$/.test(t)) return { year: y, part: t, label: `Tháng ${t.padStart(2, "0")}/${y}`, months: months(Number(t), 1) };
+  return { year: y, part: "", label: `Năm ${y}`, months: months(1, 12) };
+}
 
 export interface FigureView {
   booking: Booking;
@@ -22,29 +39,12 @@ export interface FigureOptions {
   salesIds?: readonly string[];
   /** % lợi nhuận tạm tính cho tour chưa đi và booking chưa có chi phí */
   marginPct?: number | null;
+  /** Ngày để xếp booking vào kỳ, mặc định ngày về */
+  by?: FigureDate;
 }
 
 const monthOf = (b: Booking, by: FigureDate) => b[by].slice(0, 7);
 const notGone = (b: Booking, today: ISODate) => b.startDate > today;
-
-/** Tháng viết gọn: "12/2026", "10–12/2026", "Năm 2026", rời nhau thì liệt kê */
-export function monthsLabel(months: readonly string[]): string {
-  const sorted = [...months].sort(), runs: [string, string][] = [];
-  for (const m of sorted) {
-    const last = runs.at(-1);
-    if (last && shiftMonth(last[1], 1) === m) last[1] = m;
-    else runs.push([m, m]);
-  }
-  const f = (m: string) => `${m.slice(5)}/${m.slice(0, 4)}`;
-  return runs.map(([a, b]) => (a === b ? f(a) : a.slice(0, 4) !== b.slice(0, 4) ? `${f(a)}–${f(b)}` : a.endsWith("-01") && b.endsWith("-12") ? `năm ${a.slice(0, 4)}` : `${a.slice(5)}–${f(b)}`)).join(", ");
-}
-
-/** Khoảng ngày của các tháng liền nhau; đứt quãng thì undefined (danh sách Bookings chỉ lọc được 1 khoảng) */
-export function monthsRange(months: readonly string[]): [string, string] | undefined {
-  const s = [...months].sort();
-  if (!s.length || s.some((m, i) => i > 0 && shiftMonth(s[i - 1], 1) !== m)) return undefined;
-  return [monthRange(s[0])[0], monthRange(s.at(-1)!)[1]];
-}
 
 /** Lợi nhuận, hoa hồng, tiền còn phải chi của 1 booking; `profit` null = chưa có chi phí và không có % ước tính */
 function project({ booking: b, finance: f, commission: c }: FigureView, marginPct: number | null | undefined, today: ISODate) {
@@ -78,22 +78,23 @@ export interface TourFigures {
   marginPct: number | null;
   commission: number;
   net: number;
-  /** Số tháng đã chọn — mẫu số trung bình tháng */
+  /** Mẫu số trung bình tháng: số tháng của kỳ; cả năm / tất cả thì đếm tháng có booking */
   months: number;
 }
 
-/** Giá bán của mọi booking đã chốt khớp các tháng đã chọn, gồm tour chưa đi và chưa gửi điều hành; không tính huỷ, giữ chỗ */
+/** Giá bán của mọi booking đã chốt trong kỳ, gồm tour chưa đi và chưa gửi điều hành; không tính huỷ, giữ chỗ */
 export function tourFigures(
   views: readonly FigureView[],
-  o: FigureOptions & { months: FigureMonths; /** Chi phí công ty ước tính mỗi tháng (VND) */ monthlyCost?: number | null; deductCommission?: boolean },
+  o: FigureOptions & { /** undefined = mọi thời gian */ months?: string[]; /** Chi phí công ty ước tính mỗi tháng (VND) */ monthlyCost?: number | null; deductCommission?: boolean },
   today: ISODate,
 ): TourFigures {
-  const picked = FIGURE_KEYS.filter((k) => o.months[k]?.length);
+  const by = o.by ?? "endDate", seen = new Set<string>();
   const f: TourFigures = { bookings: 0, pax: 0, revenue: 0, upcoming: 0, estimated: 0, noCost: 0, gross: 0, marginPct: null, commission: 0, net: 0, months: 0 };
   let base = 0;
   for (const v of sold(views, o.salesIds)) {
     const b = v.booking;
-    if (!picked.every((k) => o.months[k]!.includes(monthOf(b, k)))) continue;
+    if (o.months && !o.months.includes(monthOf(b, by))) continue;
+    seen.add(monthOf(b, by));
     const p = project(v, o.marginPct, today);
     f.bookings++;
     f.pax += b.adults + b.children;
@@ -105,15 +106,14 @@ export function tourFigures(
     f.gross += p.profit;
     f.commission += p.commission;
   }
-  // Như dashboard cũ: chọn nhiều loại ngày thì đếm theo tháng về, rồi tháng đến, rồi tháng chốt
-  f.months = (o.months.endDate?.length || o.months.startDate?.length || o.months.closedAt?.length) ?? 0;
+  f.months = o.months && o.months.length < 12 ? o.months.length : seen.size;
   f.marginPct = base > 0 ? (f.gross / base) * 100 : null;
   f.net = f.gross - (o.monthlyCost ?? 0) * f.months - (o.deductCommission === false ? 0 : f.commission);
   return f;
 }
 
-export interface MonthRow {
-  month: string;
+export interface PeriodRow {
+  period: string;
   tours: number;
   pax: number;
   revenue: number;
@@ -127,15 +127,14 @@ export interface MonthRow {
   cashOut: number;
 }
 
-/** Doanh thu, lợi nhuận và tiền còn vào / ra theo tháng, từ 5 tháng trước tới 6 tháng tới. Cùng cách tính với `tourFigures` */
-export function monthRows(views: readonly FigureView[], today: ISODate, o: FigureOptions & { by?: FigureDate } = {}, back = 5, ahead = 6): MonthRow[] {
-  const rows = new Map<string, MonthRow>();
-  for (let i = -back; i <= ahead; i++) {
-    const month = shiftMonth(today.slice(0, 7), i);
-    rows.set(month, { month, tours: 0, pax: 0, revenue: 0, estimated: 0, noCost: 0, profit: null, cashIn: 0, cashOut: 0 });
-  }
+/** 5 tháng trước tới 6 tháng tới */
+export const rollingMonths = (today: ISODate) => Array.from({ length: 12 }, (_, i) => shiftMonth(today.slice(0, 7), i - 5));
+
+/** Doanh thu, lợi nhuận và tiền còn vào / ra theo từng `periods` (toàn "YYYY-MM" hoặc toàn "YYYY"). Cùng cách tính với `tourFigures` */
+export function periodRows(views: readonly FigureView[], today: ISODate, o: FigureOptions = {}, periods: string[] = rollingMonths(today)): PeriodRow[] {
+  const rows = new Map<string, PeriodRow>(periods.map((period) => [period, { period, tours: 0, pax: 0, revenue: 0, estimated: 0, noCost: 0, profit: null, cashIn: 0, cashOut: 0 }]));
   for (const v of sold(views, o.salesIds)) {
-    const r = rows.get(monthOf(v.booking, o.by ?? "endDate"));
+    const r = rows.get(v.booking[o.by ?? "endDate"].slice(0, periods[0]?.length));
     if (!r) continue;
     const p = project(v, o.marginPct, today);
     r.tours++;

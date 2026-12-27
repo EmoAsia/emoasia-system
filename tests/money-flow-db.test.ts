@@ -114,7 +114,7 @@ async function screens(id: string) {
     near(report.revenue, tour.revenue, "Báo cáo tháng ↔ Lãi tour: doanh thu");
     near(report.net, tour.profit + f.unbooked, "Báo cáo tháng: lãi ròng = lãi tour + phần chưa vào lãi tour");
     if (isSale(b) && !v.commission.noCost) {
-      const ov = tourFigures([v], { months: { endDate: [month] } }, D);
+      const ov = tourFigures([v], { months: [month] }, D);
       near(ov.revenue, f.price, "Tổng quan: doanh thu là giá bán");
       near(ov.gross, tour.profit, "Tổng quan ↔ Lãi tour: lãi");
     }
