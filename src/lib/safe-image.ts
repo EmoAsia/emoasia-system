@@ -54,10 +54,13 @@ function download(link: string, signal: AbortSignal, hops = 3): Promise<Buffer> 
   });
 }
 
+/** Tải nguyên file ảnh theo link người dùng dán (chỉ https, không vào mạng nội bộ, tối đa 15 MB) */
+export const downloadImage = (link: string) => download(link, AbortSignal.timeout(12_000));
+
 /** Tải ảnh theo link, cắt đúng khung và đổi sang JPG (Word không mở được WebP / AVIF). Lỗi thì trả undefined */
 export async function fetchJpeg(link: string, width: number, height: number): Promise<Buffer | undefined> {
   try {
-    const raw = await download(link, AbortSignal.timeout(12_000));
+    const raw = await downloadImage(link);
     return await sharp(raw, { limitInputPixels: 60_000_000 }).rotate().resize(width, height, { fit: "cover" }).flatten({ background: "#ffffff" }).jpeg({ quality: 80 }).toBuffer();
   } catch {
     return undefined;

@@ -610,7 +610,7 @@ Ghi chú D3:
 - Lượt xem chỉ tính khi người mở **không** đăng nhập app; lần đầu: ghi Hoạt động "Khách mở chương trình" + thông báo cho sales phụ trách.
 - Hạn báo giá: đặt tay, hoặc ngày gửi + `quoteValidDays` (Thông số kinh doanh, mặc định 14). Quá hạn thì chương trình nhắc khách xác nhận lại giá.
 - WhatsApp trên chương trình: số của sales (Quản trị › Người dùng) hoặc số công ty. Tên hiển thị bỏ phần ghi chú trong ngoặc.
-- Ảnh: hiện dùng link ảnh https (bìa, từng ngày); thư viện ảnh để sau.
+- Ảnh từng ngày: dán / kéo thả / tải lên vào kho ảnh Supabase Storage, hoặc dán link — [`IMAGES.md`](IMAGES.md). Thư viện chọn lại ảnh cũ: để sau.
 - Bảng `content_block`, `quote_block`; cột mới trên `quote`, `quote_day`, `app_user.whatsapp`; thông báo loại `QUOTE_VIEWED` (migration 0009).
 
 Ghi chú D2:

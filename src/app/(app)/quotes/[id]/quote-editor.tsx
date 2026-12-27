@@ -43,7 +43,7 @@ import {
   NEW_TOUR_NAME, durationLabel, insertDayTour, insertTourDaysAfter, normRegions, quoteFromTour, tourDayCount, regionsLabel, regionsOfLines, singleSupplementCost, singleSupplementSell, tourLinesFromQuote, tourMissing, tourPriceGrid, type TourBlock, type TourDay, type TourLine, type TourProduct,
 } from "@/lib/domain/tour";
 import { programChanges, replaceName } from "@/lib/domain/program-diff";
-import { BLOCK_KINDS, BLOCK_KIND_LABEL, blockMissing, blockRow, blocksForQuote, suggestDescription, type BlockKind, type ContentBlock, type QuoteBlock } from "@/lib/domain/program";
+import { BLOCK_KINDS, BLOCK_KIND_LABEL, blockMissing, blockRow, blocksForQuote, formatDayImages, parseDayImages, suggestDescription, type BlockKind, type ContentBlock, type QuoteBlock } from "@/lib/domain/program";
 import { excludedList, includedFromLines, includedList, isDerivedIncluded, isWholeList, unlistedServices, type AutoIncluded, type IncludedItem } from "@/lib/domain/included";
 import { needsNameEn, serviceNameEn } from "@/lib/domain/service-name";
 import { SaveState, StashBar } from "./save-state";
@@ -1336,8 +1336,8 @@ export function QuoteEditor({
     ];
   };
   const dayContent = (d: QuoteDay, rows?: number) => (
-    <DayContent label={`Mô tả ngày ${d.dayNo}`} value={d.descriptionEn ?? ""} onChange={(v) => setDay(d.dayNo, { descriptionEn: v })}
-      images={d.imageUrl ?? ""} onImages={(v) => setDay(d.dayNo, { imageUrl: v })} disabled={!editable} snippets={snippetsFor(d.dayNo)} rows={rows} />
+    <DayContent key={d.dayNo} label={`Mô tả ngày ${d.dayNo}`} value={d.descriptionEn ?? ""} onChange={(v) => setDay(d.dayNo, { descriptionEn: v })}
+      images={d.imageUrl ?? ""} onImages={(fn) => edit<QuoteDay[]>((ds) => ds.map((x) => (x.dayNo === d.dayNo ? { ...x, imageUrl: formatDayImages(fn(parseDayImages(x.imageUrl))) } : x)), setDays)} disabled={!editable} snippets={snippetsFor(d.dayNo)} rows={rows} />
   );
   const overnightField = (d: QuoteDay) => (
     <CityCombo dayNo={d.dayNo} value={d.cityId} legacy={d.cityId ? undefined : d.overnight} disabled={!editable} cities={cities ?? []} used={usedCityIds}

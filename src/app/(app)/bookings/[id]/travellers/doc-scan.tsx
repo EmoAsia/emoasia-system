@@ -7,6 +7,7 @@ import { InfoTip } from "@/components/info-tip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useRun } from "@/components/use-run";
+import { shrinkImage } from "@/lib/shrink-image";
 import { cn } from "@/lib/utils";
 
 /** Phần dùng chung của Đọc hộ chiếu và Đọc vé (docs/PASSPORT.md): lấy file từ Drive / tải lên, hàng đợi đọc, xem ảnh, đọc lại */
@@ -21,23 +22,6 @@ type DriveState = Awaited<ReturnType<typeof loadDocFolder>>;
 
 const PARALLEL = 4;
 const MAX_BYTES = 4 * 1024 * 1024;
-
-/** Thu nhỏ ảnh điện thoại trước khi gửi (Vercel nhận tối đa 4,5 MB). Trình duyệt không mở được thì gửi nguyên, server báo lỗi */
-async function shrink(file: File): Promise<Blob> {
-  if (!file.type.startsWith("image/")) return file;
-  try {
-    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
-    const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
-    const c = document.createElement("canvas");
-    c.width = Math.round(bmp.width * k);
-    c.height = Math.round(bmp.height * k);
-    c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
-    bmp.close();
-    return (await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/jpeg", 0.9))) ?? file;
-  } catch {
-    return file;
-  }
-}
 
 /**
  * Hàng đợi đọc file, giữ ngoài hộp thoại: lỡ đóng thì mở lại vẫn còn, không phải trả tiền đọc lần nữa.
@@ -59,7 +43,7 @@ export function useDocScan<Raw, Row>({ bookingId, kind, put, owns }: { bookingId
       const body = new FormData();
       if (it.driveId) { body.set("driveId", it.driveId); if (it.folderId) body.set("folderId", it.folderId); }
       else {
-        const blob = await shrink(it.file!);
+        const blob = await shrinkImage(it.file!);
         if (blob.size > MAX_BYTES) throw new Error("File lớn hơn 4 MB");
         body.set("file", blob, it.name);
       }

@@ -14,6 +14,7 @@ import { listPancakeStaff } from "@/lib/integrations/staff";
 import { db } from "@/lib/data/repo";
 import { isAdmin, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
+import { hasTourImageStore, storageUrl } from "@/lib/tour-images";
 import { ChannelDialog, IntegrationsPanel } from "./integrations";
 import { PancakeStaffPanel, SyncStaffButton } from "./pancake-staff";
 import { EmailTestButton } from "./email-test";
@@ -115,6 +116,22 @@ export default async function AdminIntegrationsPage() {
             <div className="mt-4">
               <AiModelsForm models={d.settings.aiModels} />
             </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              Kho ảnh tour (Supabase Storage)
+              <InfoTip>
+                Ảnh sales tải lên hoặc dán vào chương trình tour, thu còn 1600px, ai có link đều xem được. Không chứa hộ chiếu, chứng từ. Biến môi trường Vercel: SUPABASE_SECRET_KEY (Supabase › Project Settings › API Keys › Secret keys). Chưa có khoá thì vẫn dán được link ảnh.
+              </InfoTip>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[auto_1fr]">
+              <dt className="text-muted-foreground">Trạng thái</dt>
+              <dd>{hasTourImageStore() ? "Sẵn sàng" : !storageUrl() ? "Chưa có địa chỉ Supabase" : "Chưa có khoá"}</dd>
+            </dl>
           </CardContent>
         </Card>
         <Card>
