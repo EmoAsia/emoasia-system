@@ -9,21 +9,21 @@ import type { Query } from "./sql";
  * Ghi follow-up: `writeFollowUp` ở request-state.ts. Kiểm quyền do nơi gọi làm (canEditRequest / canSeeTrip).
  */
 
-/** Ghi chú nội bộ (chỉ thêm mới); "@Tên" người trong `audience` → thông báo. Trả về số người được nhắc */
+/** Ghi chú nội bộ (chỉ thêm mới); "@Tên" người trong `audience` → thông báo. Trả về id ghi chú + người được nhắc (gửi email: mention-email.ts, sau transaction) */
 export async function writeInternalNote(
   q: Query,
   user: Pick<User, "id">,
   target: { r?: Pick<Lead, "id">; b?: Pick<Booking, "id"> },
   body: string,
   audience: Pick<User, "id" | "name">[],
-): Promise<number> {
+): Promise<{ noteId: string; mentioned: string[] }> {
   const { r, b } = target;
   const mentions = mentionedIds(body, audience, user.id);
   const noteId = await insertRow(q, "internal_note", b ? { bookingId: b.id, authorId: user.id, body } : { requestId: r!.id, authorId: user.id, body });
   for (const uid of mentions) {
     await insertRow(q, "notification", { userId: uid, actorId: user.id, kind: "MENTION", noteId, requestId: r?.id, bookingId: b?.id });
   }
-  return mentions.length;
+  return { noteId, mentioned: mentions };
 }
 
 export interface NewRequestInput {

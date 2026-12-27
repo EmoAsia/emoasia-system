@@ -51,7 +51,7 @@ async function prepare(user: User, input: Draft): Promise<{ error: string } | { 
   if (!subject) return { error: "Nhập tiêu đề" };
   if (!body) return { error: "Nội dung trống" };
   const [{ n }] = await (await sql()).query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM app.email_log WHERE user_id = $1 AND status <> 'FAILED' AND created_at > now() - interval '1 day'`,
+    `SELECT count(*)::int AS n FROM app.email_log WHERE user_id = $1 AND kind <> 'NOTICE' AND status <> 'FAILED' AND created_at > now() - interval '1 day'`,
     [user.id],
   );
   if (n >= DAILY_LIMIT) return { error: `Đã gửi ${n} email trong 24 giờ qua — quá giới hạn ${DAILY_LIMIT}` };
