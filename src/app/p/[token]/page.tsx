@@ -1,7 +1,8 @@
 import { quotesEnabled } from "@/lib/features";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ProgramView, programTitle } from "@/components/program/program-view";
+import { ProgramView } from "@/components/program/program-view";
+import { programTitle } from "@/lib/data/program-doc";
 import { isOutsideVisitor, recordProgramView, serviceNamesEn } from "@/lib/data/program-views";
 import { db, quoteParts } from "@/lib/data/repo";
 import { quoteTrip } from "@/lib/domain/quote-owner";

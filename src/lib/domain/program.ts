@@ -1,6 +1,7 @@
 import { addDays, diffDays, vnDay } from "./dates";
 import type { QuoteDay, QuoteLine } from "./quote";
 import { isDerivedIncluded } from "./included";
+import { serviceNameEn } from "./service-name";
 import { sleepNights } from "./tick-grid";
 import type { ISODate } from "./types";
 
@@ -79,9 +80,37 @@ export function stays(days: QuoteDay[], start?: ISODate, lastNight = false): { p
 }
 
 /** Các điểm đến theo thứ tự (từ nơi nghỉ đêm, bỏ trùng liên tiếp) */
-export function destinations(days: QuoteDay[]): string[] {
-  const list = stays(days).map((s) => s.place);
+export function destinations(days: QuoteDay[], lastNight = false): string[] {
+  const list = stays(days, undefined, lastNight).map((s) => s.place);
   return list.filter((p, i) => i === 0 || p !== list[i - 1]);
+}
+
+export interface Accommodation {
+  /** Nơi nghỉ đêm của ngày đó trong chương trình */
+  place: string;
+  nights: number;
+  name: string;
+  /** Hạng phòng / cabin */
+  room?: string;
+  /** Tàu ngủ đêm, tour ghép có ngủ: đúng tên đó, không "or similar" */
+  hotel: boolean;
+}
+
+/** Bảng Selected accommodations: mỗi khách sạn / tàu + hạng phòng 1 dòng, cộng mọi đêm ở cùng nơi (kể cả quay lại sau) */
+export function accommodations(days: Pick<QuoteDay, "dayNo" | "overnight">[], lines: Pick<QuoteLine, "dayNo" | "category" | "unit" | "times" | "name" | "productId">[], nameEn: (productId: string) => string | undefined): Accommodation[] {
+  const rows = new Map<string, Accommodation & { on: Set<number> }>();
+  const sleeps = lines.flatMap((l) => {
+    const n = serviceNameEn(l, l.productId ? nameEn(l.productId) : undefined);
+    return sleepNights(l, days.length).map((dayNo) => ({ dayNo, n, hotel: l.category === "HOTEL" }));
+  }).sort((a, b) => a.dayNo - b.dayNo);
+  for (const { dayNo, n, hotel } of sleeps) {
+    const place = days.find((d) => d.dayNo === dayNo)?.overnight?.trim() ?? "";
+    const key = [place, n.name, n.option ?? ""].join("|").toLowerCase();
+    const row = rows.get(key) ?? { place, nights: 0, name: n.name, room: n.option, hotel, on: new Set<number>() };
+    row.on.add(dayNo);
+    rows.set(key, row);
+  }
+  return [...rows.values()].map(({ on, ...r }) => ({ ...r, nights: on.size }));
 }
 
 /** Mô tả gợi ý cho 1 ngày: ghép mô tả tiếng Anh của các dịch vụ trong ngày lấy từ danh mục */
@@ -150,7 +179,7 @@ export const formatDayImages = (xs: DayImage[]) => xs.filter((x) => /^https:\/\/
 /** Chuẩn hoá trước khi lưu: bỏ link không phải https */
 export const cleanDayImages = (v?: string | null) => formatDayImages(parseDayImages(v)) || null;
 
-/** Đoạn của nội dung ngày (định dạng gọn: **đậm**, *nghiêng*, dòng "- " = danh sách, dòng "Tip:" = Good to know) */
+/** Đoạn của nội dung ngày (định dạng gọn: **đậm**, *nghiêng*, dòng "- " = danh sách, dòng "Tip:" = Notes cuối ngày) */
 export type RichBlock = { kind: "p"; text: string } | { kind: "ul"; items: string[] } | { kind: "tip"; text: string };
 export function richBlocks(text?: string | null): RichBlock[] {
   const out: RichBlock[] = [];

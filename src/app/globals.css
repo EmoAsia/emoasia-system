@@ -163,13 +163,17 @@
   :is([data-slot="input"], [data-slot="select-trigger"], select):not(td *) { min-height: 2.5rem; }
 }
 /* Chương trình gửi khách: in ra PDF khổ A4 từ cùng trang web */
+/* Chương trình gửi khách: navy của file chương trình (logo) thay navy của app */
+.program-doc { --primary: #113c5a; --inverse: #113c5a; --inverse-accent: #1d5075; --inverse-border: #3b6685; --foreground: #113c5a; }
+
 @media print {
   @page { size: A4; margin: 12mm 12mm 14mm; }
   body:has(> .program) { background: #fff; }
   .program .no-print { display: none !important; }
   .program .avoid-break { break-inside: avoid; }
   .program h2 { break-after: avoid; }
-  .program section > ol > li:first-child { break-before: avoid; }
+  .program tr { break-inside: avoid; }
+  .program .keep-next { break-after: avoid; }
   .program { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 

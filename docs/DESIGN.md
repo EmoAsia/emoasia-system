@@ -605,7 +605,8 @@ Ghi chú D4:
 
 Ghi chú D3:
 - Link khách: `/p/{mã 24 ký tự}` — không cần đăng nhập, có `noindex`; tắt link thì mã cũ hết hiệu lực. Bản cũ hiện thông báo "đã có bản mới" khi có RV mới đã gửi.
-- PDF: nút "Download PDF" in trang (A4, bìa riêng 1 trang, mỗi ngày không bị cắt) — cùng một mẫu với link nên luôn giống nhau. Tên file mặc định theo tiêu đề trang "EmoAsia Travel - {Tour} - {Code} - RV{n}".
+- Word (12/2026): `/api/quotes/<id>/docx`, chỉ nhân viên xem được báo giá đó (khách chỉ tải PDF); logo và chân trang ở mọi trang, font Poppins như file Drive; ảnh không tải được thì bỏ qua; ghi `audit_log` `export.docx`.
+- PDF: nút "PDF" in trang (A4) — cùng một mẫu với link nên luôn giống nhau. Tên file mặc định theo tiêu đề trang "EmoAsia Travel - {Tour} - {Code} - RV{n}".
 - Lượt xem chỉ tính khi người mở **không** đăng nhập app; lần đầu: ghi Hoạt động "Khách mở chương trình" + thông báo cho sales phụ trách.
 - Hạn báo giá: đặt tay, hoặc ngày gửi + `quoteValidDays` (Thông số kinh doanh, mặc định 14). Quá hạn thì chương trình nhắc khách xác nhận lại giá.
 - WhatsApp trên chương trình: số của sales (Quản trị › Người dùng) hoặc số công ty. Tên hiển thị bỏ phần ghi chú trong ngoặc.

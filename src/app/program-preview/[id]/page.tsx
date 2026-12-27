@@ -1,7 +1,9 @@
 import { quotesEnabled } from "@/lib/features";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ProgramView, programTitle } from "@/components/program/program-view";
+import { ProgramView } from "@/components/program/program-view";
+import { AutoPrint } from "@/components/program/program-client";
+import { programTitle } from "@/lib/data/program-doc";
 import { serviceNamesEn } from "@/lib/data/program-views";
 import { db } from "@/lib/data/repo";
 import { quoteTrip } from "@/lib/domain/quote-owner";
@@ -23,7 +25,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 }
 
 /** Sales xem trước chương trình (cùng mẫu với link khách), không tính lượt xem */
-export default async function ProgramPreviewPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ProgramPreviewPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ print?: string }> }) {
   const { id } = await params;
   const user = await requireUser();
   const d = await db();
@@ -32,5 +34,10 @@ export default async function ProgramPreviewPage({ params }: { params: Promise<{
   if (!q) notFound();
   const { r, b } = quoteTrip(d, q);
   if (q.bookingId ? !b || !canViewBookingQuotes(user, b) : !r || !canViewQuotes(user, r, b)) notFound();
-  return <ProgramView d={d} q={q} today={todayISO()} names={await serviceNamesEn(q.id)} preview />;
+  return (
+    <>
+      <ProgramView d={d} q={q} today={todayISO()} names={await serviceNamesEn(q.id)} preview />
+      {(await searchParams).print && <AutoPrint />}
+    </>
+  );
 }

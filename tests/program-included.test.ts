@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { excludedList, includedFromLines, includedList, unlistedServices } from "@/lib/domain/included";
-import { blockMissing, blocksForQuote, sleepsLastNight, stays, type BlockKind } from "@/lib/domain/program";
+import { accommodations, blockMissing, blocksForQuote, sleepsLastNight, stays, type BlockKind } from "@/lib/domain/program";
 import { needsNameEn, serviceNameEn } from "@/lib/domain/service-name";
 import type { ProductCategory, Unit } from "@/lib/domain/catalog";
 
@@ -99,4 +99,26 @@ it("đoạn chỉ có tiêu đề: mục Bao gồm lưu được, chính sách t
   expect(blockMissing(block("INCLUDED", "Airport pick-up", ""))).toBeNull();
   expect(blockMissing(block("EXCLUDED", "", "Laundry"))).toBeNull();
   expect(blockMissing(block("POLICY", "Cancellation", " "))).toBe("body");
+});
+
+describe("Bảng Selected accommodations", () => {
+  const days = [["Hanoi"], ["Ha Long"], ["Hanoi"], ["Sapa"], ["Hanoi"]].map(([overnight], i) => ({ dayNo: i + 1, overnight }));
+  it("cộng đêm ở cùng khách sạn khi quay lại, tách tàu và hạng phòng, theo thứ tự đêm đầu", () => {
+    const r = accommodations(days, [
+      line("HOTEL", "Sapa View Hotel – Deluxe", { dayNo: 4 }),
+      line("HOTEL", "Lotus Hotel – Superior", { dayNo: 1 }),
+      line("HOTEL", "Lotus Hotel – Superior", { dayNo: 3 }),
+      line("CRUISE", "Pearl Cruise – Suite", { dayNo: 2, unit: "ROOM_NIGHT" }),
+      line("TRANSPORT", "Xe", { dayNo: 1 }),
+    ], () => undefined);
+    expect(r.map((x) => [x.place, x.nights, x.name, x.room, x.hotel])).toEqual([
+      ["Hanoi", 2, "Lotus Hotel", "Superior", true],
+      ["Ha Long", 1, "Pearl Cruise", "Suite", false],
+      ["Sapa", 1, "Sapa View Hotel", "Deluxe", true],
+    ]);
+  });
+  it("cùng tên hạng phòng ở 2 khách sạn là 2 dòng; ngày chưa có nơi nghỉ vẫn hiện", () => {
+    const r = accommodations([{ dayNo: 1 }, { dayNo: 2 }], [line("HOTEL", "A Hotel – Deluxe"), line("HOTEL", "B Hotel – Deluxe")], () => undefined);
+    expect(r.map((x) => [x.place, x.name, x.nights])).toEqual([["", "A Hotel", 1], ["", "B Hotel", 1]]);
+  });
 });
