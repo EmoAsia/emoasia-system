@@ -1493,12 +1493,12 @@ export function QuoteEditor({
   /** Công cụ của tab: toàn màn hình (cách tính / nguồn chuyển vào menu ⋯ — ít khi đổi, giữ thanh 1 dòng) */
   const aiButton = aiQuote && editable && !tourMode && !linkIt && !manual && (part === "pricing" ? (
     <span className="inline-flex items-center">
-      <Button size="sm" variant="outline" onClick={runAiServices} disabled={aiPending}><Sparkles /> {aiPending ? "AI đang chọn…" : "Dùng AI"}</Button>
+      <Button size="sm" variant="outline" onClick={runAiServices} disabled={aiPending}><Sparkles /> {aiPending ? "AI đang chọn…" : "AI tính giá"}</Button>
       <InfoTip>AI đọc chương trình đang có và chọn dịch vụ trong danh mục cho từng ngày; chương trình không đổi. Duyệt trong hộp gợi ý rồi bấm Thêm; số lượng, giá tính như khi tick ở bảng. Thông báo có Hoàn tác.</InfoTip>
     </span>
   ) : (
     <span className="inline-flex items-center">
-      <Button size="sm" variant="outline" onClick={runAi} disabled={aiPending || !dayTours}><Sparkles /> {aiPending ? "AI đang ghép…" : "Dùng AI"}</Button>
+      <Button size="sm" variant="outline" onClick={runAi} disabled={aiPending || !dayTours}><Sparkles /> {aiPending ? "AI đang ghép…" : "AI lên chương trình"}</Button>
       <InfoTip>AI đọc yêu cầu của khách, chương trình đang soạn và danh sách tour mẫu, rồi ghép chương trình từ các ngày có sẵn: giữ ngày đang có hoặc lấy ngày của tour mẫu (kèm dịch vụ của ngày đó). AI không viết chữ nào vào chương trình; ngày không có trong tour mẫu để trống. Dịch vụ và giá đổi theo ngày; thông báo ghi số dịch vụ thêm / bỏ, giá / khách trước → sau, có Hoàn tác.</InfoTip>
     </span>
   ));

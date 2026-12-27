@@ -23,9 +23,9 @@ Thiết kế & quyết định (D1–D23…): [`docs/DESIGN.md`](docs/DESIGN.md)
   5. Bằng chứng lấy từ file Drive / chat Pancake, không từ dữ liệu thử trong app.
   Lỗi rõ ràng (sai so với chính ý định của code, không đổi luồng) thì sửa luôn trên branch và báo lại, không hỏi. Chỉ hỏi điều người dùng mới biết: quy định công ty, tiền, dữ liệu production, lên `main`.
 - **Hỏi trước khi làm** những gì ngoài yêu cầu (đổi UI, đổi luồng, thêm tính năng). Đề xuất ngắn kèm lựa chọn, chờ người dùng chọn.
-- **Nhánh**: `main` = production; **`develop`** = nhánh gộp để thử chung nhiều tính năng (preview của `develop`, có những thay đổi chưa lên `main`). Branch tính năng tạo từ **`main`** (`feature/…`, `fix/…`, `docs/…`). Quy trình:
-  1. Làm trên branch, push lên — Vercel tự tạo **preview riêng của branch** (có SSO, dùng chung database production) để thử.
-  2. Làm xong: tạo PR branch → `main`, báo người dùng kèm link preview. Khi người dùng bảo: merge `main` vào `develop` rồi merge branch vào `develop` (giải xung đột, chạy typecheck + test trên `develop` trước khi push). Không merge `develop` vào `main`.
+- **Nhánh**: `main` = production; **`develop`** = nhánh gộp để thử chung nhiều tính năng (có những thay đổi chưa lên `main`). Branch tính năng tạo từ **`main`** (`feature/…`, `fix/…`, `docs/…`). Quy trình:
+  1. Làm trên branch, push lên. **Preview Vercel đã tắt** (người dùng quyết 12/2026): không chờ / không gửi link preview — kiểm tra bằng CI (typecheck + test) và tự chạy local (Playwright, 1440px + 390px) trước khi báo.
+  2. Làm xong: tạo PR branch → `main`, báo người dùng kèm link PR và kết quả tự kiểm tra. Khi người dùng bảo: merge `main` vào `develop` rồi merge branch vào `develop` (giải xung đột, chạy typecheck + test trên `develop` trước khi push). Không merge `develop` vào `main`.
   3. **Chỉ merge PR vào `main` khi người dùng bảo** (merge `main` = lên production): migration (nếu có) chạy lên Supabase trước, rồi merge PR (squash) — Vercel tự deploy production; chờ status Vercel = success.
   - Tính năng lớn cần merge sớm mà chưa muốn người dùng thấy: để sau feature flag (Quản trị › Tính năng).
   - Branch thử song song nhiều tính năng khác: tạo từ `main`, dùng xong bỏ — không merge branch thử vào `main`.
@@ -37,7 +37,7 @@ Thiết kế & quyết định (D1–D23…): [`docs/DESIGN.md`](docs/DESIGN.md)
 
 - **Production hiện chỉ là môi trường thử, chưa đưa vào dùng thật** (người dùng xác nhận 12/2026): dữ liệu trên production có thể xoá / làm lại bất cứ lúc nào, không cần giữ tương thích với dữ liệu cũ khi thiết kế lại. Vẫn nói rõ sẽ xoá gì trước khi chạy. Khi đưa vào dùng thật, người dùng sẽ báo để bỏ dòng này.
 - Migration là file SQL trong `db/NNNN_ten.sql` (đánh số tăng dần), chạy tự động khi app local khởi động (PGlite).
-- **Bản preview trên Vercel dùng chung database production** → migration phải **chạy lên Supabase trước rồi mới merge**. Kiểm tra lại sau khi chạy.
+- Migration phải **chạy lên Supabase trước rồi mới merge** (code mới lên production ngay khi merge). Kiểm tra lại sau khi chạy.
 - **Luôn dùng Supabase Management API qua `scripts/supabase-sql.sh`** (người dùng quyết 12/2026) cho cả migration lẫn truy vấn kiểm tra: `scripts/supabase-sql.sh db/NNNN_ten.sql` để chạy migration, `scripts/supabase-sql.sh -r -c "select …"` để kiểm tra (chỉ đọc). Script đã được cho phép trong `.claude/settings.json` nên **không hỏi quyền** — chạy thẳng, không dùng Supabase MCP `execute_sql` / `apply_migration` (hay bị hỏi quyền / đứt kết nối).
 - Script đọc SQL thẳng từ file (không tốn token với file lớn); cần `SUPABASE_PROJECT_REF` trong biến môi trường + token Supabase ở network secret cho `api.supabase.com`.
 - Chỉ thay đổi dạng cộng thêm (thêm cột / bảng / constraint), tránh xoá dữ liệu. Thay đổi dữ liệu hàng loạt trên production: đếm trước, xin xác nhận, ghi `audit_log` để hoàn tác được.
@@ -63,7 +63,7 @@ npm run typecheck
 - **Chữ trên giao diện**: chỉ giữ thông tin thật (số liệu, trạng thái, cảnh báo, câu báo hậu quả trước khi xác nhận). Câu giải thích cách hoạt động đặt trong ⓘ `InfoTip` (`src/components/info-tip.tsx`) — có sẵn prop `info` ở `PageHeader`, `Field`, `StatCard`, `ActionDialog`, `Fld` (màn báo giá); mô tả thẻ đặt `<InfoTip>` trong `CardTitle`. Không thêm `CardDescription` / `hint` dài.
 - **Nhãn, tiêu đề** (người dùng yêu cầu 12/2026): dùng danh từ / thuật ngữ chuẩn, ngắn ("Tiêu đề", "Nội dung", "Phần chung", "Tạo báo giá", "Đã chọn (7)"). Không viết kiểu câu nói, câu hỏi, giải thích ("Khách đọc", "Tạo báo giá từ đâu?", "Đang tính tiền cho ngày 1", "… của bạn", "… khách thấy"). Cần giải thích thì đặt ở ⓘ. **Số thứ tự ngày**: trong app luôn "Ngày 1" (cột / ô đã có nhãn Ngày thì chỉ ghi số "1–3, 5"); trang tiếng Anh gửi khách "Day 1"; không dùng D1 / N1.
 - Kiểm tra giao diện bằng Playwright (`require('playwright')`, đã cài sẵn; chạy với `NODE_PATH=$(npm root -g)`), chụp ở 1440px và 390px; trước khi báo xong nên quét: lỗi JS, link hỏng, tràn ngang, nút / ô nhập thiếu nhãn.
-- CI GitHub Actions chỉ chạy typecheck + test; deploy do Vercel Git integration (`main` → production, branch khác → preview có SSO).
+- CI GitHub Actions chỉ chạy typecheck + test; deploy do Vercel Git integration (`main` → production; preview của branch đã tắt).
 
 ## Kiến trúc ngắn
 
@@ -109,6 +109,5 @@ npm run typecheck
 - Đóng thêm request không hoạt động theo ngưỡng 60 ngày (đã đóng theo 90 ngày, có `audit_log` action `bulk_lost` để hoàn tác).
 - Chặn cứng "Reset dữ liệu mẫu" khi trỏ vào database production.
 - Câu ghi chú cho ô team Ops trong form người dùng.
-- Database riêng cho preview (hiện dùng chung production).
 - Điền thông tin công ty + thông tin chuyển khoản ở Quản lý › Thông số kinh doanh (người dùng tự làm).
 - Số thuế / bảo hiểm 2026–2027 và 4 mẫu hợp đồng: chờ kế toán, luật sư đối chiếu trước khi dùng thật.
