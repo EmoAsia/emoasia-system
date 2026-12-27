@@ -1,5 +1,5 @@
 import "server-only";
-import { folderHasRef, looksPassport } from "../domain/passport";
+import { folderHasRef } from "../domain/passport";
 import { googleToken } from "./service-account";
 
 /** Google Drive, chỉ đọc: thấy đúng những thư mục đã chia sẻ cho email service account (docs/PASSPORT.md) */
@@ -85,15 +85,16 @@ export async function linkedFolder(id: string, tour: TourRef): Promise<DriveFile
   return { ...f, noCode: place !== "tour" };
 }
 
-/** Ảnh + PDF trong thư mục và thư mục con 1 cấp (trừ thư mục của booking khác). Có thư mục con / file tên hộ chiếu thì `pick` chỉ các file đó; không thì mọi ảnh */
-export async function passportFiles(folderId: string, isOther: TourRef["isOther"]): Promise<(DriveFile & { folder?: string; pick: boolean })[]> {
+/** Ảnh + PDF trong thư mục và thư mục con 1 cấp (trừ thư mục của booking khác). `pick` = file có tên (hoặc nằm trong thư mục con có tên) đúng loại giấy tờ `looks`; không có file nào như vậy thì chọn các ảnh qua được `orImage` (không truyền = không chọn) */
+export async function tourFiles(folderId: string, isOther: TourRef["isOther"], looks: (name: string) => boolean, orImage?: (name: string) => boolean): Promise<(DriveFile & { folder?: string; pick: boolean })[]> {
   const kids = await list(`'${folderId}' in parents and trashed = false`);
   const subs = kids.filter((f) => f.mimeType === FOLDER && !isOther(f.name)).slice(0, 20);
   const inside = await Promise.all(subs.map(async (s) => (await list(`'${s.id}' in parents and trashed = false`)).map((f) => ({ ...f, folder: s.name }))));
   const files = [...kids.map((f) => ({ ...f, folder: undefined as string | undefined })), ...inside.flat()].filter((f) => f.mimeType.startsWith("image/") || f.mimeType === "application/pdf");
-  const named = (f: (typeof files)[number]) => looksPassport(f.name) || (!!f.folder && looksPassport(f.folder));
+  const full = (f: (typeof files)[number]) => (f.folder ? `${f.folder} ${f.name}` : f.name);
+  const named = (f: (typeof files)[number]) => looks(full(f));
   const any = files.some(named);
-  return files.map((f) => ({ ...f, pick: any ? named(f) : f.mimeType.startsWith("image/") }));
+  return files.map((f) => ({ ...f, pick: any ? named(f) : !!orImage && f.mimeType.startsWith("image/") && orImage(full(f)) }));
 }
 
 /** Tải 1 file thuộc tour này hoặc thư mục đã dán link `linkId` (kiểm lại thư mục cha: id gửi từ trình duyệt). HEIC lấy bản JPG Drive dựng sẵn */

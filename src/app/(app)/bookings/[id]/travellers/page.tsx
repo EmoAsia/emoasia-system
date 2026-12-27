@@ -109,7 +109,7 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
             )}
           </CardContent>
         </Card>
-        <FlightsCard b={b} flights={flights} travellers={travellers} edit={edit} />
+        <FlightsCard b={b} flights={flights} travellers={travellers} edit={edit} scanPax={passportScanEnabled(d.settings) ? pax : undefined} />
 
         <Card className="gap-3">
           <CardHeader>
