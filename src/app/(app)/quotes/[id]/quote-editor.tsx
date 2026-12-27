@@ -10,6 +10,8 @@ import { useRouter } from "next/navigation";
 import { QuoteMessageDialog, SendQuoteDialog, type QuoteMessaging } from "./quote-send";
 import { fixTitleDays, programNotes, sendErrors, titleDaysWarning, type SendNote } from "@/lib/domain/quote-check";
 import {
+  Download,
+  FileText,
   ArrowDown,
   ArrowUp,
   ExternalLink, AlertTriangle, Ban, Maximize2, Check, ChevronDown, Copy, CopyPlus, Eye, MessageCircle, Link2, Link2Off, Lock, Map as MapIcon, MapPin, MapPinned, MoreHorizontal, Plus, RefreshCw, Send, Sparkles, Trash2, X,
@@ -1436,6 +1438,8 @@ export function QuoteEditor({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-auto whitespace-nowrap">
               <DropdownMenuItem asChild><a href={`/program-preview/${quote.id}`} target="_blank" rel="noreferrer"><Eye /> Preview</a></DropdownMenuItem>
+              <DropdownMenuItem asChild><a href={`/program-preview/${quote.id}?print=1`} target="_blank" rel="noreferrer"><Download /> Tải PDF</a></DropdownMenuItem>
+              <DropdownMenuItem asChild><a href={`/api/quotes/${quote.id}/docx`} download><FileText /> Tải Word (.docx)</a></DropdownMenuItem>
               {canRevise && quote.status !== "DRAFT" && <DropdownMenuItem onSelect={() => setMsgOpen(true)}><MessageCircle /> Tin nhắn kèm link</DropdownMenuItem>}
                 {hasDayTours && (
                   <DropdownMenuItem onSelect={() => setReplaceOpen(true)}><MapPinned /> Thay tour mẫu</DropdownMenuItem>

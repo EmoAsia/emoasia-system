@@ -1,38 +1,14 @@
-import { Mail, MessageCircle } from "lucide-react";
-import { quoteParts, type CoreDB as DB } from "@/lib/data/repo";
-import { addDays, diffDays, vnDay } from "@/lib/domain/dates";
-import { accommodations, depositText, destinations, parseDayImages, richBlocks, richInline, sleepsLastNight, type BlockKind } from "@/lib/domain/program";
-import { excludedList, includedFromLines, includedList, isWholeList } from "@/lib/domain/included";
-import { canConfirmProgram, programStatus } from "@/lib/domain/program-state";
-import { fillAges, headCount, partyEn } from "@/lib/domain/guests";
-import { guestSplit, hasChildRate, itineraryLink, type Quote } from "@/lib/domain/quote";
-import { programPriceTable } from "@/lib/domain/quote-tiers";
-import { catalogCurrency, fmtMoney, singleRow, singleUnit } from "@/lib/domain/quote-price";
-import { messageVars, whatsappLink } from "@/lib/domain/message";
-import { clientName, greetingName } from "@/lib/domain/user-name";
+import { FileText, Mail, MessageCircle } from "lucide-react";
+import type { CoreDB as DB } from "@/lib/data/repo";
+import { dFull, dLong, dateRange, mealsOf, plural, programData } from "@/lib/data/program-doc";
+import { addDays, vnDay } from "@/lib/domain/dates";
+import { parseDayImages, richBlocks, richInline } from "@/lib/domain/program";
+import { canConfirmProgram } from "@/lib/domain/program-state";
+import type { Quote } from "@/lib/domain/quote";
+import { whatsappLink } from "@/lib/domain/message";
+import { greetingName } from "@/lib/domain/user-name";
 import { cn } from "@/lib/utils";
 import { ConfirmBox, PrintButton } from "./program-client";
-
-const en = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...o }).format(new Date(`${iso}T00:00:00Z`));
-const dLong = (iso: string) => en(iso, { weekday: "short", day: "numeric", month: "short" });
-const dShort = (iso: string) => en(iso, { day: "numeric", month: "short" });
-const dFull = (iso: string) => en(iso, { day: "numeric", month: "short", year: "numeric" });
-const vnd = (n: number) => `${Math.round(n).toLocaleString("en-US")} VND`;
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-const MEALS: [string, string][] = [["B", "Breakfast"], ["L", "Lunch"], ["D", "Dinner"]];
-const mealsOf = (v?: string) => { const on = new Set((v ?? "").split("/")); return MEALS.filter(([k]) => on.has(k)); };
-
-export function programTitle(q: Quote, code?: string) {
-  return ["EmoAsia Travel", q.title || "Your Vietnam itinerary", code, `RV${q.revision}`].filter(Boolean).join(" - ");
-}
-
-function dateRange(start: string, end: string) {
-  if (start === end) return dFull(start);
-  const [s, e] = [new Date(`${start}T00:00:00Z`), new Date(`${end}T00:00:00Z`)];
-  if (s.getUTCFullYear() !== e.getUTCFullYear()) return `${dFull(start)} – ${dFull(end)}`;
-  if (s.getUTCMonth() !== e.getUTCMonth()) return `${dShort(start)} – ${dFull(end)}`;
-  return `${s.getUTCDate()} – ${dFull(end)}`;
-}
 
 /**
  * Chương trình gửi khách (link web + PDF in từ cùng trang) — bố cục như file chương trình sales vẫn gửi (Google Docs):
@@ -50,63 +26,10 @@ export async function ProgramView({ d, q, today, preview, names, url }: {
   /** Địa chỉ link này — in ở đầu bản PDF */
   url?: string;
 }) {
-  const { state, r, b, validUntil, newer } = programStatus(d, q, today);
-  const salesUser = d.users.find((u) => u.id === (b?.salesId ?? r?.salesId));
-  // Bỏ ghi chú nội bộ trong ngoặc khỏi tên hiển thị cho khách, vd "(đối tác)"
-  const sales = salesUser ? { ...salesUser, name: clientName(salesUser) } : undefined;
-  const { quoteDays: days, quoteLines: lines, quoteBlocks: blocks } = await quoteParts([q.id]);
-  const pax = q.adults + q.children;
-  const start = q.startDate;
-  const end = start ? addDays(start, days.length - 1) : undefined;
-  const lateStay = sleepsLastNight(days.length, lines);
-  const nights = Math.max(0, days.length - (lateStay ? 0 : 1));
-  const route = destinations(days, lateStay).join(" – ");
-  const expired = state === "EXPIRED";
-  const whatsapp = sales?.whatsapp || d.settings.companyWhatsapp;
-  const email = sales?.email ?? d.settings.companyEmail;
-  const depositPct = q.depositPercent ?? d.settings.depositPercent ?? 30;
-  const nameEn = (id: string) => names.get(id);
-  const rooms = accommodations(days, lines, nameEn);
-  const byKind = (k: BlockKind) => blocks.filter((x) => x.kind === k).sort((a, c) => a.sort - c.sort).map((x) => ({ ...x, bodyEn: fillAges(x.bodyEn, q) }));
-  const manual = q.pricingMode === "MANUAL";
-  const hasFlight = manual ? (q.priceLines ?? []).some((l) => l.category === "FLIGHT" && l.price > 0) : lines.some((l) => l.category === "FLIGHT");
-  const customerName = b?.customerName ?? r?.customerName ?? "";
-  // Lời mở đầu có thể dùng biến như mẫu tin; biến không có dữ liệu thì bỏ, không để khách thấy {{…}}
-  const introVars = messageVars({ customer: customerName, sales: sales?.name, bookingNo: b?.bookingNo, startDate: start, endDate: end, pax: headCount(q), days: days.length, validUntil, revision: q.revision });
-  const intro = q.introEn?.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k: string) => introVars[k.toLowerCase()] ?? "");
-  const link = itineraryLink(q);
-  // Bao gồm suy từ dịch vụ; Không bao gồm bỏ mục đã có trong giá (tips, e-visa, bảo hiểm)
-  const included = includedList(byKind("INCLUDED"), includedFromLines(q.pricingMode === "MANUAL" ? [] : lines, days, nameEn));
-  const excluded = excludedList(byKind("EXCLUDED"), included.flatMap((x) => (x.autoKey ? [x.autoKey] : [])));
-  const incRows = [["INCLUDED", included.flatMap((x) => blockRows(x))], ["EXCLUDED", excluded.flatMap((x) => blockRows(x))]] as const;
-  const [policies, beforeGo] = [byKind("POLICY"), byKind("BEFORE_YOU_GO")];
-
-  // ---- Giá ----
-  const priceRows = programPriceTable(q, lines);
-  const single = singleRow(q);
-  const catalogVnd = catalogCurrency(q) === "VND";
-  const showPrice = q.showPrice !== false && priceRows.length > 0;
-  const daysLeft = validUntil ? diffDays(validUntil, today) : undefined;
-  // Dòng đại diện cho thanh đáy điện thoại: tổng, hoặc giá của đoàn
-  const mainPrice = priceRows.find((r) => r.total) ?? priceRows.find((r) => r.highlight) ?? (priceRows.length === 1 ? priceRows[0] : undefined);
-  // Có khách ở phòng đơn: đã là 1 dòng trong bảng giá; không có thì ghi mức phụ thu để tham khảo
-  const supplement = single || !singleUnit(q) ? undefined : `+ ${fmtMoney(singleUnit(q), q.currency ?? "USD")} / person`;
-  // Báo khách bằng USD: kèm số VND tương đương; báo VND thì không cần
-  const equivalent = !manual && !catalogVnd && q.pricePerPax ? (single || hasChildRate(guestSplit(q)) ? `≈ ${vnd(q.totalPrice)}` : `≈ ${vnd(q.pricePerPax)} / person`) : undefined;
-  const priceNotes = [
-    depositText(depositPct, hasFlight),
-    hasFlight ? (manual ? "Airfares are subject to change until the deposit is made." : "Flights as listed are included.") : "International flights are not included.",
-  ];
-  // Đã đồng ý / đã đặt thì hạn giữ giá không còn ý nghĩa với khách
-  const valid = validUntil && (state === "OPEN" || expired)
-    ? expired
-      ? `Price expired on ${dFull(validUntil)}`
-      : `Price held until ${dShort(validUntil)}${daysLeft === 0 ? " · last day" : daysLeft !== undefined ? ` · ${plural(-daysLeft, "day")} left` : ""}`
-    : undefined;
+  const { state, b, newer, salesUser, sales, days, pax, start, end, nights, expired, agreed, whatsapp, email, rooms, intro, link, included, excluded, incRows, policies, beforeGo, priceRows, showPrice, mainPrice, supplement, equivalent, priceNotes, valid, facts, stayOf } = await programData(d, q, today, names);
 
   // ---- Xác nhận ----
   const canConfirm = canConfirmProgram(state);
-  const agreed = state === "CONFIRMED" || state === "BOOKED";
   const ctaLabel = canConfirm ? "Confirm this trip" : expired ? "Ask for an updated price" : undefined;
   const initials = (sales?.name ?? "EmoAsia").split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
   const mailHref = email ? `mailto:${email}?subject=${encodeURIComponent([q.title ?? "My trip", b?.bookingNo ?? `RV${q.revision}`].join(" - "))}` : undefined;
@@ -137,6 +60,7 @@ export async function ProgramView({ d, q, today, preview, names, url }: {
             </nav>
             <span className="flex-1" />
             <PrintButton label="PDF" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-inverse-border px-3 text-sm font-medium hover:bg-inverse-accent" />
+            {preview && <a href={`/api/quotes/${q.id}/docx`} download className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-inverse-border px-3 text-sm font-medium hover:bg-inverse-accent"><FileText className="size-4" /> Word</a>}
             {ctaLabel && (
               <a href="#confirm" className="hidden h-8 items-center rounded-lg bg-gold px-3 text-sm font-medium text-inverse hover:opacity-90 lg:inline-flex">{ctaLabel}</a>
             )}
@@ -171,13 +95,7 @@ export async function ProgramView({ d, q, today, preview, names, url }: {
 
           {/* Thông tin đoàn */}
           <dl className="avoid-break mt-5 grid border-t border-l sm:grid-cols-2 print:grid-cols-2">
-            {([
-              ["Guest name", customerName],
-              ["Proposal", [`RV${q.revision}`, b?.bookingNo].filter(Boolean).join(" · ")],
-              ["Travel date", start && end ? dateRange(start, end) : "To be confirmed"],
-              ["Group size", pax > 0 ? partyEn(q) : ""],
-              ["Routes", route],
-            ] as const).filter(([, v]) => v).map(([k, v]) => (
+            {facts.map(([k, v]) => (
               <div key={k} className={cn("grid grid-cols-[104px_1fr] gap-2 border-r border-b px-3 py-2 font-semibold", k === "Routes" && "sm:col-span-2 print:col-span-2")}>
                 <dt>{k}:</dt>
                 <dd className="min-w-0">{v}</dd>
@@ -201,7 +119,7 @@ export async function ProgramView({ d, q, today, preview, names, url }: {
                       </tr>
                     </thead>
                     <tbody>
-                      {days.map((day, idx) => (
+                      {days.map((day) => (
                         <tr key={day.dayNo} className="align-top">
                           <td className={tdCls}>
                             <span className="whitespace-nowrap">Day {day.dayNo}</span>
@@ -212,7 +130,7 @@ export async function ProgramView({ d, q, today, preview, names, url }: {
                             <span className="sm:hidden print:hidden">{mealsOf(day.meals).map(([k]) => k).join(", ") || "None"}</span>
                             <span className="hidden sm:inline print:inline">{mealsOf(day.meals).map(([, l]) => l).join(", ") || "None"}</span>
                           </td>
-                          <td className={tdCls}>{((idx < days.length - 1 || lateStay) && day.overnight) || "None"}</td>
+                          <td className={tdCls}>{stayOf(day)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -366,6 +284,7 @@ export async function ProgramView({ d, q, today, preview, names, url }: {
                 {waHref && <a href={waHref} target="_blank" rel="noreferrer" className={btnOutline}><MessageCircle className="size-3.5" /> WhatsApp</a>}
                 {mailHref && <a href={mailHref} className={btnOutline}><Mail className="size-3.5" /> Email</a>}
                 <PrintButton label="PDF" className={btnOutline} />
+                {preview && <a href={`/api/quotes/${q.id}/docx`} download className={btnOutline}><FileText className="size-4" /> Word</a>}
               </div>
             </div>
             <ConfirmBox
@@ -455,14 +374,6 @@ function Blocks({ id, list }: { id: string; list: { id?: string; title: string; 
       ))}
     </section>
   );
-}
-
-/** 1 đoạn Bao gồm / Không bao gồm → các dòng ✓ / ✕: đoạn nhiều dòng thành nhiều mục, tiêu đề trùng tên khối thì bỏ */
-function blockRows(x: { title: string; bodyEn: string }): { title?: string; text?: string }[] {
-  const lines = x.bodyEn.split("\n").map((s) => s.replace(/^\s*[-•✓✕*]\s+/, "").trim()).filter(Boolean);
-  if (lines.length <= 1) return [{ title: x.title, text: lines[0] }];
-  const heading = isWholeList({ kind: "INCLUDED", title: x.title }) || /^(not included|excluded|exclusions?)$/i.test(x.title.trim());
-  return [...(heading || !x.title ? [] : [{ title: x.title }]), ...lines.map((text) => ({ text }))];
 }
 
 /** Đoạn văn + danh sách gạch đầu dòng */

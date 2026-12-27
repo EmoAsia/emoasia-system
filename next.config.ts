@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
+  // Logo đọc từ đĩa khi xuất Word
+  outputFileTracingIncludes: { "/api/quotes/[[]id[]]/docx": ["./public/logo-emoasia.png"] },
   // Không cho trang khác nhúng app vào khung (bấm nhầm nút Cho phép / Duyệt), không đoán kiểu file
   headers: async () => [
     {

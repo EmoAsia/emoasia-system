@@ -15,6 +15,17 @@ export function PrintButton({ label = "Download PDF", className }: { label?: str
   );
 }
 
+/** Mở từ menu "Tải PDF": chờ ảnh tải xong rồi mở hộp in, một lần */
+export function AutoPrint() {
+  useEffect(() => {
+    let off = false;
+    const imgs = [...document.images].map((i) => (i.complete ? null : new Promise((ok) => { i.onload = i.onerror = ok; })));
+    void Promise.race([Promise.all([...imgs, document.fonts.ready]), new Promise((ok) => setTimeout(ok, 8000))]).then(() => { if (!off) window.print(); });
+    return () => { off = true; };
+  }, []);
+  return null;
+}
+
 const viDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Ho_Chi_Minh" });
 const field = "mt-1 w-full rounded-lg border bg-card px-3 py-2 text-base";
 const primary = "no-print inline-flex h-10 w-full items-center justify-center rounded-lg bg-primary px-4 font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-60";
