@@ -1,8 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { audit, db, getBooking } from "@/lib/data/repo";
-import { insertRow, nullify, updateRow } from "@/lib/data/rows";
+import { fromRow, insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { notifyOps, notifySales } from "@/lib/data/trip-notify";
 import { fmtDate } from "@/lib/domain/dates";
@@ -10,6 +11,7 @@ import {
   FLIGHT_BOOKED_BY, FLIGHT_DIRECTIONS, describeFlightChanges, flightErrors, flightLabel, normalizeAirport, normalizeFlightNo, normalizeTime,
   type Flight, type FlightInput,
 } from "@/lib/domain/flights";
+import { directionOf, sameFlight } from "@/lib/domain/ticket";
 import type { Booking, User } from "@/lib/domain/types";
 import { canEditOps, canEditTravellers, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -84,6 +86,74 @@ export async function saveFlight(bookingId: string, flightId: string | null, _: 
   }
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+const str = z.string().trim().max(200);
+const TicketRows = z.array(z.object({
+  flightId: z.string().uuid().optional(), flightNo: str, depAirport: str, arrAirport: str, depDate: str, depTime: str, arrDate: str, arrTime: str,
+  pnr: str.optional(), bookedBy: z.enum(FLIGHT_BOOKED_BY), travellerIds: z.array(z.string().uuid()).max(500),
+})).min(1, "Chưa chọn chuyến nào").max(50, "Tối đa 50 chuyến một lần");
+
+/**
+ * Lưu các chuyến đọc từ vé đã xem lại: `flightId` = cập nhật chuyến có sẵn (giữ ghi chú), không có = thêm; chuyến cùng mã cùng ngày đã có thì bỏ qua.
+ * `doneFiles` = khoá các file Drive đã lưu hết, chỉ để lần sau không chọn sẵn.
+ */
+export async function saveFlights(bookingId: string, input: unknown, doneFiles: unknown = []): Promise<{ error?: string; added?: number; updated?: number; skipped?: string[] }> {
+  const { user, b } = await load(bookingId);
+  if (!b || !canEditTravellers(user, b)) return { error: "Bạn không có quyền" };
+  const p = TicketRows.safeParse(input), files = z.array(z.string().max(200)).max(200).safeParse(doneFiles);
+  if (!p.success || !files.success) return { error: p.error?.issues[0]?.message ?? "Dữ liệu không hợp lệ" };
+  const travellers = (await db()).travellers.filter((t) => t.bookingId === b.id), all = travellers.map((t) => t.id);
+  const rows: { flightId?: string; v: FlightInput }[] = [];
+  for (const [i, r] of p.data.entries()) {
+    const dep = normalizeAirport(r.depAirport), arr = normalizeAirport(r.arrAirport), direction = directionOf(dep, arr);
+    if (!direction) return { error: `Chuyến ${i + 1}: không có sân bay Việt Nam` };
+    const on = [...new Set(r.travellerIds)].filter((x) => all.includes(x));
+    const v: FlightInput = {
+      direction, flightNo: normalizeFlightNo(r.flightNo), depAirport: dep, arrAirport: arr, depDate: r.depDate, depTime: normalizeTime(r.depTime), arrDate: r.arrDate, arrTime: normalizeTime(r.arrTime),
+      travellerIds: on.length === 0 || on.length === all.length ? [] : on, bookedBy: r.bookedBy, pnr: r.pnr?.toUpperCase() || undefined,
+    };
+    const err = Object.values(flightErrors(v))[0];
+    if (err) return { error: `Chuyến ${i + 1}: ${err}` };
+    rows.push({ flightId: r.flightId, v });
+  }
+  const ids = rows.flatMap((r) => r.flightId ?? []);
+  if (new Set(ids).size !== ids.length) return { error: "Hai chuyến đang cập nhật vào cùng một chuyến có sẵn" };
+  const names = (xs: string[]) => (xs.length ? travellers.filter((t) => xs.includes(t.id)).map((t) => t.name).join(", ") : "cả đoàn");
+  const s = await sql();
+  const r = await s.tx(async (q) => {
+    // Khoá booking: bấm Lưu hai lần thì lần sau thấy chuyến vừa thêm
+    await q("SELECT id FROM app.booking WHERE id = $1 FOR UPDATE", [b.id]);
+    const have = (await q<Record<string, unknown>>("SELECT id, booking_id, direction, flight_no, dep_airport, arr_airport, dep_date::text AS dep_date, dep_time, arr_date::text AS arr_date, arr_time, traveller_ids, booked_by, pnr, note FROM app.booking_flight WHERE booking_id = $1", [b.id])).map((x) => fromRow<Flight>(x));
+    const added: FlightInput[] = [], updated: { v: FlightInput; changes: string[] }[] = [], skipped: string[] = [];
+    let lost = false;
+    for (const { flightId, v } of rows) {
+      const old = flightId ? have.find((x) => x.id === flightId) : undefined;
+      if (flightId && !old) { skipped.push(v.flightNo); lost = true; continue; }
+      if (have.some((x) => x !== old && sameFlight(x, v))) { skipped.push(v.flightNo); continue; }
+      if (old) {
+        const next = { ...v, note: old.note }, changes = describeFlightChanges(old, next, names);
+        if (!changes.length) continue;
+        await updateRow(q, "booking_flight", old.id, { ...nullify({ ...v }, ["pnr"]), travellerIds: JSON.stringify(v.travellerIds) });
+        Object.assign(old, next);
+        updated.push({ v, changes });
+      } else {
+        const id = await insertRow(q, "booking_flight", { bookingId: b.id, ...v, travellerIds: JSON.stringify(v.travellerIds) });
+        have.push({ id, bookingId: b.id, ...v });
+        added.push(v);
+      }
+    }
+    return { added, updated, skipped, lost };
+  });
+  if (files.data.length && !r.lost) await audit(user.id, "booking_flight", b.id, "ticket_saved", { files: [...new Set(files.data)] });
+  for (const v of r.added) await audit(user.id, "booking_flight", b.id, "create", { flightNo: v.flightNo, ticket: true });
+  for (const { v, changes } of r.updated) await audit(user.id, "booking_flight", b.id, "update", { flightNo: v.flightNo, changes, ticket: true });
+  if (r.added.length || r.updated.length) {
+    const text = [r.added.length && `thêm chuyến bay ${r.added.map(flightLabel).join("; ")}`, ...r.updated.map(({ v, changes }) => `sửa chuyến bay ${v.flightNo}: ${changes.join(" · ")}`)].filter(Boolean).join("; ");
+    await notifyOther(s.query, b, user, `${user.name} ${text}`);
+    revalidatePath("/", "layout");
+  }
+  return { added: r.added.length, updated: r.updated.length, skipped: r.skipped };
 }
 
 export async function deleteFlight(bookingId: string, flightId: string) {

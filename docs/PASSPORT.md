@@ -1,10 +1,10 @@
-# Đọc hộ chiếu bằng AI
+# Đọc hộ chiếu, vé máy bay bằng AI
 
 Booking › Danh sách khách › **Đọc hộ chiếu**: lấy ảnh / PDF hộ chiếu, AI đọc, người xem lại rồi mới lưu vào danh sách đoàn. Cờ `passportScan` (Quản trị › Tính năng), mặc định tắt.
 
 ## Luồng
 
-1. Nguồn ảnh: **Google Drive** (app tự tìm thư mục có tên chứa code tour, không dùng số booking; không thấy, hoặc thư mục trống, thì dán link: tên thư mục không có code vẫn mở được, có nhắc kiểm tra đúng đoàn) hoặc **tải lên** (ảnh / PDF, nhiều file). Có thư mục con hay file tên hộ chiếu / passport thì chỉ chọn sẵn các file đó.
+1. Nguồn ảnh: **Google Drive** (app tự tìm thư mục có tên chứa code tour, không dùng số booking; không thấy thì gợi ý tối đa 5 thư mục gần giống — so chữ bằng code, không dùng AI: tên khách bắt buộc trùng, rồi mã sales, ngày đi, số ngày, số khách; nhận cả kiểu viết liền `300327S5ALICE`; `folderScore` — hoặc gõ tên thư mục / dán link, luôn do người dùng chọn: tên thư mục không có code vẫn mở được, có nhắc kiểm tra đúng đoàn) hoặc **tải lên** (ảnh / PDF, nhiều file). Có thư mục con hay file tên hộ chiếu / passport thì chỉ chọn sẵn các file đó.
 2. Mỗi file gọi `POST /api/bookings/<id>/passports`, 4 file một lúc. Route chứ không phải server action vì server action chạy lần lượt. Ảnh thu còn 2000px; app **không lưu ảnh**.
 3. Claude chép chữ in + 2 dòng MRZ (`src/lib/ai/passport.ts`), **code kiểm lại** (`src/lib/domain/passport.ts`):
    - Số hộ chiếu, ngày sinh, ngày hết hạn có chữ số kiểm tra trong MRZ: đúng thì lấy số trong MRZ, sai hoặc mất MRZ thì tô vàng.
@@ -14,6 +14,17 @@ Booking › Danh sách khách › **Đọc hộ chiếu**: lấy ảnh / PDF h�
 **Không đọc lại thứ đã đọc** (mỗi lần đọc là một lần trả tiền): đóng hộp thoại khi chưa Lưu thì kết quả còn tới khi rời trang; file Drive đã lưu ghi *Đã lưu* và không chọn sẵn. Muốn đọc nữa thì bấm **Đọc lại** ở file đó hoặc trên thẻ hộ chiếu (kết quả mới thay kết quả cũ, đọc lỗi thì giữ kết quả cũ). App chỉ nhớ khoá file (`id:md5`, `audit_log` action `passport_saved`), không nhớ kết quả đọc; ảnh thay mới thì khoá đổi, tính là file mới. Ảnh tải từ máy lên không được nhớ.
 
 Quyền: người sửa được danh sách khách (`canEditTravellers`). Mỗi lần đọc ghi `audit_log` (`passport_scan`: số hộ chiếu tìm thấy, model, token — không có dữ liệu hộ chiếu).
+
+## Vé máy bay
+
+Booking › Danh sách khách › Chuyến bay › **Đọc vé**: cùng cách lấy file, hàng đợi, Đọc lại như hộ chiếu (`travellers/doc-scan.tsx`, `src/lib/data/scan-route.ts`), cùng cờ `passportScan`.
+
+1. Drive: chọn sẵn file có tên / nằm trong thư mục con tên vé máy bay (*Flight ticket*, *FLIGHT HCMC - HN*); *Bus ticket* thì không (`looksTicket`). Không có file như vậy thì không chọn sẵn gì.
+2. `POST /api/bookings/<id>/tickets` → Claude chép từng chặng (`src/lib/ai/ticket.ts`), code kiểm (`src/lib/domain/ticket.ts`): thiếu / sai dạng, vé không in năm (lấy năm gần ngày tour), không in ngày đến, chỉ in tên thành phố → tô vàng. Chặng không chạm Việt Nam bỏ qua. Loại chuyến suy từ sân bay.
+3. Nhiều vé cùng mã chuyến + cùng ngày gộp một dòng, cộng hành khách và PNR. Tên trên vé ghép với danh sách đoàn (viết liền, đảo họ tên, thiếu middle name); không ghép được thì báo, không đoán.
+4. **Lưu** → `saveFlights`: chuyến đã có thì cập nhật (giữ ghi chú), trùng thì bỏ qua, bên điều hành / sales được báo.
+
+Vé **không có mã kiểm tra** như MRZ: đọc nhầm 08:30 thành 08:50 thì app không biết, phải đối chiếu với vé.
 
 ## Cài đặt
 
@@ -28,4 +39,4 @@ Service account đọc được **mọi thứ** trong thư mục đã chia sẻ,
 - Chỉ đọc hộ chiếu (MRZ 2 dòng × 44), không đọc thẻ căn cước.
 - HEIC: Drive dùng bản JPG Drive dựng sẵn; tải lên thì tuỳ trình duyệt, không mở được thì đổi sang JPG.
 - File tải lên tối đa 4 MB sau khi thu nhỏ (PDF không thu nhỏ được), file Drive tối đa 20 MB.
-- Đổi code tour trong app mà không đổi tên thư mục thì không tự tìm thấy: dán link.
+- Đổi code tour trong app mà không đổi tên thư mục thì không tự tìm thấy: chọn trong gợi ý, gõ tên hoặc dán link. Drive tìm theo cả chữ: phải gõ đủ tên.

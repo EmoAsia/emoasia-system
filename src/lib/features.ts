@@ -38,8 +38,12 @@ export const emailSendEnabled = (s: Pick<Settings, "features"> | undefined) => s
  */
 export const passportScanEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.passportScan === true;
 
+/** tasks: module Công việc (docs/TASKS.md) — REST /api/v1/tasks và tool MCP list_tasks… Mặc định TẮT. */
+export const tasksEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.tasks === true;
+
 /**
- * leadAi: nút Điền bằng AI ở form tạo request từ chat Pancake (/leads) — đoạn chat (đã che email / SĐT) gửi sang Claude API
- * để điền tên, quốc tịch, số khách, ngày đi, ghi chú; người dùng xem lại rồi mới tạo request. Mặc định TẮT.
+ * aiAssist: nút Dùng AI (Claude API, prompt cố định trong code, người dùng không gõ prompt) — form tạo request ở Pancake chat
+ * (điền ô còn trống + chọn tour mẫu khớp rõ) và màn soạn báo giá, tab Chương trình / Tính giá (ghép chương trình từ tour mẫu).
+ * Mặc định TẮT.
  */
-export const leadAiEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.leadAi === true;
+export const aiAssistEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.aiAssist === true;

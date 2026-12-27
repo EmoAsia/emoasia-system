@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { driveFolderId, folderHasRef, looksPassport, matchTraveller, mrzDigit, parseMrz, reviewPassport, tourRefs, type RawPassport } from "@/lib/domain/passport";
+import { driveFolderId, folderHasRef, folderScore, looksPassport, matchTraveller, mrzDigit, parseMrz, reviewPassport, tourParts, tourRefs, type RawPassport } from "@/lib/domain/passport";
 
 const T = "2026-12-26";
 // Hộ chiếu mẫu của ICAO 9303 (Utopia), không phải người thật
@@ -87,6 +87,21 @@ describe("ghép khách, thư mục Drive", () => {
     const t = tourRefs(b, [b, other]);
     expect(t.refs).toEqual([b.code]);
     expect([t.isOther(`${other.code} hộ chiếu`), t.isOther(other.bookingNo), t.isOther(b.code)]).toEqual([true, false, false]);
+  });
+  it("thư mục gần giống: tên bắt buộc, rồi sales, ngày gần, số ngày / khách; cả kiểu viết liền", () => {
+    const t = tourParts({ code: "081226-S5-ALICE-6D-7P", customerName: "Ms. Alice Walker", startDate: "2026-12-08" });
+    expect(t).toMatchObject({ names: ["ALICE"], tag: "S5", days: 6, pax: 7 });
+    const order = ["150327-S5-ALICE-4D-2P", "081226-S2-ALICE-5D-7P", "101226-S5-ALICE-6D-8P"].sort((a, b) => folderScore(b, t) - folderScore(a, t));
+    expect(order).toEqual(["101226-S5-ALICE-6D-8P", "081226-S2-ALICE-5D-7P", "150327-S5-ALICE-4D-2P"]);
+    // Viết liền: đúng sales + ngày ăn điểm như kiểu có gạch
+    expect(folderScore("091226S5ALICE", t)).toBeGreaterThan(folderScore("091226S2ALICE", t));
+    expect(folderScore("NA1226S5ALICE", t)).toBeGreaterThan(folderScore("NA0627S5ALICE", t));
+    // Tên khác chứa chữ giống, hoặc sales S50 không phải S5
+    expect([folderScore("081226-S5-ALICEA-6D-7P", t), folderScore("081226S5MALICE", t)]).toEqual([0, 0]);
+    expect(folderScore("081226-S50-ALICE", t)).toBeLessThan(folderScore("081226-S5-ALICE", t));
+    const an = tourParts({ code: "081226-AN-GRACE-6D-7P", customerName: "Grace", startDate: "2026-12-08" });
+    expect(folderScore("081226ANGRACE", an)).toBeGreaterThan(4);
+    expect(tourParts({ code: "code cũ", customerName: "Ms. Đào Lan", startDate: "2026-12-08" }).names).toEqual(["DAO"]);
   });
   it("link thư mục, tên nhắc hộ chiếu", () => {
     expect(driveFolderId("https://drive.google.com/drive/u/0/folders/1AbC_def-GHIjklmn?usp=sharing")).toBe("1AbC_def-GHIjklmn");

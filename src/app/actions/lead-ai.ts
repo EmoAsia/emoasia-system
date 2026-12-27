@@ -2,11 +2,12 @@
 
 import { audit, db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
-import { LeadAiError, leadAiModel, readLead } from "@/lib/ai/lead-fill";
-import { hasClaudeKey } from "@/lib/ai/passport";
+import { leadAiModel, readLead } from "@/lib/ai/lead-fill";
+import { ScanError, hasClaudeKey } from "@/lib/ai/scan";
+import { tourOptions } from "@/lib/data/tours";
 import { todayISO } from "@/lib/domain/dates";
-import { leadTranscript, normalizeLeadFill, type LeadFill } from "@/lib/domain/lead-fill";
-import { leadAiEnabled } from "@/lib/features";
+import { leadAiInput, leadTranscript, normalizeLeadFill, type LeadFill } from "@/lib/domain/lead-fill";
+import { aiAssistEnabled } from "@/lib/features";
 import { currentThread } from "@/lib/inbox";
 import { chatConversations } from "@/lib/integrations/chat";
 import { listChatLeads, mayHandleChat } from "@/lib/integrations/leads";
@@ -18,14 +19,14 @@ const DAILY_LIMIT = 100;
 export type LeadAiResult = { error?: string; fill?: LeadFill; cached?: boolean };
 
 /**
- * Nút "Điền bằng AI" ở form tạo request từ chat Pancake: đọc đợt trao đổi hiện tại của hội thoại (đã che liên hệ),
+ * Nút "Dùng AI" ở form tạo request từ chat Pancake: đọc đợt trao đổi hiện tại của hội thoại (đã che liên hệ),
  * trả về các ô gợi ý — không ghi gì vào request. Bấm lại khi chưa có tin mới thì dùng kết quả cũ (không gọi API).
  */
 export async function aiFillLead(conversationId: string): Promise<LeadAiResult> {
   const user = await requireUser();
   if (!/^[0-9a-f-]{36}$/i.test(conversationId)) return { error: "Hội thoại không hợp lệ" };
   const d = await db();
-  if (!leadAiEnabled(d.settings)) return { error: "Điền bằng AI đang tắt (Quản trị › Tính năng)" };
+  if (!aiAssistEnabled(d.settings)) return { error: "Dùng AI đang tắt (Quản trị › Tính năng)" };
   if (!hasClaudeKey()) return { error: "Chưa có khoá Claude API (Quản trị › Tích hợp)" };
   if (!(await mayHandleChat(user, conversationId))) return { error: "Bạn không có quyền xử lý lead" };
 
@@ -46,16 +47,19 @@ export async function aiFillLead(conversationId: string): Promise<LeadAiResult> 
     "SELECT count(*)::int AS n FROM app.audit_log WHERE user_id = $1::uuid AND action = 'lead_ai_fill' AND created_at > now() - interval '1 day'",
     [user.id],
   );
-  if (n >= DAILY_LIMIT) return { error: `Đã dùng hết ${DAILY_LIMIT} lượt Điền bằng AI trong 24 giờ, nhập tay hoặc thử lại sau` };
+  if (n >= DAILY_LIMIT) return { error: `Đã dùng hết ${DAILY_LIMIT} lượt Dùng AI trong 24 giờ, nhập tay hoặc thử lại sau` };
 
   const today = todayISO();
   try {
-    const { raw, usage } = await readLead(leadTranscript(thread), today);
-    const fill = normalizeLeadFill(raw, today);
+    const { text, refs } = leadAiInput({
+      today, transcript: leadTranscript(thread), postText: conv.postText, adName: lead.adName, tags: lead.tags.map((t) => t.text), tours: await tourOptions(),
+    });
+    const { raw, usage } = await readLead(text);
+    const fill = normalizeLeadFill(raw, today, refs);
     await audit(user.id, "chat", conversationId, "lead_ai_fill", { model: leadAiModel(), ...usage, lastMessageId, fill });
     return { fill };
   } catch (e) {
-    if (e instanceof LeadAiError) return { error: e.message };
+    if (e instanceof ScanError) return { error: e.message };
     throw e;
   }
 }

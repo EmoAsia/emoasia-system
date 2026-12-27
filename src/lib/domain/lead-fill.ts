@@ -1,4 +1,5 @@
 import { normalizeNationality } from "./countries";
+import { tourDayCount } from "./tour";
 import { parsePaxRange } from "./pax-range";
 import { maskContacts } from "../mcp/mask";
 
@@ -16,6 +17,9 @@ export interface LeadFill {
   travelDateText?: string;
   days?: number;
   customerNotes?: string;
+  /** Tour mẫu khách đang hỏi (chỉ khi khớp rõ) + lý do để sales thấy */
+  tourProductId?: string;
+  tourReason?: string;
 }
 
 /** Bản AI trả về (chưa kiểm) */
@@ -27,7 +31,13 @@ export interface RawLeadFill {
   travelDateText: string | null;
   days: number | null;
   customerNotes: string | null;
+  /** Mã ngắn T1, T2… của tour mẫu */
+  tour?: string | null;
+  tourReason?: string | null;
 }
+
+/** Tour mẫu gửi AI (chỉ tour nhiều ngày đang dùng — như ô Ref package) */
+export interface LeadTour { id: string; code?: string; name: string; durationDays: number; active: boolean }
 
 type Msg = { fromCustomer: boolean; body?: string; attachments?: unknown[]; sentAt: string };
 
@@ -61,11 +71,30 @@ export function leadTranscript(messages: Msg[], maxChars = TRANSCRIPT_MAX_CHARS)
   return out.join("\n");
 }
 
+/** Chữ gửi AI: ngày hôm nay, bài viết / quảng cáo / tag khách bấm vào, tour mẫu (mã ngắn T1…), đoạn chat */
+export function leadAiInput(o: { today: string; transcript: string; postText?: string; adName?: string; tags?: string[]; tours?: LeadTour[] }): { text: string; refs: Map<string, string> } {
+  const refs = new Map<string, string>();
+  const usable = (o.tours ?? []).filter((t) => t.active && t.durationDays > 1);
+  const tourLines = usable.map((t, i) => {
+    refs.set(`T${i + 1}`, t.id);
+    return `T${i + 1} | ${t.code ? `${t.code} · ` : ""}${t.name} | ${tourDayCount(t.durationDays)} days`;
+  });
+  const text = [
+    `Today in Vietnam: ${o.today}`,
+    o.postText?.trim() ? `Post the customer commented on: ${maskContacts(o.postText.trim()).slice(0, 600)}` : "",
+    o.adName?.trim() ? `Ad the customer clicked: ${o.adName.trim()}` : "",
+    o.tags?.length ? `Pancake tags: ${o.tags.join(", ")}` : "",
+    tourLines.length ? `<sample_tours>\n${tourLines.join("\n")}\n</sample_tours>` : "",
+    `<chat>\n${o.transcript}\n</chat>`,
+  ].filter(Boolean).join("\n\n");
+  return { text, refs };
+}
+
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const validDay = (s: string) => ISO.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
 
 /** Kiểm bản AI: bỏ ô sai dạng, ngày đến đã qua chuyển sang ô Khoảng thời gian, quốc tịch phải nhận ra được */
-export function normalizeLeadFill(raw: RawLeadFill, today: string): LeadFill {
+export function normalizeLeadFill(raw: RawLeadFill, today: string, refs: Map<string, string> = new Map()): LeadFill {
   const s = (v: string | null | undefined, max: number) => {
     const t = v?.replace(/\s+\n/g, "\n").trim();
     return t ? t.slice(0, max) : undefined;
@@ -87,6 +116,12 @@ export function normalizeLeadFill(raw: RawLeadFill, today: string): LeadFill {
   if (raw.days != null && Number.isInteger(raw.days) && raw.days >= 1 && raw.days <= 90) out.days = raw.days;
   const notes = s(raw.customerNotes, 1500);
   if (notes) out.customerNotes = notes;
+  const tour = raw.tour?.trim();
+  if (tour && refs.has(tour)) {
+    out.tourProductId = refs.get(tour);
+    const why = s(raw.tourReason, 120);
+    if (why) out.tourReason = why;
+  }
   return out;
 }
 
@@ -101,6 +136,8 @@ export interface LeadFormNow {
   customerNotes: string;
   /** Ghi chú chép thẳng từ tin của khách lúc mở form */
   defaultNotes: string;
+  /** Tour mẫu đang chọn ở Ref package (trống = chưa chọn); không có ô tour (tắt báo giá) thì để undefined */
+  tourProductId?: string;
 }
 
 export function mergeLeadFill(now: LeadFormNow, fill: LeadFill): { patch: Partial<Omit<LeadFormNow, "defaultNotes">>; filled: string[] } {
@@ -119,5 +156,6 @@ export function mergeLeadFill(now: LeadFormNow, fill: LeadFill): { patch: Partia
   put("travelDateText", fill.travelDateText, "khoảng thời gian", !now.travelDateText.trim());
   put("days", fill.days ? String(fill.days) : undefined, "số ngày", !now.days.trim());
   put("customerNotes", fill.customerNotes, "notes của khách", !now.customerNotes.trim() || now.customerNotes.trim() === now.defaultNotes.trim());
+  if (now.tourProductId !== undefined) put("tourProductId", fill.tourProductId, "tour mẫu", !now.tourProductId);
   return { patch, filled };
 }

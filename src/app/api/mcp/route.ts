@@ -1,14 +1,12 @@
 import { revalidatePath } from "next/cache";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { bearerToken, verifyApiToken } from "@/lib/auth/api-token";
+import { apiCaller } from "@/lib/auth/api-caller";
 import { audit, db, dbWithCatalog } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
 import { emailConfig } from "@/lib/email/config";
 import { deliverEmail } from "@/lib/email/send";
 import { todayISO } from "@/lib/domain/dates";
-import type { Role, Settings } from "@/lib/domain/types";
-import { mcpEnabled } from "@/lib/features";
-import { aiAccessFor } from "@/lib/mcp/access";
+import { tasksEnabled } from "@/lib/features";
 import { runAction } from "@/lib/mcp/actions";
 import { createMcpServer } from "@/lib/mcp/server";
 import { citiesData } from "@/lib/data/cities";
@@ -33,29 +31,20 @@ const rpcError = (status: number, message: string, headers: Record<string, strin
 
 export async function POST(req: Request) {
   const s = await sql();
-  const [setting] = await s.query<{ value: Settings }>("SELECT value FROM app.setting WHERE id = 1");
-  if (!mcpEnabled(setting?.value)) return rpcError(403, "Kết nối AI (MCP) đang tắt — Quản trị bật ở Quản trị › Tính năng");
-
-  const token = bearerToken(req.headers.get("authorization"));
-  const auth = token ? await verifyApiToken(s.query, token) : null;
-  if (!auth) {
-    // OAuth (RFC 9728): Claude / ChatGPT đọc resource_metadata để tự mở trang đăng nhập
-    const meta = `${new URL(req.url).origin}/.well-known/oauth-protected-resource/api/mcp`;
-    return rpcError(401, "Chưa đăng nhập, hoặc token không hợp lệ / hết hạn / đã thu hồi — kết nối lại, hoặc nhờ Quản trị cấp token mới (Kết nối AI)", {
-      "WWW-Authenticate": `Bearer realm="emoasia", resource_metadata="${meta}"`,
-    });
-  }
-
-  const [owner] = await s.query<{ role: Role }>("SELECT role FROM app.app_user WHERE id = $1", [auth.userId]);
-  const access = aiAccessFor(setting?.value, owner.role);
-  if (!access.read) return rpcError(403, "Vai trò của bạn chưa được dùng AI — liên hệ Quản trị (Quản trị › Tính năng)");
-
   const baseUrl = new URL(req.url).origin;
+  const caller = await apiCaller(s.query, req);
+  if (!caller.ok) {
+    // OAuth (RFC 9728): Claude / ChatGPT đọc resource_metadata để tự mở trang đăng nhập
+    return rpcError(caller.status, caller.message, caller.status === 401 ? {
+      "WWW-Authenticate": `Bearer realm="emoasia", resource_metadata="${baseUrl}/.well-known/oauth-protected-resource/api/mcp"`,
+    } : {});
+  }
+  const { auth, access, role, settings } = caller;
   const ctx = async (): Promise<ToolCtx> => {
     const d = await dbWithCatalog();
     const user = d.users.find((u) => u.id === auth.userId);
     if (!user?.active) throw new ToolError("Tài khoản đã ngưng hoạt động");
-    if (user.role !== owner.role) throw new ToolError("Vai trò của bạn vừa thay đổi — thử lại");
+    if (user.role !== role) throw new ToolError("Vai trò của bạn vừa thay đổi — thử lại");
     return { user, d, today: todayISO(), baseUrl };
   };
   const log = (tool: string, args: unknown) => audit(auth.userId, "mcp", auth.tokenId, tool, { args });
@@ -65,6 +54,7 @@ export async function POST(req: Request) {
     runAction: access.write ? (c, input) => runAction(c.user.id, c.d, baseUrl, input) : undefined,
     loaders: { cities: citiesData, tours: async () => (await toursData()).tours, tour: tourDetail },
     chat: { leads: listChatLeads, counts: countChatLeads, conversations: chatConversations, assignedTo: isMyChat },
+    tasks: tasksEnabled(settings) ? s.query : undefined,
     mail: { config: () => emailConfig(), deliver: deliverEmail },
     afterWrite: () => revalidatePath("/", "layout") });
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });

@@ -4,9 +4,10 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { encryptionAvailable } from "@/lib/crypto";
 import { canSendFrom, emailConfig } from "@/lib/email/config";
-import { hasClaudeKey, passportModel } from "@/lib/ai/passport";
-import { emailSendEnabled, leadAiEnabled, passportScanEnabled } from "@/lib/features";
+import { hasClaudeKey, scanModel } from "@/lib/ai/scan";
+import { aiAssistEnabled, emailSendEnabled, passportScanEnabled } from "@/lib/features";
 import { leadAiModel } from "@/lib/ai/lead-fill";
+import { quoteAiModel } from "@/lib/ai/quote-plan";
 import { serviceAccountEmail } from "@/lib/google/service-account";
 import { sql } from "@/lib/data/sql";
 import { listChannels } from "@/lib/integrations/store";
@@ -77,9 +78,9 @@ export default async function AdminIntegrationsPage() {
         <Card>
           <CardHeader>
             <CardTitle>
-              Đọc hộ chiếu (Claude API + Google Drive)
+              Đọc hộ chiếu, vé máy bay (Claude API + Google Drive)
               <InfoTip>
-                Ảnh hộ chiếu được gửi sang Claude API để đọc, app không lưu ảnh. Biến môi trường Vercel: ANTHROPIC_API_KEY (bắt buộc), PASSPORT_MODEL (đổi model).
+                Ảnh hộ chiếu, vé máy bay được gửi sang Claude API để đọc, app không lưu ảnh. Biến môi trường Vercel: ANTHROPIC_API_KEY (bắt buộc), PASSPORT_MODEL (đổi model).
                 Lấy ảnh từ Drive: bật Google Drive API, chia sẻ thư mục gốc chứa các thư mục code tour cho email bên dưới, quyền Người xem. Bật / tắt ở Quản trị › Tính năng.
               </InfoTip>
             </CardTitle>
@@ -91,7 +92,7 @@ export default async function AdminIntegrationsPage() {
               <dt className="text-muted-foreground">Khoá Claude API</dt>
               <dd>{hasClaudeKey() ? "Có" : "Chưa có"}</dd>
               <dt className="text-muted-foreground">Model</dt>
-              <dd>{passportModel()}</dd>
+              <dd>{scanModel()}</dd>
               <dt className="text-muted-foreground">Chia sẻ Drive cho</dt>
               <dd className="break-all">{driveEmail ?? "Chưa có service account"}</dd>
             </dl>
@@ -100,20 +101,22 @@ export default async function AdminIntegrationsPage() {
         <Card>
           <CardHeader>
             <CardTitle>
-              Điền request từ chat (Claude API)
+              Dùng AI (Claude API)
               <InfoTip>
-                Nút Điền bằng AI ở form tạo request của Pancake chat. Đoạn chat được che email, số điện thoại, số hộ chiếu trước khi gửi sang Claude API; bấm lại khi chưa có tin mới thì dùng kết quả cũ, không tính tiền. Biến môi trường Vercel: ANTHROPIC_API_KEY (dùng chung với Đọc hộ chiếu), LEAD_AI_MODEL (đổi model). Bật / tắt ở Quản trị › Tính năng.
+                Nút Dùng AI ở form tạo request của Pancake chat và ở màn soạn báo giá (tab Chương trình / Tính giá). Đoạn chat được che email, số điện thoại, số hộ chiếu trước khi gửi; bấm lại khi dữ liệu chưa đổi thì dùng kết quả cũ, không tính tiền; tối đa 100 lần gọi / người / 24 giờ cho mỗi nút. Biến môi trường Vercel: ANTHROPIC_API_KEY (dùng chung với Đọc hộ chiếu), LEAD_AI_MODEL, QUOTE_AI_MODEL (đổi model). Bật / tắt ở Quản trị › Tính năng.
               </InfoTip>
             </CardTitle>
           </CardHeader>
           <CardContent>
             <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[auto_1fr]">
               <dt className="text-muted-foreground">Tính năng</dt>
-              <dd>{leadAiEnabled(d.settings) ? "Bật" : "Tắt"}</dd>
+              <dd>{aiAssistEnabled(d.settings) ? "Bật" : "Tắt"}</dd>
               <dt className="text-muted-foreground">Khoá Claude API</dt>
               <dd>{hasClaudeKey() ? "Có" : "Chưa có"}</dd>
-              <dt className="text-muted-foreground">Model</dt>
+              <dt className="text-muted-foreground">Model chat Pancake</dt>
               <dd>{leadAiModel()}</dd>
+              <dt className="text-muted-foreground">Model báo giá</dt>
+              <dd>{quoteAiModel()}</dd>
             </dl>
           </CardContent>
         </Card>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { leadTranscript, mergeLeadFill, normalizeLeadFill, type RawLeadFill } from "../src/lib/domain/lead-fill";
+import { leadAiInput, leadTranscript, mergeLeadFill, normalizeLeadFill, type RawLeadFill } from "../src/lib/domain/lead-fill";
 
 const none: RawLeadFill = { customerName: null, nationality: null, pax: null, travelStart: null, travelDateText: null, days: null, customerNotes: null };
 const empty = { customerName: "", nationality: "", pax: "", travelStart: "", travelDateText: "", days: "", customerNotes: "", defaultNotes: "" };
@@ -56,5 +56,33 @@ describe("mergeLeadFill", () => {
   });
   it("không có gì mới → rỗng", () => {
     expect(mergeLeadFill(empty, {})).toEqual({ patch: {}, filled: [] });
+  });
+});
+
+describe("tour mẫu", () => {
+  const tours = [
+    { id: "uuid-hl", code: "HL2", name: "Ha Long overnight cruise", durationDays: 2, active: true },
+    { id: "uuid-day", name: "Hanoi street food", durationDays: 1, active: true },
+    { id: "uuid-old", name: "Old tour", durationDays: 5, active: false },
+  ];
+  it("chỉ gửi tour nhiều ngày đang dùng, bằng mã ngắn; kèm bài viết khách comment (đã che liên hệ)", () => {
+    const { text, refs } = leadAiInput({ today: "2026-12-27", transcript: "[x] Khách: price?", postText: "Halong cruise 2D1N, call 0912 345 678", adName: "Ad HL", tags: ["2D1N"], tours });
+    expect([...refs]).toEqual([["T1", "uuid-hl"]]);
+    expect(text).toContain("T1 | HL2 · Ha Long overnight cruise | 2 days");
+    expect(text).not.toContain("street food");
+    expect(text).toContain("Post the customer commented on: Halong cruise 2D1N, call [SĐT ẩn]");
+    expect(text).toContain("Ad the customer clicked: Ad HL");
+    expect(text).toContain("Pancake tags: 2D1N");
+    expect(text).not.toContain("uuid");
+  });
+  it("mã tour → id; mã lạ bỏ", () => {
+    const refs = new Map([["T1", "uuid-hl"]]);
+    expect(normalizeLeadFill({ ...none, tour: "T1", tourReason: "comment dưới bài HL" }, "2026-12-20", refs)).toEqual({ tourProductId: "uuid-hl", tourReason: "comment dưới bài HL" });
+    expect(normalizeLeadFill({ ...none, tour: "T7" }, "2026-12-20", refs)).toEqual({});
+  });
+  it("chỉ chọn khi ô tour đang trống; không có ô tour (tắt báo giá) thì bỏ qua", () => {
+    expect(mergeLeadFill({ ...empty, tourProductId: "" }, { tourProductId: "uuid-hl" }).patch).toEqual({ tourProductId: "uuid-hl" });
+    expect(mergeLeadFill({ ...empty, tourProductId: "other" }, { tourProductId: "uuid-hl" }).patch).toEqual({});
+    expect(mergeLeadFill(empty, { tourProductId: "uuid-hl" }).patch).toEqual({});
   });
 });

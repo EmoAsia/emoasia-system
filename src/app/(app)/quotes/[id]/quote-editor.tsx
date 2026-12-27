@@ -6,6 +6,8 @@ import { zoneVehicleWarnings } from "@/lib/domain/vehicle-zones";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { unpackRows, type PackedRows } from "@/lib/pack-rows";
 import { loadDayTours } from "@/app/actions/day-tours";
+import { aiPlanQuote } from "@/app/actions/quote-ai";
+import { cleanPlan, composeProgram, planSummary } from "@/lib/domain/tour-compose";
 import { useRouter } from "next/navigation";
 import { QuoteMessageDialog, SendQuoteDialog, type QuoteMessaging } from "./quote-send";
 import { fixTitleDays, programNotes, sendErrors, titleDaysWarning, type SendNote } from "@/lib/domain/quote-check";
@@ -137,7 +139,7 @@ let openComposeFor: string | null = null;
 const enDateVar = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
 
 export function QuoteEditor({
-  quote, initialDays, initialLines, initialBlocks, library, products: packedProducts, prices: packedPrices, editable, canRevise, margins, acceptSlot, notice, revisionPicker, tourMode, canSaveAsTour, cities, catalogEdit, customerName, messaging, validUntilDefault, opsServices, bookingCtx, trip, dayTourCount, dayToursExclude, transportHolidays,
+  quote, initialDays, initialLines, initialBlocks, library, products: packedProducts, prices: packedPrices, editable, canRevise, margins, acceptSlot, notice, revisionPicker, tourMode, canSaveAsTour, cities, catalogEdit, customerName, messaging, validUntilDefault, opsServices, bookingCtx, trip, dayTourCount, dayToursExclude, transportHolidays, aiQuote,
 }: {
   /** Dịp lễ nhà xe cộng %, số ngày của tuyến nhiều ngày — nhắc ở dòng xe */
   transportHolidays?: { rates: HolidayRate[]; routeDays: Record<string, number> };
@@ -176,6 +178,8 @@ export function QuoteEditor({
   };
   /** Số tour mẫu chèn được (nội dung tải sau khi trang hiện — `loadDayTours`); 0 / trống = không có nút */
   dayTourCount?: number;
+  /** Nút Dùng AI (cờ aiAssist + khoá Claude API, bản nháp sửa được): ghép chương trình từ tour mẫu theo yêu cầu khách */
+  aiQuote?: boolean;
   /** Tour đang sửa (tour mẫu) — không tự chèn chính nó */
   dayToursExclude?: string;
   /** Hiện nút "Lưu thành tour mẫu" */
@@ -728,6 +732,64 @@ export function QuoteEditor({
     if (quote.requestId && !quote.bookingId) void setRequestTourFromQuote(quote.id, t.tour.id).then((x) => { if (x?.error) toast.error(`Chưa ghi Ref package: ${x.error}`); });
   };
   const [replaceOpen, setReplaceOpen] = useState(false);
+
+  /**
+   * Dùng AI: AI trả kế hoạch ghép ngày (giữ ngày đang có / lấy ngày tour mẫu / ngày mới chỉ có tiêu đề), màn soạn dựng lại
+   * chương trình bằng cách chép ngày + dịch vụ như Chèn từ tour (giá từ danh mục theo ngày mới). Thông báo có Hoàn tác.
+   */
+  const [aiPending, setAiPending] = useState(false);
+  const runAi = async () => {
+    if (!dayTours) return void toast("Đang tải tour mẫu, thử lại sau giây lát");
+    setAiPending(true);
+    try {
+      const res = await aiPlanQuote(quote.id, { adults: h.adults, children: h.children, days: days.map((x) => ({ dayNo: x.dayNo, title: x.title, cityId: x.cityId })) });
+      if (res.error || !res.plan) return void toast.error(res.error ?? "AI không trả lời được, thử lại");
+      const tours = tourList.map((t) => ({ tour: t.tour, days: t.days, lines: t.lines }));
+      const plan = cleanPlan(res.plan, days.length, tours, MAX_QUOTE_DAYS);
+      if (!plan.length) return void toast.error("AI chưa ghép được chương trình từ tour mẫu, thử lại hoặc làm tay");
+      const o = { pax, beds: ctx.beds, rooms: Math.max(1, h.rooms), singles: ctx.singles, costOf, groupOf, vehicleRules: ctx.vehicles };
+      // Chương trình đang trống → tour nền mang theo Bao gồm / Không bao gồm, tên tour, lời mở đầu như Thay bằng tour mẫu
+      const empty = !lines.length && days.every((x) => !x.title?.trim() && !x.cityId && !x.descriptionEn?.trim());
+      const r = composeProgram(plan, { days, lines }, tours, o, empty ? res.baseTourId : undefined);
+      const before = { days, lines, blocks, skips, title: h.title, introEn: h.introEn };
+      // Dòng khách sạn bị tách làm 2 đoạn: đoạn sau là dòng mới
+      const seen = new Set<string>();
+      const kept = r.kept.map((l) => (seen.has(l.key) ? { ...l, id: undefined, key: newKey() } : (seen.add(l.key), l)));
+      daysRef.current = r.days;
+      setDays(r.days);
+      setLines([...kept, ...r.added.map((l) => ({ ...l, key: newKey() }))].map((l, i) => ({ ...l, sort: i })));
+      setSkips([]);
+      const base = r.baseTourId ? tourList.find((t) => t.tour.id === r.baseTourId) : undefined;
+      if (base) {
+        const rb = quoteFromTour(base.tour, base.days, [], base.blocks ?? [], o).blocks;
+        const kinds = new Set(rb.map((b) => b.kind));
+        setBlocks(blocksForQuote([...rb, ...blocks.filter((b) => !kinds.has(b.kind))], library, !manual).map((b) => ({ ...b, key: newKey() })));
+        setH((x) => ({ ...x, title: ownTitle ? x.title : base.tour.name, introEn: ownIntro ? x.introEn : base.tour.introEn }));
+        if (quote.requestId && !quote.bookingId) void setRequestTourFromQuote(quote.id, base.tour.id).then((x) => { if (x?.error) toast.error(`Chưa ghi Ref package: ${x.error}`); });
+      }
+      setDirty(true);
+      toast.success(`AI đã ghép chương trình ${r.days.length} ngày`, {
+        description: [planSummary(plan), res.note].filter(Boolean).join(". "),
+        duration: 20_000,
+        action: {
+          label: "Hoàn tác",
+          onClick: () => {
+            daysRef.current = before.days;
+            setDays(before.days);
+            setLines(before.lines);
+            setBlocks(before.blocks);
+            setSkips(before.skips);
+            setH((x) => ({ ...x, title: before.title, introEn: before.introEn }));
+            setDirty(true);
+          },
+        },
+      });
+    } catch {
+      toast.error("AI không trả lời được, thử lại");
+    } finally {
+      setAiPending(false);
+    }
+  };
 
   // Bản chụp nội dung (bỏ updatedAt) để biết có sửa thêm trong lúc đang lưu không
   const snapshot = useMemo(() => {
@@ -1360,8 +1422,17 @@ export function QuoteEditor({
           </div>
   );
   /** Công cụ của tab: toàn màn hình (cách tính / nguồn chuyển vào menu ⋯ — ít khi đổi, giữ thanh 1 dòng) */
-  const tabTools = (part === "pricing" ? !manual : !linkIt) && (
-    <Button size="sm" variant="outline" className="max-sm:hidden" onClick={() => (part === "pricing" ? setTickFull(true) : setStudioFull(true))} title="Phím F"><Maximize2 /> Phóng to <kbd className="ml-1 rounded border border-border px-1 text-[10px]">F</kbd></Button>
+  const aiButton = aiQuote && editable && !tourMode && !linkIt && !manual && (
+    <span className="inline-flex items-center">
+      <Button size="sm" variant="outline" onClick={runAi} disabled={aiPending || !dayTours}><Sparkles /> {aiPending ? "AI đang ghép…" : "Dùng AI"}</Button>
+      <InfoTip>AI đọc yêu cầu của khách, chương trình đang soạn và danh sách tour mẫu, rồi ghép chương trình: giữ ngày đang có, lấy ngày của tour mẫu (kèm dịch vụ), ngày không có trong tour mẫu chỉ ghi tiêu đề để tự soạn. Giá vẫn tính từ danh mục. Xem lại sau khi ghép; thông báo có Hoàn tác.</InfoTip>
+    </span>
+  );
+  const tabTools = (aiButton || (part === "pricing" ? !manual : !linkIt)) && (
+    <>
+      {aiButton}
+      {(part === "pricing" ? !manual : !linkIt) && <Button size="sm" variant="outline" className="max-sm:hidden" onClick={() => (part === "pricing" ? setTickFull(true) : setStudioFull(true))} title="Phím F"><Maximize2 /> Phóng to <kbd className="ml-1 rounded border border-border px-1 text-[10px]">F</kbd></Button>}
+    </>
   );
   return (
     <div className="space-y-4">

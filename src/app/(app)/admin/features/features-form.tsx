@@ -58,18 +58,27 @@ export function FeaturesForm({ s }: { s: Settings }) {
           <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
             <input type="checkbox" name="featurePassportScan" className="mt-1" defaultChecked={s.features?.passportScan === true} />
             <span>
-              <b>Đọc hộ chiếu bằng AI</b> (feature flag)
+              <b>Đọc hộ chiếu, vé máy bay bằng AI</b> (feature flag)
               <span className="block text-xs text-muted-foreground">
-                Bật: Danh sách khách của booking có nút Đọc hộ chiếu. Ảnh hộ chiếu (tải lên hoặc từ thư mục Drive theo code tour) được gửi sang Claude API (Anthropic) để đọc; app không lưu ảnh. Cấu hình ở Quản trị › Tích hợp.
+                Bật: Danh sách khách của booking có nút Đọc hộ chiếu và Đọc vé (chuyến bay). Ảnh / PDF (tải lên hoặc từ thư mục Drive theo code tour) được gửi sang Claude API (Anthropic) để đọc; app không lưu ảnh. Cấu hình ở Quản trị › Tích hợp.
               </span>
             </span>
           </label>
           <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
-            <input type="checkbox" name="featureLeadAi" className="mt-1" defaultChecked={s.features?.leadAi === true} />
+            <input type="checkbox" name="featureTasks" className="mt-1" defaultChecked={s.features?.tasks === true} />
             <span>
-              <b>Điền request từ chat bằng AI</b> (feature flag)
+              <b>Công việc</b> (feature flag)
               <span className="block text-xs text-muted-foreground">
-                Bật: form tạo request ở Pancake chat có nút Điền bằng AI. Đoạn chat (đã che email, số điện thoại, số hộ chiếu) được gửi sang Claude API (Anthropic) để điền tên, quốc tịch, số khách, ngày đi, ghi chú; người dùng xem lại rồi mới tạo request. Cấu hình ở Quản trị › Tích hợp.
+                Bật: menu Công việc để Điều hành và Sales thêm, giao, tick việc; việc của booking hiện ở panel phải. Mở cả API (/api/v1/tasks) và kết nối AI: API dùng token ở trang Kết nối AI, cần bật cả Kết nối AI qua MCP.
+              </span>
+            </span>
+          </label>
+          <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
+            <input type="checkbox" name="featureAiAssist" className="mt-1" defaultChecked={s.features?.aiAssist === true} />
+            <span>
+              <b>Dùng AI ở Pancake chat và báo giá</b> (feature flag)
+              <span className="block text-xs text-muted-foreground">
+                Bật: nút Dùng AI ở form tạo request của Pancake chat (điền ô còn trống, chọn tour mẫu khi khớp rõ; đoạn chat đã che email, số điện thoại, số hộ chiếu) và ở màn soạn báo giá, tab Chương trình / Tính giá (ghép chương trình từ tour mẫu theo yêu cầu khách; giá vẫn tính từ danh mục). Dữ liệu gửi sang Claude API (Anthropic); người dùng xem lại, có Hoàn tác. Cấu hình ở Quản trị › Tích hợp.
               </span>
             </span>
           </label>

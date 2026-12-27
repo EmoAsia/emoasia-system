@@ -11,7 +11,8 @@ import { clientName } from "@/lib/domain/user-name";
 import { quoteValidUntil } from "@/lib/domain/program";
 import { BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import { quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote-owner";
-import { quotesEnabled } from "@/lib/features";
+import { aiAssistEnabled, quotesEnabled } from "@/lib/features";
+import { hasClaudeKey } from "@/lib/ai/scan";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { saleLock } from "@/lib/domain/booking-state";
 import { canMessageCustomer, canEditSupplierRates, canManageCatalog, canEditBookingQuotes, canEditQuotes, canManageTours, canViewBookingQuotes, canViewQuotes } from "@/lib/rbac";
@@ -161,6 +162,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
           messaging={messaging}
           validUntilDefault={quoteValidUntil(undefined, q.sentAt ?? today, d.settings.quoteValidDays ?? 14)}
           dayTourCount={editable ? await activeTourCount() : 0}
+          aiQuote={editable && aiAssistEnabled(d.settings) && hasClaudeKey()}
           cities={await citiesData()}
           canSaveAsTour={canManageTours(user) && canEdit}
           catalogEdit={editable ? { all: canManageCatalog(user), supplier: canEditSupplierRates(user) } : undefined}
