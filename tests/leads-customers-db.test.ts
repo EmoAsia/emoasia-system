@@ -48,6 +48,8 @@ let ch = "";
 
 /** Webhook: 1 tin vào hội thoại `ext`; trả id hội thoại trong app */
 async function say(ext: string, text: string, o: { at?: string; from?: Record<string, unknown>; conv?: Record<string, unknown> } = {}): Promise<string> {
+  // Tin "vừa nhắn" phải sau hẳn thao tác ngay trước đó (handled_at = now()): JS chỉ có mili giây, DB có micro giây nên cùng mili giây là bị coi như tin cũ
+  if (!o.at) await new Promise((ok) => setTimeout(ok, 2));
   const at = o.at ?? new Date().toISOString();
   const id = await insert("chat_event", {
     channelId: ch, eventType: "messaging", dedupeKey: `lead-${++n}`,
