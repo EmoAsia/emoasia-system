@@ -17,7 +17,7 @@ export interface TaskCtx {
 
 /** Lỗi báo cho người gọi; `status` = mã HTTP */
 export class TaskError extends Error {
-  constructor(public status: 400 | 403 | 404 | 409, message: string) { super(message); }
+  constructor(public status: 400 | 403 | 404 | 409, message: string, /** Gửi nhiều việc: từng việc sai, `index` đếm từ 0 */ public details?: { index: number; message: string }[]) { super(message); }
 }
 
 const isUuid = (s: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s);
@@ -47,6 +47,12 @@ function requestId(c: TaskCtx, ref: string): string {
 /** Người này nhận việc được: đang hoạt động, thuộc team Điều hành hoặc Sales. Việc nhiều vai trò nên không bắt cùng team với việc */
 const canBeAssigned = (u: User | undefined): boolean => !!u && (canTakeTask(u, "OPS") || canTakeTask(u, "SALES"));
 
+/** Không ghi ai phụ trách: Sales tự thêm việc sales thì là của mình; việc có booking thì về sales chính / điều hành phụ trách, người đó đã khoá hoặc rời team thì để trống */
+function defaultAssignees(c: TaskCtx, team: WorkTeam, b: Booking | undefined): string[] {
+  if (team === "SALES" && c.user.role === "SALES") return [c.user.id];
+  const id = team === "SALES" ? b?.salesId : b?.opsOwnerId;
+  return id && canBeAssigned(c.d.users.find((u) => u.id === id)) ? [id] : [];
+}
 /** Kiểm thay đổi người phụ trách. Người không quản lý team của việc chỉ thêm / bỏ được chính mình */
 function checkAssignees(c: TaskCtx, team: WorkTeam, to: string[], from: string[]) {
   const added = to.filter((x) => !from.includes(x)), removed = from.filter((x) => !to.includes(x));
@@ -129,30 +135,41 @@ export async function getWorkTask(q: Query, c: TaskCtx, id: string, lock = false
   return t;
 }
 
+/** Một việc: ném lỗi gốc. Nhiều việc: gom mọi việc sai vào một lỗi để bên gọi sửa một lần */
+function failAll(errors: { index: number; error: TaskError }[], total: number) {
+  if (!errors.length) return;
+  if (total === 1) throw errors[0].error;
+  const details = errors.map((x) => ({ index: x.index, message: x.error.message }));
+  throw new TaskError(400, `${details.length}/${total} việc sai, chưa ghi việc nào:\n${details.map((x) => `- Việc thứ ${x.index + 1}: ${x.message}`).join("\n")}`, details);
+}
+
 /** Tạo một hoặc nhiều việc; một việc sai thì không tạo việc nào. `created: false` = externalRef đã có, trả việc cũ nguyên trạng */
 export async function createWorkTasks(q: Query, c: TaskCtx, input: TaskCreate[]): Promise<{ created: boolean; task: WorkTask }[]> {
   mustUse(c.user);
-  const refs = input.flatMap((x) => (x.externalRef ? [x.externalRef] : []));
-  if (new Set(refs).size !== refs.length) throw new TaskError(400, "externalRef bị lặp trong cùng một lần gửi");
   // Bên gọi xếp việc gấp trước: giờ tạo cách nhau 1ms để danh sách giữ đúng thứ tự gửi khi cùng hạn
   const at = Date.now();
-  const rows = input.map((v, i) => {
+  const errors: { index: number; error: TaskError }[] = [], seen = new Set<string>();
+  const rows = input.flatMap((v, i) => {
     try {
+      if (v.externalRef && seen.has(v.externalRef)) throw new TaskError(400, `externalRef "${v.externalRef}" bị lặp trong cùng một lần gửi`);
+      if (v.externalRef) seen.add(v.externalRef);
       if (v.dueTime && !v.dueDate) throw new TaskError(400, "Có giờ hạn thì phải có ngày hạn");
-      // Sales không thấy việc chung của team: tự thêm việc sales thì là việc của mình
-      const assigneeIds = [...new Set(v.assigneeIds ?? (v.team === "SALES" && c.user.role === "SALES" ? [c.user.id] : []))];
-      checkAssignees(c, v.team, assigneeIds, []);
+      const b = v.booking ? bookingOf(c, v.booking) : undefined;
+      const assigneeIds = v.assigneeIds ? [...new Set(v.assigneeIds)] : defaultAssignees(c, v.team, b);
+      if (v.assigneeIds) checkAssignees(c, v.team, assigneeIds, []);
       const done = v.status === "DONE";
-      return {
+      return [{
         team: v.team, title: v.title, detail: v.detail || undefined, status: v.status ?? "TODO", assigneeIds, dueDate: v.dueDate, dueTime: v.dueTime, link: v.link, externalRef: v.externalRef,
-        bookingId: v.booking ? bookingId(c, v.booking) : undefined, requestId: v.request ? requestId(c, v.request) : undefined,
+        bookingId: b?.id, requestId: v.request ? requestId(c, v.request) : undefined,
         createdBy: c.user.id, createdAt: new Date(at + i).toISOString(), ...(done ? { doneAt: new Date().toISOString(), doneBy: c.user.id } : {}),
-      };
+      }];
     } catch (e) {
-      if (e instanceof TaskError && input.length > 1) throw new TaskError(e.status, `Việc thứ ${i + 1}: ${e.message}`);
-      throw e;
+      if (!(e instanceof TaskError)) throw e;
+      errors.push({ index: i, error: e });
+      return [];
     }
   });
+  failAll(errors, input.length);
   const ids: { id: string; created: boolean }[] = new Array(rows.length);
   // Ghi theo thứ tự mã: hai lượt gửi cùng bộ mã theo thứ tự khác nhau không khoá chéo nhau
   const order = rows.map((_, i) => i).sort((a, b) => ((rows[a].externalRef ?? "") < (rows[b].externalRef ?? "") ? -1 : 1));
@@ -163,8 +180,8 @@ export async function createWorkTasks(q: Query, c: TaskCtx, input: TaskCreate[])
       const [n] = await q<{ id: string }>("INSERT INTO app.work_task (team, title, external_ref) VALUES ($1, $2, $3) ON CONFLICT (external_ref) DO NOTHING RETURNING id", [r.team, r.title, externalRef]);
       if (!n) {
         const [old] = await read(q, "external_ref = $1", [externalRef]);
-        if (!old || !canSeeTask(c.user, old)) throw new TaskError(409, `externalRef "${externalRef}" đã được dùng`);
-        ids[i] = { id: old.id, created: false };
+        if (!old || !canSeeTask(c.user, old)) errors.push({ index: i, error: new TaskError(409, `externalRef "${externalRef}" đã được dùng`) });
+        else ids[i] = { id: old.id, created: false };
         continue;
       }
       await updateRow(q, "work_task", n.id, r);
@@ -172,6 +189,7 @@ export async function createWorkTasks(q: Query, c: TaskCtx, input: TaskCreate[])
     } else ids[i] = { id: await insertRow(q, "work_task", r), created: true };
     await setAssignees(q, ids[i].id, assigneeIds);
   }
+  failAll(errors.sort((a, b) => a.index - b.index), input.length);
   const by = new Map((await read(q, "id = ANY($1::uuid[])", [ids.map((x) => x.id)])).map((t) => [t.id, t]));
   const out = ids.map((x) => ({ created: x.created, task: by.get(x.id)! }));
   const fresh = out.filter((x) => x.created).map((x) => x.task);

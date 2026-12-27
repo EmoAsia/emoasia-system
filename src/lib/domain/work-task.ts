@@ -53,7 +53,7 @@ export const TASK_CREATE = {
   title: TITLE,
   detail: DETAIL.optional(),
   status: z.enum(WORK_STATUSES).optional().describe("TODO cần làm (mặc định) · DOING đang làm · DONE xong"),
-  assigneeIds: PEOPLE.optional().describe("id những người phụ trách, trộn được sales và điều hành; bỏ trống = việc chung của team (Sales tự thêm thì là của mình)"),
+  assigneeIds: PEOPLE.optional().describe("id những người phụ trách, trộn được sales và điều hành; không gửi = sales chính / điều hành phụ trách của booking (Sales tự thêm việc sales thì là của mình), không có ai thì là việc chung của team; [] = chủ ý chưa giao"),
   dueDate: DATE.optional().describe("Hạn phải xong (không phải ngày khách đến)"),
   dueTime: TIME.optional().describe("Giờ hạn HH:MM giờ Việt Nam, cần có dueDate"),
   booking: REF.optional().describe("id, số booking (EA26-0142) hoặc code tour"),

@@ -268,7 +268,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
       const change = (tool: string, a: unknown, fn: (c: ToolCtx) => Promise<unknown>) => run(tool, a, async (c) => { const out = await fn(c); opts.afterWrite?.(); return out; });
       reg(
         "create_tasks",
-        { title: "Thêm công việc", description: `Tạo 1–${TASK_BATCH_MAX} việc; một việc sai thì không tạo việc nào. Người được giao nhận một thông báo cho cả lần gửi, nên gộp vào một lần gọi. Ghi định kỳ thì đặt externalRef: mã đã có thì trả việc cũ (created = false), không tạo thêm.`, inputSchema: { tasks: z.array(z.object(TASK_CREATE).strict()).min(1).max(TASK_BATCH_MAX) }, annotations: { ...WRITE } },
+        { title: "Thêm công việc", description: `Tạo 1–${TASK_BATCH_MAX} việc; một việc sai thì không tạo việc nào, lỗi trả về liệt kê đủ các việc sai để sửa một lần. Người được giao nhận một thông báo cho cả lần gửi, nên gộp vào một lần gọi. Ghi định kỳ thì đặt externalRef: mã đã có thì trả việc cũ (created = false), không tạo thêm.`, inputSchema: { tasks: z.array(z.object(TASK_CREATE).strict()).min(1).max(TASK_BATCH_MAX) }, annotations: { ...WRITE } },
         async (a) => change("create_tasks", a, (c) => addTasks(tx, c, a.tasks)),
       );
       reg(
