@@ -80,6 +80,7 @@ const TEXT: Record<string, string> = {
   "export.txns": "Xuất sổ thu chi",
   "export.catalog": "Xuất danh mục & giá",
   "export.debts": "Xuất công nợ",
+  "export.travellers": "Xuất danh sách đoàn",
   "export.tour_profit": "Xuất lãi tour",
   "export.commission": "Xuất hoa hồng & KPI",
   "catalog.import_sheet": "Import bảng giá",
