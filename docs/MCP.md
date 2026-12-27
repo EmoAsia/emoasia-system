@@ -33,7 +33,7 @@ Khi vai trò được **Ghi**, ngoài 3 tool ghi riêng (`create_request`, `add_
   `create_lead_from_chat` điền sẵn SĐT / email / nguồn / Ads ID từ hội thoại như form (AI không thấy SĐT / email). Test chạy action thật: `tests/mcp-run-action-db.test.ts`.
 - **Không có trong danh mục** (Quản trị chọn loại trừ): quản trị hệ thống (người dùng, đăng nhập thay, token, tích hợp, tính năng, cài đặt, import),
   **tiền** (thu / chi, sổ quỹ, trả NCC, tài khoản ngân hàng NCC, invoice, quyết toán), **xoá / huỷ** (kể cả đổi trạng thái sang Huỷ — `deny`),
-  **nhân sự & lương**; thêm: trả lời khách qua Pancake (gửi ra ngoài) và thao tác hàng loạt (chép giá sang năm sau, tự gắn thành phố).
+  **nhân sự & lương**; thêm: trả lời khách qua Pancake, email cho khách / NCC (gửi ra ngoài; thư nội bộ có tool `send_team_email` riêng) và thao tác hàng loạt (chép giá sang năm sau, tự gắn thành phố).
 - Tool đọc phục vụ ghi: `get_quote_for_edit` / `get_tour_for_edit` (đúng dạng `save_quote` / `save_tour` nhận), `search_catalog` (dịch vụ + giá vốn chuẩn),
   `list_items` (id người dùng, tour, thành phố, NCC, guide / tài xế, đoạn nội dung, mẫu tin); `get_request` / `get_booking` trả id báo giá, dịch vụ, khách, chuyến bay.
 - Tool đọc chat Pancake (`src/lib/mcp/chat-tools.ts`, loader nối ở `route.ts`): `list_leads` (hội thoại như trang Pancake Leads — lọc NEW / DONE / IGNORED / ALL,
@@ -134,6 +134,11 @@ claude mcp add --transport http emoasia https://<domain-production>/api/mcp --he
 | `create_request` (ghi) | Tạo request mới: tên khách, liên hệ, quốc tịch, ngày đến, số khách / ngày, nguồn (phải có trong danh sách), yêu cầu; sales phụ trách (mặc định mình) | `request.create`; giao cho người khác cần `request.assign` |
 | `add_follow_up` (ghi) | Ghi 1 lần follow-up: feedback, ngày (mặc định hôm nay), hẹn lần sau | Người sửa được request đó |
 | `add_internal_note` (ghi) | Ghi chú nội bộ vào request **hoặc** booking (chỉ thêm) | Người xem được request / booking đó |
+| `send_team_email` (gửi) | Gửi thư nội bộ từ email công ty của mình tới người dùng / team trong app (không nhận địa chỉ tự do) | Vai trò được **Ghi**; cần cờ *Gửi email từ app* |
+
+### Lịch gửi tổng hợp việc
+
+Trong Claude / ChatGPT, tạo tác vụ theo lịch dùng connector này, vd.: *"Mỗi sáng 8:00 (giờ Việt Nam), lấy today_tasks và upcoming_departures, viết bản tổng hợp ngắn và gửi bằng send_team_email cho OPS, tiêu đề 'Việc hôm nay <ngày>'. Không đưa số tiền."* Cho phép tool `send_team_email` chạy không hỏi trong công cụ đặt lịch. Dữ liệu trong thư là những gì **người sở hữu kết nối** xem được — chọn người nhận và nội dung theo đó. `today_tasks` trả tối đa 12 dòng mỗi loại việc.
 
 Quy tắc dữ liệu:
 - Lọc quyền bằng đúng các hàm của giao diện (`src/lib/rbac.ts`); không thấy = báo "không tìm thấy (hoặc không có quyền)".

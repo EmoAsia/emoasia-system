@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { DB } from "@/lib/data/seed";
 import type { Booking, Lead, User } from "@/lib/domain/types";
 import { ToolError, type ToolCtx } from "@/lib/mcp/tools";
+import { sendTeamEmail, type Mailer } from "@/lib/mcp/team-email";
 import { addFollowUp, addInternalNote, createRequest, type Tx } from "@/lib/mcp/write-tools";
 
 /** Tool ghi của AI: tạo request / ghi follow-up / ghi chú nội bộ đúng như nút trên giao diện, kiểm quyền từng request (Postgres nhúng) */
@@ -126,5 +127,30 @@ describe("tạo request", () => {
     ]);
     const own = await createRequest(ctx(sales), tx, { customerName: "Mr. Tự Tạo" });
     expect(await q("SELECT 1 FROM app.notification WHERE request_id = $1", [own.url.split("/").pop()])).toHaveLength(0);
+  });
+});
+
+describe("send_team_email", () => {
+  const sent: { to: string[] }[] = [];
+  const mail: Mailer = { config: () => ({ mode: "live", domains: ["x"] }), deliver: async (m) => { sent.push(m); return { status: "SENT", providerId: "g1" }; } };
+  const on = (users: User[]): ToolCtx => ({ ...ctx(sales), d: { ...d, users, settings: { ...d.settings, features: { emailSend: true } } } });
+  const msg = { subject: "Việc hôm nay", body: "1 việc" };
+
+  it("team → người đang hoạt động có email công ty, ghi email_log", async () => {
+    const users = [
+      { ...sales, teams: ["SALES"] }, { ...other, teams: ["SALES"], active: false },
+      { ...ops, teams: ["OPS"] }, { ...other, id: "ext", name: "Ngoài", email: "a@gmail.com", teams: ["SALES"] },
+    ] as User[];
+    const out = await sendTeamEmail(on(users), tx, mail, { to: ["sales", "Ops Chi"], ...msg });
+    expect(out.recipients).toEqual(["Sales An", "Ops Chi"]);
+    expect(sent.at(-1)!.to).toEqual(["s@x", "op@x"]);
+    expect(await q("SELECT kind, status, from_email FROM app.email_log")).toEqual([{ kind: "TEAM", status: "SENT", from_email: "s@x" }]);
+  });
+
+  it("chặn địa chỉ tự do và khi cờ tắt", async () => {
+    const before = sent.length;
+    await expect(sendTeamEmail(on(d.users), tx, mail, { to: ["khach@gmail.com"], ...msg })).rejects.toThrow(ToolError);
+    await expect(sendTeamEmail(ctx(sales), tx, mail, { to: ["ALL"], ...msg })).rejects.toThrow("đang tắt");
+    expect(sent.length).toBe(before);
   });
 });

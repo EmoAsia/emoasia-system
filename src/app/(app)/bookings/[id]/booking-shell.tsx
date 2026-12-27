@@ -15,6 +15,7 @@ import { headCount } from "@/lib/domain/guests";
 import { CODE_ISSUE_LABEL, checkTourCode } from "@/lib/domain/code";
 import { diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { messageVars } from "@/lib/domain/message";
+import { clientName } from "@/lib/domain/user-name";
 import { serviceHealth } from "@/lib/domain/ops";
 import { bookingStage, nextStep } from "@/lib/domain/trip";
 import type { Booking, User } from "@/lib/domain/types";
@@ -57,9 +58,10 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
   const templates = d.messageTemplates.filter((t) => t.active);
   // Điều hành / marketing không liên hệ khách
   const canMessage = canMessageCustomer(user);
+  const salesUser = users.get(b.salesId);
   const msgVars = messageVars({
     customer: b.customerName,
-    sales: users.get(b.salesId)?.name,
+    sales: salesUser && clientName(salesUser),
     bookingNo: b.bookingNo,
     startDate: b.startDate,
     endDate: b.endDate,

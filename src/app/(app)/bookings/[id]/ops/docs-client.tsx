@@ -70,7 +70,7 @@ export function GuideSheetButton({ bookingId, assignmentId, text, sign, phone }:
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Phiếu guide / tài xế</DialogTitle>
-          <DialogDescription>Link chỉ có những ngày người này đi.</DialogDescription>
+          <DialogDescription>Link chỉ có những ngày người này đi. Phiếu tài xế không có số hộ chiếu khách.</DialogDescription>
         </DialogHeader>
         <Textarea aria-label="Tin gửi guide" rows={5} value={v} onChange={(e) => setV(e.target.value)} className="text-sm" />
         <DialogFooter className="gap-2">

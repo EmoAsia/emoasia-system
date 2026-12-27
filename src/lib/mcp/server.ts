@@ -5,6 +5,7 @@ import {
   ToolError, followUpsDue, getBooking, getRequest, receivableList, searchBookings, searchRequests, todayTaskList, upcomingDepartures, whoami,
   type ToolCtx,
 } from "./tools";
+import { sendTeamEmail, type Mailer } from "./team-email";
 import { addFollowUp, addInternalNote, createRequest, type Tx } from "./write-tools";
 import { ACTION_NAMES, describeAction } from "./action-specs";
 import { LIST_KINDS, listItems, quoteForEdit, searchCatalog, tourForEdit, type ListKind } from "./edit-data";
@@ -27,6 +28,8 @@ const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true,
 
 /** run_action đổi / ghi đè dữ liệu có sẵn, tạo link gửi ra ngoài: để Claude / ChatGPT hỏi người dùng trước mỗi lần chạy */
 const ACTION = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true } as const;
+/** Thư đã đi không thu lại được */
+const SEND = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true } as const;
 const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
 
 export interface McpLoaders {
@@ -46,6 +49,8 @@ export interface McpServerOpts {
   afterWrite?: () => void;
   /** Đọc chat Pancake (list_leads / get_chat) — không có → không khai báo */
   chat?: ChatLoaders;
+  /** Gửi email cho team (send_team_email) — chỉ khai báo khi vai trò được Ghi */
+  mail?: Mailer;
 }
 
 export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string, args: unknown) => Promise<void> = async () => {}, opts: McpServerOpts = {}) {
@@ -201,7 +206,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
       "list_items",
       {
         title: "Danh sách id",
-        description: "id để điền tham số khi ghi: staff (người dùng), tours, cities, suppliers, resources (guide / tài xế), content_blocks, templates.",
+        description: "id để điền tham số khi ghi: staff (người dùng; nickname = tên gửi khách, null thì dùng name), tours, cities, suppliers, resources (guide / tài xế), content_blocks, templates.",
         inputSchema: { kind: z.enum(LIST_KINDS), query: z.string().max(200).optional() },
         annotations: READ,
       },
@@ -340,6 +345,26 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
         annotations: WRITE,
       },
       async (a) => write("add_internal_note", a, (c) => addInternalNote(c, tx, a)),
+    );
+  }
+
+  const mail = opts.mail;
+  if (opts.tx && mail) {
+    const tx = opts.tx;
+    reg(
+      "send_team_email",
+      {
+        title: "Gửi email cho team",
+        description:
+          "Gửi thư nội bộ từ email công ty của người dùng tới đồng nghiệp (người dùng trong app), vd. tổng hợp việc theo lịch. Không gửi được ra ngoài công ty. Người nhận có thể có quyền xem khác người dùng: không đưa số liệu (tiền, công nợ) mà họ không nên thấy. Nhắc lại người nhận và nội dung trước khi gửi, trừ khi người dùng đã chỉ rõ trong lệnh / lịch.",
+        inputSchema: {
+          to: z.array(z.string().min(1).max(100)).min(1).max(50).describe("Tên hoặc id người dùng (list_items kind=staff), team (IT, ACCOUNTING, SALES, OPS, MARKETING) hoặc ALL"),
+          subject: z.string().min(1).max(300),
+          body: z.string().min(1).max(20_000).describe("Chữ thường; dòng trống ngăn đoạn, link để nguyên địa chỉ"),
+        },
+        annotations: SEND,
+      },
+      async (a) => run("send_team_email", a, (c) => sendTeamEmail(c, tx, mail, a)),
     );
   }
 

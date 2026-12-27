@@ -17,6 +17,7 @@ const Schema = z.object({
   email: z.string().trim().toLowerCase(),
   oldCode: opt,
   newName: z.string().trim().min(2, "Nhập tên người mới"),
+  nickname: opt,
   whatsapp: opt,
   /** "" = để lại, "new" = người mới, còn lại = id người nhận */
   requestsTo: opt,
@@ -59,7 +60,7 @@ export async function handOverEmail(userId: string, _: FormState, form: FormData
     await q("UPDATE app.api_token SET revoked_at = now(), revoked_by_id = $2, refresh_hash = NULL WHERE user_id = $1 AND revoked_at IS NULL", [old.id, me.id]);
     // Mật khẩu, WhatsApp, kết nối AI là của người cũ → không chép
     const newId = await insertRow(q, "app_user", {
-      name: v.newName, email: old.email, role: old.role, teams: old.teams ?? [], salesCode: old.salesCode, codeTag: old.codeTag, whatsapp: v.whatsapp,
+      name: v.newName, nickname: v.nickname, email: old.email, role: old.role, teams: old.teams ?? [], salesCode: old.salesCode, codeTag: old.codeTag, whatsapp: v.whatsapp,
       rateSolo: old.rateSolo, ratePairMain: old.ratePairMain, ratePairSub: old.ratePairSub, rateHistory: JSON.stringify(old.rateHistory ?? []), kpiTarget: old.kpiTarget, loginMethods: old.loginMethods, active: true,
     });
     const staff = v.moveStaff ? await q<{ id: string }>("UPDATE app.pancake_staff SET user_id = $2, updated_at = now() WHERE user_id = $1 RETURNING id", [old.id, newId]) : [];

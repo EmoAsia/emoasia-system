@@ -10,6 +10,7 @@ import { guestSplit, hasChildRate, itineraryLink, type Quote } from "@/lib/domai
 import { LAND_INCL_OVERSEAS, cleanTiers, programPriceTable } from "@/lib/domain/quote-tiers";
 import { catalogCurrency, fmtMoney, singleRow, singleUnit, type PriceRow } from "@/lib/domain/quote-price";
 import { messageVars, whatsappLink } from "@/lib/domain/message";
+import { clientName, greetingName } from "@/lib/domain/user-name";
 import { sleepNights } from "@/lib/domain/tick-grid";
 import { cn } from "@/lib/utils";
 import { ConfirmBox, PrintButton, TierTable, type TierRow } from "./program-client";
@@ -92,7 +93,7 @@ export async function ProgramView({ d, q, today, preview, names, url }: {
   const { state, r, b, validUntil, newer } = programStatus(d, q, today);
   const salesUser = d.users.find((u) => u.id === (b?.salesId ?? r?.salesId));
   // Bỏ ghi chú nội bộ trong ngoặc khỏi tên hiển thị cho khách, vd "(đối tác)"
-  const sales = salesUser ? { ...salesUser, name: salesUser.name.replace(/\s*\(.*?\)\s*/g, " ").trim() } : undefined;
+  const sales = salesUser ? { ...salesUser, name: clientName(salesUser) } : undefined;
   const { quoteDays: days, quoteLines: lines, quoteBlocks: blocks } = await quoteParts([q.id]);
   const pax = q.adults + q.children;
   const start = q.startDate;
@@ -157,7 +158,7 @@ export async function ProgramView({ d, q, today, preview, names, url }: {
   const initials = (sales?.name ?? "EmoAsia").split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
   const mailHref = email ? `mailto:${email}?subject=${encodeURIComponent([q.title ?? "My trip", b?.bookingNo ?? `RV${q.revision}`].join(" - "))}` : undefined;
   // Tin WhatsApp ghi sẵn đang nói về chương trình nào
-  const waHref = whatsapp ? whatsappLink(whatsapp, `Hi${sales ? ` ${sales.name.split(/\s+/).at(-1)}` : ""}, I have a question about my trip "${q.title || "Vietnam itinerary"}" (${[b?.bookingNo, `RV${q.revision}`, start && dFull(start)].filter(Boolean).join(", ")}): `, "VN") : undefined;
+  const waHref = whatsapp ? whatsappLink(whatsapp, `Hi${salesUser ? ` ${greetingName(salesUser)}` : ""}, I have a question about my trip "${q.title || "Vietnam itinerary"}" (${[b?.bookingNo, `RV${q.revision}`, start && dFull(start)].filter(Boolean).join(", ")}): `, "VN") : undefined;
   const company = d.settings;
 
   const navLink = "rounded-md px-2.5 py-1.5 text-inverse-muted hover:bg-inverse-accent hover:text-gold";

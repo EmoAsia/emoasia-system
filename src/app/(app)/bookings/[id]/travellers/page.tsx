@@ -12,6 +12,11 @@ import { canEditTravellers, canSeeBooking } from "@/lib/rbac";
 import { bookingUrl } from "@/lib/trip-nav";
 import { requireUser } from "@/lib/session";
 import { VISA_STATUS_LABEL } from "@/lib/domain/types";
+import { passportScanEnabled } from "@/lib/features";
+import { GroupListExport } from "./group-list-export";
+import { groupListFile, sexText } from "@/lib/domain/ops-docs";
+import { partyShort } from "@/lib/domain/guests";
+import { PassportScanDialog } from "./passport-scan";
 import { FlightsCard } from "./flights-card";
 import { DeleteTravellerButton, GuestInfoDialog, PasteTravellersDialog, TravellerDialog } from "./travellers-client";
 
@@ -43,6 +48,13 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
 
   return (
     <>
+      {travellers.length > 0 && (
+        <GroupListExport
+          bookingId={b.id} file={groupListFile(b.code)} title={`CODE: ${b.code} · ${b.customerName} · ${fmtDate(b.startDate)} – ${fmtDate(b.endDate)} · ${partyShort(b)}`}
+          travellers={travellers.map(({ id, name, sex, dob, nationality, passportNo, passportExpiry, visaStatus, room, note }) => ({ id, name, sex, dob, nationality, passportNo, passportExpiry, visaStatus, room, note }))}
+        />
+      )}
+      <div className="contents print:hidden">
         {b.opsStatus !== "NOT_SENT" && (
           <p className="text-sm text-muted-foreground">Đã gửi điều hành — thay đổi ở đây được báo cho {owner ? `điều hành phụ trách (${owner})` : "team Ops"}.</p>
         )}
@@ -57,7 +69,7 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
               {noVisa > 0 && <span className="text-amber-700 dark:text-amber-300">{noVisa} khách chưa rõ visa.</span>}
               {expiring.size > 0 && <span className="text-rose-700 dark:text-rose-300">{expiring.size} hộ chiếu hết hạn trước {fmtDate(addMonths(b.startDate, PASSPORT_MIN_MONTHS))} (cần còn ≥ {PASSPORT_MIN_MONTHS} tháng từ ngày đến).</span>}
             </CardDescription>
-            {edit && <CardAction className="flex flex-wrap justify-end gap-2"><PasteTravellersDialog bookingId={b.id} existing={travellers.map(({ name, passportNo }) => ({ name, passportNo }))} /><TravellerDialog bookingId={b.id} /></CardAction>}
+            {edit && <CardAction className="flex flex-wrap justify-end gap-2">{passportScanEnabled(d.settings) && <PassportScanDialog bookingId={b.id} pax={pax} startDate={b.startDate} existing={travellers.map(({ id, name, dob, passportNo }) => ({ id, name, dob, passportNo }))} />}<PasteTravellersDialog bookingId={b.id} existing={travellers.map(({ name, passportNo }) => ({ name, passportNo }))} /><TravellerDialog bookingId={b.id} /></CardAction>}
           </CardHeader>
           <CardContent className="px-0">
             {travellers.length === 0 ? (
@@ -76,7 +88,7 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
                     <TableRow key={t.id}>
                       <TableCell className="px-6">{i + 1}</TableCell>
                       <TableCell className="font-medium">{t.name}</TableCell>
-                      <TableCell>{t.sex === "F" ? "Nữ" : t.sex === "M" ? "Nam" : t.sex}</TableCell>
+                      <TableCell>{sexText(t.sex)}</TableCell>
                       <TableCell>{fmtDate(t.dob)}</TableCell>
                       <TableCell className="font-mono text-xs">{t.passportNo}</TableCell>
                       <TableCell className={expiring.has(t.id) ? "font-medium text-rose-700 dark:text-rose-300" : undefined}>{fmtDate(t.passportExpiry)}{expiring.has(t.id) && " ⚠"}</TableCell>
@@ -118,6 +130,7 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
             ))}
           </CardContent>
         </Card>
+      </div>
     </>
   );
 }

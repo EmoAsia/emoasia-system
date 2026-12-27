@@ -80,6 +80,19 @@ describe("Xác nhận cuối", () => {
 });
 
 describe("Phiếu guide", () => {
+  it("số hộ chiếu: có ở phiếu guide và phiếu cả đoàn, không có ở phiếu tài xế", async () => {
+    const drv = (await db()).resources.find((r) => r.kind === "DRIVER" && r.active)!;
+    await q("INSERT INTO app.traveller (booking_id, name, passport_no) VALUES ($1, 'Doc Traveller', 'PP998877')", [b]);
+    const [{ id: da }] = await q<{ id: string }>("INSERT INTO app.resource_assignment (booking_id, resource_id, date_from, date_to) VALUES ($1, $2, $3, $4) RETURNING id", [b, drv.id, day(0), day(3)]);
+    const ga = (await db()).assignments.find((x) => x.bookingId === b && x.resourceId === guides[0].id)!.id;
+    const page = async (id: string) => html(GuideSheetPage as never, (await actAs(admin, () => D.createGuideLink(b, id))).token!);
+    const whole = await html(GuideSheetPage as never, (await actAs(admin, () => D.createBookingLink(b, "guide")) as { token: string }).token);
+    const driver = await page(da);
+    expect(driver).toContain("Doc Traveller"); expect(driver).not.toContain("PP998877");
+    expect(await page(ga)).toContain("PP998877"); expect(whole).toContain("PP998877");
+    await q("DELETE FROM app.resource_assignment WHERE id = $1", [da]);
+    await actAs(admin, () => D.revokeBookingLink(b, "guide"));
+  });
   it("mỗi phân công một link, chỉ có ngày người đó đi; ghi số lượng và ai trả; gỡ phân công thì link tắt", async () => {
     const as = (await db()).assignments.filter((x) => x.bookingId === b).sort((x, y) => x.dateFrom.localeCompare(y.dateFrom));
     const [t1, t2] = await Promise.all(as.map(async (a) => (await actAs(admin, () => D.createGuideLink(b, a.id))).token!));

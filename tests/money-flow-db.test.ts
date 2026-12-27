@@ -39,7 +39,7 @@ import { inTourReport, monthlyReport, tourMonth, tourProfit } from "@/lib/domain
 import { fundBalances, inAccountCurrency, isLive, TXN_SIGN } from "@/lib/domain/finance/txn";
 import { feeLine, goodsTotal, priceGap, type FeePart, type InvoiceAdjustment } from "@/lib/domain/invoice";
 import { kpiRevenue } from "@/lib/domain/commission";
-import { monthFigures } from "@/lib/domain/overview";
+import { tourFigures } from "@/lib/domain/tour-figures";
 import { vndPerUnit } from "@/lib/domain/receivable";
 import { isOutstanding, supplierLines, supplierOverpaid } from "@/lib/domain/supplier-ledger";
 import type { User } from "@/lib/domain/types";
@@ -113,9 +113,11 @@ async function screens(id: string) {
   if (listed) {
     near(report.revenue, tour.revenue, "Báo cáo tháng ↔ Lãi tour: doanh thu");
     near(report.net, tour.profit + f.unbooked, "Báo cáo tháng: lãi ròng = lãi tour + phần chưa vào lãi tour");
-    const ov = monthFigures([v], month, D);
-    near(ov.revenueEnding, tour.revenue, "Tổng quan ↔ Lãi tour: doanh thu");
-    near(ov.profitEnding, tour.profit, "Tổng quan ↔ Lãi tour: lãi");
+    if (isSale(b) && !v.commission.noCost) {
+      const ov = tourFigures([v], { months: [month] }, D);
+      near(ov.revenue, f.price, "Tổng quan: doanh thu là giá bán");
+      near(ov.gross, tour.profit, "Tổng quan ↔ Lãi tour: lãi");
+    }
   }
   near(tour.profit, f.profit, "Lãi tour ↔ booking");
   if (isSale(b)) near(v.commission.profit, v.commission.noCost ? 0 : f.profit, "Hoa hồng ↔ booking");

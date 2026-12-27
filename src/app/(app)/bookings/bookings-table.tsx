@@ -607,6 +607,7 @@ export function BookingsTable({
           today,
           fields: [
             { key: "startDate", label: "Ngày đến", date: (r) => r.startDate, dir: "future" },
+            { key: "endDate", label: "Ngày về", date: (r) => r.endDate, dir: "future" },
             { key: "closedAt", label: "Ngày chốt", date: (r) => r.closedAt },
           ],
         }}

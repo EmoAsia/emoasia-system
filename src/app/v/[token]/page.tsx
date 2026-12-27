@@ -10,6 +10,7 @@ import { serviceTime } from "@/lib/domain/board";
 import { todayISO } from "@/lib/domain/dates";
 import { partyEn } from "@/lib/domain/guests";
 import { messageVars, waDigits, whatsappLink } from "@/lib/domain/message";
+import { clientName } from "@/lib/domain/user-name";
 import { bookingMoneyVars } from "@/lib/data/trip-message";
 import { richBlocks } from "@/lib/domain/program";
 import type { Booking, OpsService } from "@/lib/domain/types";
@@ -66,7 +67,7 @@ export default async function VoucherPage({ params }: { params: Promise<{ token:
     const wa = contact?.whatsapp || d.settings.companyWhatsapp;
     return (
       <Shell b={b}>
-        <p className={card}>{b.status === "CANCELLED" ? <><b>This booking has been cancelled.</b> Hotels, transfers and tours are no longer reserved.</> : <><b>This link has expired.</b> We hope you enjoyed your trip.</>} Please contact your travel consultant{contact?.name ? `, ${clean(contact.name)},` : ""} if you have any questions{wa ? <>: <a className="text-primary underline" href={`https://wa.me/${waDigits(wa)}`}>WhatsApp {wa}</a></> : ""}.</p>
+        <p className={card}>{b.status === "CANCELLED" ? <><b>This booking has been cancelled.</b> Hotels, transfers and tours are no longer reserved.</> : <><b>This link has expired.</b> We hope you enjoyed your trip.</>} Please contact your travel consultant{contact ? `, ${clientName(contact)},` : ""} if you have any questions{wa ? <>: <a className="text-primary underline" href={`https://wa.me/${waDigits(wa)}`}>WhatsApp {wa}</a></> : ""}.</p>
       </Shell>
     );
   }
@@ -162,8 +163,8 @@ export default async function VoucherPage({ params }: { params: Promise<{ token:
 
       <section className={`avoid-break space-y-2 text-sm ${card}`}>
         <h2 className="text-[17px] font-semibold">During your trip</h2>
-        {(owner || phone) && <p>Emergency (24/7): {owner && <b>{clean(owner.name)}</b>}{phone && <>{owner && " · "}<a className="font-medium text-primary" href={`tel:${phone.replace(/\s/g, "")}`}>{phone}</a></>}</p>}
-        {sales && <p>Your travel consultant: <b>{clean(sales.name)}</b>{sales.whatsapp && <> · WhatsApp {sales.whatsapp}</>} · {sales.email}</p>}
+        {(owner || phone) && <p>Emergency (24/7): {owner && <b>{clientName(owner)}</b>}{phone && <>{owner && " · "}<a className="font-medium text-primary" href={`tel:${phone.replace(/\s/g, "")}`}>{phone}</a></>}</p>}
+        {sales && <p>Your travel consultant: <b>{clientName(sales)}</b>{sales.whatsapp && <> · WhatsApp {sales.whatsapp}</>} · {sales.email}</p>}
         {balance && <p className="font-medium">Balance due: {balance}, payable on arrival unless agreed otherwise.</p>}
         {phone && (
           <a href={whatsappLink(phone, `Hi, this is ${b.customerName}, booking ${b.bookingNo}. `, "VN")} target="_blank" rel="noreferrer" className="no-print inline-flex items-center gap-2 rounded-lg bg-[#1f9d55] px-4 py-2 font-medium text-white"><MessageCircle className="size-4" /> WhatsApp us</a>

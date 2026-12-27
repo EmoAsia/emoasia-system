@@ -127,7 +127,7 @@ export async function quoteParts(ids: (ID | null | undefined)[]): Promise<QuoteP
 export const withQuotes = async <D extends CoreDB>(d: D, ids: (ID | null | undefined)[]): Promise<D & QuoteParts> => ({ ...d, ...(await quoteParts(ids)) });
 
 // Không bao giờ nạp password_hash (tránh lọt sang client component)
-const USER_COLS = `id, email, name, role, sales_code, code_tag, rate_solo, rate_pair_main, rate_pair_sub, rate_history, kpi_target, whatsapp, login_methods, teams,
+const USER_COLS = `id, email, name, nickname, role, sales_code, code_tag, rate_solo, rate_pair_main, rate_pair_sub, rate_history, kpi_target, whatsapp, login_methods, teams,
   active, must_change_password, (password_hash IS NOT NULL) AS has_password, to_char(last_login_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS last_login_at`;
 
 /** Một người dùng — đọc thẳng 1 dòng (kiểm tra đăng nhập không phải nạp cả `db()`), cache theo request */

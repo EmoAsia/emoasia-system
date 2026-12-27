@@ -136,7 +136,7 @@ export function listItems(c: ToolCtx, x: { tours: TourProduct[]; cities: City[] 
   };
   switch (kind) {
     case "staff":
-      return c.d.users.filter((u) => u.active && hit(u.name)).map((u) => ({ id: u.id, name: u.name, role: ROLE_LABEL[u.role], teams: (u.teams ?? []).map((t) => TEAM_LABEL[t]) }));
+      return c.d.users.filter((u) => u.active && hit(u.name, u.nickname)).map((u) => ({ id: u.id, name: u.name, nickname: u.nickname ?? null, role: ROLE_LABEL[u.role], teams: (u.teams ?? []).map((t) => TEAM_LABEL[t]) }));
     case "tours":
       if (!canViewTours(c.user)) no();
       return x.tours.filter((t) => hit(t.name, t.code)).map((t) => ({ id: t.id, code: t.code ?? null, name: t.name, days: t.durationDays, active: t.active }));

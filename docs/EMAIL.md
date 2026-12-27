@@ -11,6 +11,7 @@ Thay nút Email kiểu `mailto:` (mở ứng dụng email trên máy) bằng g�
 - **Chỗ dùng** (cùng 1 hộp soạn `MessageComposer` — `src/components/send-message-dialog.tsx`):
   - Tin nhắn mẫu ở request / booking, gửi báo giá (`quotes/[id]/quote-send.tsx`), gửi Invoice / Receipt — có ô *Gửi tới* (điền sẵn email khách / người thanh toán), *CC*, tiêu đề → nút **Gửi email**. Ghi vào `message_log` (Hoạt động hiện người nhận) như trước, request Mới → Đã liên hệ.
   - Yêu cầu đặt dịch vụ NCC ở phiếu điều tour (`ops/ops-workflow.tsx`): sau *Tạo yêu cầu & tin nhắn* có ô người nhận / CC / tiêu đề → **Gửi email**; ghi nhật ký điều hành (`ops_log`).
+  - Thư nội bộ cho team qua MCP (`send_team_email`, `src/lib/mcp/team-email.ts`): chỉ tới người dùng trong app có email công ty; `email_log.kind = TEAM` (db/0199).
 - **Chân thư**: tên người gửi, tên công ty, WhatsApp + email người gửi, website (`emailFooter` — Gmail API không tự thêm chữ ký Gmail).
 - **Chế độ** (`src/lib/email/config.ts`):
   - `live` — chỉ khi `VERCEL_ENV=production` **và** có `GOOGLE_SERVICE_ACCOUNT_JSON` + `GMAIL_DOMAINS`, không đặt `EMAIL_MODE=log`.
@@ -43,7 +44,7 @@ Tạm dừng gửi thật mà không tắt cờ: đặt `EMAIL_MODE=log` ở Pro
 
 ## Để sau
 
-- AI và email: AI soạn nháp qua MCP (`draft_email`, người bấm gửi) hoặc gửi thẳng (`send_email` trong `run_action`, cần `confirm` + chỉ địa chỉ trong hồ sơ); nút "Soạn bằng AI" trong hộp soạn (Claude API). MCP hiện vẫn chặn thao tác gửi ra ngoài (`src/lib/mcp/action-specs.ts`).
+- AI và email: AI soạn nháp qua MCP (`draft_email`, người bấm gửi) hoặc gửi thẳng (`send_email` trong `run_action`, cần `confirm` + chỉ địa chỉ trong hồ sơ); nút "Soạn bằng AI" trong hộp soạn (Claude API). MCP hiện vẫn chặn gửi ra ngoài công ty (`src/lib/mcp/action-specs.ts`).
 
 - Email tóm tắt mỗi sáng (cron, dùng `src/lib/today.ts`).
 - Email cho thông báo quan trọng chưa đọc; link đặt lại mật khẩu.

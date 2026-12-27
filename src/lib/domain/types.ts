@@ -27,6 +27,8 @@ export interface User {
   id: ID;
   email: string;
   name: string;
+  /** Tên gửi khách (nick name); đọc qua `clientName` */
+  nickname?: string;
   role: Role;
   teams: Team[];
   /** Mã sales trong sheet cũ: sales_5, sales_ani */
@@ -482,7 +484,7 @@ export interface Settings {
   /** Thông tin công ty, giờ làm, mức nhắc cho hợp đồng nhân viên (src/lib/hr/contract.ts) */
   contract?: ContractSettings;
   /** Feature flags bật/tắt ở Quản trị › Tính năng (không cần deploy) */
-  features?: { quotes?: boolean; chatReply?: boolean; mcp?: boolean; finance?: boolean; releaseMenu?: boolean; emailSend?: boolean };
+  features?: { quotes?: boolean; chatReply?: boolean; mcp?: boolean; finance?: boolean; releaseMenu?: boolean; emailSend?: boolean; passportScan?: boolean };
   /** AI (MCP) theo vai trò: Đọc / Ghi — src/lib/mcp/access.ts */
   mcpAccess?: Partial<Record<Role, { read?: boolean; write?: boolean }>>;
 }

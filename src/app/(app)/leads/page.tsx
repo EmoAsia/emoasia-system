@@ -10,6 +10,7 @@ import { tourOptions } from "@/lib/data/tours";
 import { todayISO } from "@/lib/domain/dates";
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { messageVars, needsBooking, renderTemplate } from "@/lib/domain/message";
+import { clientName } from "@/lib/domain/user-name";
 import { chatReplyEnabled } from "@/lib/features";
 import { IGNORE_REASON_LABEL, avatarTone, initials, isIgnoreReason, neighbors, relTime, type IgnoreReason } from "@/lib/inbox";
 import { refreshAdNames } from "@/lib/integrations/ads";
@@ -123,8 +124,9 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       const w = replyWindow(conv.type, conv.lastCustomerMessageAt, now);
       const replyOn = chatReplyEnabled(d.settings);
       const canReply = canReplyChat(user, linked, linkedBooking) || (!!mine && !linked);
-      const salesName = d.users.find((u) => u.id === (linkedBooking?.salesId ?? linked?.salesId))?.name;
-      const vars = messageVars({ customer: lead.customerName ?? "", bookingNo: linkedBooking?.bookingNo, sales: (open ? undefined : salesName) ?? user.name });
+      const salesUser = d.users.find((u) => u.id === (linkedBooking?.salesId ?? linked?.salesId));
+      const salesName = salesUser?.name;
+      const vars = messageVars({ customer: lead.customerName ?? "", bookingNo: linkedBooking?.bookingNo, sales: clientName((!open && salesUser) || user) });
       // Khách chưa có booking: bỏ mẫu cần thông tin booking (nhắc thanh toán, trước ngày đi…)
       const templates = d.messageTemplates.filter((t) => t.active && (linkedBooking || !needsBooking(t)));
       const tagRef = refFromTags(lead.tags.map((t) => t.text));

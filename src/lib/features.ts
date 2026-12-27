@@ -31,3 +31,9 @@ export const releaseMenuEnabled = (s: Pick<Settings, "features"> | undefined) =>
  * Mặc định TẮT — tắt thì nút Email mở ứng dụng email của người dùng (mailto) như trước.
  */
 export const emailSendEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.emailSend === true;
+
+/**
+ * passportScan: nút Đọc hộ chiếu ở Danh sách khách (docs/PASSPORT.md) — gửi ảnh hộ chiếu sang Claude API để đọc, app không lưu ảnh.
+ * Mặc định TẮT.
+ */
+export const passportScanEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.passportScan === true;

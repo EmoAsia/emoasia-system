@@ -4,7 +4,9 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { encryptionAvailable } from "@/lib/crypto";
 import { canSendFrom, emailConfig } from "@/lib/email/config";
-import { emailSendEnabled } from "@/lib/features";
+import { hasClaudeKey, passportModel } from "@/lib/ai/passport";
+import { emailSendEnabled, passportScanEnabled } from "@/lib/features";
+import { serviceAccountEmail } from "@/lib/google/service-account";
 import { sql } from "@/lib/data/sql";
 import { listChannels } from "@/lib/integrations/store";
 import { listPancakeStaff } from "@/lib/integrations/staff";
@@ -28,6 +30,7 @@ export default async function AdminIntegrationsPage() {
   const missing = d.users.filter((u) => u.role === "SALES" && isSalesTeam(u) && !mapped.has(u.id)).map((u) => u.name);
   const canStoreToken = encryptionAvailable();
   const mail = emailConfig();
+  const driveEmail = serviceAccountEmail();
   const mailOn = emailSendEnabled(d.settings);
   const mailStats = await (await sql()).query<{ status: string; n: number }>(
     `SELECT status, count(*)::int AS n FROM app.email_log WHERE created_at > now() - interval '7 days' GROUP BY status`,
@@ -67,6 +70,29 @@ export default async function AdminIntegrationsPage() {
               <dd>{mail.domains.length ? mail.domains.join(", ") : "Chưa đặt"}</dd>
               <dt className="text-muted-foreground">7 ngày qua</dt>
               <dd>{stat("SENT")} đã gửi · {stat("LOGGED")} chỉ ghi log · <span className={stat("FAILED") ? "text-destructive" : undefined}>{stat("FAILED")} lỗi</span></dd>
+            </dl>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              Đọc hộ chiếu (Claude API + Google Drive)
+              <InfoTip>
+                Ảnh hộ chiếu được gửi sang Claude API để đọc, app không lưu ảnh. Biến môi trường Vercel: ANTHROPIC_API_KEY (bắt buộc), PASSPORT_MODEL (đổi model).
+                Lấy ảnh từ Drive: bật Google Drive API, chia sẻ thư mục gốc chứa các thư mục code tour cho email bên dưới, quyền Người xem. Bật / tắt ở Quản trị › Tính năng.
+              </InfoTip>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[auto_1fr]">
+              <dt className="text-muted-foreground">Tính năng</dt>
+              <dd>{passportScanEnabled(d.settings) ? "Bật" : "Tắt"}</dd>
+              <dt className="text-muted-foreground">Khoá Claude API</dt>
+              <dd>{hasClaudeKey() ? "Có" : "Chưa có"}</dd>
+              <dt className="text-muted-foreground">Model</dt>
+              <dd>{passportModel()}</dd>
+              <dt className="text-muted-foreground">Chia sẻ Drive cho</dt>
+              <dd className="break-all">{driveEmail ?? "Chưa có service account"}</dd>
             </dl>
           </CardContent>
         </Card>
