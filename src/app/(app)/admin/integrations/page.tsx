@@ -4,7 +4,7 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { encryptionAvailable } from "@/lib/crypto";
 import { canSendFrom, emailConfig } from "@/lib/email/config";
-import { hasClaudeKey, passportModel } from "@/lib/ai/passport";
+import { hasClaudeKey, scanModel } from "@/lib/ai/scan";
 import { emailSendEnabled, passportScanEnabled } from "@/lib/features";
 import { serviceAccountEmail } from "@/lib/google/service-account";
 import { sql } from "@/lib/data/sql";
@@ -76,9 +76,9 @@ export default async function AdminIntegrationsPage() {
         <Card>
           <CardHeader>
             <CardTitle>
-              Đọc hộ chiếu (Claude API + Google Drive)
+              Đọc hộ chiếu, vé máy bay (Claude API + Google Drive)
               <InfoTip>
-                Ảnh hộ chiếu được gửi sang Claude API để đọc, app không lưu ảnh. Biến môi trường Vercel: ANTHROPIC_API_KEY (bắt buộc), PASSPORT_MODEL (đổi model).
+                Ảnh hộ chiếu, vé máy bay được gửi sang Claude API để đọc, app không lưu ảnh. Biến môi trường Vercel: ANTHROPIC_API_KEY (bắt buộc), PASSPORT_MODEL (đổi model).
                 Lấy ảnh từ Drive: bật Google Drive API, chia sẻ thư mục gốc chứa các thư mục code tour cho email bên dưới, quyền Người xem. Bật / tắt ở Quản trị › Tính năng.
               </InfoTip>
             </CardTitle>
@@ -90,7 +90,7 @@ export default async function AdminIntegrationsPage() {
               <dt className="text-muted-foreground">Khoá Claude API</dt>
               <dd>{hasClaudeKey() ? "Có" : "Chưa có"}</dd>
               <dt className="text-muted-foreground">Model</dt>
-              <dd>{passportModel()}</dd>
+              <dd>{scanModel()}</dd>
               <dt className="text-muted-foreground">Chia sẻ Drive cho</dt>
               <dd className="break-all">{driveEmail ?? "Chưa có service account"}</dd>
             </dl>
