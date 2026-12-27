@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changePct, monthFigures, monthRows, requestFunnel, salesRowUsers, sourceRows } from "@/lib/domain/overview";
+import { changePct, monthFigures, requestFunnel, salesRowUsers, sourceRows } from "@/lib/domain/overview";
 import { markCancelled } from "@/lib/domain/request-list";
 import { monthPeriodKey, parseMonth, prevPeriod, shiftMonth } from "@/lib/domain/period";
 import type { BookingFinance } from "@/lib/domain/finance";
@@ -9,16 +9,8 @@ const v = (b: object, price: number, profit: number, revenue = price) =>
   ({ booking: { status: "ACTIVE", opsStatus: "IN_PROGRESS", closedAt: "2026-10-01", endDate: "2026-12-20", ...b } as Booking, finance: { price, revenue, profit, cost: revenue - profit } as BookingFinance });
 
 describe("overview", () => {
-  it("monthFigures: chốt theo ngày chốt; tour kết thúc lấy đúng tập và số của Lãi tour (chưa gửi điều hành thì chưa tính, huỷ tính phí giữ lại vào tháng huỷ)", () => {
-    const f = monthFigures([
-      v({ closedAt: "2026-12-03", endDate: "2027-01-05" }, 100, 20),
-      v({}, 50, 10),
-      v({ opsStatus: "NOT_SENT" }, 70, 70),
-      v({ opsStatus: "NOT_SENT", endDate: "2026-12-01" }, 30, 5), // đã về mà quên gửi: vẫn tính
-      v({ status: "CANCELLED", closedAt: "2026-12-05", endDate: "2027-03-01", cancelledAt: "2026-12-10" }, 999, 7, 15),
-      v({ opsStatus: "COMPLETED", closeSnapshot: { revenue: 40, cost: 30 } }, 40, 10),
-    ], "2026-12", "2026-12-15");
-    expect(f).toEqual({ closedCount: 1, revenueClosed: 100, endingCount: 4, revenueEnding: 50 + 30 + 15 + 40, profitEnding: 10 + 5 + 7 + 10, estimated: 3 });
+  it("monthFigures: theo ngày chốt, không tính huỷ", () => {
+    expect(monthFigures([v({ closedAt: "2026-12-03" }, 100, 20), v({}, 50, 10), v({ status: "CANCELLED", closedAt: "2026-12-05" }, 999, 7)], "2026-12")).toEqual({ closedCount: 1, revenueClosed: 100 });
   });
 
   it("requestFunnel: chỉ request nhận trong tháng, báo giá tính cả có báo giá đã gửi; booking huỷ không tính là chốt", () => {
@@ -75,23 +67,6 @@ describe("request theo nguồn", () => {
     ]);
     const f = requestFunnel(reqs, "2026-12");
     for (const k of ["received", "junk", "quoted", "won"] as const) expect(rows.reduce((t, x) => t + x[k], 0), k).toBe(f[k]);
-  });
-});
-
-describe("doanh thu theo tháng về", () => {
-  it("booking chưa gửi điều hành cộng vào doanh thu và ghi riêng, lãi đúng bằng Lãi tour; huỷ tính phí giữ lại vào tháng huỷ", () => {
-    const pax = { adults: 2, children: 1 }, today = "2026-12-15";
-    const views = [
-      v({ ...pax, endDate: "2027-02-03" }, 100, 20), v({ ...pax, endDate: "2027-02-10", opsStatus: "NOT_SENT" }, 60, 60),
-      v({ ...pax, status: "CANCELLED", cancelledAt: "2026-12-01", endDate: "2027-02-10" }, 500, 8, 8), v({ ...pax, status: "CANCELLED", cancelledAt: "2026-12-02" }, 500, 0, 0),
-      v({ ...pax, endDate: "2028-01-01" }, 1, 1),
-    ].map((x) => ({ ...x, finance: { ...x.finance, receivable: 10 } as BookingFinance }));
-    const rows = monthRows(views, today), at = (m: string) => rows.find((r) => r.month === m)!;
-    expect([rows.length, rows[0].month, rows[11].month]).toEqual([12, "2026-07", "2027-06"]);
-    expect(at("2027-02")).toEqual({ month: "2027-02", tours: 2, pax: 6, revenue: 160, unsent: { n: 1, revenue: 60 }, profit: 20, receivable: 20 });
-    expect(at("2027-02").profit).toBe(monthFigures(views, "2027-02", today).profitEnding);
-    expect(at("2026-12")).toMatchObject({ tours: 1, pax: 0, revenue: 8, profit: 8, receivable: 0 });
-    expect(at("2027-03").profit).toBeNull();
   });
 });
 

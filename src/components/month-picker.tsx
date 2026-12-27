@@ -13,7 +13,7 @@ const shift = (month: string, n: number) => {
 const label = (m: string) => `Tháng ${m.slice(5)}/${m.slice(0, 4)}`;
 
 /** Chọn tháng (?m=YYYY-MM): 12 tháng trước tới 6 tháng sau tháng hiện tại, nới tới `from` / `to` khi dữ liệu xa hơn */
-export function MonthPicker({ value, current, from, to }: { value: string; current: string; from?: string; to?: string }) {
+export function MonthPicker({ value, current, from, to, keepScroll }: { value: string; current: string; from?: string; to?: string; /** Ô đặt giữa trang: đổi tháng không nhảy lên đầu */ keepScroll?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -24,7 +24,7 @@ export function MonthPicker({ value, current, from, to }: { value: string; curre
   const go = (m: string) => {
     const p = new URLSearchParams(params);
     p.set("m", m);
-    router.push(`${pathname}?${p.toString()}`);
+    router.push(`${pathname}?${p.toString()}`, { scroll: !keepScroll });
   };
   const step = (n: number, text: string, icon: React.ReactNode) => (
     <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" aria-label={text} title={text} disabled={!months.includes(shift(value, n))} onClick={() => go(shift(value, n))}>{icon}</Button>
