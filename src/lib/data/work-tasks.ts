@@ -123,6 +123,8 @@ export async function createWorkTasks(q: Query, c: TaskCtx, input: TaskCreate[])
   mustUse(c.user);
   const refs = input.flatMap((x) => (x.externalRef ? [x.externalRef] : []));
   if (new Set(refs).size !== refs.length) throw new TaskError(400, "externalRef bị lặp trong cùng một lần gửi");
+  // Bên gọi xếp việc gấp trước: giờ tạo cách nhau 1ms để danh sách giữ đúng thứ tự gửi khi cùng hạn
+  const at = Date.now();
   const rows = input.map((v, i) => {
     try {
       if (v.dueTime && !v.dueDate) throw new TaskError(400, "Có giờ hạn thì phải có ngày hạn");
@@ -133,7 +135,7 @@ export async function createWorkTasks(q: Query, c: TaskCtx, input: TaskCreate[])
       return {
         team: v.team, title: v.title, detail: v.detail || undefined, status: v.status ?? "TODO", assigneeId, dueDate: v.dueDate, dueTime: v.dueTime, link: v.link, externalRef: v.externalRef,
         bookingId: v.booking ? bookingId(c, v.booking) : undefined, requestId: v.request ? requestId(c, v.request) : undefined,
-        createdBy: c.user.id, ...(done ? { doneAt: new Date().toISOString(), doneBy: c.user.id } : {}),
+        createdBy: c.user.id, createdAt: new Date(at + i).toISOString(), ...(done ? { doneAt: new Date().toISOString(), doneBy: c.user.id } : {}),
       };
     } catch (e) {
       if (e instanceof TaskError && input.length > 1) throw new TaskError(e.status, `Việc thứ ${i + 1}: ${e.message}`);
