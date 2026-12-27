@@ -1,5 +1,6 @@
 import { normalizeNationality } from "./countries";
 import { tourDayCount } from "./tour";
+import { daysFromTag } from "../integrations/pancake";
 import { parsePaxRange } from "./pax-range";
 import { maskContacts } from "../mcp/mask";
 
@@ -162,6 +163,15 @@ export interface LeadFormNow {
   defaultSource: string;
   fromAd: boolean;
   note: string;
+}
+
+/**
+ * Số ngày theo Ref package khi khách không nói số ngày: tour mẫu đang chọn (AI vừa chọn hoặc đã có trong form),
+ * không có tour thì chữ Ref package / tag Pancake ("7D6N - NC" → 7). Khách nói số ngày thì luôn lấy theo khách.
+ */
+export function refDaysOf(tour: { durationDays: number } | undefined, refText: string | undefined): number | undefined {
+  if (tour) return tourDayCount(tour.durationDays);
+  return refText?.trim() ? daysFromTag(refText) : undefined;
 }
 
 /** SĐT / email tìm thấy trong chat (app tự tìm, không qua AI): chỉ điền khi có đúng một — nhiều thì để sales chọn ở gợi ý */

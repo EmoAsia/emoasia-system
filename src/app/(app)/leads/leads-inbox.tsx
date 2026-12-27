@@ -10,8 +10,8 @@ import {
 } from "lucide-react";
 import { askPancakeMapping, createLeadFromChat, linkChatToRequest, setChatIgnored, startNewTrip } from "@/app/actions/leads";
 import { aiFillLead } from "@/app/actions/lead-ai";
-import { mergeLeadFill, onlyOne } from "@/lib/domain/lead-fill";
-import { durationCode, tourDayCount } from "@/lib/domain/tour";
+import { mergeLeadFill, onlyOne, refDaysOf } from "@/lib/domain/lead-fill";
+import { durationCode } from "@/lib/domain/tour";
 import { toastNotice } from "@/components/action-dialog";
 import { ChatThread, type ChatTemplateOption } from "@/components/chat-thread";
 import { CustomerField, useCustomerForm } from "@/components/customer-form";
@@ -600,10 +600,14 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
       const refNow = String(f?.get("refPackage") ?? "");
       const { patch, filled } = mergeLeadFill(now, { ...res.fill, phone: onlyOne(d.phones), email: onlyOne(d.emails) });
       const pickedTour = patch.tourProductId ? tours?.find((t) => t.id === patch.tourProductId) : undefined;
-      // Khách không nói số ngày, AI đã chọn tour mẫu → số ngày theo tour
-      if (pickedTour && patch.days === undefined && !days.trim()) {
-        patch.days = String(tourDayCount(pickedTour.durationDays));
-        filled.push("số ngày (theo tour)");
+      // Khách không nói số ngày → theo Ref package: tour AI vừa chọn / tour đang chọn, không có tour thì chữ Ref package (tag "7D6N")
+      if (patch.days === undefined && !days.trim()) {
+        const tourNow = pickedTour ?? (now.tourProductId ? tours?.find((t) => t.id === now.tourProductId) : undefined);
+        const rd = refDaysOf(tourNow, refNow || d.tagRef);
+        if (rd) {
+          patch.days = String(rd);
+          filled.push("số ngày (theo Ref package)");
+        }
       }
       if (!filled.length) return void toast("AI không tìm thêm được thông tin cho các ô còn trống");
       const apply = (p: typeof patch, tour: { id: string; ref: string } | undefined) => {

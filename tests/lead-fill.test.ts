@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { leadAiInput, leadTranscript, mergeLeadFill, normalizeLeadFill, notesWithRaw, onlyOne, type RawLeadFill } from "../src/lib/domain/lead-fill";
+import { leadAiInput, leadTranscript, mergeLeadFill, normalizeLeadFill, notesWithRaw, onlyOne, refDaysOf, type RawLeadFill } from "../src/lib/domain/lead-fill";
 
 const none: RawLeadFill = { customerName: null, nationality: null, pax: null, travelStart: null, travelDateText: null, days: null, customerNotes: null };
 const empty = { customerName: "", nationality: "", pax: "", travelStart: "", travelDateText: "", days: "", customerNotes: "", defaultNotes: "", defaultName: "", phone: "", email: "", source: "", defaultSource: "", fromAd: false, note: "" };
@@ -130,5 +130,18 @@ describe("thêm ô: tên, SĐT, email, nguồn, ghi chú nội bộ", () => {
   });
   it("danh sách nguồn gửi kèm AI", () => {
     expect(leadAiInput({ today: "2026-12-27", transcript: "x", sources: ["Fanpage", "Giới thiệu"] }).text).toContain("<request_sources>\nFanpage\nGiới thiệu\n</request_sources>");
+  });
+});
+
+describe("refDaysOf", () => {
+  it("tour đang chọn → số ngày của tour (cả khi chữ Ref package khác)", () => {
+    expect(refDaysOf({ durationDays: 5 }, "7D6N")).toBe(5);
+    expect(refDaysOf({ durationDays: 3.5 }, undefined)).toBe(4);
+  });
+  it("không có tour → chữ Ref package / tag Pancake", () => {
+    expect(refDaysOf(undefined, "7D6N - NC")).toBe(7);
+    expect(refDaysOf(undefined, "5d4n")).toBe(5);
+    expect(refDaysOf(undefined, "honeymoon")).toBeUndefined();
+    expect(refDaysOf(undefined, "")).toBeUndefined();
   });
 });
