@@ -46,7 +46,7 @@ Xác thực `Authorization: Bearer <token>`: cùng token, cờ `mcp` và mức �
 | | |
 |---|---|
 | `GET /api/v1/tasks` | Lọc `team` `status=TODO,DOING` `assignee` (id / `me` / `none`) `booking` `request` `externalRef` `dueFrom` `dueTo` `updatedSince` `query`; trang `limit` (tối đa 200, mặc định 50) `offset`. Trả `{ total, count, offset, tasks }` |
-| `POST /api/v1/tasks` | Một việc, hoặc `{ "tasks": [...] }` tối đa 100 (một việc sai thì không tạo việc nào). 201 có việc mới, 200 mọi mã đã có |
+| `POST /api/v1/tasks` | Một việc, hoặc `{ "tasks": [...] }` tối đa 100 (một việc sai thì không tạo việc nào); cùng hạn thì hiện theo thứ tự gửi, nên gửi việc gấp trước. 201 có việc mới, 200 mọi mã đã có |
 | `GET /api/v1/tasks/:id` | |
 | `PATCH /api/v1/tasks/:id` | Chỉ ô có gửi mới đổi, `null` = xoá ô |
 | `DELETE /api/v1/tasks/:id` | |
