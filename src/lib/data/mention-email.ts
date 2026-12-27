@@ -35,7 +35,8 @@ export async function emailMentions(tx: Tx, mail: Mailer, m: MentionMail): Promi
   const cfg = mail.config();
   const internal = (u: User) => cfg.mode === "log" || cfg.domains.includes(emailDomain(u.email));
   const { actor, r, b } = m;
-  const where = b ? `${b.bookingNo ?? "booking"} · ${b.customerName}` : [r?.customerName, r?.code].filter(Boolean).join(" · ");
+  // Code tour cho dễ nhận (đã có ngày đi, tên khách, số khách); chưa có thì số booking / tên khách
+  const where = b ? b.code || b.bookingNo || b.customerName : r!.code || r!.customerName;
   const url = m.baseUrl.replace(/\/$/, "") + (b ? bookingUrl(b) : leadUrl(r!));
   await Promise.all(
     m.to.filter((u) => u.active && u.id !== actor.id && internal(u)).map(async (u) => {
