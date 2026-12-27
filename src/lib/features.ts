@@ -37,3 +37,9 @@ export const emailSendEnabled = (s: Pick<Settings, "features"> | undefined) => s
  * Mặc định TẮT.
  */
 export const passportScanEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.passportScan === true;
+
+/**
+ * leadAi: nút Điền bằng AI ở form tạo request từ chat Pancake (/leads) — đoạn chat (đã che email / SĐT) gửi sang Claude API
+ * để điền tên, quốc tịch, số khách, ngày đi, ghi chú; người dùng xem lại rồi mới tạo request. Mặc định TẮT.
+ */
+export const leadAiEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.leadAi === true;

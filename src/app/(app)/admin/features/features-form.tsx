@@ -65,6 +65,15 @@ export function FeaturesForm({ s }: { s: Settings }) {
             </span>
           </label>
           <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
+            <input type="checkbox" name="featureLeadAi" className="mt-1" defaultChecked={s.features?.leadAi === true} />
+            <span>
+              <b>Điền request từ chat bằng AI</b> (feature flag)
+              <span className="block text-xs text-muted-foreground">
+                Bật: form tạo request ở Pancake chat có nút Điền bằng AI. Đoạn chat (đã che email, số điện thoại, số hộ chiếu) được gửi sang Claude API (Anthropic) để điền tên, quốc tịch, số khách, ngày đi, ghi chú; người dùng xem lại rồi mới tạo request. Cấu hình ở Quản trị › Tích hợp.
+              </span>
+            </span>
+          </label>
+          <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
             <input type="checkbox" name="featureMcp" className="mt-1" defaultChecked={s.features?.mcp === true} />
             <span>
               <b>Kết nối AI qua MCP (Claude / ChatGPT)</b> (feature flag)

@@ -56,7 +56,9 @@ export function useCustomerForm(init: { customer?: CustomerOption; name?: string
     // Khách có sẵn vẫn cần biết ai đang theo
     void check(now.phone, now.email);
   };
-  return { pick, choose, name, setName, phone, setPhone, email, setEmail, nat, match, confirmed, setConfirmed, check };
+  /** Đặt quốc tịch từ ngoài (vd. AI điền từ chat) */
+  const setNationality = (value: string) => setNat((n) => ({ key: n.key + 1, value }));
+  return { pick, choose, name, setName, phone, setPhone, email, setEmail, nat, setNationality, match, confirmed, setConfirmed, check };
 }
 export type CustomerForm = ReturnType<typeof useCustomerForm>;
 

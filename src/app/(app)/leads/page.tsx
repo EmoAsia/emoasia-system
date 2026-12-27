@@ -11,7 +11,8 @@ import { todayISO } from "@/lib/domain/dates";
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { messageVars, needsBooking, renderTemplate } from "@/lib/domain/message";
 import { clientName } from "@/lib/domain/user-name";
-import { chatReplyEnabled } from "@/lib/features";
+import { chatReplyEnabled, leadAiEnabled } from "@/lib/features";
+import { hasClaudeKey } from "@/lib/ai/passport";
 import { IGNORE_REASON_LABEL, avatarTone, initials, isIgnoreReason, neighbors, relTime, type IgnoreReason } from "@/lib/inbox";
 import { refreshAdNames } from "@/lib/integrations/ads";
 import { catchUpChats, channelHealth } from "@/lib/integrations/catch-up";
@@ -151,6 +152,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         receivedAt: thread.receivedAt ?? todayISO(),
         today: todayISO(),
         customerNotes: thread.customerNotes,
+        aiFill: open && leadAiEnabled(d.settings) && hasClaudeKey(),
         // Chuyến trước của chính hội thoại này đã có khung riêng
         match: match && { ...match, trips: match.trips.filter((t) => t.requestId !== linked?.id) },
         samePerson: people.length
