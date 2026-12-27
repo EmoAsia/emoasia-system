@@ -50,7 +50,7 @@ export async function scanRoute<R>(req: NextRequest, id: string, log: { entity: 
     }
     const model = aiModelFor(d.settings, log.task);
     const { rows, usage } = await read(file, b, model);
-    await audit(user.id, log.entity, b.id, log.action, { found: rows.length, source: driveId ? "drive" : "upload", model, ...usage });
+    await audit(user.id, log.entity, b.id, log.action, { found: rows.length, flags: rows.reduce((n, r) => n + Object.keys((r as { issues?: object }).issues ?? {}).length, 0), source: driveId ? "drive" : "upload", model, ...usage });
     return NextResponse.json({ rows, preview }, { headers: { "cache-control": "no-store" } });
   } catch (e) {
     if (e instanceof ScanError || e instanceof DriveError) return fail(e.message, 422);

@@ -5,7 +5,7 @@ import { parsePaxRange } from "./pax-range";
 import { maskContacts } from "../mcp/mask";
 
 /**
- * Nút "Điền bằng AI" ở form tạo request từ chat Pancake (/leads): dựng đoạn chat gửi AI (đã che liên hệ),
+ * Nút "AI tạo request" ở form tạo request từ chat Pancake (/leads): dựng đoạn chat gửi AI (đã che liên hệ),
  * kiểm kết quả AI trả về trước khi điền vào form. Hàm thuần, test ở tests/lead-fill.test.ts.
  */
 
@@ -51,34 +51,47 @@ export interface LeadTour { id: string; code?: string; name: string; durationDay
 
 type Msg = { fromCustomer: boolean; body?: string; attachments?: unknown[]; sentAt: string };
 
-/** Giới hạn chữ gửi AI: giữ tin mới nhất (đủ cho 1 đợt trao đổi, giữ chi phí thấp) */
+/** Giới hạn chữ gửi AI (9 / 3.900 hội thoại dài hơn mức này) */
 export const TRANSCRIPT_MAX_CHARS = 12_000;
+/** Tin của trang (chào tự động, chương trình dán vào chat) chỉ cần đủ hiểu khách đang trả lời câu gì */
+const PAGE_MSG_CHARS = 400;
 
-const vnTime = (iso: string) => {
+const vnDate = (iso: string) => {
   const t = Date.parse(iso);
-  if (Number.isNaN(t)) return "";
-  return new Date(t + 7 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
+  return Number.isNaN(t) ? "" : new Date(t + 7 * 3600_000).toISOString().slice(0, 10);
 };
 
-/** Đoạn chat dạng "[2026-12-20 09:15] Khách: …", che email / SĐT / số hộ chiếu, cắt bớt tin cũ khi quá dài */
+/**
+ * Đoạn chat gửi AI: ngày ghi một lần ở đầu mỗi ngày, "Khách: …" / "Trang: …", che email / SĐT / số hộ chiếu.
+ * Tin của trang cắt ngắn; quá dài thì bỏ tin của trang trước, rồi mới tới tin cũ của khách — nhu cầu nằm ở lời khách.
+ */
 export function leadTranscript(messages: Msg[], maxChars = TRANSCRIPT_MAX_CHARS): string {
-  const lines = messages
-    .map((m) => {
-      const text = maskContacts(m.body?.trim() || "") || (m.attachments?.length ? "[tệp đính kèm]" : "");
-      return text ? `[${vnTime(m.sentAt)}] ${m.fromCustomer ? "Khách" : "Trang"}: ${text}` : "";
-    })
-    .filter(Boolean);
-  const out: string[] = [];
-  let size = 0;
-  for (let i = lines.length - 1; i >= 0; i--) {
-    if (size + lines[i].length + 1 > maxChars) {
-      if (out.length === 0) out.unshift(lines[i].slice(-maxChars));
-      break;
+  const lines = messages.flatMap((m, i) => {
+    const text = maskContacts(m.body?.trim() || "") || (m.attachments?.length ? "[tệp đính kèm]" : "");
+    if (!text) return [];
+    const cut = !m.fromCustomer && text.length > PAGE_MSG_CHARS ? `${text.slice(0, PAGE_MSG_CHARS)}…` : text;
+    return [{ i, customer: m.fromCustomer, day: vnDate(m.sentAt), line: `${m.fromCustomer ? "Khách" : "Trang"}: ${cut}` }];
+  });
+  const keep = new Set<number>();
+  let left = maxChars;
+  for (const customer of [true, false]) {
+    for (const l of lines.filter((x) => x.customer === customer).reverse()) {
+      // 14 = dòng "[2026-12-20]" + xuống dòng, tính dư cho mọi dòng để không vượt giới hạn
+      const size = l.line.length + 14;
+      if (size > left) {
+        if (!keep.size) { l.line = l.line.slice(0, Math.max(0, left - 14)); keep.add(l.i); left = 0; }
+        break;
+      }
+      keep.add(l.i);
+      left -= size;
     }
-    out.unshift(lines[i]);
-    size += lines[i].length + 1;
   }
-  return out.join("\n");
+  let day = "";
+  return lines.filter((l) => keep.has(l.i)).flatMap((l) => {
+    const head = l.day && l.day !== day ? [`[${l.day}]`] : [];
+    day = l.day || day;
+    return [...head, l.line];
+  }).join("\n");
 }
 
 /** Chữ gửi AI: ngày hôm nay, bài viết / quảng cáo / tag khách bấm vào, tour mẫu (mã ngắn T1…), đoạn chat */

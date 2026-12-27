@@ -5,25 +5,39 @@ const none: RawLeadFill = { customerName: null, nationality: null, pax: null, tr
 const empty = { customerName: "", nationality: "", pax: "", travelStart: "", travelDateText: "", days: "", customerNotes: "", defaultNotes: "", defaultName: "", phone: "", email: "", source: "", defaultSource: "", fromAd: false, note: "" };
 
 describe("leadTranscript", () => {
-  it("ghi người nói + giờ Việt Nam, che email / SĐT, giữ ngày", () => {
+  it("ngày ghi một lần mỗi ngày (giờ Việt Nam), che email / SĐT, giữ ngày trong tin", () => {
     const t = leadTranscript([
       { fromCustomer: true, body: "Hi, 2 adults, arriving 2027-03-10. Mail me at jane@example.com or +61 412 345 678", sentAt: "2026-12-20T02:15:00Z" },
       { fromCustomer: false, body: "Thanks!", sentAt: "2026-12-20T02:20:00Z" },
-      { fromCustomer: true, attachments: [{}], sentAt: "2026-12-20T02:21:00Z" },
+      { fromCustomer: true, attachments: [{}], sentAt: "2026-12-20T18:21:00Z" },
     ]);
     expect(t).toBe(
-      "[2026-12-20 09:15] Khách: Hi, 2 adults, arriving 2027-03-10. Mail me at [email ẩn] or [SĐT ẩn]\n" +
-        "[2026-12-20 09:20] Trang: Thanks!\n" +
-        "[2026-12-20 09:21] Khách: [tệp đính kèm]",
+      "[2026-12-20]\nKhách: Hi, 2 adults, arriving 2027-03-10. Mail me at [email ẩn] or [SĐT ẩn]\n" +
+        "Trang: Thanks!\n" +
+        "[2026-12-21]\nKhách: [tệp đính kèm]",
     );
   });
-
-  it("quá dài thì bỏ tin cũ, giữ tin mới nhất", () => {
-    const msgs = Array.from({ length: 50 }, (_, i) => ({ fromCustomer: true, body: `message number ${i} `.repeat(5), sentAt: "2026-12-20T00:00:00Z" }));
+  it("tin dài của trang cắt ngắn, tin dài của khách giữ nguyên", () => {
+    const long = "x".repeat(900);
+    const t = leadTranscript([{ fromCustomer: false, body: long, sentAt: "2026-12-20T00:00:00Z" }, { fromCustomer: true, body: long, sentAt: "2026-12-20T00:01:00Z" }]);
+    expect(t).toContain(`Khách: ${long}`);
+    expect(t).toContain(`Trang: ${"x".repeat(400)}…`);
+  });
+  it("quá dài: bỏ tin của trang trước, giữ nhu cầu khách nói từ đầu", () => {
+    const msgs = [
+      { fromCustomer: true, body: "10 days, honeymoon, Hanoi to Phu Quoc", sentAt: "2026-12-20T00:00:00Z" },
+      ...Array.from({ length: 40 }, (_, i) => ({ fromCustomer: false, body: `page message ${i} `.repeat(5), sentAt: "2026-12-20T00:01:00Z" })),
+    ];
     const t = leadTranscript(msgs, 500);
     expect(t.length).toBeLessThanOrEqual(500);
-    expect(t).toContain("message number 49");
-    expect(t).not.toContain("message number 0 ");
+    expect(t).toContain("honeymoon");
+    expect(t).toContain("page message 39");
+    expect(t).not.toContain("page message 0 ");
+  });
+  it("một tin của khách dài hơn cả giới hạn → cắt, không bỏ trống", () => {
+    const t = leadTranscript([{ fromCustomer: true, body: "a".repeat(2000), sentAt: "2026-12-20T00:00:00Z" }], 500);
+    expect(t.length).toBeLessThanOrEqual(500);
+    expect(t).toContain("Khách: aaa");
   });
 });
 
