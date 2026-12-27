@@ -16,6 +16,9 @@ import { bySales, salesFigures } from "@/lib/domain/dashboard";
 import { todayISO } from "@/lib/domain/dates";
 import { cashOnHand, fundBalances, isPrepaid } from "@/lib/domain/finance/txn";
 import { monthFigures, monthRows, requestFunnel, sourceRows } from "@/lib/domain/overview";
+import { figurePeriod, tourFigures } from "@/lib/domain/tour-figures";
+import { isSale } from "@/lib/domain/booking-state";
+import { inTourReport } from "@/lib/domain/finance/reports";
 import { shiftMonth } from "@/lib/domain/period";
 import { markCancelled } from "@/lib/domain/request-list";
 import type { User } from "@/lib/domain/types";
@@ -33,14 +36,17 @@ beforeAll(async () => {
 }, 120_000);
 
 describe("số khớp giữa các màn", () => {
-  it("tour về trong tháng: Tổng quan = Lãi tour = bảng 12 tháng", async () => {
-    const views = await allBookingViews(D), rows = monthRows(views, D);
+  it("tour về trong tháng: bộ số Tổng quan = bảng 12 tháng; lãi = Lãi tour bỏ phí huỷ và booking chưa có chi phí", async () => {
+    const views = await allBookingViews(D), rows = monthRows(views, D), noCost = new Set(views.filter((v) => v.commission.noCost).map((v) => v.booking.id));
+    expect(rows.some((r) => r.noCost.n) && rows.some((r) => r.profit)).toBe(true);
     for (const m of MONTHS) {
-      const tours = (await tourRows(U.boss, D, { m })).rows, f = monthFigures(views, m, D), r = rows.find((x) => x.month === m)!;
-      expect([f.endingCount, f.revenueEnding, f.profitEnding], m).toEqual([tours.length, sum(tours, (t) => t.revenue), sum(tours, (t) => t.profit)]);
-      expect(r.revenue - r.unsent.revenue, m).toBeCloseTo(f.revenueEnding, 2);
-      expect(r.profit ?? 0, m).toBeCloseTo(f.profitEnding, 2);
-      expect(r.tours - r.unsent.n, m).toBe(f.endingCount);
+      const f = tourFigures(views, { range: figurePeriod("m", m).range, by: "endDate" }, D), r = rows.find((x) => x.month === m)!;
+      expect([r.tours, r.pax, r.noCost.n], m).toEqual([f.bookings, f.pax, f.noCost.n]);
+      expect(r.revenue, m).toBeCloseTo(f.revenue, 2);
+      expect(r.profit ?? 0, m).toBeCloseTo(f.gross, 2);
+      const tours = (await tourRows(U.boss, D, { m })).rows.filter((t) => t.booking.status !== "CANCELLED" && !noCost.has(t.booking.id));
+      const unsent = views.filter((v) => isSale(v.booking) && v.booking.endDate.startsWith(m) && !v.commission.noCost && !inTourReport(v.booking, v.finance, D));
+      expect(f.gross, m).toBeCloseTo(sum(tours, (t) => t.profit) + sum(unsent, (v) => v.finance.profit), 2);
     }
   });
 
@@ -52,7 +58,7 @@ describe("số khớp giữa các màn", () => {
       expect(sum(rows, (r) => r.revenue), m).toBeCloseTo(all.revenue, 2);
       expect([sum(src, (r) => r.received), sum(src, (r) => r.won), sum(src, (r) => r.junk)], m).toEqual([f.received, f.won, f.junk]);
       expect([all.received, all.won, all.winRate], m).toEqual([f.received, f.won, f.winRate]);
-      expect(monthFigures(views, m, D).revenueClosed, m).toBeCloseTo(all.revenue, 2);
+      expect(monthFigures(views, m).revenueClosed, m).toBeCloseTo(all.revenue, 2);
     }
   });
 

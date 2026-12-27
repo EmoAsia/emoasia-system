@@ -1,16 +1,17 @@
 import { isSale } from "./booking-state";
-import { inTourReport, isClosed, monthTours, tourMonth, tourProfit } from "./finance/reports";
+import type { BookingCommission } from "./commission";
 import type { BookingFinance } from "./finance";
 import { isJunk } from "./lost";
 import { shiftMonth } from "./period";
 import { isWon } from "./request-list";
 import type { Booking, ISODate, RequestStatus } from "./types";
 
-/** Số liệu tháng cho trang Tổng quan — hàm thuần để so với tháng trước */
+/** Số liệu tháng cho trang Tổng quan — hàm thuần */
 
 interface ViewLike {
   booking: Booking;
   finance: BookingFinance;
+  commission: Pick<BookingCommission, "noCost">;
 }
 interface RequestLike {
   id: string;
@@ -24,28 +25,10 @@ interface RequestLike {
   bookingCancelled?: boolean;
 }
 
-export interface MonthFigures {
-  closedCount: number;
-  revenueClosed: number;
-  endingCount: number;
-  revenueEnding: number;
-  profitEnding: number;
-  /** Trong số tour kết thúc: chưa Hoàn tất tour, số còn tạm tính */
-  estimated: number;
-}
-
-/** Doanh thu chốt (theo ngày chốt) và doanh thu / lãi các tour tính vào tháng — đúng số ở Lãi tour, gồm phí huỷ giữ lại */
-export function monthFigures(views: ViewLike[], month: string, today: ISODate): MonthFigures {
+/** Booking chốt trong tháng (theo ngày chốt) và tổng giá bán */
+export function monthFigures(views: Pick<ViewLike, "booking" | "finance">[], month: string): { closedCount: number; revenueClosed: number } {
   const closed = views.filter((v) => isSale(v.booking) && v.booking.closedAt.startsWith(month));
-  const tours = monthTours(views, month, today);
-  return {
-    closedCount: closed.length,
-    revenueClosed: closed.reduce((t, v) => t + v.finance.price, 0),
-    endingCount: tours.length,
-    revenueEnding: tours.reduce((t, x) => t + x.revenue, 0),
-    profitEnding: tours.reduce((t, x) => t + x.profit, 0),
-    estimated: tours.filter((x) => !isClosed(x.booking)).length,
-  };
+  return { closedCount: closed.length, revenueClosed: closed.reduce((t, v) => t + v.finance.price, 0) };
 }
 
 export interface Funnel {
@@ -121,34 +104,32 @@ export interface MonthRow {
   tours: number;
   pax: number;
   revenue: number;
-  /** Trong đó chưa gửi điều hành: chưa có chi phí nên chưa vào Lãi tour */
-  unsent: { n: number; revenue: number };
-  /** Lãi của các tour đã vào Lãi tour; null khi chưa có tour nào */
+  /** Trong đó chưa có chi phí nên chưa tính lãi */
+  noCost: { n: number; revenue: number };
+  /** Lãi của các booking đã có chi phí; null khi chưa có booking nào */
   profit: number | null;
   receivable: number;
 }
 
 /**
- * Doanh thu theo tháng về, từ 5 tháng trước tới 6 tháng tới: đã có bao nhiêu trong tay cho các tháng sau.
- * Tour đã gửi điều hành lấy đúng số ở Lãi tour; booking chưa gửi cộng giá bán vào doanh thu và ghi riêng ở `unsent`.
+ * Doanh thu tour theo tháng về, từ 5 tháng trước tới 6 tháng tới: tổng giá bán mọi booking đã chốt, gồm tour chưa đi và chưa gửi điều hành.
+ * Cùng cách tính với `tourFigures` (không tính huỷ, giữ chỗ); lãi có phí huỷ, chênh tỷ giá xem ở Lãi tour.
  */
 export function monthRows(views: ViewLike[], today: ISODate, back = 5, ahead = 6): MonthRow[] {
   const rows = new Map<string, MonthRow>();
   for (let i = -back; i <= ahead; i++) {
     const month = shiftMonth(today.slice(0, 7), i);
-    rows.set(month, { month, tours: 0, pax: 0, revenue: 0, unsent: { n: 0, revenue: 0 }, profit: null, receivable: 0 });
+    rows.set(month, { month, tours: 0, pax: 0, revenue: 0, noCost: { n: 0, revenue: 0 }, profit: null, receivable: 0 });
   }
-  for (const { booking: b, finance: f } of views) {
-    const r = rows.get(tourMonth(b));
+  for (const { booking: b, finance: f, commission: c } of views) {
+    const r = isSale(b) ? rows.get(b.endDate.slice(0, 7)) : undefined;
     if (!r) continue;
-    const listed = inTourReport(b, f, today), off = b.status === "CANCELLED";
-    if (!listed && off) continue;
-    const t = listed ? tourProfit(b, f) : undefined;
     r.tours++;
-    r.revenue += t ? t.revenue : f.price;
-    if (t) r.profit = (r.profit ?? 0) + t.profit;
-    else { r.unsent.n++; r.unsent.revenue += f.price; }
-    if (!off) { r.pax += b.adults + b.children; r.receivable += f.receivable; }
+    r.pax += b.adults + b.children;
+    r.revenue += f.price;
+    r.receivable += f.receivable;
+    if (c.noCost) { r.noCost.n++; r.noCost.revenue += f.price; }
+    else r.profit = (r.profit ?? 0) + f.profit;
   }
   return [...rows.values()];
 }

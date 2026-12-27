@@ -347,6 +347,11 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     pay(b, { invoiceId: inv.id, date: T(-6), currency: "VND", amount: Math.round(b.landTourVN * 0.3 / 1000) * 1000, kind: "DEPOSIT", method: "Bank Transfer (cty)" });
     Object.assign(b, { vatRequired: true, invoiceBuyerName: "Công ty TNHH Mẫu Minh Trần", invoiceTaxCode: "0100000001", invoiceAddress: "1 Đường Ví Dụ, Hà Nội", invoiceEmail: "ketoan@example.com" });
   }
+  // C4. Đã chốt giá, chưa nhập dịch vụ nào → chưa có chi phí (Tổng quan: "chưa có chi phí", Biên ước tính)
+  {
+    const { b } = mkTrip({ name: "Ms. Hannah Fischer", nationality: "Germany", phone: "+49 151 5550123", email: "hannah.fischer@example.com", sales: U.sales2, source: "Website", received: -12, closed: -2, start: 45, adults: 2, plan: NORTH_4, margin: 0.2, status: "ACTIVE", opsStatus: "NOT_SENT" });
+    db.services = db.services.filter((x) => x.bookingId !== b.id);
+  }
   // C5. Khởi hành sau 2 ngày — còn dịch vụ chưa xác nhận, NCC cọc quá hạn
   {
     const { b, services } = mkTrip({ name: "Mr. Carlos Garcia", nationality: "Spain", phone: "+34 612 345 678", email: "garcia.family@example.com", sales: U.sales2, ops: U.ops1, source: "FB Ads", received: -35, closed: -25, start: 2, adults: 2, plan: NORTH_7, margin: 0.21, status: "ACTIVE", opsStatus: "IN_PROGRESS", svcStatus: ["BOOKED", "BOOKED", "BOOKED", "PENDING", "BOOKED", "REQUESTED", "PENDING", "BOOKED", "BOOKED", "ON_HOLD", "BOOKED"] });

@@ -56,9 +56,11 @@ export function inPeriod(date: string | null | undefined, range: [string, string
 export function shiftMonth(month: string, n: number): string {
   return monthStart(`${month}-01`, n).slice(0, 7);
 }
+/** Ngày đầu và ngày cuối của tháng "YYYY-MM" */
+export const monthRange = (month: string): [string, string] => [`${month}-01`, monthEnd(`${month}-01`)];
 /** Khoảng tuỳ chọn trọn một tháng — để link sang danh sách lọc sẵn */
 export function monthPeriodKey(month: string): PeriodKey {
-  return `custom:${month}-01:${monthEnd(`${month}-01`)}`;
+  return `custom:${monthRange(month).join(":")}`;
 }
 
 /** Tháng trên địa chỉ (?m=YYYY-MM); gõ sai dạng hoặc tháng 13 thì lấy `fallback` */
