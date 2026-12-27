@@ -171,10 +171,19 @@ export function ChangeCodeDialog({ bookingId, code }: { bookingId: string; code:
   );
 }
 
-export function PrintButton() {
+/** `file`: tên file gợi ý khi chọn Lưu thành PDF (trình duyệt lấy theo tiêu đề trang) */
+export function PrintButton({ label = "In", file }: { label?: string; file?: string }) {
+  const print = () => {
+    const title = document.title;
+    if (file) {
+      document.title = file;
+      window.addEventListener("afterprint", () => { document.title = title; }, { once: true });
+    }
+    window.print();
+  };
   return (
-    <Button variant="outline" size="sm" onClick={() => window.print()} className="print:hidden">
-      <Printer /> In
+    <Button variant="outline" size="sm" onClick={print} className="print:hidden">
+      <Printer /> {label}
     </Button>
   );
 }

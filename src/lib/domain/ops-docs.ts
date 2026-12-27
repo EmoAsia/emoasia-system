@@ -41,3 +41,9 @@ export function roomingCsv(b: Pick<Booking, "code" | "customerName">, hotel: Pic
   return toCsv(rows);
 }
 
+
+/** Danh sách đoàn (Excel + bản in): cột theo file "DANH SÁCH ĐOÀN" sales đang làm tay trên Drive, thêm Phòng · Ghi chú */
+export const GROUP_LIST_COLS = ["STT", "Họ và tên", "Giới tính", "Ngày sinh", "Quốc tịch", "Hộ chiếu", "Ngày hết hạn", "Phòng", "Ghi chú"] as const;
+export const sexText = (sex?: string) => (sex === "F" ? "Nữ" : sex === "M" ? "Nam" : sex ?? "");
+/** Tên file không dấu, chỉ chữ số và gạch: "danh-sach-doan-081226-S5-ALICE-6D-7P" */
+export const groupListFile = (code: string) => `danh-sach-doan-${code.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").replace(/[^A-Za-z0-9.-]+/g, "-").replace(/^-+|-+$/g, "")}`;
