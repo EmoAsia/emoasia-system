@@ -336,7 +336,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
       "add_internal_note",
       {
         title: "Ghi chú nội bộ",
-        description: "Gửi ghi chú nội bộ vào request hoặc booking (chỉ thêm, không sửa / xoá được). Viết @Tên đầy đủ của đồng nghiệp để báo cho họ.",
+        description: "Gửi ghi chú nội bộ vào request hoặc booking (chỉ thêm, không sửa / xoá được). Viết @Tên đầy đủ của đồng nghiệp để báo cho họ (trong app + email).",
         inputSchema: {
           requestIdOrCode: z.string().min(1).max(100).optional(),
           bookingIdOrCode: z.string().min(1).max(100).optional(),
@@ -344,7 +344,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
         },
         annotations: WRITE,
       },
-      async (a) => write("add_internal_note", a, (c) => addInternalNote(c, tx, a)),
+      async (a) => write("add_internal_note", a, (c) => addInternalNote(c, tx, a, opts.mail)),
     );
   }
 

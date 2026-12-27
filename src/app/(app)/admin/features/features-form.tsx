@@ -51,7 +51,7 @@ export function FeaturesForm({ s }: { s: Settings }) {
             <span>
               <b>Gửi email từ app (Gmail Workspace)</b> (feature flag)
               <span className="block text-xs text-muted-foreground">
-                Bật: tin khách, báo giá, invoice và yêu cầu đặt dịch vụ NCC gửi thẳng từ app bằng địa chỉ Gmail công ty của người gửi; khách trả lời về Gmail của họ. Preview / local chỉ ghi lại, không gửi. Cấu hình ở Quản trị › Tích hợp. Tắt: nút Email mở ứng dụng email trên máy như trước.
+                Bật: tin khách, báo giá, invoice và yêu cầu đặt dịch vụ NCC gửi thẳng từ app bằng địa chỉ Gmail công ty của người gửi; khách trả lời về Gmail của họ. Người được @nhắc tên trong Internal notes nhận email từ admin@. Preview / local chỉ ghi lại, không gửi. Cấu hình ở Quản trị › Tích hợp. Tắt: nút Email mở ứng dụng email trên máy như trước.
               </span>
             </span>
           </label>

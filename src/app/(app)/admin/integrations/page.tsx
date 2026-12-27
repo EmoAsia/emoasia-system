@@ -53,6 +53,7 @@ export default async function AdminIntegrationsPage() {
               Email (Gmail Workspace)
               <InfoTip>
                 Gửi bằng service account có domain-wide delegation, chỉ quyền gmail.send: thư đi từ địa chỉ Gmail công ty của người gửi, nằm trong Sent của họ, khách trả lời về Gmail của họ — app không đọc hộp thư.
+                Thư @nhắc tên gửi từ hộp thư chung admin@ của tên miền đầu tiên trong GMAIL_DOMAINS.
                 Gửi thật chỉ ở Production khi có GOOGLE_SERVICE_ACCOUNT_JSON và GMAIL_DOMAINS (biến môi trường Vercel); preview / local chỉ ghi lại. Bật / tắt ở Quản trị › Tính năng.
               </InfoTip>
             </CardTitle>

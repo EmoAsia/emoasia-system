@@ -3,6 +3,7 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { DB } from "@/lib/data/seed";
+import type { MailMessage } from "@/lib/domain/email";
 import type { Booking, Lead, User } from "@/lib/domain/types";
 import { ToolError, type ToolCtx } from "@/lib/mcp/tools";
 import { sendTeamEmail, type Mailer } from "@/lib/mcp/team-email";
@@ -127,6 +128,52 @@ describe("tạo request", () => {
     ]);
     const own = await createRequest(ctx(sales), tx, { customerName: "Mr. Tự Tạo" });
     expect(await q("SELECT 1 FROM app.notification WHERE request_id = $1", [own.url.split("/").pop()])).toHaveLength(0);
+  });
+});
+
+describe("email @nhắc tên", () => {
+  const sent: MailMessage[] = [];
+  let fail = false;
+  const mail: Mailer = {
+    config: () => ({ mode: "live", domains: ["x"] }),
+    deliver: async (m) => { if (fail) throw new Error("Gmail lỗi"); sent.push(m); return { status: "SENT", providerId: "g" }; },
+  };
+  const on = (over: Partial<DB> = {}): ToolCtx => ({ ...ctx(sales), d: { ...d, ...over, settings: { ...d.settings, features: { emailSend: true } } } as DB });
+  const note = (c: ToolCtx, body: string, ref: { bookingIdOrCode?: string; requestIdOrCode?: string } = { bookingIdOrCode: "BK-A" }) => addInternalNote(c, tx, { ...ref, body }, mail);
+  const read = () => q("UPDATE app.notification SET read_at = now()");
+
+  it("cờ tắt → không gửi", async () => {
+    await note(ctx(sales), "@Ops Chi a");
+    expect(sent).toHaveLength(0);
+    await read();
+  });
+  it("gửi từ admin@, trả lời về người viết, có link + nội dung; ghi email_log NOTICE", async () => {
+    await note(on(), "@Ops Chi khách <b>dị ứng</b>");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ from: { name: "Sales An (EmoAsia App)", email: "admin@x" }, to: ["op@x"], replyTo: "s@x" });
+    expect(sent[0].text).toContain(`https://x/bookings/${bk.id}`);
+    expect(sent[0].html).toContain("khách &lt;b&gt;dị ứng&lt;/b&gt;");
+    expect(await q("SELECT from_email, to_emails, status FROM app.email_log WHERE kind = 'NOTICE'")).toEqual([{ from_email: "admin@x", to_emails: ["op@x"], status: "SENT" }]);
+  });
+  it("còn tin chưa đọc trong 10 phút → không gửi thêm; đã đọc hoặc quá 10 phút → gửi", async () => {
+    await note(on(), "@Ops Chi lần 2");
+    expect(sent).toHaveLength(1);
+    await read();
+    await note(on(), "@Ops Chi lần 3");
+    expect(sent).toHaveLength(2);
+    await q("UPDATE app.email_log SET created_at = now() - interval '11 minutes' WHERE kind = 'NOTICE'");
+    await note(on(), "@Ops Chi lần 4");
+    expect(sent).toHaveLength(3);
+  });
+  it("email ngoài công ty → chỉ báo trong app; gửi lỗi → ghi chú vẫn lưu", async () => {
+    await read();
+    expect(await note(on({ users: [sales, { ...ops, email: "chi@gmail.com" }] }), "@Ops Chi x")).toMatchObject({ mentioned: 1 });
+    expect(sent).toHaveLength(3);
+    await read();
+    fail = true;
+    expect(await note(on(), "@Ops Chi y")).toMatchObject({ ok: true, mentioned: 1 });
+    fail = false;
+    await q("DELETE FROM app.email_log");
   });
 });
 
