@@ -16,7 +16,7 @@ export function taskView(c: TaskApiCtx, t: WorkTask) {
   const b = c.d.bookings.find((x) => x.id === t.bookingId), r = c.d.requests.find((x) => x.id === t.requestId);
   return {
     id: t.id, team: t.team, title: maskContacts(t.title), detail: maskContacts(t.detail) ?? null, status: t.status,
-    assignee: person(t.assigneeId), dueDate: t.dueDate ?? null, dueTime: t.dueTime ?? null,
+    assignees: t.assigneeIds.map((id) => person(id)!), dueDate: t.dueDate ?? null, dueTime: t.dueTime ?? null,
     booking: b && canSeeBooking(c.user, b) ? { id: b.id, bookingNo: b.bookingNo, code: b.code, url: url(bookingUrl(b)) } : null,
     request: r && canSeeRequest(c.user, r) ? { id: r.id, code: r.code ?? null, url: url(leadUrl(r)) } : null,
     link: t.link ?? null, externalRef: t.externalRef ?? null,

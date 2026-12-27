@@ -61,7 +61,7 @@ describe("CRUD qua REST", () => {
   it("tạo → xem → sửa → xong → mở lại → xoá", async () => {
     const c = await post("saleA", { team: "SALES", title: "  Xin hộ chiếu ", dueDate: "2027-01-05", dueTime: "09:30", booking: noA, link: "https://docs.google.com/x" });
     expect(c.status).toBe(201);
-    expect(c.body).toMatchObject({ title: "Xin hộ chiếu", status: "TODO", dueDate: "2027-01-05", dueTime: "09:30", assignee: { id: U.saleA.id }, booking: { id: bkA, url: `https://x/bookings/${bkA}` } });
+    expect(c.body).toMatchObject({ title: "Xin hộ chiếu", status: "TODO", dueDate: "2027-01-05", dueTime: "09:30", assignees: [{ id: U.saleA.id }], booking: { id: bkA, url: `https://x/bookings/${bkA}` } });
     const id = c.body.id as string;
     expect((await get("saleA", id)).body.id).toBe(id);
     expect((await patch("saleA", id, { status: "DONE" })).body).toMatchObject({ status: "DONE", doneBy: { id: U.saleA.id }, title: "Xin hộ chiếu", dueTime: "09:30" });
@@ -134,7 +134,7 @@ describe("quyền", () => {
   });
   it("cùng booking: thấy việc của nhau, chỉ xem; người ngoài booking không thấy", async () => {
     await q("UPDATE app.booking SET ops_owner_id = $2 WHERE id = $1", [bkA, U.ops.id]);
-    const o = await mk("admin", { booking: noA, assigneeId: U.ops.id }), s = await mk("saleA", { team: "SALES", booking: noA }), free = await mk("admin", { assigneeId: U.ops.id });
+    const o = await mk("admin", { booking: noA, assigneeIds: [U.ops.id] }), s = await mk("saleA", { team: "SALES", booking: noA }), free = await mk("admin", { assigneeIds: [U.ops.id] });
     const seen = async (w: Who) => Object.fromEntries((await list(w, `?booking=${noA}&limit=200`)).body.tasks.map((t: { id: string; canEdit: boolean }) => [t.id, t.canEdit]));
     expect(await seen("saleA")).toMatchObject({ [o.id]: false, [s.id]: true });
     for (const w of ["ops", "opsMgr"] as const) expect(await seen(w)).toMatchObject({ [o.id]: true, [s.id]: false });
@@ -156,23 +156,42 @@ describe("quyền", () => {
   });
   it("Ops thấy mọi việc điều hành, tự nhận được, không giao người khác, không xoá việc người khác tạo", async () => {
     const t = await mk("admin");
-    expect((await patch("ops", t.id, { assigneeId: U.opsMgr.id })).status).toBe(403);
-    expect((await patch("ops", t.id, { assigneeId: U.ops.id })).body.assignee.id).toBe(U.ops.id);
+    expect((await patch("ops", t.id, { assigneeIds: [U.opsMgr.id] })).status).toBe(403);
+    expect((await patch("ops", t.id, { assigneeIds: [U.ops.id] })).body.assignees.map((x: { id: string }) => x.id)).toEqual([U.ops.id]);
     expect((await del("ops", t.id)).status).toBe(403);
-    expect((await patch("ops", t.id, { assigneeId: null })).body.assignee).toBe(null);
-    const x = await mk("opsMgr", { assigneeId: U.opsMgr.id });
-    expect((await patch("ops", x.id, { assigneeId: U.ops.id })).status).toBe(403); // không lấy việc đang có người làm
+    expect((await patch("ops", t.id, { assigneeIds: [] })).body.assignees).toEqual([]);
+    const x = await mk("opsMgr", { assigneeIds: [U.opsMgr.id] });
+    expect((await patch("ops", x.id, { assigneeIds: [U.ops.id] })).status).toBe(403); // không gạt người đang làm ra
+    expect((await patch("ops", x.id, { assigneeIds: [U.opsMgr.id, U.ops.id] })).body.assignees).toHaveLength(2); // vào làm cùng thì được
     expect((await del("opsMgr", t.id)).status).toBe(200);
   });
-  it("chỉ giao cho người đúng team, đang hoạt động", async () => {
-    expect((await post("admin", { team: "OPS", title: "x", assigneeId: U.saleA.id })).status).toBe(400);
-    expect((await post("admin", { team: "OPS", title: "x", assigneeId: "la" })).status).toBe(400);
-    expect((await post("salesMgr", { team: "SALES", title: "x", assigneeId: U.saleA.id })).status).toBe(201);
+  it("chỉ giao cho người thuộc Điều hành / Sales, đang hoạt động", async () => {
+    expect((await post("admin", { team: "OPS", title: "x", assigneeIds: [U.acc.id] })).status).toBe(400);
+    expect((await post("admin", { team: "OPS", title: "x", assigneeIds: ["la"] })).status).toBe(400);
+    expect((await post("salesMgr", { team: "SALES", title: "x", assigneeIds: [U.saleA.id] })).status).toBe(201);
+  });
+  it("nhiều người, cả sales lẫn điều hành: ai cũng thấy và sửa được, một người tick là xong chung, mỗi người mới một tin", async () => {
+    const n0 = { a: (await notes("saleA")).length, o: (await notes("ops")).length };
+    const t = await mk("admin", { assigneeIds: [U.ops.id, U.saleA.id, U.ops.id] });
+    expect(t.assignees.map((x: { id: string }) => x.id).sort()).toEqual([U.ops.id, U.saleA.id].sort());
+    expect([(await notes("saleA")).length - n0.a, (await notes("ops")).length - n0.o]).toEqual([1, 1]);
+    for (const w of ["saleA", "ops"] as const) expect((await list(w, `?assignee=me&query=${encodeURIComponent(t.title)}`)).body.total).toBe(1);
+    expect((await get("saleB", t.id)).status).toBe(404);
+    // Sales không thêm / bỏ người khác; quản lý thêm người thì chỉ người mới được báo
+    expect([(await patch("saleA", t.id, { assigneeIds: [U.saleA.id] })).status, (await patch("saleA", t.id, { assigneeIds: [U.saleA.id, U.ops.id, U.saleB.id] })).status]).toEqual([403, 403]);
+    await patch("admin", t.id, { assigneeIds: [U.saleA.id, U.ops.id, U.saleB.id] });
+    expect((await notes("saleA")).length - n0.a).toBe(1);
+    expect((await notes("saleB")).at(-1)?.text).toBe(`T admin giao bạn việc: ${t.title}`);
+    expect((await patch("saleA", t.id, { status: "DONE" })).body).toMatchObject({ status: "DONE", doneBy: { id: U.saleA.id } });
+    expect((await get("ops", t.id)).body.status).toBe("DONE");
+    // Tự rời việc → hết thấy
+    expect((await patch("saleB", t.id, { assigneeIds: [U.saleA.id, U.ops.id] })).status).toBe(200);
+    expect((await get("saleB", t.id)).status).toBe(404);
   });
   it("sales chuyển sang điều hành: bỏ người cũ, Ops thấy, quản lý điều hành được báo", async () => {
-    const t = await mk("salesMgr", { team: "SALES", assigneeId: U.saleA.id });
+    const t = await mk("salesMgr", { team: "SALES", assigneeIds: [U.saleA.id] });
     const m = await patch("saleA", t.id, { team: "OPS" });
-    expect(m.body).toMatchObject({ team: "OPS", assignee: null });
+    expect(m.body).toMatchObject({ team: "OPS", assignees: [] });
     expect((await get("ops", t.id)).status).toBe(200);
     expect((await get("saleA", t.id)).status).toBe(404);
     expect((await notes("opsMgr")).at(-1)?.text).toBe(`T saleA chuyển sang Điều hành việc: ${t.title}`);
@@ -182,12 +201,12 @@ describe("quyền", () => {
 describe("thông báo", () => {
   it("50 việc một lần gửi: mỗi người một tin; việc đã xong không báo", async () => {
     const before = { ops: (await notes("ops")).length, mgr: (await notes("opsMgr")).length };
-    await post("admin", { tasks: Array.from({ length: 50 }, (_, i) => ({ team: "OPS", title: `N${i}`, assigneeId: i % 2 ? U.ops.id : U.opsMgr.id })) });
+    await post("admin", { tasks: Array.from({ length: 50 }, (_, i) => ({ team: "OPS", title: `N${i}`, assigneeIds: [i % 2 ? U.ops.id : U.opsMgr.id] })) });
     const a = await notes("ops");
     expect(a.length).toBe(before.ops + 1);
     expect(a.at(-1)?.text).toBe("T admin giao bạn 25 việc");
     expect((await notes("opsMgr")).length).toBe(before.mgr + 1);
-    await post("admin", { team: "OPS", title: "đã xong", status: "DONE", assigneeId: U.ops.id });
+    await post("admin", { team: "OPS", title: "đã xong", status: "DONE", assigneeIds: [U.ops.id] });
     expect((await notes("ops")).length).toBe(before.ops + 1);
   });
 });

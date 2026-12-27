@@ -273,7 +273,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
       );
       reg(
         "update_task",
-        { title: "Sửa công việc", description: "Sửa 1 việc: chỉ ô có gửi mới đổi, null = xoá ô. Dùng để đổi trạng thái, giao người khác, đổi hạn, chuyển team.", inputSchema: { id, ...TASK_PATCH }, annotations: { ...WRITE, destructiveHint: true, idempotentHint: true } },
+        { title: "Sửa công việc", description: "Sửa 1 việc: chỉ ô có gửi mới đổi, null = xoá ô. Trạng thái chung cho mọi người phụ trách. Dùng để đổi trạng thái, đổi người phụ trách (assigneeIds thay cả danh sách), đổi hạn, chuyển team.", inputSchema: { id, ...TASK_PATCH }, annotations: { ...WRITE, destructiveHint: true, idempotentHint: true } },
         async (a) => change("update_task", a, (c) => { const { id: x, ...v } = a; return patchTask(tx, c, x, v); }),
       );
       reg(

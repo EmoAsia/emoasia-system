@@ -186,8 +186,8 @@ async function seedWorkTasks(q: Query) {
          boss AS (SELECT id FROM app.app_user WHERE active AND role = 'ADMIN' ORDER BY created_at, id LIMIT 1),
          soon AS (SELECT id FROM app.booking WHERE status = 'ACTIVE' AND start_date >= current_date ORDER BY start_date, id LIMIT 1),
          far AS (SELECT id FROM app.booking WHERE status = 'ACTIVE' ORDER BY start_date DESC, id LIMIT 1)
-    INSERT INTO app.work_task (team, title, detail, status, assignee_id, due_date, due_time, booking_id, link, external_ref, created_by, done_by, done_at)
-    SELECT v.team, v.title, v.detail, v.status, v.who, (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date + v.due, v.at, v.bk, v.link, v.ref, (SELECT id FROM boss), CASE WHEN v.status = 'DONE' THEN v.who END, CASE WHEN v.status = 'DONE' THEN now() END
+    INSERT INTO app.work_task (team, title, detail, status, due_date, due_time, booking_id, link, external_ref, created_by, done_by, done_at)
+    SELECT v.team, v.title, v.detail, v.status, (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date + v.due, v.at, v.bk, v.link, v.ref, (SELECT id FROM boss), CASE WHEN v.status = 'DONE' THEN v.who END, CASE WHEN v.status = 'DONE' THEN now() END
       FROM (VALUES
         ('OPS', 'Chốt giờ đón sân bay với nhà xe', NULL, 'TODO', (SELECT id FROM ops), -1, '17:00', (SELECT id FROM soon), NULL, NULL),
         ('OPS', 'Gửi phiếu guide', 'Kèm số phòng khách sạn đêm đầu', 'DOING', (SELECT id FROM ops), 0, '10:30', (SELECT id FROM soon), NULL, NULL),
@@ -196,6 +196,13 @@ async function seedWorkTasks(q: Query) {
         ('SALES', 'Xin tên khách đúng hộ chiếu', NULL, 'TODO', (SELECT id FROM sale), 0, NULL, NULL, NULL, 'demo:info:1'),
         ('SALES', 'Cập nhật mẫu tin chào', NULL, 'TODO', NULL, NULL, NULL, NULL, NULL, NULL)
       ) AS v(team, title, detail, status, who, due, at, bk, link, ref)`);
+  // Người phụ trách: việc Sales → 1 sales, việc Điều hành → 1 Ops (trừ hai việc chưa giao); Gửi phiếu guide có cả sales của booking cùng làm
+  await q(`
+    INSERT INTO app.work_task_assignee (task_id, user_id)
+    SELECT t.id, (SELECT u.id FROM app.app_user u WHERE u.active AND u.role = CASE t.team WHEN 'OPS' THEN 'OPERATOR' ELSE 'SALES' END ORDER BY u.created_at, u.id LIMIT 1)
+      FROM app.work_task t WHERE t.title NOT IN ('Đặt sớm vé máy bay nội địa', 'Cập nhật mẫu tin chào')
+    UNION
+    SELECT t.id, b.sales_id FROM app.work_task t JOIN app.booking b ON b.id = t.booking_id WHERE t.title = 'Gửi phiếu guide'`);
 }
 
 export async function seedLatest(q: Query) {

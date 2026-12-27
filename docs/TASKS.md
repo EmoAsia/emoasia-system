@@ -12,7 +12,7 @@ Trạng thái: PR 1 (dữ liệu, quyền, REST, MCP) xong; trang `/tasks`, số
 
 ## Dữ liệu — `app.work_task` (db/0202)
 
-Tiêu đề, chi tiết, link · `status` TODO / DOING / DONE · `team` OPS / SALES · người phụ trách (trống = việc chung của team) · hạn (ngày, giờ Việt Nam) · booking / request (không bắt buộc) · `external_ref`.
+Tiêu đề, chi tiết, link · `status` TODO / DOING / DONE · `team` OPS / SALES · người phụ trách: nhiều người, trộn được sales và điều hành (bảng `work_task_assignee`; trống = việc chung của team), trạng thái chung nên một người tick là xong · hạn (ngày, giờ Việt Nam) · booking / request (không bắt buộc) · `external_ref`.
 Hạn là ngày phải xong việc, không phải ngày khách đến. Không nạp vào `db()` vì số dòng tăng mãi: đọc qua `src/lib/data/work-tasks.ts`.
 
 ## Quyền (`src/lib/rbac.ts`)
@@ -21,15 +21,15 @@ Hạn là ngày phải xong việc, không phải ngày khách đến. Không n�
 |---|---|---|
 | Quản trị, Quản lý | Mọi việc | Mọi việc |
 | Ops Manager | Việc OPS | Việc OPS |
-| Ops | Việc OPS | Không (tự nhận việc chưa ai làm) |
+| Ops | Việc OPS | Không (tự vào / rời việc) |
 | Sales Manager | Việc SALES | Việc SALES |
 | Sales | Việc giao cho mình, việc mình tạo | Không |
 | Khác | Không dùng được | |
 
 - Ai cũng thấy việc mình tạo và việc giao cho mình, kể cả ở team kia. Người tạo xoá được việc của mình.
 - **Cùng booking** (`canSeeTasksOf`): sales chính, sales hỗ trợ, điều hành phụ trách, Ops Manager, Sales Manager và quản lý thấy hết việc gắn booking đó, kể cả của team kia. Chỉ xem: tick, sửa, xoá vẫn theo bảng trên. Hiện ở panel booking và khi lọc API theo `booking` (`canEdit = false`), không lẫn vào danh sách việc của mình và số trên menu.
-- Đổi `team`: bỏ người phụ trách cũ (trừ khi giao luôn cho người bên kia); việc chưa có người nhận thì báo quản lý của team nhận.
-- Thông báo: một lần ghi nhiều việc thì mỗi người một tin. Mọi thao tác ghi `audit_log` (`entity = 'work_task'`), xoá thì giữ nội dung cũ ở đó.
+- Đổi `team`: chỉ giữ người thuộc team mới (trừ khi gửi kèm danh sách mới); việc chưa có người nhận thì báo quản lý của team nhận.
+- Thông báo: chỉ người mới được thêm; một lần ghi nhiều việc thì mỗi người một tin. Mọi thao tác ghi `audit_log` (`entity = 'work_task'`), xoá thì giữ nội dung cũ ở đó.
 
 ## REST
 
@@ -40,7 +40,7 @@ Xác thực `Authorization: Bearer <token>`: cùng token, cờ `mcp` và mức �
 | `GET /api/v1/tasks` | Lọc `team` `status=TODO,DOING` `assignee` (id / `me` / `none`) `booking` `request` `externalRef` `dueFrom` `dueTo` `updatedSince` `query`; trang `limit` (tối đa 200, mặc định 50) `offset`. Trả `{ total, count, offset, tasks }` |
 | `POST /api/v1/tasks` | Một việc, hoặc `{ "tasks": [...] }` tối đa 100 (một việc sai thì không tạo việc nào); cùng hạn thì hiện theo thứ tự gửi, nên gửi việc gấp trước. 201 có việc mới, 200 mọi mã đã có |
 | `GET /api/v1/tasks/:id` | |
-| `PATCH /api/v1/tasks/:id` | Chỉ ô có gửi mới đổi, `null` = xoá ô |
+| `PATCH /api/v1/tasks/:id` | Chỉ ô có gửi mới đổi, `null` = xoá ô. `assigneeIds` thay cả danh sách |
 | `DELETE /api/v1/tasks/:id` | |
 
 ```bash
