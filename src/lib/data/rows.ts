@@ -8,7 +8,8 @@ export type Table =
   | "supplier_product" | "supplier_contact" | "supplier_bank_account" | "supplier_contract"
   | "tour_product" | "tour_product_day" | "tour_product_line" | "tour_product_block" | "city"
   | "transport_route" | "transport_tariff" | "toll_segment"
-  | "import_batch" | "integration_channel" | "chat_event" | "chat_conversation" | "chat_message";
+  | "import_batch" | "integration_channel" | "chat_event" | "chat_conversation" | "chat_message"
+  | "work_task";
 
 const TO_SNAKE: Record<string, string> = { landTourVN: "land_tour_vn" };
 const TO_CAMEL: Record<string, string> = { land_tour_vn: "landTourVN" };

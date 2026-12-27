@@ -65,6 +65,15 @@ export function FeaturesForm({ s }: { s: Settings }) {
             </span>
           </label>
           <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
+            <input type="checkbox" name="featureTasks" className="mt-1" defaultChecked={s.features?.tasks === true} />
+            <span>
+              <b>Công việc</b> (feature flag)
+              <span className="block text-xs text-muted-foreground">
+                Bật: thêm, giao, cập nhật việc của Điều hành và Sales qua API (/api/v1/tasks) và kết nối AI. API dùng token ở trang Kết nối AI, cần bật cả Kết nối AI qua MCP.
+              </span>
+            </span>
+          </label>
+          <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
             <input type="checkbox" name="featureMcp" className="mt-1" defaultChecked={s.features?.mcp === true} />
             <span>
               <b>Kết nối AI qua MCP (Claude / ChatGPT)</b> (feature flag)

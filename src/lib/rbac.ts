@@ -1,5 +1,6 @@
 import type { TxnKind } from "./domain/finance/types";
 import type { Booking, Lead, Role, User } from "./domain/types";
+import type { WorkTask, WorkTeam } from "./domain/work-task";
 
 /**
  * Phân quyền theo docs/DESIGN.md mục 3. Mọi kiểm tra quyền chạy ở server.
@@ -373,3 +374,21 @@ export function canReplyChat(user: User, r?: Lead, b?: Booking): boolean {
 
 /** Chuyển sales chính của booking (nghỉ việc, bàn giao): người chia sales sửa được mọi booking */
 export const canReassignBookingSales = (user: User) => can(user, "request.assign") && can(user, "booking.edit_any");
+
+/** Công việc (docs/TASKS.md): team mà người này thấy mọi việc. Sales chỉ thấy việc của mình nên không có team nào */
+export function taskTeams(user: User): WorkTeam[] {
+  if (!user.active) return [];
+  if (user.role === "ADMIN" || isManagerRole(user.role)) return ["OPS", "SALES"];
+  if (can(user, "ops.edit")) return ["OPS"];
+  return user.role === "SALES_MANAGER" ? ["SALES"] : [];
+}
+/** Dùng được module Công việc: điều hành, sales, quản lý */
+export const canUseTasks = (user: User): boolean => user.active && (user.role === "SALES" || taskTeams(user).length > 0);
+/** Xem, sửa, đổi trạng thái: việc của team mình quản, việc giao cho mình, việc mình tạo */
+export const canSeeTask = (user: User, t: Pick<WorkTask, "team" | "assigneeId" | "createdBy">): boolean =>
+  canUseTasks(user) && (taskTeams(user).includes(t.team) || t.assigneeId === user.id || t.createdBy === user.id);
+/** Giao việc cho người khác, xoá việc người khác tạo: quản lý của team đó (Ops thấy mọi việc điều hành nhưng không giao) */
+export const canManageTasks = (user: User, team: WorkTeam): boolean => user.role !== "OPERATOR" && taskTeams(user).includes(team);
+export const canDeleteTask = (user: User, t: Pick<WorkTask, "team" | "createdBy">): boolean => canManageTasks(user, t.team) || (canUseTasks(user) && t.createdBy === user.id);
+/** Người nhận được việc của team */
+export const canTakeTask = (user: User, team: WorkTeam): boolean => (team === "OPS" ? isOpsTeam(user) : isSalesTeam(user));

@@ -11,6 +11,10 @@ import { ACTION_NAMES, describeAction } from "./action-specs";
 import { LIST_KINDS, listItems, quoteForEdit, searchCatalog, tourForEdit, type ListKind } from "./edit-data";
 import type { City } from "../domain/city";
 import type { TourBlock, TourDay, TourLine, TourProduct } from "../domain/tour";
+import { TASK_BATCH_MAX, TASK_CREATE, TASK_FILTER, TASK_PATCH } from "../domain/work-task";
+import { TaskError } from "../data/work-tasks";
+import type { Query } from "../data/sql";
+import { addTasks, findTasks, oneTask, patchTask, removeTask } from "./task-tools";
 import { LEAD_FILTERS, getChat, listLeads, type ChatLoaders } from "./chat-tools";
 
 /**
@@ -49,6 +53,8 @@ export interface McpServerOpts {
   afterWrite?: () => void;
   /** Đọc chat Pancake (list_leads / get_chat) — không có → không khai báo */
   chat?: ChatLoaders;
+  /** Module Công việc (cờ `tasks`): câu truy vấn đọc — không có → không khai báo tool nào của Task; tool ghi cần thêm `tx` */
+  tasks?: Query;
   /** Gửi email cho team (send_team_email) — chỉ khai báo khi vai trò được Ghi */
   mail?: Mailer;
 }
@@ -64,7 +70,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
       await log(tool, args);
       return { content: [{ type: "text" as const, text: JSON.stringify(out) }] };
     } catch (e) {
-      if (e instanceof ToolError) return { isError: true, content: [{ type: "text" as const, text: e.message }] };
+      if (e instanceof ToolError || e instanceof TaskError) return { isError: true, content: [{ type: "text" as const, text: e.message }] };
       throw e;
     }
   };
@@ -246,6 +252,36 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
       },
       async (a) => run("get_chat", a, (c) => getChat(c, CH, a)),
     );
+  }
+
+  const tq = opts.tasks;
+  if (tq) {
+    const id = z.string().min(1).max(100).describe("id việc (list_tasks)");
+    reg(
+      "list_tasks",
+      { title: "Danh sách công việc", description: "Việc đã lưu trong module Công việc (người dùng hoặc API ghi), hạn gần trước. Khác today_tasks (app tự tính). Quản lý: mọi việc; Ops: việc team OPS; Sales: việc của mình. total = tổng số khớp, sang trang bằng offset.", inputSchema: TASK_FILTER, annotations: READ },
+      async (a) => run("list_tasks", a, (c) => findTasks(tq, c, a)),
+    );
+    reg("get_task", { title: "Xem công việc", description: "Chi tiết 1 việc.", inputSchema: { id }, annotations: READ }, async (a) => run("get_task", a, (c) => oneTask(tq, c, a.id)));
+    if (opts.tx) {
+      const tx = opts.tx;
+      const change = (tool: string, a: unknown, fn: (c: ToolCtx) => Promise<unknown>) => run(tool, a, async (c) => { const out = await fn(c); opts.afterWrite?.(); return out; });
+      reg(
+        "create_tasks",
+        { title: "Thêm công việc", description: `Tạo 1–${TASK_BATCH_MAX} việc; một việc sai thì không tạo việc nào. Người được giao nhận một thông báo cho cả lần gửi, nên gộp vào một lần gọi. Ghi định kỳ thì đặt externalRef: mã đã có thì trả việc cũ (created = false), không tạo thêm.`, inputSchema: { tasks: z.array(z.object(TASK_CREATE).strict()).min(1).max(TASK_BATCH_MAX) }, annotations: { ...WRITE } },
+        async (a) => change("create_tasks", a, (c) => addTasks(tx, c, a.tasks)),
+      );
+      reg(
+        "update_task",
+        { title: "Sửa công việc", description: "Sửa 1 việc: chỉ ô có gửi mới đổi, null = xoá ô. Dùng để đổi trạng thái, giao người khác, đổi hạn, chuyển team.", inputSchema: { id, ...TASK_PATCH }, annotations: { ...WRITE, destructiveHint: true, idempotentHint: true } },
+        async (a) => change("update_task", a, (c) => { const { id: x, ...v } = a; return patchTask(tx, c, x, v); }),
+      );
+      reg(
+        "delete_task",
+        { title: "Xoá công việc", description: "Xoá hẳn 1 việc (người tạo hoặc quản lý của team). Việc đã làm xong thì đổi trạng thái DONE, không xoá.", inputSchema: { id }, annotations: { ...WRITE, destructiveHint: true } },
+        async (a) => change("delete_task", a, (c) => removeTask(tx, c, a.id)),
+      );
+    }
   }
 
   if (opts.runAction) {

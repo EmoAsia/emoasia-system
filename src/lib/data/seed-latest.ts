@@ -178,6 +178,26 @@ async function seedMisc(q: Query) {
   await q("UPDATE app.notification SET read_at = created_at WHERE id = (SELECT id FROM app.notification ORDER BY created_at LIMIT 1)");
 }
 
+/** Công việc đủ trạng thái, quá hạn / hôm nay / đi xa mà cần đặt sớm / không hạn / chưa ai nhận / ghi qua API */
+async function seedWorkTasks(q: Query) {
+  await q(`
+    WITH ops AS (SELECT id FROM app.app_user WHERE active AND role = 'OPERATOR' ORDER BY created_at, id LIMIT 1),
+         sale AS (SELECT id FROM app.app_user WHERE active AND role = 'SALES' ORDER BY created_at, id LIMIT 1),
+         boss AS (SELECT id FROM app.app_user WHERE active AND role = 'ADMIN' ORDER BY created_at, id LIMIT 1),
+         soon AS (SELECT id FROM app.booking WHERE status = 'ACTIVE' AND start_date >= current_date ORDER BY start_date, id LIMIT 1),
+         far AS (SELECT id FROM app.booking WHERE status = 'ACTIVE' ORDER BY start_date DESC, id LIMIT 1)
+    INSERT INTO app.work_task (team, title, detail, status, assignee_id, due_date, due_time, booking_id, link, external_ref, created_by, done_by, done_at)
+    SELECT v.team, v.title, v.detail, v.status, v.who, (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date + v.due, v.at, v.bk, v.link, v.ref, (SELECT id FROM boss), CASE WHEN v.status = 'DONE' THEN v.who END, CASE WHEN v.status = 'DONE' THEN now() END
+      FROM (VALUES
+        ('OPS', 'Chốt giờ đón sân bay với nhà xe', NULL, 'TODO', (SELECT id FROM ops), -1, '17:00', (SELECT id FROM soon), NULL, NULL),
+        ('OPS', 'Gửi phiếu guide', 'Kèm số phòng khách sạn đêm đầu', 'DOING', (SELECT id FROM ops), 0, '10:30', (SELECT id FROM soon), NULL, NULL),
+        ('OPS', 'Đặt sớm vé máy bay nội địa', 'Đoàn còn lâu mới đi nhưng giá đang tăng', 'TODO', NULL, 2, NULL, (SELECT id FROM far), 'https://docs.google.com/spreadsheets/d/demo', 'demo:flight:1'),
+        ('OPS', 'Hỏi lại thực đơn chay', NULL, 'DONE', (SELECT id FROM ops), -2, NULL, NULL, NULL, 'demo:meal:1'),
+        ('SALES', 'Xin tên khách đúng hộ chiếu', NULL, 'TODO', (SELECT id FROM sale), 0, NULL, NULL, NULL, 'demo:info:1'),
+        ('SALES', 'Cập nhật mẫu tin chào', NULL, 'TODO', NULL, NULL, NULL, NULL, NULL, NULL)
+      ) AS v(team, title, detail, status, who, due, at, bk, link, ref)`);
+}
+
 export async function seedLatest(q: Query) {
   await seedTransport(q);
   await seedFormV2(q);
@@ -185,4 +205,5 @@ export async function seedLatest(q: Query) {
   await seedMoneyStates(q);
   await seedMoneyOut(q);
   await seedMisc(q);
+  await seedWorkTasks(q);
 }

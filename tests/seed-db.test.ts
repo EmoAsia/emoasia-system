@@ -87,7 +87,7 @@ describe("dữ liệu mẫu trong DB", () => {
   });
 
   it("nạp lại dữ liệu mẫu: không lỗi, không nhân đôi", async () => {
-    const tables = ["product", "product_price", "transport_route", "transport_tariff", "booking", "fin_txn", "payment_request", "email_log", "app_user", "toll_segment"];
+    const tables = ["product", "product_price", "transport_route", "transport_tariff", "booking", "fin_txn", "payment_request", "email_log", "app_user", "toll_segment", "work_task"];
     const count = async () => Object.fromEntries(await Promise.all(tables.map(async (t) => [t, await n(`app.${t}`)])));
     const before = await count();
     expect(await seedDatabase(await sql(), { force: true })).toBe(true);
