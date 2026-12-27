@@ -9,6 +9,8 @@ export interface TaskItem extends Pick<WorkTask, "id" | "team" | "title" | "deta
   doneBy?: string;
   trip?: { id: string; kind: "booking" | "request"; name: string; ref: string; start?: string; href: string };
   canDelete: boolean;
+  /** Thứ tự server trả (hạn, giờ, lúc tạo) */
+  n?: number;
 }
 
 export function taskItem(c: { user: User; d: { users: User[]; bookings: Booking[]; requests: Lead[] } }, t: WorkTask, withTrip = true): TaskItem {

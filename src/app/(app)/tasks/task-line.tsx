@@ -8,17 +8,16 @@ import { patchTask } from "@/app/actions/work-tasks";
 import { Pill } from "@/components/lean";
 import { useRun } from "@/components/use-run";
 import type { TaskItem } from "@/lib/data/task-item";
-import { fmtDate } from "@/lib/domain/dates";
-import { WORK_TEAM_LABEL, dueText, taskGroup } from "@/lib/domain/work-task";
+import { fmtDate, vnDay } from "@/lib/domain/dates";
+import { dueText, taskGroup } from "@/lib/domain/work-task";
 import { cn } from "@/lib/utils";
 
-/** Một dòng việc: ô tick · nội dung · hạn, người phụ trách. Dùng ở trang Công việc và panel booking (`narrow`) */
-export function TaskLine({ t, today, showTeam, narrow, menu }: { t: TaskItem; today: string; showTeam?: boolean; narrow?: boolean; menu?: React.ReactNode }) {
+/** Các mảnh của một dòng việc, dùng chung cho bảng, thẻ điện thoại (`tasks-client.tsx`) và panel booking */
+
+/** Ô tick xong / mở lại: đổi ngay trên màn, server báo lỗi thì trả lại. Vùng chạm 44px trên điện thoại */
+export function TaskTick({ t, className }: { t: TaskItem; className?: string }) {
   const [pending, run] = useRun();
-  // Tick là đổi ngay trên màn, server báo lỗi thì trả lại
   const [now, setNow] = useState<boolean>();
-  /** Chi tiết dài bị gọn còn 3 dòng: bấm để xem hết */
-  const [full, setFull] = useState(false);
   const done = now ?? t.status === "DONE";
   const set = (on: boolean) => {
     setNow(on);
@@ -30,46 +29,56 @@ export function TaskLine({ t, today, showTeam, narrow, menu }: { t: TaskItem; to
       } finally { setNow(undefined); }
     });
   };
-  const g = taskGroup(t.dueDate, today);
-  const due = done ? (t.doneAt ? `Xong ${fmtDate(vn(t.doneAt)).slice(0, 5)}${t.doneBy ? ` · ${t.doneBy}` : ""}` : "") : dueText(t, today);
   return (
-    <div className={cn("flex items-start gap-1 border-t py-1 pr-2 first:border-t-0", narrow ? "" : "pl-1 hover:bg-muted/40 md:pl-2", pending && "opacity-60")}>
-      {/* Vùng chạm 44px trên điện thoại */}
-      <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center md:size-9">
-        <input type="checkbox" checked={done} disabled={pending} onChange={(e) => set(e.target.checked)} aria-label={`${done ? "Mở lại" : "Xong"}: ${t.title}`} className="size-[18px] cursor-pointer accent-primary" />
-      </label>
-      <div className={cn("grid min-w-0 flex-1 gap-x-4 gap-y-0.5 py-2 text-sm", !narrow && "md:grid-cols-[minmax(0,1fr)_11rem_10rem] md:py-1.5")}>
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className={cn("min-w-0 font-medium break-words", done && "text-muted-foreground line-through")}>{t.title}</span>
-            {t.status === "DOING" && !done && <Pill tone="blue">Đang làm</Pill>}
-            {showTeam && <Pill>{WORK_TEAM_LABEL[t.team]}</Pill>}
-          </div>
-          {t.detail && (
-            <button type="button" aria-expanded={full} onClick={() => setFull(!full)} className="mt-0.5 block w-full text-left text-muted-foreground">
-              <span className={cn("break-words whitespace-pre-line", !full && "line-clamp-3")}>{t.detail}</span>
-            </button>
-          )}
-          {(t.trip || t.link) && (
-            <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[13px]">
-              {t.trip && <Link href={t.trip.href} className="min-w-0 break-all text-primary underline-offset-4 hover:underline">{t.trip.ref}</Link>}
-              {t.trip?.start && <span className="text-muted-foreground">{t.trip.name} · đến {fmtDate(t.trip.start)}</span>}
-              {t.link && <a href={t.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline">Mở link<ExternalLink className="size-3" /></a>}
-            </div>
-          )}
-        </div>
-        <div className={cn("flex flex-wrap gap-x-3", !narrow && "md:contents")}>
-          <span className={cn("tabular-nums empty:hidden", !done && g === "LATE" ? "text-rose-700" : !done && g === "TODAY" ? "text-amber-700" : "text-muted-foreground", !narrow && "md:text-right md:empty:block")}>{due}</span>
-          <span className={cn("truncate", t.assignee ? "text-muted-foreground" : "text-amber-700")}>{t.assignee ?? "Chưa giao"}</span>
-        </div>
+    <label className={cn("flex size-11 shrink-0 cursor-pointer items-center justify-center md:size-8", className)}>
+      <input type="checkbox" checked={done} disabled={pending} onChange={(e) => set(e.target.checked)} aria-label={`${done ? "Mở lại" : "Xong"}: ${t.title}`} className="size-[18px] cursor-pointer accent-primary disabled:opacity-60" />
+    </label>
+  );
+}
+
+/** Tiêu đề + chi tiết (gọn 3 dòng, bấm để xem hết) */
+export function TaskText({ t, team }: { t: TaskItem; team?: string }) {
+  const [full, setFull] = useState(false);
+  return (
+    <div className="min-w-0 text-sm whitespace-normal">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className={cn("min-w-0 font-medium break-words", t.status === "DONE" && "text-muted-foreground")}>{t.title}</span>
+        {t.status === "DOING" && <Pill tone="blue">Đang làm</Pill>}
+        {team && <Pill>{team}</Pill>}
       </div>
-      {menu}
+      {t.detail && (
+        <button type="button" aria-expanded={full} onClick={() => setFull(!full)} className="mt-0.5 block w-full text-left text-muted-foreground">
+          <span className={cn("break-words whitespace-pre-line", !full && "line-clamp-3")}>{t.detail}</span>
+        </button>
+      )}
     </div>
   );
 }
 
-/** Mốc giờ UTC → ngày Việt Nam */
-const vn = (ts: string) => new Date(new Date(ts).getTime() + 7 * 3600_000).toISOString().slice(0, 10);
+export function TaskLink({ t }: { t: TaskItem }) {
+  return t.link ? <a href={t.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline">Mở link<ExternalLink className="size-3" /></a> : null;
+}
+
+/** Đoàn: tên khách, code tour, ngày đến, link phiếu */
+export function TaskTrip({ t }: { t: TaskItem }) {
+  return (
+    <div className="min-w-0 text-xs text-muted-foreground">
+      {t.trip && <>
+        <Link href={t.trip.href} className="block truncate text-sm font-medium text-foreground hover:underline" title={t.trip.name}>{t.trip.name}</Link>
+        <div className="truncate font-mono text-[11px]" title={t.trip.ref}>{t.trip.ref}</div>
+      </>}
+      {(t.trip?.start || t.link) && <div className="flex flex-wrap gap-x-2">{t.trip?.start && <span>đến {fmtDate(t.trip.start)}</span>}<TaskLink t={t} /></div>}
+    </div>
+  );
+}
+
+export function TaskDue({ t, today }: { t: TaskItem; today: string }) {
+  if (t.status === "DONE") return <span className="text-muted-foreground tabular-nums">{t.doneAt ? fmtDate(vnDay(t.doneAt)).slice(0, 5) : ""}</span>;
+  const g = taskGroup(t.dueDate, today);
+  return <span className={cn("tabular-nums", g === "LATE" ? "text-rose-700" : g === "TODAY" ? "text-amber-700" : "text-muted-foreground")}>{dueText(t, today)}</span>;
+}
+
+export const TaskWho = ({ t }: { t: TaskItem }) => <span className={t.assignee ? "text-muted-foreground" : "text-amber-700"}>{t.assignee ?? "Chưa giao"}</span>;
 
 /** Việc còn mở của booking ở panel phải */
 export function PanelTasks({ tasks, today }: { tasks: TaskItem[]; today: string }) {
@@ -79,7 +88,17 @@ export function PanelTasks({ tasks, today }: { tasks: TaskItem[]; today: string 
         <h3 className="font-medium">Công việc <span className="font-normal text-muted-foreground">{tasks.length}</span></h3>
         <Link href="/tasks" className="text-primary underline-offset-4 hover:underline">Mở Công việc</Link>
       </div>
-      <div className="-ml-3">{tasks.map((t) => <TaskLine key={t.id} t={t} today={today} narrow />)}</div>
+      <div className="-ml-2">
+        {tasks.map((t) => (
+          <div key={t.id} className="flex items-start gap-1 border-t py-1 first:border-t-0">
+            <TaskTick t={t} />
+            <div className="min-w-0 flex-1 py-1.5">
+              <TaskText t={t} />
+              <div className="mt-0.5 flex flex-wrap gap-x-3"><TaskDue t={t} today={today} /><TaskWho t={t} /><TaskLink t={t} /></div>
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

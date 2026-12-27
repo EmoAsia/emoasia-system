@@ -1,66 +1,130 @@
 "use client";
 
+import type { ColumnDef } from "@tanstack/react-table";
 import { MoreHorizontal, Plus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { patchTask, removeTask } from "@/app/actions/work-tasks";
 import { confirmDialog } from "@/components/confirm-dialog";
-import { NativeSelect } from "@/components/form-field";
-import { FilterChips, ListBox, Section } from "@/components/lean";
+import { DataTable, type RowGroup } from "@/components/data-table";
+import { InfoTip } from "@/components/info-tip";
+import { Seg } from "@/components/lean";
+import { ListTabs, OtherTabHits, useListTab } from "@/components/list-tabs";
+import { PageBody, PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import { useRun } from "@/components/use-run";
 import type { TaskItem } from "@/lib/data/task-item";
-import { TASK_GROUPS, WORK_TEAM_LABEL, taskGroup, type WorkTeam } from "@/lib/domain/work-task";
-import { textMatcher } from "@/lib/search-text";
+import { TASK_GROUPS, WORK_STATUS_LABEL, WORK_TEAM_LABEL, taskGroup, taskOrder, type WorkTeam } from "@/lib/domain/work-task";
 import { TaskDialog, type TaskPeople } from "./task-form";
-import { TaskLine } from "./task-line";
+import { TaskDue, TaskText, TaskTick, TaskTrip, TaskWho } from "./task-line";
 
-export function AddTaskButton({ p, team }: { p: TaskPeople; team: WorkTeam }) {
-  return <TaskDialog p={p} team={team} trigger={<Button size="sm"><Plus /> Thêm việc</Button>} />;
-}
+type TabId = "ops" | "sales" | "open" | "done";
+type GroupBy = "due" | "trip" | "none";
+const GROUPS: GroupBy[] = ["due", "trip", "none"];
+const inTab = (t: TaskItem, tab: TabId) => (tab === "done" ? t.status === "DONE" : t.status !== "DONE" && (tab === "open" || t.team === (tab === "ops" ? "OPS" : "SALES")));
+const searchText = (t: TaskItem) => [t.title, t.detail, t.trip?.name, t.trip?.ref, t.assignee].filter(Boolean).join(" ");
 
-export function TaskList({ open, done, p, team, today }: { open: TaskItem[]; done: TaskItem[]; p: TaskPeople; team: WorkTeam; today: string }) {
-  const [view, setView] = useState<"open" | "done">("open");
-  const [who, setWho] = useState("");
-  const [find, setFind] = useState("");
+/** Công việc: bảng dùng chung như Requests / Bookings. Người thấy cả hai team có tab theo team, người khác một tab Còn lại */
+export function TasksScreen({ rows, p, today }: { rows: TaskItem[]; p: TaskPeople; today: string }) {
+  const both = p.see.length > 1;
+  const tabs = useMemo<{ id: TabId; label: string }[]>(() => [...(both ? [{ id: "ops" as const, label: WORK_TEAM_LABEL.OPS }, { id: "sales" as const, label: WORK_TEAM_LABEL.SALES }] : [{ id: "open" as const, label: "Còn lại" }]), { id: "done", label: "Đã xong" }], [both]);
+  const [tab, pickTab] = useListTab<TabId>("tasks:tab", tabs.map((t) => t.id), tabs[0].id);
+  const [group, setGroup] = useState<GroupBy>("due");
+  useEffect(() => { try { const v = localStorage.getItem("tasks:group") as GroupBy | null; if (v && GROUPS.includes(v)) setGroup(v); } catch { /* bỏ qua */ } }, []);
+  const pickGroup = (g: GroupBy) => { setGroup(g); try { localStorage.setItem("tasks:group", g); } catch { /* bỏ qua */ } };
   const [edit, setEdit] = useState<TaskItem>();
-  // Lọc theo người chỉ có ích khi thấy việc của người khác
-  const people = useMemo(() => {
-    const m = new Map([...open, ...done].flatMap((t) => (t.assigneeId && t.assigneeId !== p.me ? [[t.assigneeId, t.assignee ?? "?"] as const] : [])));
-    return [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, "vi"));
-  }, [open, done, p.me]);
-  const pass = useMemo(() => {
-    const hit = textMatcher(find);
-    return (t: TaskItem) => (!who || (who === "none" ? !t.assigneeId : t.assigneeId === who)) && hit([t.title, t.detail, t.trip?.name, t.trip?.ref, t.assignee].filter(Boolean).join(" "));
-  }, [who, find]);
-  const left = open.filter(pass), finished = done.filter(pass);
-  const line = (t: TaskItem) => <TaskLine key={t.id} t={t} today={today} showTeam={t.team !== team} menu={<RowMenu t={t} p={p} onEdit={() => setEdit(t)} />} />;
-  const empty = (text: string) => <p className="rounded-xl border bg-card px-4 py-8 text-center text-sm text-muted-foreground">{find || who ? "Không có việc khớp bộ lọc" : text}</p>;
+
+  const done = tab === "done";
+  const own: WorkTeam = tab === "ops" ? "OPS" : tab === "sales" ? "SALES" : p.see[0] ?? "SALES";
+  const data = useMemo(() => rows.filter((t) => inTab(t, tab)), [rows, tab]);
+  const counts = useMemo(() => Object.fromEntries(tabs.map((x) => [x.id, rows.filter((t) => inTab(t, x.id)).length])) as Record<TabId, number>, [rows, tabs]);
+  // Theo đoàn: đoàn có việc gấp nhất lên đầu
+  const tripRank = useMemo(() => {
+    const m = new Map<string, number>();
+    [...data].sort((a, b) => (taskOrder(a) < taskOrder(b) ? -1 : 1)).forEach((t) => { if (t.trip && !m.has(t.trip.id)) m.set(t.trip.id, m.size); });
+    return m;
+  }, [data]);
+  const groupBy = useCallback((t: TaskItem): RowGroup | null => {
+    if (group === "trip") return t.trip ? { key: t.trip.id, label: `${t.trip.name} · ${t.trip.ref}`, rank: tripRank.get(t.trip.id), order: taskOrder(t) } : { key: "~", label: "Không gắn đoàn", rank: 1e6, order: taskOrder(t) };
+    const g = taskGroup(t.dueDate, today), i = TASK_GROUPS.findIndex((x) => x.id === g);
+    return { key: g, label: TASK_GROUPS[i].label, rank: i, tone: g === "LATE" ? "red" : g === "TODAY" ? "amber" : undefined, order: taskOrder(t) };
+  }, [group, today, tripRank]);
+
+  const teamTag = (t: TaskItem) => ((done && both) || t.team !== own ? WORK_TEAM_LABEL[t.team] : undefined);
+  // Dòng của DataTable đánh số theo vị trí: gắn key theo việc để tick / mở chi tiết không nhảy sang dòng khác khi danh sách đổi
+  const menu = (t: TaskItem) => <RowMenu key={t.id} t={t} p={p} onEdit={() => setEdit(t)} />;
+  const columns: ColumnDef<TaskItem, unknown>[] = [
+    {
+      id: "trip", accessorFn: (t) => t.trip?.id ?? "none", header: "Đoàn", meta: { label: "Đoàn", className: "align-top" }, enableHiding: false,
+      sortingFn: (a, b) => (a.original.trip?.name ?? "\uffff").localeCompare(b.original.trip?.name ?? "\uffff", "vi"),
+      cell: ({ row }) => <div className="flex w-64 items-start gap-1"><TaskTick key={row.original.id} t={row.original} className="-mt-1.5" /><TaskTrip t={row.original} /></div>,
+    },
+    { accessorKey: "title", header: "Việc", meta: { label: "Việc", className: "w-full align-top" }, enableHiding: false, sortingFn: (a, b) => a.original.title.localeCompare(b.original.title, "vi"), cell: ({ row }) => <div className="min-w-72"><TaskText key={row.original.id} t={row.original} team={teamTag(row.original)} /></div> },
+    {
+      id: "due", accessorFn: (t) => (done ? t.doneAt ?? "" : taskOrder(t)), header: done ? "Ngày xong" : "Hạn", meta: { label: done ? "Ngày xong" : "Hạn", className: "align-top whitespace-nowrap" },
+      cell: ({ row }) => <TaskDue t={row.original} today={today} />,
+    },
+    {
+      id: "who", accessorFn: (t) => t.assigneeId ?? "none", header: "Người phụ trách", meta: { label: "Người phụ trách", className: "align-top whitespace-nowrap" },
+      sortingFn: (a, b) => (a.original.assignee ?? "").localeCompare(b.original.assignee ?? "", "vi"),
+      cell: ({ row }) => <><TaskWho t={row.original} />{done && row.original.doneBy && row.original.doneBy !== row.original.assignee && <div className="text-xs text-muted-foreground">xong: {row.original.doneBy}</div>}</>,
+    },
+    { accessorKey: "status", header: "Trạng thái", meta: { label: "Trạng thái", className: "align-top" }, cell: ({ row }) => WORK_STATUS_LABEL[row.original.status] },
+    { id: "menu", header: () => <span className="sr-only">Thao tác</span>, meta: { label: "Thao tác", className: "align-top" }, enableSorting: false, enableHiding: false, cell: ({ row }) => menu(row.original) },
+  ];
+
+  /** Lựa chọn lọc lấy từ chính các dòng: chọn cái nào cũng có kết quả */
+  const uniq = (of: (t: TaskItem) => [string, string] | undefined) => [...new Map(data.flatMap((t) => { const x = of(t); return x ? [x] : []; }))].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, "vi"));
+  const people = uniq((t) => (t.assigneeId ? [t.assigneeId, t.assigneeId === p.me ? `${t.assignee} (tôi)` : t.assignee ?? "?"] : undefined)).sort((a, b) => Number(b.value === p.me) - Number(a.value === p.me));
+  const trips = uniq((t) => (t.trip ? [t.trip.id, `${t.trip.name} · ${t.trip.ref}`] : undefined));
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <FilterChips label="Trạng thái" value={view} onChange={setView} chips={[{ id: "open", label: "Còn lại", count: left.length }, { id: "done", label: "Xong 30 ngày qua", count: finished.length }]} />
-        <div className="flex w-full gap-2 sm:ml-auto sm:w-auto">
-          {(p.see.length > 0) && (
-            <NativeSelect aria-label="Người phụ trách" value={who} onChange={(e) => setWho(e.target.value)} className="min-w-0 flex-1 sm:w-44 sm:flex-none">
-              <option value="">Mọi người</option>
-              <option value={p.me}>Của tôi</option>
-              <option value="none">Chưa giao</option>
-              {people.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-            </NativeSelect>
+    <>
+      <PageHeader title="Công việc" info="Việc giao tay hoặc ghi qua API / kết nối AI. Khác Việc cần làm ở Dashboard: danh sách đó app tự tính từ booking."
+        actions={<TaskDialog key={own} p={p} team={own} trigger={<Button size="sm"><Plus /> Thêm việc</Button>} />} />
+      <PageBody>
+        <ListTabs label="Danh sách việc" tabs={tabs} value={tab} onChange={pickTab} counts={counts} />
+        <DataTable
+          key={done ? "done" : "open"}
+          storageKey={done ? "tasks:done" : "tasks:open"}
+          columns={columns}
+          data={data}
+          mobileCard={(t) => (
+            <div key={t.id} className="-my-1 -mr-2 -ml-3 flex items-start">
+              <TaskTick t={t} />
+              <div className="min-w-0 flex-1 space-y-1.5 py-2.5">
+                <TaskTrip t={t} />
+                <TaskText t={t} team={teamTag(t)} />
+                <div className="flex flex-wrap gap-x-3 text-sm"><TaskDue t={t} today={today} /><TaskWho t={t} /></div>
+              </div>
+              {menu(t)}
+            </div>
           )}
-          <Input type="search" aria-label="Tìm việc" placeholder="Tìm việc, khách, code tour" value={find} onChange={(e) => setFind(e.target.value)} className="min-w-0 flex-1 sm:w-60 sm:flex-none" />
-        </div>
-      </div>
-      {view === "done" ? (finished.length ? <ListBox>{finished.map(line)}</ListBox> : empty("Chưa có việc nào xong trong 30 ngày qua"))
-        : left.length ? TASK_GROUPS.map((g) => {
-          const xs = left.filter((t) => taskGroup(t.dueDate, today) === g.id);
-          return xs.length > 0 && <Section key={g.id} title={g.label} count={xs.length}><ListBox>{xs.map(line)}</ListBox></Section>;
-        }) : empty("Không còn việc nào")}
-      {edit && <TaskDialog key={edit.id} p={p} t={edit} team={edit.team} open onOpenChange={(o) => { if (!o) setEdit(undefined); }} />}
-    </div>
+          searchText={searchText}
+          searchPlaceholder="Tìm việc, khách, code tour…"
+          searchNote={(q) => <OtherTabHits query={q} tabs={tabs.filter((t) => t.id !== tab)} onPick={pickTab} rows={rows} inTab={inTab} text={searchText} />}
+          facets={[
+            ...(p.see.length > 0 ? [{ columnId: "who", label: "Người phụ trách", options: [...people, { value: "none", label: "Chưa giao" }] }] : []),
+            { columnId: "trip", label: "Đoàn", options: [...trips, { value: "none", label: "Không gắn đoàn" }] },
+            ...(done ? [] : [{ columnId: "status", label: "Trạng thái", options: (["TODO", "DOING"] as const).map((s) => ({ value: s, label: WORK_STATUS_LABEL[s] })) }]),
+          ]}
+          period={done ? undefined : { today, fields: [{ key: "due", label: "Hạn", date: (t) => t.dueDate, dir: "future" }] }}
+          initialHidden={{ status: false }}
+          groupBy={done || group === "none" ? undefined : groupBy}
+          pagerTop
+          pagerStart={done ? undefined : (
+            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span>Nhóm theo</span>
+              <Seg label="Nhóm theo" value={group} onChange={pickGroup} options={[{ id: "due", label: "Hạn" }, { id: "trip", label: "Đoàn" }, { id: "none", label: "Không" }]} />
+              <InfoTip>Hạn: Quá hạn → Hôm nay → Ngày mai → Sắp tới. Đoàn: đoàn có việc gấp nhất trước. Bấm tiêu đề cột để xếp cách khác trong nhóm.</InfoTip>
+            </span>
+          )}
+          pageSize={50}
+          empty={done ? "Chưa có việc nào xong trong 30 ngày qua" : "Không còn việc nào"}
+        />
+        {edit && <TaskDialog key={edit.id} p={p} t={edit} team={edit.team} open onOpenChange={(o) => { if (!o) setEdit(undefined); }} />}
+      </PageBody>
+    </>
   );
 }
 

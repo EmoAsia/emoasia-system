@@ -13,7 +13,7 @@ import { taskItem } from "@/lib/data/task-item";
 import { taskBoard } from "@/lib/data/work-tasks";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import type { User } from "@/lib/domain/types";
-import { dueText, taskGroup } from "@/lib/domain/work-task";
+import { dueText, taskGroup, taskOrder } from "@/lib/domain/work-task";
 import { OPENED } from "@/lib/form-merge";
 import { actAs } from "@/lib/session";
 
@@ -41,6 +41,8 @@ describe("nhóm theo hạn", () => {
     expect(dueText({ dueDate: "2027-01-03", dueTime: "09:30" }, t)).toBe("03/01 09:30 · quá 2 ngày");
     expect(dueText({ dueDate: "2027-01-10" }, t)).toBe("10/01 · còn 5 ngày");
     expect(dueText({}, t)).toBe("");
+    const xs = [{ n: 0 }, { dueDate: "2027-01-05", n: 1 }, { dueDate: "2027-01-05", dueTime: "09:30", n: 2 }, { dueDate: "2027-01-04", n: 12 }, { dueDate: "2027-01-04", n: 3 }];
+    expect([...xs].sort((a, b) => (taskOrder(a) < taskOrder(b) ? -1 : 1)).map((x) => x.n)).toEqual([3, 12, 2, 1, 0]);
   });
 });
 

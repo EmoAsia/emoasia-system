@@ -113,3 +113,6 @@ export function dueText(t: Pick<WorkTask, "dueDate" | "dueTime">, today: ISODate
   const far = t.dueDate.slice(0, 4) !== today.slice(0, 4);
   return [fmtDate(t.dueDate).slice(0, far ? 10 : 5), t.dueTime].filter(Boolean).join(" ") + (left < 0 ? ` · quá ${-left} ngày` : left > 1 ? ` · còn ${left} ngày` : "");
 }
+
+/** Khoá xếp theo hạn: ngày, giờ, rồi thứ tự gửi (`n`); không hạn xuống cuối */
+export const taskOrder = (t: Pick<WorkTask, "dueDate" | "dueTime"> & { n?: number }): string => `${t.dueDate ?? "9999-12-31"} ${t.dueTime ?? "99:99"} ${String(t.n ?? 0).padStart(5, "0")}`;
