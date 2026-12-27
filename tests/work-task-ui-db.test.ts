@@ -22,7 +22,7 @@ const q = async <T = Record<string, unknown>,>(t: string, p?: unknown[]) => (awa
 const fd = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
 const U = {} as Record<"admin" | "ops" | "saleA" | "saleB" | "acc", User>;
 const board = async (u: User, b?: string) => taskBoard((await sql()).query, u, b ? (await db()).bookings.find((x) => x.id === b) : undefined);
-const byTitle = async (title: string) => (await q<{ id: string; team: string; detail: string | null; status: string; assignee_id: string | null; due: string | null }>("SELECT id, team, detail, status, assignee_id, to_char(due_date, 'YYYY-MM-DD') AS due FROM app.work_task WHERE title = $1", [title]))[0];
+const byTitle = async (title: string) => (await q<{ id: string; team: string; detail: string | null; status: string; who: string[]; due: string | null }>("SELECT id, team, detail, status, ARRAY(SELECT a.user_id::text FROM app.work_task_assignee a WHERE a.task_id = work_task.id ORDER BY 1) AS who, to_char(due_date, 'YYYY-MM-DD') AS due FROM app.work_task WHERE title = $1", [title]))[0];
 const today = todayISO();
 
 beforeAll(async () => {
@@ -51,7 +51,7 @@ describe("form", () => {
     expect((await actAs(U.saleA.id, () => saveTask(null, {}, fd({ title: "", team: "SALES" })))).fieldErrors).toHaveProperty("title");
     expect((await actAs(U.saleA.id, () => saveTask(null, {}, fd({ title: "x", team: "SALES", link: "abc" })))).fieldErrors).toHaveProperty("link");
     expect(await actAs(U.saleA.id, () => saveTask(null, {}, fd({ title: "UI một", team: "SALES", detail: "a\r\nb", dueDate: today, dueTime: "", booking: "", link: "" })))).toEqual({ ok: true });
-    expect(await byTitle("UI một")).toMatchObject({ assignee_id: U.saleA.id, detail: "a\nb", due: today, status: "TODO" });
+    expect(await byTitle("UI một")).toMatchObject({ who: [U.saleA.id], detail: "a\nb", due: today, status: "TODO" });
   });
   it("sửa chỉ ghi ô mình đổi; ô người khác vừa đổi thì không đè", async () => {
     const t = await byTitle("UI một"), was = { title: "UI một", detail: "a\r\nb", team: "SALES", dueDate: today, dueTime: "", booking: "", link: "" };
@@ -72,18 +72,29 @@ describe("tick, chuyển, xoá", () => {
     expect((await board(U.saleA)).done.map((t) => t.id)).toContain(id);
     await actAs(U.saleA.id, () => patchTask(id, { status: "TODO" }));
     await actAs(U.saleA.id, () => patchTask(id, { team: "OPS" }));
-    expect(await byTitle("UI một")).toMatchObject({ team: "OPS", assignee_id: null });
-    expect(await actAs(U.ops.id, () => patchTask(id, { take: true }))).toEqual({ ok: true });
-    expect((await byTitle("UI một")).assignee_id).toBe(U.ops.id);
+    expect(await byTitle("UI một")).toMatchObject({ team: "OPS", who: [] });
+    expect(await actAs(U.ops.id, () => patchTask(id, { join: true }))).toEqual({ ok: true });
+    expect((await byTitle("UI một")).who).toEqual([U.ops.id]);
     expect((await actAs(U.ops.id, () => removeTask(id))).error).toBeTruthy();
     expect((await board(U.saleA)).open.map((t) => t.id)).toContain(id); // người tạo vẫn theo dõi được
     expect(await actAs(U.saleA.id, () => removeTask(id))).toEqual({ ok: true });
   });
+  it("nhiều người: form chọn cả hai team, đổi team trong form giữ người đang chọn, tự rời việc", async () => {
+    const two = [U.ops.id, U.saleA.id].sort();
+    await actAs(U.admin.id, () => saveTask(null, {}, fd({ title: "UI chung", team: "OPS", assigneeIds: two.join(",") })));
+    const t = await byTitle("UI chung"), was = { title: "UI chung", team: "OPS", assigneeIds: two.join(",") };
+    expect(t.who).toEqual(two);
+    expect(await actAs(U.admin.id, () => saveTask(t.id, {}, fd({ ...was, team: "SALES", [OPENED]: JSON.stringify(was) })))).toEqual({ ok: true });
+    expect(await byTitle("UI chung")).toMatchObject({ team: "SALES", who: two });
+    expect(await actAs(U.ops.id, () => patchTask(t.id, { join: false }))).toEqual({ ok: true });
+    expect((await byTitle("UI chung")).who).toEqual([U.saleA.id]);
+    expect((await actAs(U.ops.id, () => patchTask(t.id, { join: true }))).error).toBeTruthy(); // đã rời việc team kia thì không tự vào lại
+  });
   it("tham số lạ từ client không ghi được ô khác", async () => {
     await actAs(U.saleA.id, () => saveTask(null, {}, fd({ title: "UI lạ", team: "SALES", createdBy: U.saleB.id })));
     const { id } = await byTitle("UI lạ");
-    await actAs(U.saleA.id, () => patchTask(id, { status: "DOING", assigneeId: U.saleB.id } as never));
-    expect(await byTitle("UI lạ")).toMatchObject({ status: "DOING", assignee_id: U.saleA.id });
+    await actAs(U.saleA.id, () => patchTask(id, { status: "DOING", assigneeIds: [U.saleB.id] } as never));
+    expect(await byTitle("UI lạ")).toMatchObject({ status: "DOING", who: [U.saleA.id] });
   });
 });
 
@@ -94,7 +105,7 @@ describe("booking và menu", () => {
     expect((await actAs(U.saleA.id, () => findTaskBookings("khach ui"))).map((x) => x.id)).toEqual([b]);
     expect(await actAs(U.saleB.id, () => findTaskBookings("khach ui"))).toEqual([]);
     expect(await actAs(U.acc.id, () => findTaskBookings("khach ui"))).toEqual([]);
-    await actAs(U.admin.id, () => saveTask(null, {}, fd({ title: "UI bk", team: "SALES", assigneeId: U.saleB.id, booking: b })));
+    await actAs(U.admin.id, () => saveTask(null, {}, fd({ title: "UI bk", team: "SALES", assigneeIds: U.saleB.id, booking: b })));
     const d = await db(), [t] = (await board(U.saleB, b)).open;
     expect(t.title).toBe("UI bk");
     expect(taskItem({ user: U.saleB, d }, t).trip).toBeUndefined();

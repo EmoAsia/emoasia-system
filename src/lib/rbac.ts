@@ -385,12 +385,12 @@ export function taskTeams(user: User): WorkTeam[] {
 /** Dùng được module Công việc: điều hành, sales, quản lý */
 export const canUseTasks = (user: User): boolean => user.active && (user.role === "SALES" || taskTeams(user).length > 0);
 /** Sửa, đổi trạng thái (và thấy ở trang Công việc): việc của team mình quản, việc giao cho mình, việc mình tạo */
-export const canSeeTask = (user: User, t: Pick<WorkTask, "team" | "assigneeId" | "createdBy">): boolean =>
-  canUseTasks(user) && (taskTeams(user).includes(t.team) || t.assigneeId === user.id || t.createdBy === user.id);
+export const canSeeTask = (user: User, t: Pick<WorkTask, "team" | "assigneeIds" | "createdBy">): boolean =>
+  canUseTasks(user) && (taskTeams(user).includes(t.team) || t.assigneeIds.includes(user.id) || t.createdBy === user.id);
 /** Cùng phụ trách booking (sales chính / hỗ trợ, điều hành, quản lý hai bên): xem hết việc của booking đó, kể cả của team kia. Chỉ xem, sửa vẫn theo canSeeTask */
 export const canSeeTasksOf = (user: User, b: Booking): boolean => canUseTasks(user) && canEditTravellers(user, b);
 /** Giao việc cho người khác, xoá việc người khác tạo: quản lý của team đó (Ops thấy mọi việc điều hành nhưng không giao) */
 export const canManageTasks = (user: User, team: WorkTeam): boolean => user.role !== "OPERATOR" && taskTeams(user).includes(team);
 export const canDeleteTask = (user: User, t: Pick<WorkTask, "team" | "createdBy">): boolean => canManageTasks(user, t.team) || (canUseTasks(user) && t.createdBy === user.id);
-/** Người nhận được việc của team */
+/** Người thuộc team đó và làm được việc của team (danh sách chọn; đổi team thì người không hợp bị bỏ) */
 export const canTakeTask = (user: User, team: WorkTeam): boolean => (team === "OPS" ? isOpsTeam(user) : isSalesTeam(user));

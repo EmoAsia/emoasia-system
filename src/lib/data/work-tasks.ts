@@ -24,7 +24,7 @@ export class TaskError extends Error {
 
 const isUuid = (s: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s);
 const TS = (c: string) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS ${c}`;
-const COLS = `id, team, title, detail, status, assignee_id, to_char(due_date, 'YYYY-MM-DD') AS due_date, due_time, booking_id, request_id, link, external_ref,
+const COLS = `id, team, title, detail, status, ARRAY(SELECT a.user_id::text FROM app.work_task_assignee a WHERE a.task_id = work_task.id ORDER BY a.created_at, a.user_id) AS assignee_ids, to_char(due_date, 'YYYY-MM-DD') AS due_date, due_time, booking_id, request_id, link, external_ref,
   created_by, done_by, ${TS("done_at")}, ${TS("created_at")}, ${TS("updated_at")}`;
 const read = async (q: Query, where: string, params: unknown[]) => (await q(`SELECT ${COLS} FROM app.work_task WHERE ${where}`, params)).map((r) => fromRow<WorkTask>(r));
 
@@ -46,32 +46,35 @@ function requestId(c: TaskCtx, ref: string): string {
   return r.id;
 }
 
-/** Kiểm người nhận việc. `from` = người đang phụ trách: người không quản lý chỉ nhận việc chưa ai làm về mình, hoặc trả việc của mình */
-function checkAssignee(c: TaskCtx, team: WorkTeam, to: string | undefined, from?: string) {
-  if (to === from) return;
-  const manage = canManageTasks(c.user, team);
-  if (!to) {
-    if (!manage && from !== c.user.id) throw new TaskError(403, "Bạn chỉ trả lại được việc của mình");
-    return;
+/** Người này nhận việc được: đang hoạt động, thuộc team Điều hành hoặc Sales. Việc nhiều vai trò nên không bắt cùng team với việc */
+const canBeAssigned = (u: User | undefined): boolean => !!u && (canTakeTask(u, "OPS") || canTakeTask(u, "SALES"));
+
+/** Kiểm thay đổi người phụ trách. Người không quản lý team của việc chỉ thêm / bỏ được chính mình */
+function checkAssignees(c: TaskCtx, team: WorkTeam, to: string[], from: string[]) {
+  const added = to.filter((x) => !from.includes(x)), removed = from.filter((x) => !to.includes(x));
+  for (const id of added) {
+    const u = c.d.users.find((x) => x.id === id);
+    // Tự nhận việc thì chỉ cần dùng được module (vd. tài khoản quản lý chưa gắn team)
+    if (id !== c.user.id && !canBeAssigned(u)) throw new TaskError(400, `Người phụ trách ${u ? `"${u.name}"` : `"${id}"`} không hoạt động hoặc không thuộc team Điều hành / Sales`);
   }
-  const u = c.d.users.find((x) => x.id === to);
-  // Tự nhận việc thì chỉ cần dùng được team đó (vd. tài khoản chưa gắn team), giao người khác thì phải có trong danh sách chọn
-  const self = to === c.user.id && (taskTeams(c.user).includes(team) || (team === "SALES" && c.user.role === "SALES"));
-  if (!u || !(self || canTakeTask(u, team))) throw new TaskError(400, `Người phụ trách không hoạt động hoặc không thuộc team ${WORK_TEAM_LABEL[team]}`);
-  if (!manage && (to !== c.user.id || from)) throw new TaskError(403, "Bạn không có quyền giao việc cho người khác");
+  if (!canManageTasks(c.user, team) && [...added, ...removed].some((x) => x !== c.user.id)) throw new TaskError(403, "Bạn chỉ nhận việc về mình hoặc rời việc, không thêm / bỏ được người khác");
+}
+async function setAssignees(q: Query, taskId: string, to: string[]) {
+  await q("DELETE FROM app.work_task_assignee WHERE task_id = $1 AND NOT (user_id = ANY($2::uuid[]))", [taskId, to]);
+  if (to.length) await q("INSERT INTO app.work_task_assignee (task_id, user_id) SELECT $1::uuid, x FROM unnest($2::uuid[]) AS x ON CONFLICT DO NOTHING", [taskId, to]);
 }
 
 const audit = (q: Query, c: TaskCtx, id: string, action: string, detail: Record<string, unknown>) =>
   insertRow(q, "audit_log", { userId: c.user.id, entity: "work_task", entityId: id, action, detail: { ...detail, ...c.tag } });
 
 /** Báo người nhận: một lần ghi nhiều việc thì mỗi người một tin. Việc đưa sang team mình không quản mà chưa có người nhận thì báo quản lý team đó */
-async function notify(q: Query, actor: User, tasks: Pick<WorkTask, "team" | "title" | "assigneeId">[]) {
+async function notify(q: Query, actor: User, tasks: (Pick<WorkTask, "team" | "title" | "assigneeIds"> & { added: string[] })[]) {
   const text = (verb: string, xs: { title: string }[]) => `${actor.name} ${verb} ${xs.length === 1 ? `việc: ${xs[0].title}` : `${xs.length} việc`}`;
   const by = new Map<string, typeof tasks>();
-  for (const t of tasks) if (t.assigneeId) by.set(t.assigneeId, [...(by.get(t.assigneeId) ?? []), t]);
+  for (const t of tasks) for (const id of t.added) by.set(id, [...(by.get(id) ?? []), t]);
   for (const [uid, xs] of by) await notifyUsers(q, [uid], actor.id, text("giao bạn", xs), "/tasks");
   for (const team of ["OPS", "SALES"] as const) {
-    const xs = tasks.filter((t) => !t.assigneeId && t.team === team);
+    const xs = tasks.filter((t) => !t.assigneeIds.length && t.team === team);
     if (!xs.length || taskTeams(actor).includes(team)) continue;
     const role: Role = team === "OPS" ? "OPS_MANAGER" : "SALES_MANAGER";
     const has = (await q("SELECT 1 FROM app.app_user WHERE active AND role = $1 LIMIT 1", [role])).length > 0;
@@ -79,11 +82,12 @@ async function notify(q: Query, actor: User, tasks: Pick<WorkTask, "team" | "tit
   }
 }
 
+const mineSql = (n: string) => `EXISTS (SELECT 1 FROM app.work_task_assignee a WHERE a.task_id = work_task.id AND a.user_id = ${n}::uuid)`;
 /** Điều kiện SQL ứng với `canSeeTask` */
 function scope(user: User, params: unknown[]) {
   params.push(taskTeams(user), user.id);
   const n = params.length;
-  return `(team = ANY($${n - 1}::text[]) OR assignee_id = $${n}::uuid OR created_by = $${n}::uuid)`;
+  return `(team = ANY($${n - 1}::text[]) OR ${mineSql(`$${n}`)} OR created_by = $${n}::uuid)`;
 }
 
 export async function listWorkTasks(q: Query, c: TaskCtx, f: TaskFilter = {}): Promise<{ total: number; tasks: WorkTask[] }> {
@@ -95,11 +99,11 @@ export async function listWorkTasks(q: Query, c: TaskCtx, f: TaskFilter = {}): P
   const add = (sql: (n: string) => string, v: unknown) => { p.push(v); w.push(sql(`$${p.length}`)); };
   if (f.team) add((n) => `team = ${n}`, f.team);
   if (f.status?.length) add((n) => `status = ANY(${n}::text[])`, f.status);
-  if (f.assignee === "none") w.push("assignee_id IS NULL");
+  if (f.assignee === "none") w.push("NOT EXISTS (SELECT 1 FROM app.work_task_assignee a WHERE a.task_id = work_task.id)");
   else if (f.assignee) {
     const id = f.assignee === "me" ? c.user.id : f.assignee;
     if (!isUuid(id)) throw new TaskError(400, "assignee phải là id người dùng, me hoặc none");
-    add((n) => `assignee_id = ${n}::uuid`, id);
+    add(mineSql, id);
   }
   if (b) add((n) => `booking_id = ${n}::uuid`, b.id);
   if (f.request) add((n) => `request_id = ${n}::uuid`, requestId(c, f.request));
@@ -159,11 +163,11 @@ export async function createWorkTasks(q: Query, c: TaskCtx, input: TaskCreate[])
     try {
       if (v.dueTime && !v.dueDate) throw new TaskError(400, "Có giờ hạn thì phải có ngày hạn");
       // Sales không thấy việc chung của team: tự thêm việc sales thì là việc của mình
-      const assigneeId = v.assigneeId ?? (v.team === "SALES" && c.user.role === "SALES" ? c.user.id : undefined);
-      if (v.assigneeId) checkAssignee(c, v.team, v.assigneeId);
+      const assigneeIds = [...new Set(v.assigneeIds ?? (v.team === "SALES" && c.user.role === "SALES" ? [c.user.id] : []))];
+      checkAssignees(c, v.team, assigneeIds, []);
       const done = v.status === "DONE";
       return {
-        team: v.team, title: v.title, detail: v.detail || undefined, status: v.status ?? "TODO", assigneeId, dueDate: v.dueDate, dueTime: v.dueTime, link: v.link, externalRef: v.externalRef,
+        team: v.team, title: v.title, detail: v.detail || undefined, status: v.status ?? "TODO", assigneeIds, dueDate: v.dueDate, dueTime: v.dueTime, link: v.link, externalRef: v.externalRef,
         bookingId: v.booking ? bookingId(c, v.booking) : undefined, requestId: v.request ? requestId(c, v.request) : undefined,
         createdBy: c.user.id, createdAt: new Date(at + i).toISOString(), ...(done ? { doneAt: new Date().toISOString(), doneBy: c.user.id } : {}),
       };
@@ -176,7 +180,7 @@ export async function createWorkTasks(q: Query, c: TaskCtx, input: TaskCreate[])
   // Ghi theo thứ tự mã: hai lượt gửi cùng bộ mã theo thứ tự khác nhau không khoá chéo nhau
   const order = rows.map((_, i) => i).sort((a, b) => ((rows[a].externalRef ?? "") < (rows[b].externalRef ?? "") ? -1 : 1));
   for (const i of order) {
-    const { externalRef, ...r } = rows[i];
+    const { externalRef, assigneeIds, ...r } = rows[i];
     if (externalRef) {
       // Giữ chỗ mã trước: lượt khác đang ghi cùng mã thì chờ xong rồi thấy việc đã có
       const [n] = await q<{ id: string }>("INSERT INTO app.work_task (team, title, external_ref) VALUES ($1, $2, $3) ON CONFLICT (external_ref) DO NOTHING RETURNING id", [r.team, r.title, externalRef]);
@@ -189,12 +193,13 @@ export async function createWorkTasks(q: Query, c: TaskCtx, input: TaskCreate[])
       await updateRow(q, "work_task", n.id, r);
       ids[i] = { id: n.id, created: true };
     } else ids[i] = { id: await insertRow(q, "work_task", r), created: true };
+    await setAssignees(q, ids[i].id, assigneeIds);
   }
   const by = new Map((await read(q, "id = ANY($1::uuid[])", [ids.map((x) => x.id)])).map((t) => [t.id, t]));
   const out = ids.map((x) => ({ created: x.created, task: by.get(x.id)! }));
   const fresh = out.filter((x) => x.created).map((x) => x.task);
-  for (const t of fresh) await audit(q, c, t.id, "create", { title: t.title, team: t.team, assigneeId: t.assigneeId ?? null });
-  await notify(q, c.user, fresh.filter((t) => t.status !== "DONE"));
+  for (const t of fresh) await audit(q, c, t.id, "create", { title: t.title, team: t.team, assigneeIds: t.assigneeIds });
+  await notify(q, c.user, fresh.filter((t) => t.status !== "DONE").map((t) => ({ ...t, added: t.assigneeIds })));
   return out;
 }
 
@@ -204,11 +209,13 @@ export async function updateWorkTask(q: Query, c: TaskCtx, id: string, v: TaskPa
   const moved = team !== t.team;
   const next: Record<string, unknown> = {};
   const set = (k: keyof WorkTask, val: unknown) => { if ((val ?? null) !== (t[k] ?? null)) next[k] = val ?? null; };
-  // Chuyển team: người cũ không còn đúng team nên bỏ, trừ khi giao luôn cho người bên kia
-  const assignee = v.assigneeId !== undefined ? v.assigneeId ?? undefined : moved ? undefined : t.assigneeId;
-  checkAssignee(c, team, assignee, moved ? undefined : t.assigneeId);
+  // Chuyển team: chỉ giữ người thuộc team mới, trừ khi gửi kèm danh sách mới
+  const kept = moved ? t.assigneeIds.filter((id) => { const u = c.d.users.find((x) => x.id === id); return !!u && canTakeTask(u, team); }) : t.assigneeIds;
+  const people = v.assigneeIds ? [...new Set(v.assigneeIds)] : kept;
+  checkAssignees(c, team, people, kept);
+  const added = people.filter((x) => !t.assigneeIds.includes(x));
+  const newPeople = added.length > 0 || people.length !== t.assigneeIds.length;
   set("team", team);
-  set("assigneeId", assignee);
   if (v.title !== undefined) set("title", v.title);
   if (v.detail !== undefined) set("detail", v.detail || null);
   if (v.link !== undefined) set("link", v.link);
@@ -227,12 +234,16 @@ export async function updateWorkTask(q: Query, c: TaskCtx, id: string, v: TaskPa
     }
   }
   const keys = Object.keys(next);
-  if (!keys.length) return t;
+  if (!keys.length && !newPeople) return t;
+  if (newPeople) await setAssignees(q, t.id, people);
   await updateRow(q, "work_task", t.id, { ...next, updatedAt: new Date().toISOString() });
   const [now] = await read(q, "id = $1", [t.id]);
   const old = t as unknown as Record<string, unknown>;
-  await audit(q, c, t.id, "update", { from: Object.fromEntries(keys.map((k) => [k, old[k] ?? null])), to: next });
-  if (now.status !== "DONE" && (moved || (next.assigneeId && next.assigneeId !== t.assigneeId))) await notify(q, c.user, [now]);
+  await audit(q, c, t.id, "update", {
+    from: { ...Object.fromEntries(keys.map((k) => [k, old[k] ?? null])), ...(newPeople ? { assigneeIds: t.assigneeIds } : {}) },
+    to: { ...next, ...(newPeople ? { assigneeIds: people } : {}) },
+  });
+  if (now.status !== "DONE" && (moved || added.length)) await notify(q, c.user, [{ ...now, added }]);
   return now;
 }
 

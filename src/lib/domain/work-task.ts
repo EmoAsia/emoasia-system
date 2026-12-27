@@ -20,7 +20,8 @@ export interface WorkTask {
   title: string;
   detail?: string;
   status: WorkStatus;
-  assigneeId?: string;
+  /** Người phụ trách (nhiều người, cả hai team); rỗng = việc chung của team. Một người tick xong là xong cho mọi người */
+  assigneeIds: string[];
   dueDate?: ISODate;
   /** HH:MM giờ Việt Nam */
   dueTime?: string;
@@ -43,6 +44,8 @@ const TITLE = z.string().trim().min(1, "Thiếu tiêu đề").max(200);
 const DETAIL = z.string().trim().max(2000);
 /** Chỉ http(s): link hiện thành thẻ <a>, không nhận javascript: */
 const LINK = z.string().trim().max(2000).regex(/^https?:\/\/\S+$/i, "Link phải bắt đầu bằng http:// hoặc https://");
+/** Trùng id thì tính một lần */
+const PEOPLE = z.array(z.string().min(1).max(100)).max(20);
 const REF = z.string().trim().min(1).max(100);
 
 /** Tham số dùng chung cho REST và MCP — tên, giới hạn chỉ viết ở đây */
@@ -51,7 +54,7 @@ export const TASK_CREATE = {
   title: TITLE,
   detail: DETAIL.optional(),
   status: z.enum(WORK_STATUSES).optional().describe("TODO cần làm (mặc định) · DOING đang làm · DONE xong"),
-  assigneeId: z.string().max(100).optional().describe("id người phụ trách; bỏ trống = việc chung của team (Sales tự thêm thì là của mình)"),
+  assigneeIds: PEOPLE.optional().describe("id những người phụ trách, trộn được sales và điều hành; bỏ trống = việc chung của team (Sales tự thêm thì là của mình)"),
   dueDate: DATE.optional().describe("Hạn phải xong (không phải ngày khách đến)"),
   dueTime: TIME.optional().describe("Giờ hạn HH:MM giờ Việt Nam, cần có dueDate"),
   booking: REF.optional().describe("id, số booking (EA26-0142) hoặc code tour"),
@@ -65,7 +68,7 @@ export const TASK_PATCH = {
   title: TITLE.optional(),
   detail: DETAIL.nullable().optional(),
   status: z.enum(WORK_STATUSES).optional(),
-  assigneeId: z.string().max(100).nullable().optional().describe("null = trả về việc chung của team"),
+  assigneeIds: PEOPLE.optional().describe("Thay cả danh sách người phụ trách: gửi đủ người, [] = việc chung của team"),
   dueDate: DATE.nullable().optional(),
   dueTime: TIME.nullable().optional(),
   booking: REF.nullable().optional(),

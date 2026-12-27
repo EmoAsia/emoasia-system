@@ -78,7 +78,7 @@ export function TaskDue({ t, today }: { t: TaskItem; today: string }) {
   return <span className={cn("tabular-nums", g === "LATE" ? "text-rose-700" : g === "TODAY" ? "text-amber-700" : "text-muted-foreground")}>{dueText(t, today)}</span>;
 }
 
-export const TaskWho = ({ t }: { t: TaskItem }) => <span className={t.assignee ? "text-muted-foreground" : "text-amber-700"}>{t.assignee ?? "Chưa giao"}</span>;
+export const TaskWho = ({ t }: { t: TaskItem }) => <span className={t.assignees.length ? "text-muted-foreground" : "text-amber-700"}>{t.assignees.map((u) => u.name).join(", ") || "Chưa giao"}</span>;
 
 /** Việc còn mở của booking ở panel phải */
 export function PanelTasks({ tasks, today }: { tasks: TaskItem[]; today: string }) {

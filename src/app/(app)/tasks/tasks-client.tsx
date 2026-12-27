@@ -23,7 +23,7 @@ type TabId = "ops" | "sales" | "open" | "done";
 type GroupBy = "due" | "trip" | "none";
 const GROUPS: GroupBy[] = ["due", "trip", "none"];
 const inTab = (t: TaskItem, tab: TabId) => (tab === "done" ? t.status === "DONE" : t.status !== "DONE" && (tab === "open" || t.team === (tab === "ops" ? "OPS" : "SALES")));
-const searchText = (t: TaskItem) => [t.title, t.detail, t.trip?.name, t.trip?.ref, t.assignee].filter(Boolean).join(" ");
+const searchText = (t: TaskItem) => [t.title, t.detail, t.trip?.name, t.trip?.ref, ...t.assignees.map((u) => u.name)].filter(Boolean).join(" ");
 
 /** Công việc: bảng dùng chung như Requests / Bookings. Người thấy cả hai team có tab theo team, người khác một tab Còn lại */
 export function TasksScreen({ rows, p, today }: { rows: TaskItem[]; p: TaskPeople; today: string }) {
@@ -66,18 +66,20 @@ export function TasksScreen({ rows, p, today }: { rows: TaskItem[]; p: TaskPeopl
       cell: ({ row }) => <TaskDue t={row.original} today={today} />,
     },
     {
-      id: "who", accessorFn: (t) => t.assigneeId ?? "none", header: "Người phụ trách", meta: { label: "Người phụ trách", className: "align-top whitespace-nowrap" },
-      sortingFn: (a, b) => (a.original.assignee ?? "").localeCompare(b.original.assignee ?? "", "vi"),
-      cell: ({ row }) => <><TaskWho t={row.original} />{done && row.original.doneBy && row.original.doneBy !== row.original.assignee && <div className="text-xs text-muted-foreground">xong: {row.original.doneBy}</div>}</>,
+      id: "who", accessorFn: (t) => t.assignees.map((u) => u.name).join(", "), header: "Người phụ trách", meta: { label: "Người phụ trách", className: "align-top" },
+      // Lọc một người ra mọi việc có người đó, kể cả việc làm chung
+      filterFn: (row, _id, v) => !v || v === "__all" || (v === "none" ? !row.original.assignees.length : row.original.assignees.some((u) => u.id === v)),
+      sortingFn: (a, b) => String(a.getValue("who")).localeCompare(String(b.getValue("who")), "vi"),
+      cell: ({ row }) => <div className="w-40 whitespace-normal"><TaskWho t={row.original} />{done && row.original.doneBy && <div className="text-xs text-muted-foreground">xong: {row.original.doneBy}</div>}</div>,
     },
     { accessorKey: "status", header: "Trạng thái", meta: { label: "Trạng thái", className: "align-top" }, cell: ({ row }) => WORK_STATUS_LABEL[row.original.status] },
     { id: "menu", header: () => <span className="sr-only">Thao tác</span>, meta: { label: "Thao tác", className: "align-top" }, enableSorting: false, enableHiding: false, cell: ({ row }) => menu(row.original) },
   ];
 
   /** Lựa chọn lọc lấy từ chính các dòng: chọn cái nào cũng có kết quả */
-  const uniq = (of: (t: TaskItem) => [string, string] | undefined) => [...new Map(data.flatMap((t) => { const x = of(t); return x ? [x] : []; }))].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, "vi"));
-  const people = uniq((t) => (t.assigneeId ? [t.assigneeId, t.assigneeId === p.me ? `${t.assignee} (tôi)` : t.assignee ?? "?"] : undefined)).sort((a, b) => Number(b.value === p.me) - Number(a.value === p.me));
-  const trips = uniq((t) => (t.trip ? [t.trip.id, `${t.trip.name} · ${t.trip.ref}`] : undefined));
+  const uniq = (of: (t: TaskItem) => [string, string][]) => [...new Map(data.flatMap(of))].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, "vi"));
+  const people = uniq((t) => t.assignees.map((u) => [u.id, u.id === p.me ? `${u.name} (tôi)` : u.name])).sort((a, b) => Number(b.value === p.me) - Number(a.value === p.me));
+  const trips = uniq((t) => (t.trip ? [[t.trip.id, `${t.trip.name} · ${t.trip.ref}`]] : []));
   return (
     <>
       <PageHeader title="Công việc" info="Việc giao tay hoặc ghi qua API / kết nối AI. Khác Việc cần làm ở Dashboard: danh sách đó app tự tính từ booking."
@@ -132,17 +134,19 @@ function RowMenu({ t, p, onEdit }: { t: TaskItem; p: TaskPeople; onEdit: () => v
   const [pending, run] = useRun();
   const act = (fn: () => Promise<{ error?: string }>, ok: string) => run(async () => { const r = await fn(); if (r.error) toast.error(r.error); else toast.success(ok); });
   const other: WorkTeam = t.team === "OPS" ? "SALES" : "OPS";
+  const mine = t.assignees.some((u) => u.id === p.me);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" disabled={pending} aria-label={`Thao tác: ${t.title}`} className="size-11 shrink-0 md:size-9"><MoreHorizontal /></Button></DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={onEdit}>Sửa</DropdownMenuItem>
-        {t.status !== "DONE" && !t.assigneeId && p.see.includes(t.team) && <DropdownMenuItem onSelect={() => act(() => patchTask(t.id, { take: true }), "Đã nhận việc")}>Nhận việc</DropdownMenuItem>}
+        {t.status !== "DONE" && !mine && p.see.includes(t.team) && <DropdownMenuItem onSelect={() => act(() => patchTask(t.id, { join: true }), "Đã nhận việc")}>Nhận việc</DropdownMenuItem>}
+        {t.status !== "DONE" && mine && t.assignees.length > 1 && <DropdownMenuItem onSelect={() => act(() => patchTask(t.id, { join: false }), "Đã rời việc")}>Rời việc</DropdownMenuItem>}
         {t.status === "TODO" && <DropdownMenuItem onSelect={() => act(() => patchTask(t.id, { status: "DOING" }), "Đang làm")}>Đang làm</DropdownMenuItem>}
         {t.status === "DOING" && <DropdownMenuItem onSelect={() => act(() => patchTask(t.id, { status: "TODO" }), "Cần làm")}>Cần làm</DropdownMenuItem>}
         {t.status !== "DONE" && (
           <DropdownMenuItem onSelect={async () => {
-            if (await confirmDialog(`Chuyển sang ${WORK_TEAM_LABEL[other]}? ${t.title}${t.assignee ? `\n${t.assignee} không còn phụ trách việc này.` : ""}`, "Chuyển")) act(() => patchTask(t.id, { team: other }), `Đã chuyển sang ${WORK_TEAM_LABEL[other]}`);
+            if (await confirmDialog(`Chuyển sang ${WORK_TEAM_LABEL[other]}? ${t.title}${t.assignees.length ? `\nNgười không thuộc team ${WORK_TEAM_LABEL[other]} sẽ rời việc này.` : ""}`, "Chuyển")) act(() => patchTask(t.id, { team: other }), `Đã chuyển sang ${WORK_TEAM_LABEL[other]}`);
           }}>Chuyển sang {WORK_TEAM_LABEL[other]}</DropdownMenuItem>
         )}
         {t.canDelete && <><DropdownMenuSeparator /><DropdownMenuItem variant="destructive" onSelect={async () => { if (await confirmDialog(`Xoá việc này? ${t.title}`, "Xoá")) act(() => removeTask(t.id), "Đã xoá"); }}>Xoá</DropdownMenuItem></>}

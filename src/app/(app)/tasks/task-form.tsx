@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { findTaskBookings, saveTask, type TaskBooking } from "@/app/actions/work-tasks";
 import { ActionDialog } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
+import { MultiPick } from "@/components/multi-pick";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -34,27 +35,31 @@ export function TaskDialog({ p, t, team, trigger, open, onOpenChange }: { p: Tas
 
 function Fields({ p, t, team: first, e }: { p: TaskPeople; t?: TaskItem; team: WorkTeam; e: Record<string, string> }) {
   const [team, setTeam] = useState<WorkTeam>(t?.team ?? first);
-  const [who, setWho] = useState(t?.assigneeId ?? "");
-  const manage = p.manage.includes(team);
-  const list = manage ? p.people[team] : p.see.includes(team) ? p.people[team].filter((u) => u.id === p.me) : [];
-  // Người đang phụ trách đã rời team vẫn hiện tên
-  const people = t?.assigneeId && t.team === team && !list.some((u) => u.id === t.assigneeId) ? [...list, { id: t.assigneeId, name: t.assignee ?? "?" }] : list;
+  const [who, setWho] = useState<string[]>(t?.assignees.map((u) => u.id) ?? []);
+  // Quản lý chọn được mọi người cả hai team (team của việc lên trước); người khác chỉ tự nhận lúc tạo, sau đó dùng Nhận việc / Rời việc
+  const other: WorkTeam = team === "OPS" ? "SALES" : "OPS";
+  const people = new Map<string, string>();
+  if (p.manage.includes(team)) {
+    for (const u of p.people[team]) people.set(u.id, u.name);
+    for (const u of p.people[other]) if (!people.has(u.id)) people.set(u.id, `${u.name} · ${WORK_TEAM_LABEL[other]}`);
+    // Người đang phụ trách đã khoá / rời team vẫn hiện tên
+    for (const u of t?.assignees ?? []) if (!people.has(u.id)) people.set(u.id, u.name);
+  } else if (!t && p.see.includes(team)) for (const u of p.people[team]) if (u.id === p.me) people.set(u.id, u.name);
+  const names = who.map((id) => people.get(id)).filter(Boolean);
   return (
     <>
       <Field label="Tiêu đề" htmlFor="title" error={e.title} className="col-span-full"><Input id="title" name="title" required maxLength={200} defaultValue={t?.title} autoFocus={!t} /></Field>
       <Field label="Hạn" htmlFor="dueDate" error={e.dueDate} info="Ngày phải xong việc, không phải ngày khách đến."><Input id="dueDate" name="dueDate" type="date" defaultValue={t?.dueDate} /></Field>
       <Field label="Giờ" htmlFor="dueTime" error={e.dueTime}><Input id="dueTime" name="dueTime" type="time" defaultValue={t?.dueTime} /></Field>
       <Field label="Team" htmlFor="team" error={e.team}>
-        <NativeSelect id="team" name="team" value={team} onChange={(x) => { setTeam(x.target.value as WorkTeam); setWho(""); }}>
+        <NativeSelect id="team" name="team" value={team} onChange={(x) => setTeam(x.target.value as WorkTeam)}>
           {WORK_TEAMS.map((x) => <option key={x} value={x}>{WORK_TEAM_LABEL[x]}</option>)}
         </NativeSelect>
       </Field>
-      {people.length > 0 && (
-        <Field label="Người phụ trách" htmlFor="assigneeId" error={e.assigneeId}>
-          <NativeSelect id="assigneeId" name="assigneeId" value={who} onChange={(x) => setWho(x.target.value)}>
-            <option value="">Chưa giao</option>
-            {people.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-          </NativeSelect>
+      {people.size > 0 && (
+        <Field label="Người phụ trách" error={e.assigneeIds} info="Chọn được nhiều người, cả Sales và Điều hành. Một người đánh dấu xong là xong cho mọi người.">
+          <input type="hidden" name="assigneeIds" value={[...who].sort().join(",")} />
+          <MultiPick label="Người phụ trách" className="h-9 text-foreground" options={[...people].map(([value, label]) => ({ value, label }))} value={who} text={names.join(", ") || "Chưa giao"} onChange={setWho} />
         </Field>
       )}
       <Field label="Booking" htmlFor="bookingFind" error={e.booking} className="col-span-full"><BookingField value={t?.trip?.kind === "booking" ? { id: t.trip.id, name: t.trip.name, ref: t.trip.ref } : undefined} /></Field>
