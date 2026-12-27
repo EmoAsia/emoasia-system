@@ -1,3 +1,4 @@
+import type { AiModels } from "./ai-models";
 /**
  * Kiểu dữ liệu nghiệp vụ. Mọi entity có `id` riêng; quan hệ luôn trỏ tới `id`,
  * không bao giờ dùng `code` (code có thể đổi) — xem docs/DESIGN.md D8.
@@ -487,4 +488,6 @@ export interface Settings {
   features?: { quotes?: boolean; chatReply?: boolean; mcp?: boolean; finance?: boolean; releaseMenu?: boolean; emailSend?: boolean; passportScan?: boolean; tasks?: boolean; aiAssist?: boolean };
   /** AI (MCP) theo vai trò: Đọc / Ghi — src/lib/mcp/access.ts */
   mcpAccess?: Partial<Record<Role, { read?: boolean; write?: boolean }>>;
+  /** Model Claude cho từng tác vụ AI (Quản trị › Tích hợp); trống = Haiku — `aiModelFor` */
+  aiModels?: AiModels;
 }

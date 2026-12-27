@@ -3,8 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod/v4";
 
-/** Đọc giấy tờ bằng Claude (hộ chiếu, vé máy bay — docs/PASSPORT.md). Đổi model bằng biến môi trường PASSPORT_MODEL, không cần sửa code */
-export const scanModel = () => process.env.PASSPORT_MODEL?.trim() || "claude-sonnet-5-6";
+/** Gọi Claude API cho các nút AI (đọc giấy tờ — docs/PASSPORT.md, Dùng AI). Model theo tác vụ: `aiModelFor` (Quản trị › Tích hợp) */
 export const hasClaudeKey = () => !!process.env.ANTHROPIC_API_KEY?.trim();
 
 /** Lỗi nói thẳng cho người dùng */
@@ -14,12 +13,12 @@ export type ScanFile = { kind: "image"; jpeg: Buffer } | { kind: "pdf"; data: Bu
 export interface ScanUsage { input: number; output: number }
 
 /** Gửi 1 ảnh / PDF cho Claude, nhận dữ liệu đúng khuôn `schema` */
-export async function extract<S extends z.ZodType>(file: ScanFile, prompt: string, schema: S): Promise<{ out: z.infer<S>; usage: ScanUsage }> {
+export async function extract<S extends z.ZodType>(file: ScanFile, prompt: string, schema: S, model: string): Promise<{ out: z.infer<S>; usage: ScanUsage }> {
   if (!hasClaudeKey()) throw new ScanError("Chưa có khoá Claude API (Quản trị › Tích hợp)");
   const client = new Anthropic({ timeout: 50_000, maxRetries: 1 });
   try {
     const r = await client.messages.parse({
-      model: scanModel(),
+      model,
       max_tokens: 16_000,
       output_config: { effort: "medium", format: zodOutputFormat(schema) },
       messages: [{

@@ -6,7 +6,8 @@ import { sql } from "@/lib/data/sql";
 import { citiesData } from "@/lib/data/cities";
 import { quotesOn } from "@/lib/data/features";
 import { toursData } from "@/lib/data/tours";
-import { planQuote, quoteAiModel, suggestServices } from "@/lib/ai/quote-plan";
+import { planQuote, suggestServices } from "@/lib/ai/quote-plan";
+import { aiModelFor } from "@/lib/domain/ai-models";
 import { ScanError, hasClaudeKey } from "@/lib/ai/scan";
 import { todayISO } from "@/lib/domain/dates";
 import { quoteAiInput, readQuotePlan } from "@/lib/domain/quote-ai";
@@ -35,7 +36,7 @@ export async function aiPlanQuote(
 ): Promise<QuoteAiResult> {
   const e = await editableQuote(quoteId);
   if ("error" in e) return { error: e.error };
-  const { user, r, b } = e;
+  const { user, r, b, settings } = e;
   const [cities, t] = await Promise.all([citiesData(), toursData()]);
   const cityName = new Map(cities.map((c) => [c.id, c.nameVi || c.nameEn]));
   const tours = t.tours
@@ -73,10 +74,11 @@ export async function aiPlanQuote(
   if (n >= DAILY_LIMIT) return { error: `Đã dùng hết ${DAILY_LIMIT} lượt Dùng AI ở báo giá trong 24 giờ, thử lại sau` };
 
   try {
-    const { raw, usage } = await planQuote(text);
+    const model = aiModelFor(settings, "quotePlan");
+    const { raw, usage } = await planQuote(text, model);
     const { plan, baseTourId, note } = readQuotePlan(raw, refs);
     if (!plan.length) return { error: "AI chưa ghép được chương trình từ tour mẫu, thử lại hoặc làm tay" };
-    await audit(user.id, "quote", quoteId, "quote_ai_plan", { model: quoteAiModel(), ...usage, hash, plan, baseTourId, note });
+    await audit(user.id, "quote", quoteId, "quote_ai_plan", { model, ...usage, hash, plan, baseTourId, note });
     return { plan, baseTourId, note };
   } catch (e) {
     if (e instanceof ScanError) return { error: e.message };
@@ -99,7 +101,7 @@ async function editableQuote(quoteId: string) {
   const { r, b } = quoteTrip(d, q);
   if (q.bookingId ? !b || !canEditBookingQuotes(user, b) : !r || !canEditQuotes(user, r) || !!r.bookingId) return { error: "Bạn không có quyền sửa báo giá này" } as const;
   if (q.status !== "DRAFT") return { error: "Bản này đã gửi khách / đã chốt nên đã khoá" } as const;
-  return { user, q, r, b } as const;
+  return { user, q, r, b, settings: core.settings } as const;
 }
 
 export type ServiceAiResult = { error?: string; picks?: ServicePick[]; missing?: MissingItem[]; cached?: boolean };
@@ -120,7 +122,7 @@ export async function aiSuggestServices(
 ): Promise<ServiceAiResult> {
   const e = await editableQuote(quoteId);
   if ("error" in e) return { error: e.error };
-  const { user } = e;
+  const { user, settings } = e;
   const days = input.days.slice(0, 60);
   const [cities, cat] = await Promise.all([citiesData(), catalogData()]);
   const cityById = new Map(cities.map((c) => [c.id, c]));
@@ -158,9 +160,10 @@ export async function aiSuggestServices(
   if (n >= DAILY_LIMIT) return { error: `Đã dùng hết ${DAILY_LIMIT} lượt Dùng AI ở tab Tính giá trong 24 giờ, thử lại sau` };
 
   try {
-    const { raw, usage } = await suggestServices(text);
+    const model = aiModelFor(settings, "quoteServices");
+    const { raw, usage } = await suggestServices(text, model);
     const { picks, missing } = readServicePlan(raw, refs, days.length);
-    await audit(user.id, "quote", quoteId, "quote_ai_services", { model: quoteAiModel(), ...usage, hash, picks, missing, catalog: catalog.length });
+    await audit(user.id, "quote", quoteId, "quote_ai_services", { model, ...usage, hash, picks, missing, catalog: catalog.length });
     return { picks, missing };
   } catch (err) {
     if (err instanceof ScanError) return { error: err.message };

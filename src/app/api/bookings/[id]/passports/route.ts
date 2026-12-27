@@ -9,8 +9,8 @@ export const maxDuration = 120;
 
 /** Đọc 1 file hộ chiếu cho danh sách đoàn (docs/PASSPORT.md) */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  return scanRoute(req, (await params).id, { entity: "traveller", action: "passport_scan" }, async (file) => {
-    const { passports, usage } = await readPassports(file);
+  return scanRoute(req, (await params).id, { entity: "traveller", action: "passport_scan", task: "passport" }, async (file, _b, model) => {
+    const { passports, usage } = await readPassports(file, model);
     return { rows: passports.flatMap((p) => reviewPassport(p, todayISO()) ?? []), usage };
   });
 }

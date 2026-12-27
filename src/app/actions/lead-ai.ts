@@ -2,7 +2,8 @@
 
 import { audit, db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
-import { leadAiModel, readLead } from "@/lib/ai/lead-fill";
+import { readLead } from "@/lib/ai/lead-fill";
+import { aiModelFor } from "@/lib/domain/ai-models";
 import { ScanError, hasClaudeKey } from "@/lib/ai/scan";
 import { tourOptions } from "@/lib/data/tours";
 import { todayISO } from "@/lib/domain/dates";
@@ -54,9 +55,10 @@ export async function aiFillLead(conversationId: string): Promise<LeadAiResult> 
     const { text, refs } = leadAiInput({
       today, transcript: leadTranscript(thread), postText: conv.postText, adName: lead.adName, tags: lead.tags.map((t) => t.text), tours: await tourOptions(),
     });
-    const { raw, usage } = await readLead(text);
+    const model = aiModelFor(d.settings, "lead");
+    const { raw, usage } = await readLead(text, model);
     const fill = normalizeLeadFill(raw, today, refs);
-    await audit(user.id, "chat", conversationId, "lead_ai_fill", { model: leadAiModel(), ...usage, lastMessageId, fill });
+    await audit(user.id, "chat", conversationId, "lead_ai_fill", { model, ...usage, lastMessageId, fill });
     return { fill };
   } catch (e) {
     if (e instanceof ScanError) return { error: e.message };

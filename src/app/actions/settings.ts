@@ -12,6 +12,7 @@ import { addDays, todayISO } from "@/lib/domain/dates";
 import { stripThousands } from "@/lib/domain/money-text";
 import { PROFIT_RATES, ROLES, TEAMS } from "@/lib/domain/types";
 import { normVehicleRules, vehicleRulesError, type VehicleRule } from "@/lib/domain/quote-auto";
+import { cleanAiModels } from "@/lib/domain/ai-models";
 import { canEditOps, canManageBusinessSettings, canWorkAsSales, isAdmin } from "@/lib/rbac";
 import { revokeUserApiTokens } from "@/lib/auth/api-token";
 import { generateTempPassword, hashPassword } from "@/lib/auth/password";
@@ -243,6 +244,19 @@ export async function saveFeatures(_: FormState, form: FormData): Promise<FormSt
   const oldFeatures = (old.features ?? {}) as Record<string, unknown>;
   const features = merge(old);
   await audit(me.id, "setting", undefined, "features", { from: oldFeatures, to: features });
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Model Claude cho từng tác vụ AI (Quản trị › Tích hợp) — chỉ lưu tác vụ khác mặc định (Haiku) */
+export async function saveAiModels(_: FormState, form: FormData): Promise<FormState> {
+  const me = await requireUser();
+  if (!isAdmin(me)) return { error: "Chỉ Quản trị được chọn model AI" };
+  const blocked = await forbidWhileImpersonating();
+  if (blocked) return { error: blocked };
+  const aiModels = cleanAiModels(Object.fromEntries(form));
+  const old = await patchSettings(() => ({ aiModels }));
+  await audit(me.id, "setting", undefined, "ai_models", { from: old.aiModels ?? null, to: aiModels });
   revalidatePath("/", "layout");
   return { ok: true };
 }
