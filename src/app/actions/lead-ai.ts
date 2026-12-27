@@ -53,11 +53,11 @@ export async function aiFillLead(conversationId: string): Promise<LeadAiResult> 
   const today = todayISO();
   try {
     const { text, refs } = leadAiInput({
-      today, transcript: leadTranscript(thread), postText: conv.postText, adName: lead.adName, tags: lead.tags.map((t) => t.text), tours: await tourOptions(),
+      today, transcript: leadTranscript(thread), postText: conv.postText, adName: lead.adName, tags: lead.tags.map((t) => t.text), tours: await tourOptions(), sources: d.settings.requestSources,
     });
     const model = aiModelFor(d.settings, "lead");
     const { raw, usage } = await readLead(text, model);
-    const fill = normalizeLeadFill(raw, today, refs);
+    const fill = normalizeLeadFill(raw, today, refs, d.settings.requestSources);
     await audit(user.id, "chat", conversationId, "lead_ai_fill", { model, ...usage, lastMessageId, fill });
     return { fill };
   } catch (e) {
