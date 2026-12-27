@@ -1,5 +1,5 @@
 import { diffDays } from "./dates";
-import type { Booking, OpsService, Traveller } from "./types";
+import { VISA_STATUS_LABEL, type Booking, type OpsService, type Traveller } from "./types";
 
 /** Rooming list: gom khách theo phòng; khách chưa xếp phòng để riêng */
 export function roomingList(travellers: Pick<Traveller, "id" | "name" | "sex" | "nationality" | "passportNo" | "room" | "note">[]) {
@@ -42,8 +42,31 @@ export function roomingCsv(b: Pick<Booking, "code" | "customerName">, hotel: Pic
 }
 
 
-/** Danh sách đoàn (Excel + bản in): cột theo file "DANH SÁCH ĐOÀN" sales đang làm tay trên Drive, thêm Phòng · Ghi chú */
-export const GROUP_LIST_COLS = ["STT", "Họ và tên", "Giới tính", "Ngày sinh", "Quốc tịch", "Hộ chiếu", "Ngày hết hạn", "Phòng", "Ghi chú"] as const;
 export const sexText = (sex?: string) => (sex === "F" ? "Nữ" : sex === "M" ? "Nam" : sex ?? "");
+
+type GroupListGuest = Pick<Traveller, "name" | "sex" | "dob" | "nationality" | "passportNo" | "passportExpiry" | "visaStatus" | "room" | "note">;
+/**
+ * Cột chọn được của danh sách đoàn (Excel + bản in), theo thứ tự này. Mặc định = các cột trong file "DANH SÁCH ĐOÀN" sales làm tay
+ * trên Drive + Ghi chú; `off` = không chọn sẵn. Họ và tên luôn có.
+ */
+export const GROUP_LIST_COLS: { id: string; label: string; width: number; date?: boolean; off?: boolean; value: (t: GroupListGuest, i: number) => string | number | undefined }[] = [
+  { id: "no", label: "STT", width: 6, value: (_, i) => i + 1 },
+  { id: "name", label: "Họ và tên", width: 36, value: (t) => t.name },
+  { id: "sex", label: "Giới tính", width: 10, value: (t) => sexText(t.sex) },
+  { id: "dob", label: "Ngày sinh", width: 13, date: true, value: (t) => t.dob },
+  { id: "nationality", label: "Quốc tịch", width: 18, value: (t) => t.nationality },
+  { id: "passport", label: "Hộ chiếu", width: 15, value: (t) => t.passportNo },
+  { id: "expiry", label: "Ngày hết hạn", width: 14, date: true, value: (t) => t.passportExpiry },
+  { id: "visa", label: "Visa", width: 20, off: true, value: (t) => (t.visaStatus ? VISA_STATUS_LABEL[t.visaStatus] : undefined) },
+  { id: "room", label: "Phòng", width: 12, off: true, value: (t) => t.room },
+  { id: "note", label: "Ghi chú", width: 30, value: (t) => t.note },
+];
+export const GROUP_LIST_DEFAULT = GROUP_LIST_COLS.filter((c) => !c.off).map((c) => c.id);
+/** Cột theo danh sách id; không gửi / không có id nào đúng → mặc định */
+export function groupListCols(ids?: string[]) {
+  const pick = ids?.filter((x) => GROUP_LIST_COLS.some((c) => c.id === x)) ?? [];
+  const on = pick.length ? pick : GROUP_LIST_DEFAULT;
+  return GROUP_LIST_COLS.filter((c) => c.id === "name" || on.includes(c.id));
+}
 /** Tên file không dấu, chỉ chữ số và gạch: "danh-sach-doan-081226-S5-ALICE-6D-7P" */
 export const groupListFile = (code: string) => `danh-sach-doan-${code.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").replace(/[^A-Za-z0-9.-]+/g, "-").replace(/^-+|-+$/g, "")}`;

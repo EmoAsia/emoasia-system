@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { NextRequest } from "next/server";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 /** Xuất danh sách đoàn ra Excel: đúng cột, ngày thật, số hộ chiếu giữ số 0 đầu, đúng quyền, có nhật ký */
@@ -9,14 +10,14 @@ vi.mock("next/navigation", () => ({ redirect: (u: string) => { throw new Error(`
 import { GET } from "@/app/api/bookings/[id]/travellers/route";
 import { db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
-import { groupListFile } from "@/lib/domain/ops-docs";
+import { GROUP_LIST_DEFAULT, groupListCols, groupListFile } from "@/lib/domain/ops-docs";
 import type { User } from "@/lib/domain/types";
 import { actAs } from "@/lib/session";
 
 vi.setConfig({ testTimeout: 30_000 });
 const q = async <S = Record<string, unknown>,>(t: string, p?: unknown[]) => (await sql()).query<S>(t, p);
 let sales: User, other: User, id = "";
-const get = (u: User) => actAs(u.id, () => GET(new Request("http://x"), { params: Promise.resolve({ id }) }));
+const get = (u: User, cols = "") => actAs(u.id, () => GET(new NextRequest(`http://x/${cols && `?cols=${cols}`}`), { params: Promise.resolve({ id }) }));
 
 beforeAll(async () => {
   [sales, other] = (await db()).users.filter((u) => u.active && u.role === "SALES");
@@ -32,10 +33,18 @@ describe("xuất danh sách đoàn", () => {
     await wb.xlsx.load(await res.arrayBuffer());
     const ws = wb.worksheets[0], row = (n: number) => (ws.getRow(n).values as unknown[]).slice(1);
     expect([row(1)[0], row(2)[0]]).toEqual(["DANH SÁCH ĐOÀN", "CODE: 010127-S5-ERIKA-5D-2P"]);
-    expect(row(4)).toEqual(["STT", "Họ và tên", "Giới tính", "Ngày sinh", "Quốc tịch", "Hộ chiếu", "Ngày hết hạn", "Phòng", "Ghi chú"]);
-    expect(row(5).slice(0, 8)).toEqual([1, "ERIKSSON ANNA", "Nữ", new Date("1974-08-12T00:00:00Z"), "Australia", "001234567", new Date("2030-04-15T00:00:00Z"), "R1 DBL"]);
+    expect(row(4)).toEqual(["STT", "Họ và tên", "Giới tính", "Ngày sinh", "Quốc tịch", "Hộ chiếu", "Ngày hết hạn", "Ghi chú"]);
+    expect(row(5).slice(0, 7)).toEqual([1, "ERIKSSON ANNA", "Nữ", new Date("1974-08-12T00:00:00Z"), "Australia", "001234567", new Date("2030-04-15T00:00:00Z")]);
     expect(ws.getCell("D5").numFmt).toBe("dd/mm/yyyy");
     expect(await q("SELECT 1 FROM app.audit_log WHERE entity = 'export' AND action = 'travellers' AND entity_id = $1", [id])).toHaveLength(1);
+  });
+  it("chọn cột: đúng cột đã chọn theo thứ tự chuẩn, họ tên luôn có, cột lạ bỏ qua", async () => {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await (await get(sales, "room,passport,khac")).arrayBuffer());
+    const ws = wb.worksheets[0];
+    expect([4, 5].map((n) => (ws.getRow(n).values as unknown[]).slice(1))).toEqual([["Họ và tên", "Hộ chiếu", "Phòng"], ["ERIKSSON ANNA", "001234567", "R1 DBL"]]);
+    expect(groupListCols(["khac"]).map((c) => c.id)).toEqual(GROUP_LIST_DEFAULT);
+    expect(GROUP_LIST_DEFAULT).not.toContain("room");
   });
   it("sales khác không tải được", async () => {
     expect((await get(other)).status).toBe(403);

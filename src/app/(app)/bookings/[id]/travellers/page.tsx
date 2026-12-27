@@ -13,12 +13,9 @@ import { bookingUrl } from "@/lib/trip-nav";
 import { requireUser } from "@/lib/session";
 import { VISA_STATUS_LABEL } from "@/lib/domain/types";
 import { passportScanEnabled } from "@/lib/features";
-import { GROUP_LIST_COLS, groupListFile, sexText } from "@/lib/domain/ops-docs";
+import { GroupListExport } from "./group-list-export";
+import { groupListFile, sexText } from "@/lib/domain/ops-docs";
 import { partyShort } from "@/lib/domain/guests";
-import { Button } from "@/components/ui/button";
-import { FileSpreadsheet } from "lucide-react";
-import { PageActions } from "../booking-shell";
-import { PrintButton } from "../ops/ops-actions";
 import { PassportScanDialog } from "./passport-scan";
 import { FlightsCard } from "./flights-card";
 import { DeleteTravellerButton, GuestInfoDialog, PasteTravellersDialog, TravellerDialog } from "./travellers-client";
@@ -52,28 +49,11 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
   return (
     <>
       {travellers.length > 0 && (
-        <PageActions>
-          <Button asChild variant="outline" size="sm"><a href={`/api/bookings/${b.id}/travellers`} download><FileSpreadsheet /> Xuất Excel</a></Button>
-          <PrintButton label="In / PDF" file={groupListFile(b.code)} />
-        </PageActions>
+        <GroupListExport
+          bookingId={b.id} file={groupListFile(b.code)} title={`CODE: ${b.code} · ${b.customerName} · ${fmtDate(b.startDate)} – ${fmtDate(b.endDate)} · ${partyShort(b)}`}
+          travellers={travellers.map(({ id, name, sex, dob, nationality, passportNo, passportExpiry, visaStatus, room, note }) => ({ id, name, sex, dob, nationality, passportNo, passportExpiry, visaStatus, room, note }))}
+        />
       )}
-      {/* Bản in riêng: chỉ danh sách đoàn, không có visa, chuyến bay, lưu ý nội bộ */}
-      <section className="hidden print:block">
-        <style>{"@page { size: A4 landscape; margin: 12mm; }"}</style>
-        <h1 className="text-lg font-semibold">DANH SÁCH ĐOÀN</h1>
-        <p className="mb-3 text-sm">CODE: {b.code} · {b.customerName} · {fmtDate(b.startDate)} – {fmtDate(b.endDate)} · {partyShort(b)}</p>
-        <table className="w-full border-collapse text-xs [&_td]:border [&_td]:px-1.5 [&_td]:py-1 [&_th]:border [&_th]:px-1.5 [&_th]:py-1 [&_th]:text-left [&_tr]:break-inside-avoid">
-          <thead><tr>{GROUP_LIST_COLS.map((h) => <th key={h}>{h}</th>)}</tr></thead>
-          <tbody>
-            {travellers.map((t, i) => (
-              <tr key={t.id}>
-                <td>{i + 1}</td><td className="font-medium">{t.name}</td><td>{sexText(t.sex)}</td><td className="whitespace-nowrap">{fmtDate(t.dob)}</td><td>{t.nationality}</td>
-                <td className="font-mono">{t.passportNo}</td><td className="whitespace-nowrap">{fmtDate(t.passportExpiry)}</td><td>{t.room}</td><td>{t.note}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
       <div className="contents print:hidden">
         {b.opsStatus !== "NOT_SENT" && (
           <p className="text-sm text-muted-foreground">Đã gửi điều hành — thay đổi ở đây được báo cho {owner ? `điều hành phụ trách (${owner})` : "team Ops"}.</p>
