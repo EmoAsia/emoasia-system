@@ -73,7 +73,8 @@ describe("Drive", () => {
       if (id) return url.searchParams.get("alt") === "media" ? new Response("jpg") : files[id] ? Response.json(files[id]) : new Response("{}", { status: 404 });
       const query = url.searchParams.get("q")!;
       const parent = query.match(/^'([^']+)' in parents/)?.[1];
-      return Response.json({ files: Object.values(files).filter((f) => (parent ? f.parents?.[0] === parent : f.mimeType === F)) });
+      const words = [...query.matchAll(/name contains '([^']+)'/g)].map((x) => x[1].toUpperCase());
+      return Response.json({ files: Object.values(files).filter((f) => (parent ? f.parents?.[0] === parent : f.mimeType === F && words.some((w) => f.name.toUpperCase().includes(w)))) });
     });
   };
   it("chưa có service account → báo chưa nối", async () => {
@@ -100,9 +101,28 @@ describe("Drive", () => {
     files.pp1.md5Checksum = "moi";
     expect(await pp1()).toMatchObject({ pick: true, saved: false });
   });
+  it("không có thư mục đúng code: gợi ý gần giống; tìm theo tên; bỏ thư mục của booking khác", async () => {
+    connect();
+    const was = files.tourfolder0001.name;
+    files.tourfolder0001.name = "050127-S5-ERIKA-5D-3P";
+    files.lead = { id: "leadfolder0001", name: "NA0227S5ERIKA", mimeType: F, parents: ["root"] };
+    files.taken = { id: "takenfolder001", name: "030127-S5-ERIKA-9D-9P", mimeType: F, parents: ["root"] };
+    await q("INSERT INTO app.booking (code, customer_name, sales_id, adults, closed_at, start_date, end_date, land_tour_vn) VALUES ('030127-S5-ERIKA-9D-9P','Erika khac',$1,9,$2,$3,$4,1000000)", [other.id, todayISO(), addDays(todayISO(), 60), addDays(todayISO(), 68)]);
+    try {
+      const near = await actAs(sales.id, () => loadPassportFolder(bk));
+      expect(near).toMatchObject({ folders: [], choice: { by: "near", others: 1 } });
+      expect(near.choice!.list.map((f) => f.name)).toEqual(expect.arrayContaining(["050127-S5-ERIKA-5D-3P", "NA0227S5ERIKA"]));
+      expect(near.choice!.list).not.toContainEqual(expect.objectContaining({ id: "takenfolder001" }));
+      const byName = await actAs(sales.id, () => loadPassportFolder(bk, { name: "Gia đình" }));
+      expect(byName.choice).toMatchObject({ by: "name", list: [{ id: "linkfolder0001" }] });
+      // Chọn trong danh sách = mở theo id
+      expect((await actAs(sales.id, () => loadPassportFolder(bk, { link: "tourfolder0001x" }))).error).toBeTruthy();
+      expect((await actAs(sales.id, () => loadPassportFolder(bk, { link: "https://drive.google.com/drive/folders/tourfolder0001" }))).folders).toMatchObject([{ id: "tourfolder0001", noCode: true }]);
+    } finally { files.tourfolder0001.name = was; delete files.lead; delete files.taken; }
+  });
   it("dán link thư mục không có code: mở được, có nhắc; file ngoài thư mục đó thì không", async () => {
     connect();
-    const r = await actAs(sales.id, () => loadPassportFolder(bk, "https://drive.google.com/drive/folders/linkfolder0001"));
+    const r = await actAs(sales.id, () => loadPassportFolder(bk, { link: "https://drive.google.com/drive/folders/linkfolder0001" }));
     expect(r.folders).toMatchObject([{ id: "linkfolder0001", noCode: true, files: [{ id: "pp3", pick: true }] }]);
     const tour = tourRefs({ id: bk, code: CODE }, []);
     expect((await downloadTourFile("pp3", tour, "linkfolder0001")).toString()).toBe("jpg");
@@ -113,7 +133,7 @@ describe("Drive", () => {
     const BOB = "020227-S2-BOB-5D-2P";
     await q("INSERT INTO app.booking (code, customer_name, sales_id, adults, closed_at, start_date, end_date, land_tour_vn) VALUES ($1,'Bob',$2,2,$3,$4,$5,1000000)", [BOB, other.id, todayISO(), addDays(todayISO(), 60), addDays(todayISO(), 64)]);
     const tour = tourRefs({ id: bk, code: CODE }, [{ id: "x", code: BOB }]);
-    expect((await actAs(sales.id, () => loadPassportFolder(bk, "https://drive.google.com/drive/folders/otherfolder001"))).error).toContain("của booking khác");
+    expect((await actAs(sales.id, () => loadPassportFolder(bk, { link: "https://drive.google.com/drive/folders/otherfolder001" }))).error).toContain("của booking khác");
     await expect(downloadTourFile("pp2", tour, "root")).rejects.toThrow("không nằm trong thư mục");
     expect((await downloadTourFile("pp1", tour)).toString()).toBe("jpg");
   });

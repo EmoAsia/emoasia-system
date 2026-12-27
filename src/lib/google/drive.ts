@@ -22,15 +22,15 @@ async function get(url: string): Promise<Response> {
   throw new Error(`Drive ${res.status}: ${j.error?.message ?? ""}`);
 }
 
-async function list(q: string, corpora?: string): Promise<DriveFile[]> {
+async function list(q: string, corpora?: string, orderBy = "name", max = 1000): Promise<DriveFile[]> {
   const out: DriveFile[] = [];
   let pageToken: string | undefined;
   do {
-    const p = new URLSearchParams({ ...ALL, q, pageSize: "200", orderBy: "name", fields: "nextPageToken,files(id,name,mimeType,size,parents,md5Checksum,modifiedTime)", ...(corpora ? { corpora } : {}), ...(pageToken ? { pageToken } : {}) });
+    const p = new URLSearchParams({ ...ALL, q, pageSize: String(Math.min(200, max)), orderBy, fields: "nextPageToken,files(id,name,mimeType,size,parents,md5Checksum,modifiedTime)", ...(corpora ? { corpora } : {}), ...(pageToken ? { pageToken } : {}) });
     const j = (await (await get(`${API}?${p}`)).json()) as { files?: DriveFile[]; nextPageToken?: string };
     out.push(...(j.files ?? []));
     pageToken = j.nextPageToken;
-  } while (pageToken && out.length < 1000);
+  } while (pageToken && out.length < max);
   return out;
 }
 
@@ -62,9 +62,17 @@ async function placeOf(f: DriveFile, tour: TourRef, linkId?: string): Promise<"t
   return linked ? "link" : undefined;
 }
 
+const nameHas = (s: string) => `name contains '${s.trim().replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
+
+/** Thư mục có tên chứa mọi chữ trong một cụm của `any` (vd. ["alice s5"]), mới sửa trước. Drive tìm theo cả chữ, không tìm giữa chữ */
+export async function searchFolders(any: string[]): Promise<DriveFile[]> {
+  const ors = any.map((s) => s.split(/\s+/).filter(Boolean).map(nameHas).join(" and ")).filter(Boolean).map((x) => `(${x})`);
+  return ors.length ? list(`mimeType = '${FOLDER}' and trashed = false and (${ors.join(" or ")})`, "allDrives", "modifiedTime desc", 100) : [];
+}
+
 /** Thư mục có tên chứa code tour */
 export async function findTourFolders(refs: string[]): Promise<DriveFile[]> {
-  const names = refs.map((r) => `name contains '${r.trim().replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`).join(" or ");
+  const names = refs.map(nameHas).join(" or ");
   return (await list(`mimeType = '${FOLDER}' and trashed = false and (${names})`, "allDrives")).filter((f) => folderHasRef(f.name, refs));
 }
 

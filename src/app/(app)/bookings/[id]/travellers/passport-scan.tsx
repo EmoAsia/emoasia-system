@@ -253,13 +253,16 @@ function PassportCard({ r, it, existing, startDate, edit, reread, clash }: { r: 
 /** Thư mục Drive của tour: app tìm theo code tour, không thấy thì dán link */
 function DriveBox({ bookingId, scan, onPick }: { bookingId: string; scan: ReturnType<typeof useScan>; onPick: (files: { id: string; name: string; key: string; folderId: string }[]) => void }) {
   const [pending, start] = useRun();
-  const [link, setLink] = useState("");
+  const [term, setTerm] = useState("");
+  const [find, setFind] = useState(false);
   const { drive: res, setDrive: setRes, picked: on, setPicked: setOn } = scan;
-  const load = (url?: string) => start(async () => {
-    const r = await loadPassportFolder(bookingId, url);
+  const load = (by?: { link?: string; name?: string }) => start(async () => {
+    const r = await loadPassportFolder(bookingId, by);
     setRes(r);
+    if (r.folders?.length) setFind(false);
     setOn(new Set(r.folders?.flatMap((f) => f.files.filter((x) => x.pick).map((x) => x.id))));
   });
+  const choice = res?.choice;
   const files = res?.folders?.flatMap((f) => f.files.map((x) => ({ ...x, folderId: f.id }))) ?? [];
   const picked = files.filter((f) => on.has(f.id));
   return (
@@ -269,11 +272,23 @@ function DriveBox({ bookingId, scan, onPick }: { bookingId: string; scan: Return
       )}
       {res?.off && <p className="text-amber-700 dark:text-amber-300">App chưa nối Google Drive (Quản trị › Tích hợp).</p>}
       {res?.error && <p className="text-destructive">{res.error}</p>}
-      {res?.folders?.length === 0 && <p className="text-amber-700 dark:text-amber-300">Không thấy thư mục mang code tour này. Dán link thư mục:</p>}
-      {res && !res.off && !files.length && (
-        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (link.trim()) load(link); }}>
-          <Input aria-label="Link thư mục Drive" placeholder="Link thư mục Drive" className="h-8" value={link} onChange={(e) => setLink(e.target.value)} />
-          <Button type="submit" size="sm" variant="outline" disabled={pending || !link.trim()}>Mở</Button>
+      {res?.folders?.length === 0 && <p className="text-amber-700 dark:text-amber-300">{choice?.by === "name" ? (choice.list.length ? `Thư mục có “${choice.name}”` : `Không thấy thư mục nào có “${choice.name}”.`) : `Không thấy thư mục mang code tour này${choice?.list.length ? ". Gần giống:" : "."}`}</p>}
+      {!!choice?.list.length && (
+        <ul className="max-h-48 divide-y overflow-y-auto rounded-md border">
+          {choice.list.map((f) => (
+            <li key={f.id} className="flex items-center gap-2 px-2 py-1">
+              <span className="min-w-0 flex-1 break-all">{f.name}</span>
+              <Button type="button" variant="ghost" size="sm" className="h-7 shrink-0" disabled={pending} aria-label={`Chọn ${f.name}`} onClick={() => load({ link: f.id })}>Chọn</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!!choice?.others && <p className="text-xs text-muted-foreground">Không hiện {choice.others} thư mục của booking khác.</p>}
+      {res && !res.off && (!files.length || find) && (
+        <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); const s = term.trim(); if (s) load(/[/=]/.test(s) ? { link: s } : { name: s }); }}>
+          <Input aria-label="Tên hoặc link thư mục Drive" placeholder="Tên hoặc link thư mục" className="h-8" value={term} onChange={(e) => setTerm(e.target.value)} />
+          <Button type="submit" size="sm" variant="outline" disabled={pending || !term.trim()}>{pending ? <Loader2 className="animate-spin" /> : null} Tìm</Button>
+          <InfoTip>Gõ đủ tên khách hoặc một chữ trong tên thư mục (Drive không tìm theo chữ gõ dở), hoặc dán link thư mục.</InfoTip>
         </form>
       )}
       {res?.folders?.map((f, i) => (
@@ -301,6 +316,7 @@ function DriveBox({ bookingId, scan, onPick }: { bookingId: string; scan: Return
           </div>
         </div>
       ))}
+      {files.length > 0 && !find && <Button type="button" variant="link" size="sm" className="h-auto justify-self-start p-0" onClick={() => setFind(true)}>Thư mục khác</Button>}
       {files.some((f) => !f.saved && !scan.items.some((x) => x.driveId === f.id)) && <Button type="button" size="sm" className="justify-self-start" disabled={!picked.length} onClick={() => { onPick(picked); setOn(new Set()); }}>Đọc {picked.length || ""} file</Button>}
     </div>
   );

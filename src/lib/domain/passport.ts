@@ -1,4 +1,5 @@
 import { cityNorm as norm } from "./city";
+import { nameToken } from "./code";
 import { normalizeNationality } from "./countries";
 
 /**
@@ -173,6 +174,43 @@ export function tourRefs<T extends { id: string; code: string }>(b: T, all: T[])
     refs: [b.code],
     isOther: (name: string) => { const up = name.toUpperCase(); return folderHasRef(name, others.filter((x) => up.includes(x.toUpperCase()))); },
   };
+}
+
+/** Các phần của code tour dùng để tìm thư mục đặt tên gần giống */
+export interface TourParts { names: string[]; tag?: string; start: string; days?: number; pax?: number }
+
+/** Từ booking: tên + mã sales lấy trong code tour, code không đúng khuôn thì theo tên khách */
+export function tourParts(b: { code: string; customerName: string; startDate: string }): TourParts {
+  const m = b.code.trim().toUpperCase().match(/^(?:\d{6}|NA\d{4}|NA)-([A-Z]{1,3}\d{0,2})-([A-Z0-9.]+)-(\d+)D-(\d+)P$/);
+  const names = [...new Set([m?.[2], nameToken(b.customerName)])].filter((x): x is string => !!x && x.length >= 2 && x !== "GUEST");
+  return { names, tag: m?.[1], start: b.startDate, days: m ? Number(m[3]) : undefined, pax: m ? Number(m[4]) : undefined };
+}
+
+/** Ngày trong tên thư mục: DDMMYY, hoặc NA + MMYY (lấy giữa tháng) */
+function folderDate(up: string): string | undefined {
+  const d = up.match(/(?:^|\D)(\d{2})(\d{2})(\d{2})(?!\d)/);
+  const m = d ? undefined : up.match(/NA(\d{2})(\d{2})(?!\d)/);
+  const iso = d ? `20${d[3]}-${d[2]}-${d[1]}` : m ? `20${m[2]}-${m[1]}-15` : undefined;
+  return iso && realDate(iso) ? iso : undefined;
+}
+
+/**
+ * Điểm giống của tên thư mục với tour, 0 = không có tên khách. Thư mục thật trên Drive có hai kiểu: `101226-S5-ALICE-6D-8P` và viết liền
+ * `300327S5ALICE`, nên dò từng phần của tour trong tên chứ không tách tên theo dấu gạch.
+ * Tên khách bắt buộc có; mã sales 2, ngày đi tối đa 2 (giảm dần, quá 60 ngày = 0), số ngày / số khách mỗi thứ 0,5.
+ */
+export function folderScore(folder: string, t: TourParts): number {
+  const up = folder.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "D").toUpperCase();
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // Trước tên là đầu chuỗi, dấu, số, hoặc mã sales viết liền không có số ("AN")
+  if (!t.names.some((n) => new RegExp(`(^|[^A-Z]${t.tag ? `|${esc(t.tag)}` : ""})${esc(n)}($|[^A-Z])`).test(up))) return 0;
+  let score = 1;
+  if (t.tag && new RegExp(`(^|[^A-Z])${esc(t.tag)}(?!\\d)`).test(up)) score += 2;
+  const d = folderDate(up);
+  if (d) score += 2 * Math.max(0, 1 - Math.abs(Date.parse(d) - Date.parse(t.start)) / (60 * 86_400_000));
+  if (t.days && new RegExp(`(^|\\D)${t.days}D(?![A-Z0-9])`).test(up)) score += 0.5;
+  if (t.pax && new RegExp(`(^|\\D)${t.pax}P(?![A-Z0-9])`).test(up)) score += 0.5;
+  return score;
 }
 
 /** Link / ID thư mục Drive → ID */

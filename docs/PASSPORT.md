@@ -4,7 +4,7 @@ Booking › Danh sách khách › **Đọc hộ chiếu**: lấy ảnh / PDF h�
 
 ## Luồng
 
-1. Nguồn ảnh: **Google Drive** (app tự tìm thư mục có tên chứa code tour, không dùng số booking; không thấy, hoặc thư mục trống, thì dán link: tên thư mục không có code vẫn mở được, có nhắc kiểm tra đúng đoàn) hoặc **tải lên** (ảnh / PDF, nhiều file). Có thư mục con hay file tên hộ chiếu / passport thì chỉ chọn sẵn các file đó.
+1. Nguồn ảnh: **Google Drive** (app tự tìm thư mục có tên chứa code tour, không dùng số booking; không thấy thì gợi ý tối đa 5 thư mục gần giống — so chữ bằng code, không dùng AI: tên khách bắt buộc trùng, rồi mã sales, ngày đi, số ngày, số khách; nhận cả kiểu viết liền `300327S5ALICE`; `folderScore` — hoặc gõ tên thư mục / dán link, luôn do người dùng chọn: tên thư mục không có code vẫn mở được, có nhắc kiểm tra đúng đoàn) hoặc **tải lên** (ảnh / PDF, nhiều file). Có thư mục con hay file tên hộ chiếu / passport thì chỉ chọn sẵn các file đó.
 2. Mỗi file gọi `POST /api/bookings/<id>/passports`, 4 file một lúc. Route chứ không phải server action vì server action chạy lần lượt. Ảnh thu còn 2000px; app **không lưu ảnh**.
 3. Claude chép chữ in + 2 dòng MRZ (`src/lib/ai/passport.ts`), **code kiểm lại** (`src/lib/domain/passport.ts`):
    - Số hộ chiếu, ngày sinh, ngày hết hạn có chữ số kiểm tra trong MRZ: đúng thì lấy số trong MRZ, sai hoặc mất MRZ thì tô vàng.
@@ -28,4 +28,4 @@ Service account đọc được **mọi thứ** trong thư mục đã chia sẻ,
 - Chỉ đọc hộ chiếu (MRZ 2 dòng × 44), không đọc thẻ căn cước.
 - HEIC: Drive dùng bản JPG Drive dựng sẵn; tải lên thì tuỳ trình duyệt, không mở được thì đổi sang JPG.
 - File tải lên tối đa 4 MB sau khi thu nhỏ (PDF không thu nhỏ được), file Drive tối đa 20 MB.
-- Đổi code tour trong app mà không đổi tên thư mục thì không tự tìm thấy: dán link.
+- Đổi code tour trong app mà không đổi tên thư mục thì không tự tìm thấy: chọn trong gợi ý, gõ tên hoặc dán link. Drive tìm theo cả chữ: phải gõ đủ tên.
