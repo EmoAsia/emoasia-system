@@ -38,7 +38,7 @@ Hạn là ngày phải xong việc, không phải ngày khách đến. Không n�
 
 - Ai cũng thấy việc mình tạo và việc giao cho mình, kể cả ở team kia. Người tạo xoá được việc của mình.
 - **Cùng booking** (`canSeeTasksOf`): sales chính, sales hỗ trợ, điều hành phụ trách, Ops Manager, Sales Manager và quản lý thấy hết việc gắn booking đó, kể cả của team kia. Chỉ xem: tick, sửa, xoá vẫn theo bảng trên. Hiện ở panel booking và khi lọc API theo `booking` (`canEdit = false`), không lẫn vào danh sách việc của mình và số trên menu.
-- Không gửi `assigneeIds`: việc có booking tự về sales chính (team SALES) hoặc điều hành phụ trách (team OPS); người đó đã khoá / rời team thì để trống. `[]` = chủ ý chưa giao.
+- Không gửi `assigneeIds`: việc có booking tự về sales chính (team SALES) hoặc điều hành phụ trách (team OPS); người đó đã khoá / rời team thì để trống. `[]` = chủ ý chưa giao. `both: true` = việc cần cả hai bên: giao cho cả sales chính và điều hành phụ trách của booking.
 - Đổi `team`: chỉ giữ người thuộc team mới (trừ khi gửi kèm danh sách mới); việc chưa có người nhận thì báo quản lý của team nhận.
 - Thông báo: chỉ người mới được thêm; một lần ghi nhiều việc thì mỗi người một tin. Mọi thao tác ghi `audit_log` (`entity = 'work_task'`), xoá thì giữ nội dung cũ ở đó.
 

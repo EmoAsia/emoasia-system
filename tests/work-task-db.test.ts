@@ -130,9 +130,17 @@ describe("tự giao theo booking", () => {
     expect([await who("admin", { team: "SALES", assigneeIds: [] }), await who("admin", { team: "SALES", assigneeIds: [U.saleB.id] })]).toEqual([[], [U.saleB.id]]);
     expect((await mk("admin", { team: "SALES" })).assignees).toEqual([]); // không có booking
   });
+  it("both: giao cả sales chính và điều hành của booking; thiếu booking hoặc kèm assigneeIds thì báo lỗi", async () => {
+    const n = { a: (await notes("saleA")).length, o: (await notes("ops")).length };
+    expect((await who("admin", { team: "OPS", both: true })).sort()).toEqual([U.saleA.id, U.ops.id].sort());
+    expect([(await notes("saleA")).length - n.a, (await notes("ops")).length - n.o]).toEqual([1, 1]);
+    expect(await who("admin", { team: "OPS", both: false })).toEqual([U.ops.id]);
+    expect([(await post("admin", { team: "OPS", title: "x", both: true })).status, (await post("admin", { team: "OPS", title: "x", booking: noA, both: true, assigneeIds: [] })).status]).toEqual([400, 400]);
+  });
   it("người phụ trách booking đã khoá: để trống, không báo lỗi", async () => {
     await q("UPDATE app.app_user SET active = false WHERE id = $1", [U.saleA.id]);
     expect(await who("admin", { team: "SALES" })).toEqual([]);
+    expect(await who("admin", { team: "OPS", both: true })).toEqual([U.ops.id]);
     await q("UPDATE app.app_user SET active = true WHERE id = $1", [U.saleA.id]);
     await q("UPDATE app.booking SET ops_owner_id = NULL WHERE id = $1", [bkA]);
     expect(await who("admin", { team: "OPS" })).toEqual([]);

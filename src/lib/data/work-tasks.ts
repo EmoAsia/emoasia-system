@@ -50,10 +50,11 @@ function requestId(c: TaskCtx, ref: string): string {
 const canBeAssigned = (u: User | undefined): boolean => !!u && (canTakeTask(u, "OPS") || canTakeTask(u, "SALES"));
 
 /** Không ghi ai phụ trách: Sales tự thêm việc sales thì là của mình; việc có booking thì về sales chính / điều hành phụ trách, người đó đã khoá hoặc rời team thì để trống */
-function defaultAssignees(c: TaskCtx, team: WorkTeam, b: Booking | undefined): string[] {
+function defaultAssignees(c: TaskCtx, team: WorkTeam, b: Booking | undefined, both = false): string[] {
+  const ready = (id?: string) => (id && canBeAssigned(c.d.users.find((u) => u.id === id)) ? [id] : []);
+  if (both) return [...new Set([...ready(b?.salesId), ...ready(b?.opsOwnerId)])];
   if (team === "SALES" && c.user.role === "SALES") return [c.user.id];
-  const id = team === "SALES" ? b?.salesId : b?.opsOwnerId;
-  return id && canBeAssigned(c.d.users.find((u) => u.id === id)) ? [id] : [];
+  return ready(team === "SALES" ? b?.salesId : b?.opsOwnerId);
 }
 /** Kiểm thay đổi người phụ trách. Người không quản lý team của việc chỉ thêm / bỏ được chính mình */
 function checkAssignees(c: TaskCtx, team: WorkTeam, to: string[], from: string[]) {
@@ -177,8 +178,10 @@ export async function createWorkTasks(q: Query, c: TaskCtx, input: TaskCreate[])
       if (v.externalRef && seen.has(v.externalRef)) throw new TaskError(400, `externalRef "${v.externalRef}" bị lặp trong cùng một lần gửi`);
       if (v.externalRef) seen.add(v.externalRef);
       if (v.dueTime && !v.dueDate) throw new TaskError(400, "Có giờ hạn thì phải có ngày hạn");
+      if (v.both && v.assigneeIds) throw new TaskError(400, "Gửi both hoặc assigneeIds, không gửi cả hai");
+      if (v.both && !v.booking) throw new TaskError(400, "both cần có booking để biết sales và điều hành nào");
       const b = v.booking ? bookingOf(c, v.booking) : undefined;
-      const assigneeIds = v.assigneeIds ? [...new Set(v.assigneeIds)] : defaultAssignees(c, v.team, b);
+      const assigneeIds = v.assigneeIds ? [...new Set(v.assigneeIds)] : defaultAssignees(c, v.team, b, v.both);
       if (v.assigneeIds) checkAssignees(c, v.team, assigneeIds, []);
       const done = v.status === "DONE";
       return [{
