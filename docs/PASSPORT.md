@@ -1,4 +1,4 @@
-# Đọc hộ chiếu bằng AI
+# Đọc hộ chiếu, vé máy bay bằng AI
 
 Booking › Danh sách khách › **Đọc hộ chiếu**: lấy ảnh / PDF hộ chiếu, AI đọc, người xem lại rồi mới lưu vào danh sách đoàn. Cờ `passportScan` (Quản trị › Tính năng), mặc định tắt.
 
@@ -14,6 +14,17 @@ Booking › Danh sách khách › **Đọc hộ chiếu**: lấy ảnh / PDF h�
 **Không đọc lại thứ đã đọc** (mỗi lần đọc là một lần trả tiền): đóng hộp thoại khi chưa Lưu thì kết quả còn tới khi rời trang; file Drive đã lưu ghi *Đã lưu* và không chọn sẵn. Muốn đọc nữa thì bấm **Đọc lại** ở file đó hoặc trên thẻ hộ chiếu (kết quả mới thay kết quả cũ, đọc lỗi thì giữ kết quả cũ). App chỉ nhớ khoá file (`id:md5`, `audit_log` action `passport_saved`), không nhớ kết quả đọc; ảnh thay mới thì khoá đổi, tính là file mới. Ảnh tải từ máy lên không được nhớ.
 
 Quyền: người sửa được danh sách khách (`canEditTravellers`). Mỗi lần đọc ghi `audit_log` (`passport_scan`: số hộ chiếu tìm thấy, model, token — không có dữ liệu hộ chiếu).
+
+## Vé máy bay
+
+Booking › Danh sách khách › Chuyến bay › **Đọc vé**: cùng cách lấy file, hàng đợi, Đọc lại như hộ chiếu (`travellers/doc-scan.tsx`, `src/lib/data/scan-route.ts`), cùng cờ `passportScan`.
+
+1. Drive: chọn sẵn file có tên / nằm trong thư mục con tên vé máy bay (*Flight ticket*, *FLIGHT HCMC - HN*); *Bus ticket* thì không (`looksTicket`). Không có file như vậy thì không chọn sẵn gì.
+2. `POST /api/bookings/<id>/tickets` → Claude chép từng chặng (`src/lib/ai/ticket.ts`), code kiểm (`src/lib/domain/ticket.ts`): thiếu / sai dạng, vé không in năm (lấy năm gần ngày tour), không in ngày đến, chỉ in tên thành phố → tô vàng. Chặng không chạm Việt Nam bỏ qua. Loại chuyến suy từ sân bay.
+3. Nhiều vé cùng mã chuyến + cùng ngày gộp một dòng, cộng hành khách và PNR. Tên trên vé ghép với danh sách đoàn (viết liền, đảo họ tên, thiếu middle name); không ghép được thì báo, không đoán.
+4. **Lưu** → `saveFlights`: chuyến đã có thì cập nhật (giữ ghi chú), trùng thì bỏ qua, bên điều hành / sales được báo.
+
+Vé **không có mã kiểm tra** như MRZ: đọc nhầm 08:30 thành 08:50 thì app không biết, phải đối chiếu với vé.
 
 ## Cài đặt
 

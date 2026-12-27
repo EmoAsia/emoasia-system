@@ -135,6 +135,7 @@ claude mcp add --transport http emoasia https://<domain-production>/api/mcp --he
 | `add_follow_up` (ghi) | Ghi 1 lần follow-up: feedback, ngày (mặc định hôm nay), hẹn lần sau | Người sửa được request đó |
 | `add_internal_note` (ghi) | Ghi chú nội bộ vào request **hoặc** booking (chỉ thêm) | Người xem được request / booking đó |
 | `send_team_email` (gửi) | Gửi thư nội bộ từ email công ty của mình tới người dùng / team trong app (không nhận địa chỉ tự do) | Vai trò được **Ghi**; cần cờ *Gửi email từ app* |
+| `list_tasks` `get_task` (đọc) · `create_tasks` `update_task` `delete_task` (ghi) | Module Công việc — [TASKS.md](TASKS.md). Chỉ khai báo khi bật cờ `tasks`. `delete_task` là ngoại lệ của quy tắc không xoá qua AI | Điều hành, sales, quản lý; theo đúng việc người đó thấy |
 
 ### Lịch gửi tổng hợp việc
 

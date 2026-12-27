@@ -37,3 +37,6 @@ export const emailSendEnabled = (s: Pick<Settings, "features"> | undefined) => s
  * Mặc định TẮT.
  */
 export const passportScanEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.passportScan === true;
+
+/** tasks: module Công việc (docs/TASKS.md) — REST /api/v1/tasks và tool MCP list_tasks… Mặc định TẮT. */
+export const tasksEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.tasks === true;

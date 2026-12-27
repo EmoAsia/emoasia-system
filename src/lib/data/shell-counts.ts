@@ -3,10 +3,13 @@ import { isLeaveApprover, leaveScope } from "../hr/access";
 import { pendingLeaveCount } from "../hr/repo";
 import type { User } from "../domain/types";
 import { countNewChatLeads, hasChatChannels } from "../integrations/leads";
-import { can, chatLeadScope } from "../rbac";
+import { can, canUseTasks, chatLeadScope } from "../rbac";
 import { listNotifications, notificationHref, unreadCount } from "./notifications";
-import { getUser } from "./repo";
+import { todayISO } from "../domain/dates";
+import { tasksEnabled } from "../features";
+import { db, getUser } from "./repo";
 import { sql } from "./sql";
+import { dueTaskCount } from "./work-tasks";
 
 /** Số trên chuông và menu. Layout tính lúc tải trang, /api/pulse tính lại đều đặn (`components/live.tsx`) */
 export interface ShellCounts {
@@ -31,14 +34,15 @@ async function cashBadge(): Promise<number> {
 
 export async function shellCounts(user: User): Promise<ShellCounts> {
   const scope = chatLeadScope(user);
-  const [unread, [n], chat, cash, leave] = await Promise.all([
+  const [unread, [n], chat, cash, leave, tasks] = await Promise.all([
     unreadCount(user.id),
     listNotifications(user.id, { unreadOnly: true, limit: 1 }),
     scope ? hasChatChannels().then((has) => (has ? countNewChatLeads(scope === "MINE" ? user.id : undefined) : undefined)) : undefined,
     can(user, "finance.manage") ? cashBadge() : undefined,
     isLeaveApprover(user) ? pendingLeaveCount(user.id, leaveScope(user)) : undefined,
+    canUseTasks(user) && tasksEnabled((await db()).settings) ? dueTaskCount((await sql()).query, user, todayISO()) : undefined,
   ]);
-  const badges = Object.fromEntries(([["/leads", chat], ["/cash", cash], ["/hr/leaves", leave]] as const).flatMap(([k, v]) => (v === undefined ? [] : [[k, v]])));
+  const badges = Object.fromEntries(([["/leads", chat], ["/cash", cash], ["/hr/leaves", leave], ["/tasks", tasks]] as const).flatMap(([k, v]) => (v === undefined ? [] : [[k, v]])));
   return {
     unread,
     latest: n && { at: n.createdAt, text: n.text ?? (n.kind === "MENTION" ? `${(await getUser(n.actorId))?.name ?? "Có người"} nhắc bạn` : "Thông báo mới"), href: notificationHref(n) },
@@ -47,13 +51,18 @@ export async function shellCounts(user: User): Promise<ShellCounts> {
 }
 
 /**
- * Phiên bản của thứ đang mở, để trang chỉ tải lại khi có thay đổi: "leads" = hội thoại Pancake;
+ * Phiên bản của thứ đang mở, để trang chỉ tải lại khi có thay đổi: "leads" = hội thoại Pancake; "tasks" = Công việc;
  * "trip:<id>[,<id>]" = ghi chú nội bộ + nhật ký của request / booking.
  */
 export async function watchVersion(key: string): Promise<string | undefined> {
   const { query } = await sql();
   if (key === "leads") {
     const [r] = await query<{ v: string }>("SELECT md5(count(*) || coalesce(max(updated_at)::text, '')) AS v FROM app.chat_conversation");
+    return r?.v;
+  }
+  if (key === "tasks") {
+    if (!tasksEnabled((await db()).settings)) return undefined;
+    const [r] = await query<{ v: string }>("SELECT md5(count(*) || coalesce(max(updated_at)::text, '')) AS v FROM app.work_task");
     return r?.v;
   }
   const ids = key.startsWith("trip:") ? key.slice(5).split(",").filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 2) : [];

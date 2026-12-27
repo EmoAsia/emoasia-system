@@ -6,18 +6,19 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { fmtDate } from "@/lib/domain/dates";
 import { FLIGHT_BOOKED_BY_LABEL, FLIGHT_DIRECTION_LABEL, flightTravellers, flightWarnings, sortFlights, type Flight } from "@/lib/domain/flights";
 import type { Booking, Traveller } from "@/lib/domain/types";
+import { TicketScanDialog } from "./ticket-scan";
 import { DeleteFlightButton, FlightDialog } from "./travellers-client";
 
 /** Bảng chuyến bay của đoàn (tab Danh sách khách + phiếu điều tour) — cảnh báo lệch lịch tour, chỉ cảnh báo */
 /** `manageHref`: chỉ xem ở đây, sửa ở trang khác (phiếu điều tour → mục Danh sách khách) */
-export function FlightsCard({ b, flights, travellers, edit, manageHref }: { b: Pick<Booking, "id" | "startDate" | "endDate">; flights: Flight[]; travellers: Traveller[]; edit: boolean; manageHref?: string }) {
+export function FlightsCard({ b, flights, travellers, edit, manageHref, scanPax }: { b: Pick<Booking, "id" | "startDate" | "endDate">; flights: Flight[]; travellers: Traveller[]; edit: boolean; manageHref?: string; /** Số khách của booking: có thì hiện nút Đọc vé */ scanPax?: number }) {
   const warnings = flightWarnings(flights, b, travellers);
   const list = sortFlights(flights);
   return (
     <Card className="gap-3">
       <CardHeader>
         <CardTitle>Chuyến bay ({flights.length})<InfoTip>Giờ địa phương tại từng sân bay, đúng như trên vé — điều hành dùng để sắp đón tiễn, đặt vé nội địa.</InfoTip></CardTitle>
-        {edit && <CardAction><FlightDialog bookingId={b.id} travellers={travellers} /></CardAction>}
+        {edit && <CardAction className="flex flex-wrap justify-end gap-2">{scanPax !== undefined && <TicketScanDialog bookingId={b.id} flights={flights} travellers={travellers.map(({ id, name }) => ({ id, name }))} pax={scanPax} startDate={b.startDate} endDate={b.endDate} />}<FlightDialog bookingId={b.id} travellers={travellers} /></CardAction>}
         {!edit && manageHref && <CardAction className="print:hidden"><Button asChild size="sm" variant="outline"><Link href={manageHref}>Sửa</Link></Button></CardAction>}
       </CardHeader>
       <CardContent className="space-y-3 px-0">
