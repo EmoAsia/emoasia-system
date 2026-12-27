@@ -51,7 +51,7 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
       {travellers.length > 0 && (
         <GroupListExport
           bookingId={b.id} file={groupListFile(b.code)} title={`CODE: ${b.code} · ${b.customerName} · ${fmtDate(b.startDate)} – ${fmtDate(b.endDate)} · ${partyShort(b)}`}
-          travellers={travellers.map(({ id, name, sex, dob, nationality, passportNo, passportExpiry, visaStatus, room, note }) => ({ id, name, sex, dob, nationality, passportNo, passportExpiry, visaStatus, room, note }))}
+          travellers={travellers.map(({ id, name, sex, dob, nationality, passportNo, passportIssued, passportExpiry, visaStatus, room, note }) => ({ id, name, sex, dob, nationality, passportNo, passportIssued, passportExpiry, visaStatus, room, note }))}
         />
       )}
       <div className="contents print:hidden">
@@ -79,7 +79,7 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
                 <TableHeader>
                   <TableRow>
                     <TableHead className="px-6">#</TableHead><TableHead>Họ tên</TableHead><TableHead>Giới tính</TableHead><TableHead>Ngày sinh</TableHead>
-                    <TableHead>Hộ chiếu</TableHead><TableHead>Hết hạn</TableHead><TableHead>Quốc tịch</TableHead><TableHead>Visa</TableHead><TableHead>Phòng</TableHead><TableHead>Ghi chú</TableHead>
+                    <TableHead>Hộ chiếu</TableHead><TableHead>Ngày cấp</TableHead><TableHead>Hết hạn</TableHead><TableHead>Quốc tịch</TableHead><TableHead>Visa</TableHead><TableHead>Phòng</TableHead><TableHead>Ghi chú</TableHead>
                     {edit && <TableHead className="pr-6"><span className="sr-only">Thao tác</span></TableHead>}
                   </TableRow>
                 </TableHeader>
@@ -91,6 +91,7 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
                       <TableCell>{sexText(t.sex)}</TableCell>
                       <TableCell>{fmtDate(t.dob)}</TableCell>
                       <TableCell className="font-mono text-xs">{t.passportNo}</TableCell>
+                      <TableCell>{fmtDate(t.passportIssued)}</TableCell>
                       <TableCell className={expiring.has(t.id) ? "font-medium text-rose-700 dark:text-rose-300" : undefined}>{fmtDate(t.passportExpiry)}{expiring.has(t.id) && " ⚠"}</TableCell>
                       <TableCell>{t.nationality}</TableCell>
                       <TableCell className={t.visaStatus ? undefined : "text-amber-700 dark:text-amber-300"}>{t.visaStatus ? VISA_STATUS_LABEL[t.visaStatus] : "Chưa rõ"}</TableCell>

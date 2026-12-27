@@ -44,7 +44,7 @@ export function roomingCsv(b: Pick<Booking, "code" | "customerName">, hotel: Pic
 
 export const sexText = (sex?: string) => (sex === "F" ? "Nữ" : sex === "M" ? "Nam" : sex ?? "");
 
-type GroupListGuest = Pick<Traveller, "name" | "sex" | "dob" | "nationality" | "passportNo" | "passportExpiry" | "visaStatus" | "room" | "note">;
+type GroupListGuest = Pick<Traveller, "name" | "sex" | "dob" | "nationality" | "passportNo" | "passportIssued" | "passportExpiry" | "visaStatus" | "room" | "note">;
 /**
  * Cột chọn được của danh sách đoàn (Excel + bản in), theo thứ tự này. Mặc định = các cột trong file "DANH SÁCH ĐOÀN" sales làm tay
  * trên Drive + Ghi chú; `off` = không chọn sẵn. Họ và tên luôn có.
@@ -56,6 +56,7 @@ export const GROUP_LIST_COLS: { id: string; label: string; width: number; date?:
   { id: "dob", label: "Ngày sinh", width: 13, date: true, value: (t) => t.dob },
   { id: "nationality", label: "Quốc tịch", width: 18, value: (t) => t.nationality },
   { id: "passport", label: "Hộ chiếu", width: 15, value: (t) => t.passportNo },
+  { id: "issued", label: "Ngày cấp", width: 13, date: true, value: (t) => t.passportIssued },
   { id: "expiry", label: "Ngày hết hạn", width: 14, date: true, value: (t) => t.passportExpiry },
   { id: "visa", label: "Visa", width: 20, off: true, value: (t) => (t.visaStatus ? VISA_STATUS_LABEL[t.visaStatus] : undefined) },
   { id: "room", label: "Phòng", width: 12, off: true, value: (t) => t.room },

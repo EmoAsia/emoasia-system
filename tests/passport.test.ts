@@ -5,7 +5,7 @@ const T = "2026-12-26";
 // Hộ chiếu mẫu của ICAO 9303 (Utopia), không phải người thật
 const L1 = "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<";
 const L2 = "L898902C36UTO7408122F1204159ZE184226B<<<<<10";
-const raw = (o: Partial<RawPassport> = {}): RawPassport => ({ surname: "ERIKSSON", givenNames: "ANNA MARIA", middleName: null, sex: "F", dob: "1974-08-12", passportNo: "L898902C3", passportExpiry: "2012-04-15", nationality: "Australia", mrzLine1: L1, mrzLine2: L2, ...o });
+const raw = (o: Partial<RawPassport> = {}): RawPassport => ({ surname: "ERIKSSON", givenNames: "ANNA MARIA", middleName: null, sex: "F", dob: "1974-08-12", passportNo: "L898902C3", passportIssued: "2007-04-16", passportExpiry: "2012-04-15", nationality: "Australia", mrzLine1: L1, mrzLine2: L2, ...o });
 
 describe("MRZ", () => {
   it("chữ số kiểm tra theo ICAO 9303", () => {
@@ -23,7 +23,7 @@ describe("MRZ", () => {
 
 describe("kiểm bản AI chép", () => {
   it("khớp hết → không có ô vàng", () => {
-    expect(reviewPassport(raw(), T)).toEqual({ name: "ERIKSSON ANNA MARIA", sex: "F", dob: "1974-08-12", passportNo: "L898902C3", passportExpiry: "2012-04-15", nationality: "Australia", issues: {} });
+    expect(reviewPassport(raw(), T)).toEqual({ name: "ERIKSSON ANNA MARIA", sex: "F", dob: "1974-08-12", passportNo: "L898902C3", passportIssued: "2007-04-16", passportExpiry: "2012-04-15", nationality: "Australia", issues: {} });
   });
   it("chữ in đọc nhầm 8 → B: lấy số đã qua MRZ và báo", () => {
     const r = reviewPassport(raw({ passportNo: "LB98902C3" }), T)!;
@@ -54,9 +54,13 @@ describe("kiểm bản AI chép", () => {
   it("đọc lại có middle name vẫn ghép đúng khách đã lưu thiếu middle name", () => {
     expect(matchTraveller({ name: "SANTOS ANA REYES" }, [{ id: "a", name: "SANTOS ANA" }, { id: "b", name: "SANTOS BEN" }])?.id).toBe("a");
   });
+  it("ngày cấp: thiếu hoặc vô lý thì báo", () => {
+    expect(reviewPassport(raw({ passportIssued: null }), T)!.issues).toEqual({ passportIssued: "Không đọc được" });
+    for (const d of ["2027-01-01", "1970-01-01", "2012-04-15"]) expect(reviewPassport(raw({ passportIssued: d }), T)!.issues.passportIssued).toBeTruthy();
+  });
   it("mất MRZ → mọi ô quan trọng cần xem lại; không có gì → bỏ", () => {
     expect(Object.keys(reviewPassport(raw({ mrzLine1: null, mrzLine2: null }), T)!.issues).sort()).toEqual(["dob", "name", "passportExpiry", "passportNo"]);
-    expect(reviewPassport({ surname: null, givenNames: null, middleName: null, sex: null, dob: null, passportNo: null, passportExpiry: null, nationality: null, mrzLine1: null, mrzLine2: null }, T)).toBeUndefined();
+    expect(reviewPassport({ surname: null, givenNames: null, middleName: null, sex: null, dob: null, passportNo: null, passportIssued: null, passportExpiry: null, nationality: null, mrzLine1: null, mrzLine2: null }, T)).toBeUndefined();
   });
   it("ngày không có thật, quốc tịch lạ → để trống và báo", () => {
     const r = reviewPassport(raw({ mrzLine2: null, dob: "1974-02-31", nationality: "Utopia" }), T)!;

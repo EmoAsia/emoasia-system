@@ -285,6 +285,8 @@ export interface Traveller {
   dob?: string;
   passportNo?: string;
   nationality?: string;
+  /** Ngày cấp hộ chiếu */
+  passportIssued?: string;
   passportExpiry?: string;
   note?: string;
   /** Phòng (vd. "R1 DBL") cho rooming list */

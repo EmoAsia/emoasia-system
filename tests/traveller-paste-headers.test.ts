@@ -51,3 +51,18 @@ describe("dán danh sách khách: ngày kiểu Mỹ, ô gộp, cột Title, dấ
     expect(parseTravellers("SAMPLE, JOHN\nSAMPLE, ANN", today).rows.map((x) => x.name)).toEqual(["SAMPLE, JOHN", "SAMPLE, ANN"]);
   });
 });
+
+describe("ngày cấp hộ chiếu", () => {
+  const T = new Date("2026-12-27T00:00:00Z");
+  it("theo tiêu đề của file DANH SÁCH ĐOÀN; Nơi cấp / Place of issue vẫn bỏ qua", () => {
+    const vi = parseTravellers("STT\tHọ và Tên\tGiới tính\tSinh nhật\tQuốc gia\tHộ chiếu\tNgày cấp\tNgày hết hạn\n1\tSAMPLE/ANN\tMS\t21 AUG 1981\tAustralia\tX1234567\t30 JAN 2019\t30 JAN 2029", T);
+    expect(vi.rows).toMatchObject([{ name: "SAMPLE ANN", nationality: "Australia", dob: "1981-08-21", passportNo: "X1234567", passportIssued: "2019-01-30", passportExpiry: "2029-01-30", sex: "F" }]);
+    const en = parseTravellers("Name\tPassport\tDate of issue\tPlace of issue\tDate of expiry\nANN SAMPLE\tX1234567\t30/01/2019\tSYDNEY\t30/01/2029", T);
+    expect(en.rows).toMatchObject([{ passportIssued: "2019-01-30", passportExpiry: "2029-01-30" }]);
+    expect(en.rows[0].note).toBeUndefined();
+  });
+  it("không có tiêu đề: 2 ngày đã qua + 1 ngày tương lai = sinh, cấp, hết hạn; 2 ngày thì như cũ", () => {
+    expect(parseTravellers("ANN SAMPLE\t21/08/1981\tX1234567\t30/01/2019\t30/01/2029", T).rows).toMatchObject([{ dob: "1981-08-21", passportIssued: "2019-01-30", passportExpiry: "2029-01-30" }]);
+    expect(parseTravellers("ANN SAMPLE\t21/08/1981\tX1234567\t30/01/2029", T).rows[0]).toMatchObject({ dob: "1981-08-21", passportIssued: undefined, passportExpiry: "2029-01-30" });
+  });
+});

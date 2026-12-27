@@ -8,6 +8,7 @@ Booking › Danh sách khách › **Đọc hộ chiếu**: lấy ảnh / PDF h�
 2. Mỗi file gọi `POST /api/bookings/<id>/passports`, 4 file một lúc. Route chứ không phải server action vì server action chạy lần lượt. Ảnh thu còn 2000px; app **không lưu ảnh**.
 3. Claude chép chữ in + 2 dòng MRZ (`src/lib/ai/passport.ts`), **code kiểm lại** (`src/lib/domain/passport.ts`):
    - Số hộ chiếu, ngày sinh, ngày hết hạn có chữ số kiểm tra trong MRZ: đúng thì lấy số trong MRZ, sai hoặc mất MRZ thì tô vàng.
+   - Ngày cấp (`passport_issued`, db/0204) không có trong MRZ: chỉ báo khi trống hoặc vô lý (trước ngày sinh, sau ngày hết hạn, ở tương lai).
    - Tên không có chữ số kiểm tra: so tên in với tên trong MRZ, khác thì tô vàng. Hộ chiếu có ô *Middle name* riêng (Philippines): ghép vào cuối tên (họ + tên + middle name); MRZ có thể không có phần này nên không kiểm được, cần nhìn ảnh.
 4. Xem lại cạnh ảnh, sửa, chọn *Khách mới* hoặc *Cập nhật: <khách>* (tự ghép theo số hộ chiếu / tên), bấm **Lưu** → `savePassports`: ô trống không xoá số cũ, trùng số hộ chiếu trong đoàn thì bỏ qua, điều hành được báo.
 

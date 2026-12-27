@@ -9,7 +9,7 @@ import { GROUP_LIST_COLS, GROUP_LIST_DEFAULT, groupListCols } from "@/lib/domain
 import type { Traveller } from "@/lib/domain/types";
 import { PrintButton } from "../ops/ops-actions";
 
-type Guest = Pick<Traveller, "id" | "name" | "sex" | "dob" | "nationality" | "passportNo" | "passportExpiry" | "visaStatus" | "room" | "note">;
+type Guest = Pick<Traveller, "id" | "name" | "sex" | "dob" | "nationality" | "passportNo" | "passportIssued" | "passportExpiry" | "visaStatus" | "room" | "note">;
 
 /** Xuất Excel + In / PDF danh sách đoàn theo cột đã chọn. Lựa chọn không nhớ: mở lại trang là về mặc định, khỏi gửi nhầm cột cho NCC */
 export function GroupListExport({ bookingId, file, title, travellers }: { bookingId: string; file: string; title: string; travellers: Guest[] }) {

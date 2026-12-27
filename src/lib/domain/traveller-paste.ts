@@ -7,6 +7,7 @@ export interface PastedTraveller {
   sex?: "M" | "F";
   dob?: string;
   passportNo?: string;
+  passportIssued?: string;
   passportExpiry?: string;
   nationality?: string;
   room?: string;
@@ -42,10 +43,11 @@ const HEADERS: [Col, RegExp][] = [
   ["name", /(full name|ho ten|ho va ten|name (as|in|on)\b)/],
   ["given", /^(given names?|first names?|ten dem va ten)$/],
   ["passportExpiry", /(expir|het han|han ho chieu|han hc|valid)/],
-  ["skip", /(issue|issuing|ngay cap|noi cap|place)/],
-  ["dob", /(birth|dob|ngay sinh|nam sinh)/],
+  ["passportIssued", /(date of issue|issued? date|issued on|^issued?$|ngay cap)/],
+  ["skip", /(issue|issuing|noi cap|place)/],
+  ["dob", /(birth|dob|ngay sinh|nam sinh|sinh nhat)/],
   ["passportNo", /(passport|ho chieu|^hc$|^so hc|^pp)/],
-  ["nationality", /(national|quoc tich|country)/],
+  ["nationality", /(national|quoc tich|quoc gia|country)/],
   ["sex", /(sex|gender|gioi tinh|^gt$|^title$|^danh xung$|^mr ms( mrs)?$)/],
   ["room", /(room|phong)/],
   ["note", /(note|remark|ghi chu)/],
@@ -67,7 +69,8 @@ const isPassport = (s: string) => /^(?=.*\d.*\d.*\d.*\d)[A-Z0-9]{6,12}$/i.test(s
 const isRoom = (s: string) => /^(r(oom)?\s*\d+.*|.*\b(dbl|twn|twin|sgl|trp|double|triple|single)\b.*)$/i.test(s.trim());
 
 function clean(name: string): { name: string; sex?: "M" | "F" } {
-  const s = name.replace(/^\s*\d+\s*[.)]\s*/, "").trim();
+  // "SMITH/JOHN" kiểu vé máy bay
+  const s = name.replace(/^\s*\d+\s*[.)]\s*/, "").replace(/\s*\/\s*/g, " ").trim();
   const t = s.match(/^(mr|mrs|ms|miss|mstr)\b\.?\s+(.+)$/i);
   return t ? { name: t[2].trim(), sex: sexOf(t[1]) } : { name: s };
 }
@@ -131,27 +134,33 @@ export function parseTravellers(text: string, today = new Date(), order?: DateOr
       }
       // Ngày trong tương lai = hạn hộ chiếu, ngày đã qua = ngày sinh
       const now = today.toISOString().slice(0, 10);
+      const past = dates.filter((c) => readDate(c)! <= now).sort((a, b) => readDate(a)!.localeCompare(readDate(b)!));
+      // Hai ngày đã qua + một ngày tương lai: ngày sinh, ngày cấp, ngày hết hạn
+      if (past.length === 2 && dates.length === 3) [v.dob, v.passportIssued] = past;
       for (const c of dates) {
         const iso = readDate(c)!;
-        if (iso > now) v.passportExpiry ??= c; else if (!v.dob) v.dob = c; else v.passportExpiry ??= c;
+        if (c === v.passportIssued) continue;
+        if (iso > now) v.passportExpiry ??= c; else if (!v.dob) v.dob = c; else if (c !== v.dob) v.passportExpiry ??= c;
       }
     }
     const { name, sex } = clean(v.name ?? [v.surname, v.given].filter(Boolean).join(" "));
     if (name.length < 2 || !/\p{L}/u.test(name)) { skipped.push(line.replace(/\t/g, " ").slice(0, 60)); continue; }
     const notes = [v.note];
     const dob = v.dob ? readDate(v.dob) : undefined;
+    const issued = v.passportIssued ? readDate(v.passportIssued) : undefined;
     const exp = v.passportExpiry ? readDate(v.passportExpiry, true) : undefined;
-    badDates += Number(!!v.dob && !dob) + Number(!!v.passportExpiry && !exp);
+    badDates += Number(!!v.dob && !dob) + Number(!!v.passportIssued && !issued) + Number(!!v.passportExpiry && !exp);
     // Ô phòng gộp: dòng dưới trống → cùng phòng với dòng trên, tới khi phòng đủ người
     if (v.room) room = { name: v.room, left: v.room === room?.name ? room.left - 1 : roomCap(v.room) - 1 };
     else if (hasHead && head.includes("room") && room && room.left > 0) { v.room = room.name; room.left--; }
     // Ô không đọc được không bỏ im lặng: chuyển vào ghi chú
     if (v.dob && !dob) notes.push(`Ngày sinh: ${v.dob}`);
+    if (v.passportIssued && !issued) notes.push(`Ngày cấp HC: ${v.passportIssued}`);
     if (v.passportExpiry && !exp) notes.push(`Hạn HC: ${v.passportExpiry}`);
     const nat = v.nationality ? normalizeKnown(v.nationality) : undefined;
     if (v.nationality && !nat) notes.push(`Quốc tịch: ${v.nationality}`);
     rows.push({
-      name: name.toUpperCase(), sex: (v.sex ? sexOf(v.sex) : undefined) ?? sex, dob, passportNo: v.passportNo?.replace(/\s/g, "").toUpperCase(), passportExpiry: exp,
+      name: name.toUpperCase(), sex: (v.sex ? sexOf(v.sex) : undefined) ?? sex, dob, passportNo: v.passportNo?.replace(/\s/g, "").toUpperCase(), passportIssued: issued, passportExpiry: exp,
       nationality: nat, room: v.room, note: notes.filter(Boolean).join(" · ") || undefined,
     });
   }
