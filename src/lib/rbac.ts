@@ -301,6 +301,9 @@ export function canManageTours(user: User): boolean {
   return user.active && (user.role === "ADMIN" || isManagerRole(user.role) || user.role === "SALES_MANAGER" || user.role === "SALES");
 }
 
+/** Đưa ảnh vào kho ảnh tour (chương trình của báo giá / booking / tour mẫu): các vai trò soạn được chương trình */
+export const canUploadTourImages = canManageTours;
+
 /** Báo giá: sales phụ trách request + quản lý / Sales Manager / Admin soạn; ai xem được chuyến đi (trừ Marketing) thì xem */
 export function canEditQuotes(user: User, r: Lead): boolean {
   if (!user.active || user.role === "MARKETING" || user.role === "OPERATOR") return false;
