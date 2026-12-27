@@ -8,8 +8,8 @@ Trạng thái: **đã làm và lên production** (12/2026, PR #329 — theme Ind
 |---|---|
 | U1 | Hướng UX: bớt khung / số trùng lặp, **mỗi thông tin một cách hiển thị**, làm việc ngay trên dòng (không phải mở trang), chọn nhiều dòng → thanh nổi 1 hành động. |
 | U2 | Gom component về **7 primitive** (bảng dưới). |
-| U3 | Trang chương trình gửi khách `/p/<token>`: **bố cục A — giá cố định bên phải** (`program.html`), cùng font / màu với dashboard, **không có header ảnh lớn**, chữ tiếng Anh. Bố cục B (`program2.html`, thẻ tóm tắt + tab) không chọn, giữ để tham khảo. |
-| U4 | Khối giá ở trang khách phải hiện **bảng nhiều cỡ nhóm** (`pax_tiers`, dòng "your group"), các khoản cộng thêm (vé máy bay, phụ thu phòng đơn), tổng của đoàn, hạn giữ giá, cọc. Phụ thu phòng đơn không cộng vào tổng. Nhiều cỡ (≥ 7) → hiện 3 dòng quanh cỡ của đoàn + "See all sizes". |
+| U3 | Trang chương trình gửi khách `/p/<token>`: **bố cục như file chương trình sales gửi trên Drive** ("N-DAY … ADVENTURE AWAITS"; đổi 12/2026, thay bố cục A có cột giá bên phải). Một cột, nền trắng, theo thứ tự: logo · tiêu đề · bảng thông tin đoàn · Brief itinerary · Detailed itinerary (thanh navy "Day 1 \| …" + bữa, ảnh 3 cột, Notes) · Tour prices · Selected accommodations · Inclusion & exclusion · xác nhận (chỉ web) · chính sách · chuẩn bị · chân trang công ty. Màu navy / đỏ của file (`.program-doc`), font vẫn Be Vietnam Pro, chữ tiếng Anh. |
+| U4 | Bảng Tour prices hiện đủ **mọi cỡ nhóm** (`pax_tiers`, dòng "Your group" màu đỏ), vé máy bay, tổng, phụ thu phòng đơn (không cộng vào tổng); dưới bảng là hạn giữ giá, cọc. |
 | U6 | Font toàn bộ app + trang khách: **Be Vietnam Pro** (bỏ Inter và Playfair Display). |
 | U5 | Giữ quyết định cũ: booking **không** có dải gợi ý bước tiếp theo. Request: thẻ "Việc tiếp" đã bỏ (12/2026, người dùng yêu cầu) — trang báo giá RVn của request dùng cùng cụm đầu trang + hàng mục như các mục khác (`TripView` prop `content`). |
 
@@ -75,7 +75,7 @@ Cách chuyển: tạo component mới trong `src/components/ui-lean/` (hoặc t�
 
 - Thanh navy mỏng cố định: logo · mục lục (Itinerary · Included · Before you go) · PDF · Confirm.
 - Đầu nội dung: "Prepared for …", tên chuyến, chip ngày / số khách / kiểu tour, lời mở đầu; dải route (mobile: danh sách dọc).
-- Day by day: ô "Day N" navy + đường dọc; thẻ ngày có chip di chuyển + bữa, "Good to know", khách sạn đêm đó; ảnh nhỏ bên phải nếu có `Link ảnh` (bỏ mục "Where you'll stay" riêng).
+- *(Đã thay bằng U3 mới)* Day by day: ô "Day N" navy + đường dọc; thẻ ngày có chip di chuyển + bữa, "Good to know", khách sạn đêm đó; ảnh nhỏ bên phải nếu có `Link ảnh` (bỏ mục "Where you'll stay" riêng).
 - Cột phải cố định: khối giá theo U4 · Confirm / Request changes · người tư vấn + WhatsApp / Email / PDF. Mobile: thanh đáy giá của đoàn + WhatsApp + Confirm.
 - Included / Not included 2 cột; Before you go + Policies gộp thành danh sách mở rộng có tóm tắt.
 - Phải làm lại bản in PDF (`@media print`) cho bố cục mới; giữ các trạng thái: đã xác nhận, hết hạn giá, ẩn giá (`showPrice = false`), giá tay (`pricingMode MANUAL`).

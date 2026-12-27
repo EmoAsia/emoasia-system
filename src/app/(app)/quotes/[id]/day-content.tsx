@@ -66,7 +66,7 @@ export function DayContent({
         <span className="ml-auto text-xs text-muted-foreground">{words} từ · English</span>
       </div>
       <Textarea ref={ref} aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} rows={rows}
-        placeholder="Morning: … Afternoon: … Evening: …" title="Dòng bắt đầu bằng “Tip:” hiện thành ô Good to know"
+        placeholder="Morning: … Afternoon: … Evening: …" title="Dòng bắt đầu bằng “Tip:” hiện ở mục Notes cuối ngày"
         className={cn("rounded-none border-0 text-[15px] leading-relaxed shadow-none focus-visible:ring-0", rows <= 5 ? "min-h-24" : "min-h-48")} />
       {/* Chế độ gọn (Cả chương trình): chưa có ảnh thì chỉ dùng nút "+ Ảnh" trên thanh */}
       <div className={cn("flex flex-wrap gap-2 px-3 pb-3", rows <= 5 && imgs.length === 0 && !imgOpen && "hidden")}>

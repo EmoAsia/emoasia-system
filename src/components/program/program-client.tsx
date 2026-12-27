@@ -6,61 +6,12 @@ import type { ProgramState } from "@/lib/domain/program-state";
 import { Download } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-/** Tải PDF = in trang (cùng một mẫu với link web). Khi in, mở hết các phần thu gọn. */
+/** Tải PDF = in trang (cùng một mẫu với link web) */
 export function PrintButton({ label = "Download PDF", className }: { label?: string; className?: string }) {
-  useEffect(() => {
-    const open = () => document.querySelectorAll("details").forEach((d) => d.setAttribute("open", ""));
-    window.addEventListener("beforeprint", open);
-    return () => window.removeEventListener("beforeprint", open);
-  }, []);
   return (
     <button type="button" onClick={() => window.print()} className={className}>
       <Download className="size-4" /> {label}
     </button>
-  );
-}
-
-export interface TierRow {
-  label: string;
-  value: string;
-  /** Cỡ nhóm của đoàn */
-  me?: boolean;
-}
-
-/** Bảng giá theo cỡ nhóm; ≥ 7 cỡ thì chỉ hiện 3 dòng quanh cỡ của đoàn + "See all sizes" (bản in luôn đủ) */
-export function TierTable({ rows, showAll, unit }: { rows: TierRow[]; showAll?: boolean; unit: string }) {
-  const [all, setAll] = useState(!!showAll);
-  const me = Math.max(0, rows.findIndex((r) => r.me));
-  const collapse = rows.length >= 7 && !all;
-  const from = Math.min(Math.max(0, me - 1), rows.length - 3);
-  const visible = (i: number) => !collapse || (i >= from && i < from + 3);
-  return (
-    <>
-      <table className="mt-2.5 w-full border-separate border-spacing-0 overflow-hidden rounded-lg border text-[13px]">
-        <thead>
-          <tr className="text-[11.5px] text-muted-foreground">
-            <th className="px-2.5 py-1.5 text-left font-medium">Group size</th>
-            <th className="px-2.5 py-1.5 text-right font-medium">{unit}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i} className={cn(r.me && "bg-emerald-50", !visible(i) && "hidden print:table-row")}>
-              <td className="border-t px-2.5 py-1.5">
-                {r.label}
-                {r.me && <span className="ml-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700"><span className="size-1.5 rounded-full bg-emerald-600" />your group</span>}
-              </td>
-              <td className={cn("border-t px-2.5 py-1.5 text-right whitespace-nowrap", r.me && "font-semibold")}>{r.value}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {collapse && (
-        <button type="button" onClick={() => setAll(true)} className="no-print mt-1 text-xs font-medium text-primary underline-offset-2 hover:underline">
-          See all sizes ({rows.length})
-        </button>
-      )}
-    </>
   );
 }
 
