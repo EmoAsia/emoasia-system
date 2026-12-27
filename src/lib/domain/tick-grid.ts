@@ -30,7 +30,7 @@ export function nightsInName(name: string): number | undefined {
 }
 
 /** Tàu đi trong ngày / ăn tối: không có chỗ ngủ */
-const DAY_CRUISE = /ăn tối|ăn trưa|trong ngày|nửa ngày|dinner|lunch|day cruise|sunset|hoàng hôn/i;
+export const DAY_CRUISE = /ăn tối|ăn trưa|trong ngày|nửa ngày|dinner|lunch|day cruise|sunset|hoàng hôn/i;
 
 /**
  * Du thuyền giá TRỌN CHUYẾN (đơn vị không phải phòng/đêm): số đêm của chuyến, không ghi trong tên thì coi là 1. Loại khác, tàu đi trong ngày → 0.

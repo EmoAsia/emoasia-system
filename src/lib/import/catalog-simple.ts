@@ -4,6 +4,7 @@
  * Ô trống = giữ nguyên, không xoá gì. File xuất có cột ẩn `_goc` ghi các ô lúc xuất: dòng, ô không sửa thì bỏ qua,
  * nên nhập file cũ không trả giá về cũ và không ghi đè chỗ người khác vừa sửa trong app.
  */
+import { roomUnit } from "../domain/cabin-price";
 import {
   PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASON_LABEL, UNIT_LABEL, listPrice, suggestProductCode, suggestServiceCode,
   type DayType, type Product, type ProductCategory, type ProductPrice, type Region, type Season, type Unit,
@@ -294,8 +295,9 @@ export function expandSimple(simple: SimpleBook, base: TemplateBook, ex: Existin
       taken.push(code);
       room = { code };
       rooms.set(rk, room);
+      const fresh = roomUnit(cat, like);
       const cities = like?.cityIds?.map((id) => cityCode.get(id)).filter(Boolean).join(",") || s.cityCode || "";
-      products.push({ __row: r.__row, __tab: "ROOMS", code, service_code: svc, category: cat, name_vi: baseName, option_label: label, unit: "ROOM_NIGHT", city_codes: cities, region: like?.region ?? s.region ?? "", supplier_code: s.code } as TemplateRow);
+      products.push({ __row: r.__row, __tab: "ROOMS", code, service_code: svc, category: cat, name_vi: baseName, option_label: label, unit: fresh.unit, per_pax: fresh.perPax ? String(fresh.perPax) : "", city_codes: cities, region: like?.region ?? s.region ?? "", supplier_code: s.code } as TemplateRow);
     }
     const p = room.p, filled = PRICE_COLS.filter((_, i) => costs[i] !== null);
     if (p && !own) revive("ROOMS", r, p);

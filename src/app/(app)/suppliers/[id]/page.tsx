@@ -109,7 +109,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
     const g = priceGrid(rooms.map((r) => r.id), d.productPrices, year);
     return {
       category, noun: category === "HOTEL" ? "hạng phòng" : "loại cabin", slots: g.slots,
-      options: rooms.map((o) => ({ id: o.id, label: optionLabelOf(o, serviceBaseName(o.name, o.optionLabel)) || o.name, active: o.active })),
+      options: rooms.map((o) => ({ id: o.id, label: optionLabelOf(o, serviceBaseName(o.name, o.optionLabel)) || o.name, active: o.active, ...(o.category === "CRUISE" && o.unit === "PAX" ? { per: o.perPaxUnclear ? 0 : Math.max(1, o.perPax ?? 1) } : {}) })),
       cells: Object.fromEntries([...g.cells].map(([pid, m]) => [pid, Object.fromEntries([...m].map(([k, x]) => [k, x.cost]))])),
       dups: Object.fromEntries([...g.dups].map(([pid, m]) => [pid, Object.fromEntries(m)])),
     };

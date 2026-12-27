@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CalendarPlus, ChevronDown, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { addRooms, editPriceColumn, setGridPrices } from "@/app/actions/catalog-grid";
+import { addRooms, editPriceColumn, setCabinUnit, setGridPrices } from "@/app/actions/catalog-grid";
 import { Field, NativeSelect } from "@/components/form-field";
 import { NumCell } from "@/components/num-cell";
 import { ToneBadge } from "@/components/status-badge";
@@ -26,7 +26,11 @@ export interface GridOption {
   id: string;
   label: string;
   active: boolean;
+  /** Tàu trọn chuyến: giá cho mấy khách (1 = giá / khách, 2 = cabin 2 khách…, 0 = chưa rõ). Không có = theo đêm */
+  per?: number;
 }
+
+const perLabel = (n: number) => (n > 1 ? `Cabin ${n} khách` : n === 1 ? "Khách" : "Chưa rõ");
 
 type Slot = PriceSlot & { key: string };
 
@@ -57,6 +61,13 @@ export function OptionsGrid({
 }) {
   const router = useRouter();
   const [pending, start] = useRun();
+  const hasPer = options.some((o) => o.per !== undefined);
+  const setPer = (o: GridOption, n: number) => start(async () => {
+    const r = await setCabinUnit(o.id, n);
+    if (r.error) return void toast.error(r.error);
+    toast.success(`${o.label}: giá / ${perLabel(n).toLowerCase()}`);
+    router.refresh();
+  });
   const [extra, setExtra] = useState<Slot[]>([]);
   const cols = useMemo(() => {
     const m = new Map(slots.map((s) => [s.key, s]));
@@ -131,6 +142,7 @@ export function OptionsGrid({
           <thead>
             <tr className="border-y bg-muted/40 text-xs text-muted-foreground">
               <th className="sticky left-0 z-10 bg-muted/60 py-2 pr-3 pl-6 text-left font-medium">{noun[0].toUpperCase() + noun.slice(1)}</th>
+              {hasPer && <th className="px-2 py-2 text-left font-medium">Giá tính theo</th>}
               {cols.map((s) => {
                 const head = (
                   <>
@@ -168,6 +180,17 @@ export function OptionsGrid({
                     {!o.active && <ToneBadge t="gray">Ngưng</ToneBadge>}
                   </div>
                 </th>
+                {hasPer && (
+                  <td className="px-2 py-1">
+                    {o.per === undefined ? <span className="text-muted-foreground">Cabin / đêm</span> : canEdit ? (
+                      <select aria-label={`Giá tính theo ${o.label}`} value={o.per} disabled={pending} onChange={(e) => setPer(o, Number(e.target.value))}
+                        className={cn("h-8 rounded-md border bg-card px-1.5 text-sm", !o.per && "border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-100")}>
+                        {!o.per && <option value={0}>{perLabel(0)}</option>}
+                        {[...new Set([1, 2, 3, 4, ...(o.per ? [o.per] : [])])].map((n) => <option key={n} value={n}>{perLabel(n)}</option>)}
+                      </select>
+                    ) : perLabel(o.per)}
+                  </td>
+                )}
                 {cols.map((s, j) => {
                   const v = cells[o.id]?.[s.key], twins = dups[o.id]?.[s.key];
                   return (

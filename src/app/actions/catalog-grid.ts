@@ -9,6 +9,7 @@ import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql, type Query } from "@/lib/data/sql";
 import { DAY_TYPES, PAX_TYPES, SEASONS, priceFor, suggestProductCode, suggestServiceCode, type Product } from "@/lib/domain/catalog";
 import { foldText as fold, optionName, seatsFromLabel, serviceBaseName, serviceOptions, slotKey, slotOf, type PriceSlot } from "@/lib/domain/catalog-grid";
+import { chosenPerPax, roomUnit } from "@/lib/domain/cabin-price";
 import { lowPrice, priceEditError } from "@/lib/domain/price-edit";
 import { canEditServiceOptions } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -169,14 +170,14 @@ async function createOption(
   const v = {
     category: from.category, region: from.region ?? null, unit: from.unit, supplierId: from.supplierId ?? null, cityIds: from.cityIds ?? [],
     serviceCode, code, name: optionName(serviceBaseName(from.name, from.optionLabel), label), optionLabel: label,
-    vehicleSeats: seats ?? null, vehicle: seats && from.vehicle ? `${seats} chỗ` : null, km: from.km ?? null, descriptionEn: from.descriptionEn ?? null,
+    vehicleSeats: seats ?? null, vehicle: seats && from.vehicle ? `${seats} chỗ` : null, km: from.km ?? null, perPax: chosenPerPax(from) ?? null, descriptionEn: from.descriptionEn ?? null,
     active: true,
   };
   const id = await insertRow(q, "product", v);
   for (const l of links.filter((x) => x.productId === from.id && x.active)) {
     await insertRow(q, "supplier_product", { supplierId: l.supplierId, productId: id, preferred: l.preferred, active: true });
   }
-  return { product: { ...v, id, region: from.region, supplierId: from.supplierId, km: from.km, vehicleSeats: seats, vehicle: v.vehicle ?? undefined, descriptionEn: from.descriptionEn } as Product, existing: false };
+  return { product: { ...v, id, region: from.region, supplierId: from.supplierId, km: from.km, vehicleSeats: seats, vehicle: v.vehicle ?? undefined, perPax: chosenPerPax(from), descriptionEn: from.descriptionEn } as Product, existing: false };
 }
 
 /** Thêm 1 hạng phòng / cabin chép giá từ hạng có sẵn (kết nối AI; giao diện dùng `addRooms`) */
@@ -207,6 +208,20 @@ export async function addServiceOption(fromId: string, rawLabel: string, copyPri
   await audit(user.id, "product", out.product.id, "create", { name: out.product.name, from: from.id, copiedPrices: copied });
   touch();
   return { id: out.product.id };
+}
+
+/** Đơn vị giá của tàu trọn chuyến: 1 = giá / khách, 2–4… = giá cả cabin cho bấy nhiêu khách */
+export async function setCabinUnit(productId: string, perPax: number): Promise<{ error?: string }> {
+  const user = await requireUser();
+  if (!Number.isInteger(perPax) || perPax < 1 || perPax > 10) return { error: "Đơn vị giá không hợp lệ" };
+  const p = (await dbWithCatalog()).products.find((x) => x.id === productId);
+  const denied = priceEditError(user, p, null);
+  if (denied) return { error: denied };
+  if (p!.category !== "CRUISE" || p!.unit !== "PAX") return { error: "Chỉ chọn được cho tàu tính giá trọn chuyến" };
+  await updateRow((await sql()).query, "product", productId, { perPax, updatedAt: new Date() });
+  await audit(user.id, "product", productId, "update", { name: p!.name, perPax, was: chosenPerPax(p!) ?? null });
+  touch();
+  return {};
 }
 
 const RoomsSchema = z.object({
@@ -250,7 +265,7 @@ export async function addRooms(input: z.input<typeof RoomsSchema>): Promise<{ er
         const code = suggestProductCode(serviceCode, r.label, undefined, codes);
         codes.push(code);
         id = await insertRow(q, "product", {
-          category: v.category, region: like?.region ?? city?.region ?? null, unit: "ROOM_NIGHT", supplierId: s.id, cityIds: like?.cityIds?.length ? like.cityIds : city ? [city.id] : [],
+          category: v.category, region: like?.region ?? city?.region ?? null, ...roomUnit(v.category, like), supplierId: s.id, cityIds: like?.cityIds?.length ? like.cityIds : city ? [city.id] : [],
           serviceCode, code, name: optionName(base, r.label), optionLabel: r.label, active: true,
         });
         added++;

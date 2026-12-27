@@ -1,3 +1,4 @@
+import { cabinUnit } from "@/lib/domain/cabin-price";
 import { catalogData } from "@/lib/data/repo";
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
@@ -107,7 +108,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
           {p.code && <span className="font-mono text-muted-foreground">{p.code}</span>}
           <ToneBadge t="blue">{PRODUCT_CATEGORY_LABEL[p.category]}</ToneBadge>
           {p.region && <ToneBadge t="gray">{REGION_LABEL[p.region]}</ToneBadge>}
-          <span className="text-muted-foreground">Đơn vị: <b className="text-foreground">{p.category === "CRUISE" && p.perPax && p.perPax > 1 ? `cabin ${p.perPax} khách${p.perPaxAuto ? " (theo ghi chú giá)" : ""}` : UNIT_LABEL[p.unit]}</b>{p.perPaxUnclear && <span className="text-amber-700 dark:text-amber-300"> — chưa rõ giá cabin hay giá khách, chọn ở Sửa › Giá tính theo</span>}</span>
+          <span className="text-muted-foreground">Đơn vị: <b className="text-foreground">{p.category === "CRUISE" && p.perPax && p.perPax > 1 ? `cabin ${p.perPax} khách${p.perPaxAuto ? " (theo ghi chú giá)" : ""}` : cabinUnit(p) || UNIT_LABEL[p.unit]}</b>{p.perPaxUnclear && <span className="text-amber-700 dark:text-amber-300"> — chưa rõ giá cabin hay giá khách, chọn ở Sửa › Giá tính theo</span>}</span>
           {p.vehicle && <span className="text-muted-foreground">· {p.vehicle}</span>}
           {p.km ? <span className="text-muted-foreground">· {p.km} km</span> : null}
           {supplier && <span className="text-muted-foreground">· NCC: <Link href={`/suppliers/${supplier.id}?tab=services`} className="font-medium text-foreground hover:underline">{supplier.name}</Link></span>}
