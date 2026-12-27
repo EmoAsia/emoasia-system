@@ -8,7 +8,17 @@ Việc giao tay hoặc ghi từ ngoài vào qua API / MCP. App chỉ lưu và hi
 | Hẹn follow-up khách | Follow-up của request |
 | Việc còn lại của phiếu điều tour | `booking.ops_todo` |
 
-Trạng thái: PR 1 (dữ liệu, quyền, REST, MCP) xong; trang `/tasks`, số trên menu, panel booking làm ở PR 2. Cờ `tasks` (Quản trị › Tính năng), mặc định tắt — nên bật sau PR 2 vì thông báo giao việc mở `/tasks`.
+Cờ `tasks` (Quản trị › Tính năng), mặc định tắt: tắt thì ẩn menu, `/tasks` trả 404, API trả 403, MCP không khai báo tool. API / MCP cần thêm cờ `mcp`.
+
+## Giao diện
+
+- **`/tasks`**, ngay dưới Dashboard (cả ở menu gọn): bảng `DataTable` như Requests / Bookings. Người thấy cả hai team có tab Điều hành · Sales · Đã xong; người khác Còn lại · Đã xong (30 ngày). Việc ở team kia có nhãn team.
+- Cột: Đoàn (tên khách, code tour, ngày đến, link phiếu) · Việc · Hạn · Người phụ trách; Trạng thái ẩn sẵn. Điện thoại: thẻ, đoàn ở dòng đầu.
+- Nhóm theo Hạn (Quá hạn · Hôm nay · Ngày mai · Sắp tới · Không có hạn — `taskGroup`, giờ Việt Nam, theo hạn của việc chứ không theo ngày khách đến) hoặc Đoàn (đoàn có việc gấp nhất trước). Lọc theo người phụ trách, đoàn, trạng thái, khoảng hạn; bấm tiêu đề cột để sắp xếp.
+- Tick là lưu ngay, *Mở lại* trong thông báo góc màn hoặc bỏ tick ở Đã xong. Menu ⋯: Sửa, Nhận việc / Rời việc, Đang làm, Chuyển sang team kia, Xoá. Không có ô chọn nhiều dòng: hai ô tick trên một dòng dễ bấm nhầm.
+- Số trên menu = việc chưa xong quá hạn + hôm nay người đó thấy (`dueTaskCount`).
+- Booking: việc chưa xong của booking hiện ở panel phải › Việc cần làm, kể cả khi chưa gửi điều hành.
+- Sửa chỉ ghi ô vừa đổi so với lúc mở form; người khác vừa đổi cùng ô thì báo lại, không đè.
 
 ## Dữ liệu — `app.work_task` (db/0202)
 
@@ -65,4 +75,4 @@ SĐT, email, số hộ chiếu trong tiêu đề / chi tiết bị che khi trả
 
 ## Code
 
-`src/lib/data/work-tasks.ts` (nghiệp vụ, dùng chung) · `src/lib/mcp/task-tools.ts` (dạng trả ra ngoài) · `src/lib/task-rest.ts` + `src/app/api/v1/tasks` (REST) · `src/lib/auth/api-caller.ts` (xác thực chung với `/api/mcp`). Test: `tests/work-task-db.test.ts`.
+`src/lib/data/work-tasks.ts` (nghiệp vụ, dùng chung) · `src/lib/mcp/task-tools.ts` (dạng trả ra ngoài) · `src/lib/task-rest.ts` + `src/app/api/v1/tasks` (REST) · `src/lib/auth/api-caller.ts` (xác thực chung với `/api/mcp`) · `src/app/actions/work-tasks.ts` + `src/app/(app)/tasks` (giao diện). Test: `tests/work-task-db.test.ts` (API, MCP, quyền), `tests/work-task-ui-db.test.ts` (action, menu).
