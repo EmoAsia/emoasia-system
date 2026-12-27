@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CalendarPlus, ChevronDown, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { addRooms, editPriceColumn, setGridPrices } from "@/app/actions/catalog-grid";
+import { addRooms, editPriceColumn, setCabinUnit, setGridPrices } from "@/app/actions/catalog-grid";
 import { Field, NativeSelect } from "@/components/form-field";
 import { NumCell } from "@/components/num-cell";
 import { ToneBadge } from "@/components/status-badge";
@@ -18,6 +18,7 @@ import { YearPills } from "@/components/year-price";
 import { useRun } from "@/components/use-run";
 import { DAY_TYPES, DAY_TYPE_LABEL, PAX_TYPE_LABEL, paxTypeOptions, SEASONS, SEASON_LABEL, type DayType, type PaxType, type Season } from "@/lib/domain/catalog";
 import { compareSlots, parsePasted, slotKey, type PriceSlot } from "@/lib/domain/catalog-grid";
+import { cabinUnitLabel, cabinUnitOptions } from "@/lib/domain/cabin-price";
 import { lowPrice } from "@/lib/domain/price-edit";
 import { readNum, showNum } from "@/lib/num-text";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,8 @@ export interface GridOption {
   id: string;
   label: string;
   active: boolean;
+  /** Tàu trọn chuyến: giá cho mấy khách (1 = giá / khách, 2 = cabin 2 khách…, 0 = chưa rõ). Không có = theo đêm */
+  per?: number;
 }
 
 type Slot = PriceSlot & { key: string };
@@ -57,6 +60,13 @@ export function OptionsGrid({
 }) {
   const router = useRouter();
   const [pending, start] = useRun();
+  const hasPer = options.some((o) => o.per !== undefined);
+  const setPer = (o: GridOption, n: number) => start(async () => {
+    const r = await setCabinUnit(o.id, n);
+    if (r.error) return void toast.error(r.error);
+    toast.success(`${o.label}: giá / ${cabinUnitLabel(n).toLowerCase()}`);
+    router.refresh();
+  });
   const [extra, setExtra] = useState<Slot[]>([]);
   const cols = useMemo(() => {
     const m = new Map(slots.map((s) => [s.key, s]));
@@ -131,6 +141,7 @@ export function OptionsGrid({
           <thead>
             <tr className="border-y bg-muted/40 text-xs text-muted-foreground">
               <th className="sticky left-0 z-10 bg-muted/60 py-2 pr-3 pl-6 text-left font-medium">{noun[0].toUpperCase() + noun.slice(1)}</th>
+              {hasPer && <th className="px-2 py-2 text-left font-medium">Giá tính theo</th>}
               {cols.map((s) => {
                 const head = (
                   <>
@@ -168,6 +179,17 @@ export function OptionsGrid({
                     {!o.active && <ToneBadge t="gray">Ngưng</ToneBadge>}
                   </div>
                 </th>
+                {hasPer && (
+                  <td className="px-2 py-1">
+                    {o.per === undefined ? <span className="text-muted-foreground">Cabin / đêm</span> : canEdit ? (
+                      <select aria-label={`Giá tính theo ${o.label}`} value={o.per} disabled={pending} onChange={(e) => setPer(o, Number(e.target.value))}
+                        className={cn("h-8 rounded-md border bg-card px-1.5 text-sm", !o.per && "border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-100")}>
+                        {!o.per && <option value={0}>{cabinUnitLabel(0)}</option>}
+                        {cabinUnitOptions(o.per).map((n) => <option key={n} value={n}>{cabinUnitLabel(n)}</option>)}
+                      </select>
+                    ) : cabinUnitLabel(o.per)}
+                  </td>
+                )}
                 {cols.map((s, j) => {
                   const v = cells[o.id]?.[s.key], twins = dups[o.id]?.[s.key];
                   return (
@@ -202,7 +224,7 @@ export function OptionsGrid({
           </tbody>
         </table>
       </div>
-      {canEdit && <AddRooms supplierId={supplierId} category={category} noun={noun} year={year} cols={cols} onDone={() => { setExtra([]); router.refresh(); }} />}
+      {canEdit && <AddRooms supplierId={supplierId} category={category} noun={noun} year={year} cols={cols} pers={category === "CRUISE" && (hasPer || !options.length) ? options.flatMap((o) => (o.active && o.per !== undefined ? [o.per] : [])) : undefined} onDone={() => { setExtra([]); router.refresh(); }} />}
     </div>
   );
 }
@@ -214,14 +236,16 @@ const stripKey = (s: PriceSlot & { key?: string }): PriceSlot => {
 };
 
 /** Thêm 1 hạng phòng, hoặc dán nhiều dòng từ Excel: tên hạng phòng + giá theo đúng thứ tự cột đang hiện */
-function AddRooms({ supplierId, category, noun, year, cols, onDone }: { supplierId: string; category: "HOTEL" | "CRUISE"; noun: string; year: number; cols: Slot[]; onDone: () => void }) {
+function AddRooms({ supplierId, category, noun, year, cols, pers, onDone }: { supplierId: string; category: "HOTEL" | "CRUISE"; noun: string; year: number; cols: Slot[]; /** Tàu trọn chuyến: đơn vị giá của các cabin đang có */ pers?: number[]; onDone: () => void }) {
   const [text, setText] = useState("");
   const [pending, start] = useRun();
+  // Cả tàu đang cùng một đơn vị thì chọn sẵn, không thì phải chọn
+  const [per, setPer] = useState(() => (pers?.length && pers.every((n) => n === pers[0]) ? pers[0] : 0));
   const slots: PriceSlot[] = cols.length ? cols.map(stripKey) : [{ season: "NORMAL", validFrom: `${year}-01-01`, validTo: `${year}-12-31`, dayType: "ALL", paxType: "ALL", currency: "VND" }];
   const rows = parsePasted(text).map((r) => ({ label: r[0]?.trim() ?? "", costs: slots.map((s, i) => { const n = readNum(r[i + 1] ?? "", s.currency); return n && lowPrice(n, s.currency) ? undefined : n; }) })).filter((r) => r.label);
   const bad = rows.reduce((t, r) => t + r.costs.filter((c) => c === undefined).length, 0);
   const add = () => start(async () => {
-    const r = await addRooms({ supplierId, category, slots, rows: rows.map((x) => ({ label: x.label, costs: x.costs.map((c) => c ?? null) })) });
+    const r = await addRooms({ supplierId, category, slots, ...(pers ? { perPax: per } : {}), rows: rows.map((x) => ({ label: x.label, costs: x.costs.map((c) => c ?? null) })) });
     if (r.error) { toast.error(r.error); return; }
     toast.success(`Thêm ${r.added} ${noun}${r.updated ? `, cập nhật ${r.updated}` : ""}`);
     setText("");
@@ -232,7 +256,15 @@ function AddRooms({ supplierId, category, noun, year, cols, onDone }: { supplier
       <label htmlFor="add-rooms" className="text-sm text-muted-foreground">Thêm {noun}: gõ tên, hoặc dán từ Excel ({noun}, {slots.map((s) => `${SEASON_LABEL[s.season].toLowerCase()}${s.dayType !== "ALL" ? ` ${DAY_TYPE_LABEL[s.dayType].toLowerCase()}` : ""}`).join(", ")})</label>
       <textarea id="add-rooms" value={text} onChange={(e) => setText(e.target.value)} disabled={pending} rows={Math.min(8, Math.max(2, text.split("\n").length))} placeholder={"Deluxe\t1.350.000"} className="w-full rounded-md border bg-card p-2 font-mono text-sm" />
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" size="sm" disabled={pending || !rows.length}><Plus /> {rows.length > 1 ? `Thêm ${rows.length} dòng` : `Thêm ${noun}`}</Button>
+        {pers && (
+          <label className="flex items-center gap-2 text-sm">Giá tính theo
+            <select aria-label="Giá tính theo" value={per} disabled={pending} onChange={(e) => setPer(Number(e.target.value))} className={cn("h-8 rounded-md border bg-card px-1.5 text-sm", !per && rows.length > 0 && "border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-100")}>
+              {!per && <option value={0}>Chọn…</option>}
+              {cabinUnitOptions(per).map((n) => <option key={n} value={n}>{cabinUnitLabel(n)}</option>)}
+            </select>
+          </label>
+        )}
+        <Button type="submit" size="sm" disabled={pending || !rows.length || (!!pers && !per)}><Plus /> {rows.length > 1 ? `Thêm ${rows.length} dòng` : `Thêm ${noun}`}</Button>
         {bad > 0 && <span className="text-xs text-amber-700 dark:text-amber-300">{bad} ô không đọc được hoặc dưới 1.000đ, sẽ bỏ qua</span>}
       </div>
     </form>

@@ -73,7 +73,7 @@ import {
 } from "@/lib/domain/quote-price";
 import { COMMON_GROUP_SIZES, MAX_TIERS, catalogTier, cleanTiers, mainSplit, overrideMargin, shiftMargin, tierWarnings, type CatalogTierResult, type PaxTier } from "@/lib/domain/quote-tiers";
 import {
-  autoCtx, autoQty, cabinPerPaxFor, groupProducts, hotelNightsWarning, lineName, manualUnit, shiftRooms, swapVehicles, syncAuto, vehicleWarnings, type AutoCtx, type VehicleRule,
+  autoCtx, autoQty, cabinPerPaxFor, groupProducts, hotelNightsWarning, lineName, manualUnit, shiftRooms, swapUnits, swapVehicles, syncAuto, vehicleWarnings, type AutoCtx, type VehicleRule,
 } from "@/lib/domain/quote-auto";
 import { cityNorm, cityOfText, cityTerms, productInCity, productInRegion, type City } from "@/lib/domain/city";
 import { overnightWarnings, staysForNight } from "@/lib/domain/overnight";
@@ -452,12 +452,7 @@ export function QuoteEditor({
           if (l.key !== key) return l;
           // Cùng tuyến khác loại xe: giữ số km đang ghi
           const km = p.km ? l.km ?? p.km : null;
-          // Dịch vụ mới tính "1 đơn vị / N khách" khác dịch vụ cũ → số lượng tính lại
-          const old = l.productId ? productsById.get(l.productId) : undefined;
-          const perPax = (l.perPax ?? null) === (old?.perPax ?? null) || (p.category === "CRUISE" && !l.perPax) ? p.perPax ?? null : l.perPax ?? null;
-          // Đổi loại xe: số xe đang tự tính thì tính lại theo xe mới. Khác đơn vị (tàu tự nhập theo phòng → cabin giá / khách) → tính lại, không thì đoàn 2 khách chỉ tính 1 suất
-          const keep = perPax === (l.perPax ?? null) && p.unit === l.unit && !(p.category === "TRANSPORT" && l.quantity === autoQty(l, ctx).quantity);
-          const quantity = keep ? l.quantity : autoQty({ ...p, name: lineName(p), perPax }, ctx).quantity;
+          const { perPax, quantity } = swapUnits(l, p, ctx);
           const times = tripNights({ ...p, name: lineName(p) }) ? 1 : l.times; // tàu giá trọn chuyến: không nhân số đêm
           // Dịch vụ mới chưa có giá → 0 (báo thiếu), không giữ giá của dịch vụ cũ
           return { ...l, productId: p.id, name: lineName(p), unit: p.unit, category: p.category, km, perPax, quantity, times, unitCost: catalogOf({ productId: p.id, dayNo: l.dayNo, times, km }) ?? 0, costManual: undefined };
@@ -481,8 +476,10 @@ export function QuoteEditor({
   const [checkedAt, setCheckedAt] = useState(tourMode?.tour.priceCheckedAt);
   /** Dòng khác giá danh mục: danh mục đã đổi giá / sales sửa tay / danh mục chưa có giá cho ngày + cỡ đoàn này */
   const diffs = useMemo(() => costDiffs(manual ? [] : lines, catalogOf), [manual, lines, catalogOf]);
-  /** Cabin đang nhân theo khách trong khi danh mục là giá / cabin (bản soạn trước 12/2026) */
-  const cabinOld = manual ? [] : lines.filter((l) => l.productId && cabinPerPaxFor(l, productsById.get(l.productId), ctx.pax));
+  /** Tàu đang tính khác đơn vị giá của danh mục (cabin ↔ khách) */
+  const cabinOld = manual ? [] : lines.filter((l) => l.productId && cabinPerPaxFor(l, productsById.get(l.productId), ctx) !== undefined);
+  /** Tàu mà danh mục chưa rõ giá cabin hay giá khách: đang tạm nhân theo khách */
+  const cabinUnknown = manual ? [] : lines.filter((l) => l.productId && l.unitCost > 0 && productsById.get(l.productId)?.perPaxUnclear);
   /** Lấy giá danh mục hiện tại cho các dòng cũ; giá sửa tay giữ nguyên (đổi từng dòng ở ô Đơn giá) */
   const refreshPrices = () => {
     if (tourMode) { pricesChecked.current = true; setDirty(true); }
@@ -492,8 +489,8 @@ export function QuoteEditor({
     if (!old.size) return void toast.success(`Giá đã đúng danh mục${kept}`);
     edit<Line[]>((ls) => ls.map((l) => {
       if (!old.has(l.key)) return l;
-      const cabin = cabinPerPaxFor(l, productsById.get(l.productId!), ctx.pax);
-      return { ...l, unitCost: l.costManual ? l.unitCost : catalogOf(l) ?? l.unitCost, ...(cabin ? { perPax: cabin, quantity: autoQty({ ...l, perPax: cabin }, ctx).quantity } : {}) };
+      const cabin = cabinPerPaxFor(l, productsById.get(l.productId!), ctx);
+      return { ...l, unitCost: l.costManual ? l.unitCost : catalogOf(l) ?? l.unitCost, ...(cabin !== undefined ? { perPax: cabin, quantity: autoQty({ ...l, perPax: cabin }, ctx).quantity } : {}) };
     }), setLines);
     toast.success(`Đã cập nhật giá ${old.size} dịch vụ${kept}`, { action: { label: "Hoàn tác", onClick: () => edit<Line[]>(() => before, setLines) } });
   };
@@ -558,7 +555,8 @@ export function QuoteEditor({
   const extraWarnings: QuoteWarn[] = [
     ...(!manual && !h.startDate ? ["Chưa có ngày đến: giá vốn đang lấy tạm theo hôm nay, chọn ngày thì tính lại"] : []),
     ...(diffs.stale.length ? [{ text: `Danh mục đã đổi giá: ${names(diffs.stale)} đang tính theo giá cũ`, action: refreshFix }] : []),
-    ...(cabinOld.length ? [{ text: `${names(cabinOld)}: giá danh mục là giá cả cabin nhưng đang nhân theo số khách (vốn dư)`, action: refreshFix }] : []),
+    ...(cabinOld.length ? [{ text: `${names(cabinOld)}: số lượng đang tính khác đơn vị giá của danh mục (cabin / khách)`, action: refreshFix }] : []),
+    ...(cabinUnknown.length ? [`${names(cabinUnknown)}: danh mục chưa rõ giá cabin hay giá khách, đang nhân theo số khách`] : []),
     ...(diffs.noPrice.length ? [`Danh mục chưa có giá cho ngày / cỡ đoàn này: ${names(diffs.noPrice)}, đang giữ giá cũ`] : []),
     ...(noTets.length ? [`Chuyến rơi vào Tết mà chưa có giá Tết: ${names(noTets)} — hỏi NCC, giá thật thường cao hơn`] : []),
     ...(holidayText ? [editable ? { text: holidayText, action: { label: "Cộng vào giá", onClick: addHoliday } } : holidayText] : []),

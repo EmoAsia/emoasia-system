@@ -1,3 +1,4 @@
+import { asksCabinUnit, cabinUnitNo } from "@/lib/domain/cabin-price";
 import Link from "next/link";
 import { policyLabel } from "@/lib/domain/cancel-policy";
 import { notFound } from "next/navigation";
@@ -109,7 +110,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
     const g = priceGrid(rooms.map((r) => r.id), d.productPrices, year);
     return {
       category, noun: category === "HOTEL" ? "hạng phòng" : "loại cabin", slots: g.slots,
-      options: rooms.map((o) => ({ id: o.id, label: optionLabelOf(o, serviceBaseName(o.name, o.optionLabel)) || o.name, active: o.active })),
+      options: rooms.map((o) => ({ id: o.id, label: optionLabelOf(o, serviceBaseName(o.name, o.optionLabel)) || o.name, active: o.active, ...(asksCabinUnit(o) ? { per: cabinUnitNo(o) } : {}) })),
       cells: Object.fromEntries([...g.cells].map(([pid, m]) => [pid, Object.fromEntries([...m].map(([k, x]) => [k, x.cost]))])),
       dups: Object.fromEntries([...g.dups].map(([pid, m]) => [pid, Object.fromEntries(m)])),
     };

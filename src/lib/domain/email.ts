@@ -55,6 +55,29 @@ export function withFooter(body: string, footer: string): string {
   return b.includes(footer) ? b : `${b}\n\n${footer}`;
 }
 
+// ---------------- Thông báo app tự gửi ----------------
+
+/** Hộp thư chung của app: admin@ ở tên miền Workspace đầu tiên (phải là tài khoản thật, không phải alias — gửi bằng delegation) */
+export function noticeSender(actor: { name: string; email: string }, domains: string[]): { name: string; email: string } {
+  return { name: `${actor.name} (EmoAsia App)`, email: `admin@${domains[0] ?? emailDomain(actor.email)}` };
+}
+
+/** Thư báo được @nhắc tên trong internal note */
+export function mentionEmail(m: { actor: string; where: string; body: string; url: string }): { subject: string; text: string; html: string } {
+  const foot = `Trả lời thư này sẽ về Gmail của ${m.actor}, không vào ghi chú.`;
+  const p = (s: string, css = "") => `<p style="margin:0 0 12px;${css}">${s}</p>`;
+  return {
+    subject: `${m.actor} nhắc bạn ở ${m.where}`,
+    text: `${m.actor} nhắc bạn ở ${m.where}:\n\n${m.body}\n\nMở ghi chú: ${m.url}\n\n${foot}`,
+    html: `<!DOCTYPE html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1f2937">
+${p(`<b>${esc(m.actor)}</b> nhắc bạn ở <b>${esc(m.where)}</b>`)}
+${p(esc(m.body).replace(/\r?\n/g, "<br>"), "padding:10px 12px;border-left:3px solid #c9a227;background:#fdf8e7")}
+${p(`<a href="${esc(m.url)}" style="display:inline-block;padding:8px 16px;border-radius:6px;background:#1e3a5f;color:#ffffff;text-decoration:none">Mở ghi chú</a>`)}
+${p(esc(foot), "font-size:12px;color:#6b7280")}
+</body></html>`,
+  };
+}
+
 // ---------------- MIME ----------------
 
 const b64 = (s: string) => Buffer.from(s, "utf8").toString("base64");

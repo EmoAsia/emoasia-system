@@ -12,6 +12,9 @@ Thay nút Email kiểu `mailto:` (mở ứng dụng email trên máy) bằng g�
   - Tin nhắn mẫu ở request / booking, gửi báo giá (`quotes/[id]/quote-send.tsx`), gửi Invoice / Receipt — có ô *Gửi tới* (điền sẵn email khách / người thanh toán), *CC*, tiêu đề → nút **Gửi email**. Ghi vào `message_log` (Hoạt động hiện người nhận) như trước, request Mới → Đã liên hệ.
   - Yêu cầu đặt dịch vụ NCC ở phiếu điều tour (`ops/ops-workflow.tsx`): sau *Tạo yêu cầu & tin nhắn* có ô người nhận / CC / tiêu đề → **Gửi email**; ghi nhật ký điều hành (`ops_log`).
   - Thư nội bộ cho team qua MCP (`send_team_email`, `src/lib/mcp/team-email.ts`): chỉ tới người dùng trong app có email công ty; `email_log.kind = TEAM` (db/0199).
+- **@nhắc tên trong Internal notes** (`src/lib/data/mention-email.ts`, cả giao diện lẫn MCP `add_internal_note`; `email_log.kind = NOTICE`, db/0203): gửi ngay sau khi lưu ghi chú, không cần cron.
+  Gửi từ **hộp thư chung `admin@`** (tên miền đầu trong `GMAIL_DOMAINS`, phải là tài khoản Workspace thật), tên hiện "Người viết (EmoAsia App)", Reply-To = người viết. Chỉ tới email công ty.
+  Trong 10 phút đã có thư về cùng chuyến mà người nhận còn tin nhắc chưa đọc → chỉ báo trong app. Không gửi khi đăng nhập thay; không tính vào giới hạn 200 thư / người. Thông báo tự động khác sau này dùng cùng địa chỉ; thư khách / NCC vẫn từ địa chỉ người phụ trách.
 - **Chân thư**: tên người gửi, tên công ty, WhatsApp + email người gửi, website (`emailFooter` — Gmail API không tự thêm chữ ký Gmail).
 - **Chế độ** (`src/lib/email/config.ts`):
   - `live` — chỉ khi `VERCEL_ENV=production` **và** có `GOOGLE_SERVICE_ACCOUNT_JSON` + `GMAIL_DOMAINS`, không đặt `EMAIL_MODE=log`.
@@ -40,7 +43,7 @@ Thay nút Email kiểu `mailto:` (mở ứng dụng email trên máy) bằng g�
 
 Tạm dừng gửi thật mà không tắt cờ: đặt `EMAIL_MODE=log` ở Production.
 
-> Lưu ý bảo mật: khoá service account gửi được thay **mọi** địa chỉ trong tên miền (chỉ gửi, không đọc). Server luôn gửi bằng địa chỉ của người đang đăng nhập; không gửi khi đăng nhập thay. Lộ khoá → xoá key trong Google Cloud ngay.
+> Lưu ý bảo mật: khoá service account gửi được thay **mọi** địa chỉ trong tên miền (chỉ gửi, không đọc). Server chỉ gửi bằng địa chỉ của người đang đăng nhập, hoặc `admin@` cho thông báo app tự gửi; không gửi khi đăng nhập thay. Lộ khoá → xoá key trong Google Cloud ngay.
 
 ## Để sau
 

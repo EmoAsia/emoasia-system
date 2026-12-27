@@ -1,20 +1,17 @@
+import type { Mailer } from "../data/mention-email";
 import { insertRow } from "../data/rows";
-import { emailDomain, emailFooter, withFooter, type MailMessage } from "../domain/email";
+import { emailDomain, emailFooter, withFooter } from "../domain/email";
 import { TEAMS, type Team, type User } from "../domain/types";
 import { emailSendEnabled } from "../features";
 import { ToolError, type ToolCtx } from "./tools";
 import type { Tx } from "./write-tools";
 
+export type { Mailer };
+
 /**
  * Tool `send_team_email` (docs/MCP.md): gửi thư nội bộ từ email công ty của người sở hữu kết nối,
  * chỉ tới người dùng đang hoạt động trong app (không nhận địa chỉ tự do → không gửi nhầm ra ngoài). Dùng cho lịch gửi tổng hợp việc.
  */
-export interface Mailer {
-  /** Chế độ + tên miền Workspace (src/lib/email/config.ts) */
-  config: () => { mode: "live" | "log"; domains: string[] };
-  deliver: (m: MailMessage) => Promise<{ status: "SENT" | "LOGGED" | "FAILED"; providerId?: string; error?: string }>;
-}
-
 export interface TeamEmailArgs {
   /** Tên / id người dùng, mã team, hoặc ALL */
   to: string[];
@@ -57,7 +54,7 @@ export async function sendTeamEmail(c: ToolCtx, tx: Tx, mail: Mailer, a: TeamEma
   if (!body) throw new ToolError("Nội dung trống");
 
   const [{ n }] = await tx((q) =>
-    q<{ n: number }>(`SELECT count(*)::int AS n FROM app.email_log WHERE user_id = $1 AND status <> 'FAILED' AND created_at > now() - interval '1 day'`, [c.user.id]),
+    q<{ n: number }>(`SELECT count(*)::int AS n FROM app.email_log WHERE user_id = $1 AND kind <> 'NOTICE' AND status <> 'FAILED' AND created_at > now() - interval '1 day'`, [c.user.id]),
   );
   if (n >= DAILY_LIMIT) throw new ToolError(`Đã gửi ${n} email trong 24 giờ qua — quá giới hạn ${DAILY_LIMIT}`);
 

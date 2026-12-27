@@ -1,4 +1,5 @@
 import { newBatch, writeFollowUp } from "../data/request-state";
+import { emailMentions, type Mailer } from "../data/mention-email";
 import { writeInternalNote, writeNewRequest } from "../data/trip-writes";
 import { notifyRequestAssigned, notifySharedCustomer } from "../data/trip-notify";
 import { buildTourCode, salesTag } from "../domain/code";
@@ -47,7 +48,7 @@ export interface AddNoteArgs {
   body: string;
 }
 
-export async function addInternalNote(c: ToolCtx, tx: Tx, a: AddNoteArgs) {
+export async function addInternalNote(c: ToolCtx, tx: Tx, a: AddNoteArgs, mail?: Mailer) {
   if (!!a.requestIdOrCode === !!a.bookingIdOrCode) throw new ToolError("Chọn đúng 1 trong 2: request hoặc booking");
   const b = a.bookingIdOrCode ? bookingByRef(c, a.bookingIdOrCode) : undefined;
   const r = a.requestIdOrCode ? requestByRef(c, a.requestIdOrCode, (x) => canSeeTrip(c.user, x, c.d.bookings.find((y) => y.id === x.bookingId))) : b?.requestId ? c.d.requests.find((x) => x.id === b.requestId) : undefined;
@@ -58,8 +59,11 @@ export async function addInternalNote(c: ToolCtx, tx: Tx, a: AddNoteArgs) {
   const body = a.body.trim();
   if (!body) throw new ToolError("Thiếu nội dung ghi chú");
   const audience = c.d.users.filter((u) => canOpenTrip(u, r, b, won));
-  const mentioned = await tx((q) => writeInternalNote(q, c.user, { r, b }, body, audience));
-  return { ok: true, mentioned, url: link(c, b ? bookingUrl(b) : leadUrl(r!)) };
+  const { noteId, mentioned } = await tx((q) => writeInternalNote(q, c.user, { r, b }, body, audience));
+  if (mail && mentioned.length) {
+    await emailMentions(tx, mail, { actor: c.user, to: audience.filter((u) => mentioned.includes(u.id)), noteId, body, r, b, settings: c.d.settings, baseUrl: c.baseUrl });
+  }
+  return { ok: true, mentioned: mentioned.length, url: link(c, b ? bookingUrl(b) : leadUrl(r!)) };
 }
 
 export interface CreateRequestArgs {

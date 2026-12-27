@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cabinUnit } from "@/lib/domain/cabin-price";
 import type { Product } from "@/lib/domain/catalog";
 import type { ProductGroup } from "@/lib/domain/quote-auto";
 import { matchSearch } from "@/lib/domain/tick-grid";
@@ -11,6 +12,8 @@ import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const MAX = 60;
+/** "14.000.000 / cabin 2 khách": tàu này bán theo cabin, tàu kia theo khách nên giá phải kèm đơn vị mới so được */
+const priced = (p: Product, c: number) => [money(c), cabinUnit(p)].filter(Boolean).join(" / ");
 type Hit = { g: ProductGroup; p?: Product; label?: string; other: boolean };
 
 /**
@@ -52,8 +55,12 @@ export function OptionCombo({ options, elsewhere = [], elsewhereLabel = "nơi kh
   }, [open, q, options, elsewhere]);
   const done = (fn: () => void) => { setOpen(false); setQ(""); fn(); };
   const from = (g: ProductGroup) => {
-    const cs = g.options.map((o) => priceOf?.(o.product)).filter((c): c is number => c !== undefined);
-    return cs.length ? `${g.options.length > 1 ? "từ " : ""}${money(Math.min(...cs))}` : "chưa có giá";
+    const cs = g.options.flatMap((o) => { const c = priceOf?.(o.product); return c === undefined ? [] : [{ p: o.product, c }]; });
+    if (!cs.length) return "chưa có giá";
+    // Rẻ nhất tính trên một khách: giá / khách không được đứng dưới giá cả cabin
+    const each = (x: (typeof cs)[number]) => x.c / Math.max(1, x.p.perPax ?? 1);
+    const low = cs.reduce((a, b) => (each(b) < each(a) ? b : a));
+    return `${g.options.length > 1 ? "từ " : ""}${priced(low.p, low.c)}`;
   };
   return (
     <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) setQ(""); }}>
@@ -80,7 +87,7 @@ export function OptionCombo({ options, elsewhere = [], elsewhereLabel = "nơi kh
                       {g.name}{p && <b> · {label}</b>}
                       <span className="text-xs font-normal text-muted-foreground">{star ? ` · ${star}★` : ""}{!p && g.options.length > 1 ? ` · ${g.options.length} ${noun}` : ""}{other ? ` · ${elsewhereLabel}` : ""}</span>
                     </span>
-                    {priceOf && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{p ? (c === undefined ? "chưa có giá" : money(c)) : from(g)}</span>}
+                    {priceOf && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{p ? (c === undefined ? "chưa có giá" : priced(p, c)) : from(g)}</span>}
                   </CommandItem>
                 );
               })}
@@ -111,7 +118,7 @@ export function RoomSelect({ group, value, noun, disabled, priceOf, onPick }: {
       onChange={(e) => { const o = group.options.find((x) => x.product.id === e.target.value); if (o) onPick(o.product); }}
       className={cn("h-7 w-full rounded-md border px-1.5 text-xs font-medium disabled:opacity-70", has ? "bg-card" : "border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-100")}>
       {!has && <option value="">Chọn {noun}…</option>}
-      {group.options.map((o) => { const c = priceOf?.(o.product); return <option key={o.product.id} value={o.product.id}>{o.label || o.product.name}{priceOf ? ` — ${c === undefined ? "chưa có giá" : money(c)}` : ""}</option>; })}
+      {group.options.map((o) => { const c = priceOf?.(o.product); return <option key={o.product.id} value={o.product.id}>{o.label || o.product.name}{priceOf ? ` — ${c === undefined ? "chưa có giá" : priced(o.product, c)}` : ""}</option>; })}
     </select>
   );
 }

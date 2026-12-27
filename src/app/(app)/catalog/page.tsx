@@ -1,3 +1,4 @@
+import { cabinUnit } from "@/lib/domain/cabin-price";
 import { Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
@@ -79,7 +80,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
         if (o.active && n && n.cost > 0 && (!low || priceVnd(n, d.settings.usdRate) < priceVnd(low, d.settings.usdRate))) low = n;
         const kept = x.NORMAL.main ?? x.PEAK.main ?? x.TET.main;
         roomRows.push({
-          id: o.id, g, label: optionLabelOf(o, s.name), normal: txt(n), weekend: txt(x.NORMAL.weekend), peak: txt(x.PEAK.main ?? (old?.season === "PEAK" ? old : undefined)), tet: txt(x.TET.main),
+          id: o.id, g, label: optionLabelOf(o, s.name), unit: cabinUnit(o), normal: txt(n), weekend: txt(x.NORMAL.weekend), peak: txt(x.PEAK.main ?? (old?.season === "PEAK" ? old : undefined)), tet: txt(x.TET.main),
           period: kept ? `${kept.validFrom > today ? `từ ${fmtDate(kept.validFrom)} ` : ""}đến ${fmtDate(pricedUntil(byProduct.get(o.id) ?? [], kept))}` : (old ? `đang dùng giá ${old.oldYear}` : "chưa có giá"),
           more: x.NORMAL.more + x.PEAK.more + x.TET.more, old: !!old, short: o.active && !pricedYear(byProduct.get(o.id) ?? [], shortYear), unclear: !!o.perPaxUnclear, clash: o.active && hasPriceClash(byProduct.get(o.id) ?? [], today), active: o.active,
         });

@@ -359,12 +359,26 @@ export function vehicleWarnings<L extends Pick<QuoteLine, "category" | "unit" | 
   return out;
 }
 
+/** 1 đơn vị giá dùng cho mấy khách; trống và 1 đều là theo khách */
+const paxPerUnit = (x: { perPax?: number | null }) => (x.perPax && x.perPax > 1 ? x.perPax : 1);
+
 /**
- * Dòng du thuyền soạn trước khi app biết giá cabin (12/2026): đang nhân theo số khách mà danh mục giờ là 1 giá / N khách → số khách / cabin cần áp.
- * undefined = không phải trường hợp đó (đã đúng, hoặc số lượng người dùng tự sửa).
+ * Đổi dịch vụ của dòng: đơn vị (cabin / khách / chiếc) luôn theo dịch vụ MỚI — đổi tàu qua lại từng giữ đơn vị của tàu cũ.
+ * Khác đơn vị → số lượng tính lại; cùng đơn vị → giữ số đang ghi (xe đang tự tính thì tính lại theo loại xe mới).
  */
-export function cabinPerPaxFor(l: Pick<QuoteLine, "category" | "unit" | "quantity" | "perPax">, p: Pick<Product, "category" | "unit" | "perPax"> | undefined, pax: number): number | undefined {
-  return p && l.category === "CRUISE" && l.unit === "PAX" && p.unit === "PAX" && !l.perPax && p.perPax && p.perPax > 1 && l.quantity === pax ? p.perPax : undefined;
+export function swapUnits(l: Pick<QuoteLine, "category" | "unit" | "quantity" | "perPax" | "name">, p: Product, c: AutoCtx): { perPax: number | null; quantity: number } {
+  const perPax = p.perPax ?? null;
+  const same = paxPerUnit(l) === paxPerUnit(p) && l.unit === p.unit && !(p.category === "TRANSPORT" && l.quantity === autoQty(l, c).quantity);
+  return { perPax, quantity: same ? l.quantity : autoQty({ ...p, name: lineName(p), perPax }, c).quantity };
+}
+
+/**
+ * Dòng du thuyền đang tính khác đơn vị giá của danh mục (soạn trước khi chọn đơn vị, hoặc danh mục vừa đổi cabin ↔ khách) → `perPax` cần áp (null = theo khách).
+ * undefined = đã đúng, danh mục chưa rõ đơn vị, hoặc số lượng người dùng tự sửa.
+ */
+export function cabinPerPaxFor(l: Pick<QuoteLine, "category" | "unit" | "quantity" | "perPax">, p: Pick<Product, "category" | "unit" | "perPax" | "perPaxUnclear"> | undefined, c: AutoCtx): number | null | undefined {
+  if (!p || p.perPaxUnclear || l.category !== "CRUISE" || p.category !== "CRUISE" || l.unit !== "PAX" || p.unit !== "PAX") return undefined;
+  return paxPerUnit(l) !== paxPerUnit(p) && l.quantity === autoQty(l, c).quantity ? p.perPax ?? null : undefined;
 }
 
 // ---------------- Xe tính theo km ----------------
