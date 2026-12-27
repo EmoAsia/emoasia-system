@@ -1,15 +1,17 @@
 "use server";
 
 import { createHash } from "node:crypto";
-import { audit, db, withQuotes } from "@/lib/data/repo";
+import { audit, catalogData, db, withQuotes } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
 import { citiesData } from "@/lib/data/cities";
 import { quotesOn } from "@/lib/data/features";
 import { toursData } from "@/lib/data/tours";
-import { planQuote, quoteAiModel } from "@/lib/ai/quote-plan";
+import { planQuote, quoteAiModel, suggestServices } from "@/lib/ai/quote-plan";
 import { ScanError, hasClaudeKey } from "@/lib/ai/scan";
 import { todayISO } from "@/lib/domain/dates";
 import { quoteAiInput, readQuotePlan } from "@/lib/domain/quote-ai";
+import { readServicePlan, serviceAiInput, type MissingItem, type ServicePick } from "@/lib/domain/service-suggest";
+import { serviceName } from "@/lib/domain/quote-auto";
 import { quoteTrip } from "@/lib/domain/quote-owner";
 import type { PlanDay } from "@/lib/domain/tour-compose";
 import { aiAssistEnabled } from "@/lib/features";
@@ -31,20 +33,9 @@ export async function aiPlanQuote(
   quoteId: string,
   input: { adults: number; children: number; days: { dayNo: number; title?: string; cityId?: string }[] },
 ): Promise<QuoteAiResult> {
-  const user = await requireUser();
-  if (!/^[0-9a-f-]{36}$/i.test(quoteId)) return { error: "Báo giá không hợp lệ" };
-  if (!(await quotesOn())) return { error: "Báo giá đang tắt" };
-  const core = await db();
-  if (!aiAssistEnabled(core.settings)) return { error: "Dùng AI đang tắt (Quản trị › Tính năng)" };
-  if (!hasClaudeKey()) return { error: "Chưa có khoá Claude API (Quản trị › Tích hợp)" };
-  if (!canViewTours(user)) return { error: "Bạn không xem được tour mẫu" };
-  const d = await withQuotes(core, [quoteId]);
-  const q = d.quotes.find((x) => x.id === quoteId);
-  if (!q) return { error: "Không tìm thấy báo giá" };
-  const { r, b } = quoteTrip(d, q);
-  if (q.bookingId ? !b || !canEditBookingQuotes(user, b) : !r || !canEditQuotes(user, r) || !!r.bookingId) return { error: "Bạn không có quyền sửa báo giá này" };
-  if (q.status !== "DRAFT") return { error: "Bản này đã gửi khách / đã chốt nên đã khoá" };
-
+  const e = await editableQuote(quoteId);
+  if ("error" in e) return { error: e.error };
+  const { user, r, b } = e;
   const [cities, t] = await Promise.all([citiesData(), toursData()]);
   const cityName = new Map(cities.map((c) => [c.id, c.nameVi || c.nameEn]));
   const tours = t.tours
@@ -90,5 +81,89 @@ export async function aiPlanQuote(
   } catch (e) {
     if (e instanceof ScanError) return { error: e.message };
     throw e;
+  }
+}
+
+/** Bản nháp người dùng sửa được + quyền xem tour mẫu / danh mục — dùng chung 2 nút Dùng AI của báo giá */
+async function editableQuote(quoteId: string) {
+  const user = await requireUser();
+  if (!/^[0-9a-f-]{36}$/i.test(quoteId)) return { error: "Báo giá không hợp lệ" } as const;
+  if (!(await quotesOn())) return { error: "Báo giá đang tắt" } as const;
+  const core = await db();
+  if (!aiAssistEnabled(core.settings)) return { error: "Dùng AI đang tắt (Quản trị › Tính năng)" } as const;
+  if (!hasClaudeKey()) return { error: "Chưa có khoá Claude API (Quản trị › Tích hợp)" } as const;
+  if (!canViewTours(user)) return { error: "Bạn không xem được danh mục" } as const;
+  const d = await withQuotes(core, [quoteId]);
+  const q = d.quotes.find((x) => x.id === quoteId);
+  if (!q) return { error: "Không tìm thấy báo giá" } as const;
+  const { r, b } = quoteTrip(d, q);
+  if (q.bookingId ? !b || !canEditBookingQuotes(user, b) : !r || !canEditQuotes(user, r) || !!r.bookingId) return { error: "Bạn không có quyền sửa báo giá này" } as const;
+  if (q.status !== "DRAFT") return { error: "Bản này đã gửi khách / đã chốt nên đã khoá" } as const;
+  return { user, q, r, b } as const;
+}
+
+export type ServiceAiResult = { error?: string; picks?: ServicePick[]; missing?: MissingItem[]; cached?: boolean };
+
+/**
+ * Nút "Dùng AI" ở tab Tính giá: AI đọc chương trình đang soạn (không đổi chương trình), chọn dịch vụ trong danh mục —
+ * chỉ dịch vụ đang hiện ở bảng tick (có thứ tự sheet), thuộc thành phố / miền của chương trình hoặc dùng toàn quốc.
+ * Trả về để màn soạn hiện hộp duyệt; không ghi gì vào báo giá.
+ */
+export async function aiSuggestServices(
+  quoteId: string,
+  input: {
+    adults: number;
+    children: number;
+    days: { dayNo: number; title?: string; cityId?: string; destCityIds?: string[]; meals?: string; descriptionEn?: string }[];
+    lines: { productId?: string | null; dayNo?: number | null; name: string }[];
+  },
+): Promise<ServiceAiResult> {
+  const e = await editableQuote(quoteId);
+  if ("error" in e) return { error: e.error };
+  const { user } = e;
+  const days = input.days.slice(0, 60);
+  const [cities, cat] = await Promise.all([citiesData(), catalogData()]);
+  const cityById = new Map(cities.map((c) => [c.id, c]));
+  const name = (id?: string) => (id ? cityById.get(id)?.nameVi || cityById.get(id)?.nameEn : undefined);
+  const cityIds = new Set(days.flatMap((x) => [x.cityId, ...(x.destCityIds ?? [])]).filter((x): x is string => !!x && cityById.has(x)));
+  if (!cityIds.size) return { error: "Chương trình chưa có nơi nghỉ / điểm đến từng ngày — chọn trước để AI chọn đúng dịch vụ" };
+  const regions = new Set([...cityIds].map((id) => cityById.get(id)?.region).filter(Boolean));
+  const catalog = cat.products
+    .filter((p) => p.active && p.quoteSort != null && (p.cityIds?.length ? p.cityIds.some((c) => cityIds.has(c)) : !p.region || regions.has(p.region)))
+    .sort((a, c) => a.category.localeCompare(c.category) || (a.quoteSort ?? 0) - (c.quoteSort ?? 0))
+    .slice(0, 600)
+    .map((p) => ({ id: p.id, category: p.category, name: serviceName(p), cities: (p.cityIds ?? []).map((c) => name(c)).filter((x): x is string => !!x) }));
+  const { text, refs } = serviceAiInput({
+    adults: Math.max(0, Math.round(input.adults || 0)),
+    children: Math.max(0, Math.round(input.children || 0)),
+    days: days.map((x) => ({
+      dayNo: x.dayNo, title: x.title, city: name(x.cityId), dest: (x.destCityIds ?? []).map((c) => name(c)).filter((y): y is string => !!y),
+      meals: x.meals, content: maskContacts(x.descriptionEn),
+    })),
+    current: input.lines.slice(0, 300).map((l) => ({ dayNo: l.dayNo ?? null, name: l.name })),
+    catalog,
+  });
+
+  const hash = createHash("sha256").update(text).digest("hex").slice(0, 32);
+  const s = await sql();
+  const [prev] = await s.query<{ detail: { hash?: string; picks?: ServicePick[]; missing?: MissingItem[] } }>(
+    "SELECT detail FROM app.audit_log WHERE entity = 'quote' AND entity_id = $1::uuid AND action = 'quote_ai_services' ORDER BY created_at DESC LIMIT 1",
+    [quoteId],
+  );
+  if (prev?.detail?.hash === hash && prev.detail.picks) return { picks: prev.detail.picks, missing: prev.detail.missing ?? [], cached: true };
+  const [{ n }] = await s.query<{ n: number }>(
+    "SELECT count(*)::int AS n FROM app.audit_log WHERE user_id = $1::uuid AND action = 'quote_ai_services' AND created_at > now() - interval '1 day'",
+    [user.id],
+  );
+  if (n >= DAILY_LIMIT) return { error: `Đã dùng hết ${DAILY_LIMIT} lượt Dùng AI ở tab Tính giá trong 24 giờ, thử lại sau` };
+
+  try {
+    const { raw, usage } = await suggestServices(text);
+    const { picks, missing } = readServicePlan(raw, refs, days.length);
+    await audit(user.id, "quote", quoteId, "quote_ai_services", { model: quoteAiModel(), ...usage, hash, picks, missing, catalog: catalog.length });
+    return { picks, missing };
+  } catch (err) {
+    if (err instanceof ScanError) return { error: err.message };
+    throw err;
   }
 }

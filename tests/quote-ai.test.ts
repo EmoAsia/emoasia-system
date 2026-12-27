@@ -35,16 +35,15 @@ describe("readQuotePlan", () => {
     const refs = new Map([["T1", "uuid-north"], ["T2", "uuid-nb"]]);
     const r = readQuotePlan({
       days: [
-        { from: "tour", tour: "T1", dayNo: 1, title: null },
-        { from: "tour", tour: "T9", dayNo: 1, title: null },
-        { from: "current", tour: null, dayNo: 3, title: null },
-        { from: "new", tour: null, dayNo: null, title: " Free day " },
-        { from: "new", tour: null, dayNo: null, title: null },
-        { from: "tour", tour: "T2", dayNo: null, title: null },
+        { from: "tour", tour: "T1", dayNo: 1 },
+        { from: "tour", tour: "T9", dayNo: 1 },
+        { from: "current", tour: null, dayNo: 3 },
+        { from: "blank", tour: null, dayNo: null },
+        { from: "tour", tour: "T2", dayNo: null },
       ],
       baseTour: "T1", note: "Lấy North 4D làm nền",
     }, refs);
-    expect(r.plan).toEqual([{ from: "tour", tourId: "uuid-north", dayNo: 1 }, { from: "current", dayNo: 3 }, { from: "new", title: "Free day" }]);
+    expect(r.plan).toEqual([{ from: "tour", tourId: "uuid-north", dayNo: 1 }, { from: "current", dayNo: 3 }, { from: "blank" }]);
     expect(r.baseTourId).toBe("uuid-north");
     expect(r.note).toBe("Lấy North 4D làm nền");
   });

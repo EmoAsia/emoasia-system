@@ -25,7 +25,7 @@ export interface QuoteAiTour { id: string; code?: string; name: string; duration
 
 /** Bản AI trả về (chưa kiểm) */
 export interface RawQuotePlan {
-  days: { from: "current" | "tour" | "new"; tour: string | null; dayNo: number | null; title: string | null }[];
+  days: { from: "current" | "tour" | "blank"; tour: string | null; dayNo: number | null }[];
   baseTour: string | null;
   note: string | null;
 }
@@ -71,7 +71,7 @@ export function readQuotePlan(raw: RawQuotePlan, refs: Map<string, string>): { p
   for (const d of raw.days ?? []) {
     if (d.from === "current" && d.dayNo) plan.push({ from: "current", dayNo: d.dayNo });
     else if (d.from === "tour" && d.dayNo && d.tour && refs.has(d.tour.trim())) plan.push({ from: "tour", tourId: refs.get(d.tour.trim())!, dayNo: d.dayNo });
-    else if (d.from === "new" && d.title?.trim()) plan.push({ from: "new", title: d.title.trim().slice(0, 200) });
+    else if (d.from === "blank") plan.push({ from: "blank" });
   }
   const base = raw.baseTour?.trim();
   return { plan, baseTourId: base && refs.has(base) ? refs.get(base) : undefined, note: raw.note?.trim().slice(0, 400) || undefined };

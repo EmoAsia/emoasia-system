@@ -7,16 +7,20 @@ import type { QuoteDay, QuoteLine } from "./quote";
 type Placeable = { dayNo?: number | null; category: ProductCategory; unit: Unit; times?: number | null };
 
 /**
- * Nút "Dùng AI" ở màn soạn báo giá: AI chỉ trả về kế hoạch ghép (ngày nào lấy từ đâu), app dựng chương trình
- * bằng đúng cách chép ngày + dịch vụ của "Chèn từ tour" — AI không viết nội dung, không chọn dịch vụ lẻ, không tính giá.
+ * Nút "Dùng AI" ở tab Chương trình: AI chỉ trả về kế hoạch ghép (ngày nào lấy từ đâu), app dựng chương trình
+ * bằng đúng cách chép ngày + dịch vụ của "Chèn từ tour" — AI không viết chữ nào vào chương trình (kể cả tiêu đề),
+ * không chọn dịch vụ lẻ, không tính giá.
  * Hàm thuần, test ở tests/tour-compose.test.ts.
  */
 
-/** 1 ngày của chương trình mới: giữ ngày đang có, lấy ngày của tour mẫu, hoặc ngày mới chỉ có tiêu đề (sales tự soạn) */
+/**
+ * 1 ngày của chương trình mới: giữ ngày đang có, lấy ngày của tour mẫu, hoặc ngày trống (không tour mẫu nào có — sales tự soạn).
+ * Không có bước nào để AI tự viết chữ vào chương trình.
+ */
 export type PlanDay =
   | { from: "current"; dayNo: number }
   | { from: "tour"; tourId: string; dayNo: number }
-  | { from: "new"; title: string };
+  | { from: "blank" };
 
 export interface ComposeTour {
   tour: Pick<TourProduct, "id" | "name" | "durationDays">;
@@ -36,7 +40,7 @@ export function cleanPlan(plan: PlanDay[], currentDays: number, tours: ComposeTo
         const t = byId.get(p.tourId);
         return !!t && Number.isInteger(p.dayNo) && p.dayNo >= 1 && p.dayNo <= tourDayCount(t.tour.durationDays);
       }
-      return !!p.title.trim();
+      return p.from === "blank";
     })
     .slice(0, max);
 }
@@ -47,7 +51,7 @@ interface Run { key: string; srcStart: number; srcEnd: number; newStart: number 
 function runsOf(plan: PlanDay[]): Run[] {
   const out: Run[] = [];
   plan.forEach((p, i) => {
-    if (p.from === "new") return;
+    if (p.from === "blank") return;
     const key = p.from === "current" ? "current" : `tour:${p.tourId}`;
     const last = out[out.length - 1];
     if (last && last.key === key && last.srcEnd + 1 === p.dayNo && last.newStart + (last.srcEnd - last.srcStart) + 1 === i + 1) last.srcEnd = p.dayNo;
@@ -95,7 +99,7 @@ export function composeProgram<L extends Placeable>(
   const curDay = new Map(current.days.map((d) => [d.dayNo, d]));
   const days: QuoteDay[] = plan.map((p, i) => {
     const dayNo = i + 1;
-    if (p.from === "new") return { dayNo, title: p.title.trim() };
+    if (p.from === "blank") return { dayNo };
     const src = p.from === "current" ? curDay.get(p.dayNo) : byId.get(p.tourId)?.days.find((x) => x.dayNo === p.dayNo);
     return {
       dayNo, title: src?.title, meals: src?.meals, overnight: src?.overnight, cityId: src?.cityId, destCityIds: src?.destCityIds,
@@ -119,8 +123,8 @@ export function composeProgram<L extends Placeable>(
   return { days, kept, added: fromTours.length ? linesFromTour(fromTours, n, o) : [], baseTourId: !keepsCurrent && base ? base.tour.id : undefined };
 }
 
-/** Câu tóm tắt cho thông báo: "3 ngày giữ · 5 ngày từ tour mẫu · 1 ngày mới" */
+/** Câu tóm tắt cho thông báo: "3 ngày giữ · 5 ngày từ tour mẫu · 1 ngày trống cần soạn" */
 export function planSummary(plan: PlanDay[]): string {
   const c = (f: PlanDay["from"]) => plan.filter((p) => p.from === f).length;
-  return [c("current") && `${c("current")} ngày giữ`, c("tour") && `${c("tour")} ngày từ tour mẫu`, c("new") && `${c("new")} ngày mới cần soạn`].filter(Boolean).join(" · ");
+  return [c("current") && `${c("current")} ngày giữ`, c("tour") && `${c("tour")} ngày từ tour mẫu`, c("blank") && `${c("blank")} ngày trống cần soạn`].filter(Boolean).join(" · ");
 }

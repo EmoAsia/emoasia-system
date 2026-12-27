@@ -82,28 +82,27 @@ describe("composeProgram", () => {
     expect(r.baseTourId).toBeUndefined();
   });
 
-  it("ngày mới chỉ có tiêu đề, không dịch vụ", () => {
-    const r = composeProgram([{ from: "new", title: "Free day in Hoi An" }], { days: [], lines: [] }, [north], o);
-    expect(r.days).toEqual([{ dayNo: 1, title: "Free day in Hoi An" }]);
+  it("ngày trống: không chữ, không dịch vụ", () => {
+    const r = composeProgram([{ from: "blank" }], { days: [], lines: [] }, [north], o);
+    expect(r.days).toEqual([{ dayNo: 1 }]);
     expect(r.added).toEqual([]);
   });
 
   it("cùng một ngày tour lấy 2 lần không liền nhau → 2 lần dịch vụ", () => {
-    const r = composeProgram([{ from: "tour", tourId: "NB", dayNo: 2 }, { from: "new", title: "x" }, { from: "tour", tourId: "NB", dayNo: 2 }], { days: [], lines: [] }, [ninhBinh], o);
+    const r = composeProgram([{ from: "tour", tourId: "NB", dayNo: 2 }, { from: "blank" }, { from: "tour", tourId: "NB", dayNo: 2 }], { days: [], lines: [] }, [ninhBinh], o);
     expect(names(r.added)).toEqual(["1:Bike", "3:Bike"]);
   });
 });
 
 describe("cleanPlan", () => {
-  it("bỏ ngày / tour không có, ngày mới trống, cắt theo số ngày tối đa", () => {
+  it("bỏ ngày / tour không có, cắt theo số ngày tối đa", () => {
     const plan: PlanDay[] = [
       { from: "current", dayNo: 9 },
       { from: "tour", tourId: "X", dayNo: 1 },
       { from: "tour", tourId: "N", dayNo: 5 },
-      { from: "new", title: "  " },
       { from: "tour", tourId: "N", dayNo: 1 },
       { from: "current", dayNo: 2 },
-      { from: "new", title: "Extra" },
+      { from: "blank" },
     ];
     expect(cleanPlan(plan, 3, [north], 2)).toEqual([{ from: "tour", tourId: "N", dayNo: 1 }, { from: "current", dayNo: 2 }]);
   });
@@ -111,6 +110,6 @@ describe("cleanPlan", () => {
 
 describe("planSummary", () => {
   it("đếm theo nguồn", () => {
-    expect(planSummary([{ from: "current", dayNo: 1 }, { from: "tour", tourId: "N", dayNo: 1 }, { from: "tour", tourId: "N", dayNo: 2 }, { from: "new", title: "x" }])).toBe("1 ngày giữ · 2 ngày từ tour mẫu · 1 ngày mới cần soạn");
+    expect(planSummary([{ from: "current", dayNo: 1 }, { from: "tour", tourId: "N", dayNo: 1 }, { from: "tour", tourId: "N", dayNo: 2 }, { from: "blank" }])).toBe("1 ngày giữ · 2 ngày từ tour mẫu · 1 ngày trống cần soạn");
   });
 });
