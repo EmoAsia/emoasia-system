@@ -100,7 +100,7 @@ describe("CRUD qua REST", () => {
 });
 
 it("cùng hạn: giữ thứ tự bên gọi gửi, kể cả khi externalRef xếp khác", async () => {
-  const k = `tt-${Date.now()}`, names = ["c", "a", "d", "b", "e"].map((x) => `${k} ${x}`);
+  const k = `tt-${Date.now().toString(36)}x`, names = ["c", "a", "d", "b", "e"].map((x) => `${k} ${x}`);
   await post("admin", { tasks: names.map((title) => ({ team: "OPS", title, dueDate: "2027-04-01", externalRef: title })) });
   expect((await list("admin", `?query=${k}`)).body.tasks.map((t: { title: string }) => t.title)).toEqual(names);
 });
