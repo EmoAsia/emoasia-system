@@ -259,7 +259,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
     const id = z.string().min(1).max(100).describe("id việc (list_tasks)");
     reg(
       "list_tasks",
-      { title: "Danh sách công việc", description: "Việc đã lưu trong module Công việc (người dùng hoặc API ghi), hạn gần trước. Khác today_tasks (app tự tính). Quản lý: mọi việc; Ops: việc team OPS; Sales: việc của mình. total = tổng số khớp, sang trang bằng offset.", inputSchema: TASK_FILTER, annotations: READ },
+      { title: "Danh sách công việc", description: "Việc đã lưu trong module Công việc (người dùng hoặc API ghi), hạn gần trước. Khác today_tasks (app tự tính). Quản lý: mọi việc; Ops: việc team OPS; Sales: việc của mình; lọc theo booking mình phụ trách thì thấy cả việc của người khác trong booking đó (canEdit = false, chỉ xem). total = tổng số khớp, sang trang bằng offset.", inputSchema: TASK_FILTER, annotations: READ },
       async (a) => run("list_tasks", a, (c) => findTasks(tq, c, a)),
     );
     reg("get_task", { title: "Xem công việc", description: "Chi tiết 1 việc.", inputSchema: { id }, annotations: READ }, async (a) => run("get_task", a, (c) => oneTask(tq, c, a.id)));
