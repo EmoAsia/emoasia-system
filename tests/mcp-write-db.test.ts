@@ -151,6 +151,7 @@ describe("email @nhắc tên", () => {
     await note(on(), "@Ops Chi khách <b>dị ứng</b>");
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ from: { name: "Sales An (EmoAsia App)", email: "admin@x" }, to: ["op@x"], replyTo: "s@x" });
+    expect(sent[0].subject).toBe("Sales An nhắc bạn ở BK-A");
     expect(sent[0].text).toContain(`https://x/bookings/${bk.id}`);
     expect(sent[0].html).toContain("khách &lt;b&gt;dị ứng&lt;/b&gt;");
     expect(await q("SELECT from_email, to_emails, status FROM app.email_log WHERE kind = 'NOTICE'")).toEqual([{ from_email: "admin@x", to_emails: ["op@x"], status: "SENT" }]);
