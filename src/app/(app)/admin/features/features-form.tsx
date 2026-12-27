@@ -74,6 +74,15 @@ export function FeaturesForm({ s }: { s: Settings }) {
             </span>
           </label>
           <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
+            <input type="checkbox" name="featureAiAssist" className="mt-1" defaultChecked={s.features?.aiAssist === true} />
+            <span>
+              <b>Dùng AI ở Pancake chat và báo giá</b> (feature flag)
+              <span className="block text-xs text-muted-foreground">
+                Bật: nút Dùng AI ở form tạo request của Pancake chat (điền ô còn trống, chọn tour mẫu khi khớp rõ; đoạn chat đã che email, số điện thoại, số hộ chiếu) và ở màn soạn báo giá, tab Chương trình / Tính giá (ghép chương trình từ tour mẫu theo yêu cầu khách; giá vẫn tính từ danh mục). Dữ liệu gửi sang Claude API (Anthropic); người dùng xem lại, có Hoàn tác. Cấu hình ở Quản trị › Tích hợp.
+              </span>
+            </span>
+          </label>
+          <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
             <input type="checkbox" name="featureMcp" className="mt-1" defaultChecked={s.features?.mcp === true} />
             <span>
               <b>Kết nối AI qua MCP (Claude / ChatGPT)</b> (feature flag)

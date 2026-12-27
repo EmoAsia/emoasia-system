@@ -40,3 +40,10 @@ export const passportScanEnabled = (s: Pick<Settings, "features"> | undefined) =
 
 /** tasks: module Công việc (docs/TASKS.md) — REST /api/v1/tasks và tool MCP list_tasks… Mặc định TẮT. */
 export const tasksEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.tasks === true;
+
+/**
+ * aiAssist: nút Dùng AI (Claude API, prompt cố định trong code, người dùng không gõ prompt) — form tạo request ở Pancake chat
+ * (điền ô còn trống + chọn tour mẫu khớp rõ) và màn soạn báo giá, tab Chương trình / Tính giá (ghép chương trình từ tour mẫu).
+ * Mặc định TẮT.
+ */
+export const aiAssistEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.aiAssist === true;

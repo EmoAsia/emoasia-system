@@ -28,7 +28,7 @@ Vé **không có mã kiểm tra** như MRZ: đọc nhầm 08:30 thành 08:50 th�
 
 ## Cài đặt
 
-1. Claude Console: tạo API key, đặt hạn mức chi. Vercel → Environment Variables: `ANTHROPIC_API_KEY` (Sensitive). Đổi model: `PASSPORT_MODEL` (mặc định `claude-sonnet-5-6`).
+1. Claude Console: tạo API key, đặt hạn mức chi. Vercel → Environment Variables: `ANTHROPIC_API_KEY` (Sensitive). Model chọn ở Quản trị › Tích hợp, thẻ AI (đọc hộ chiếu và đọc vé chọn riêng; mặc định Haiku — `settings.aiModels`, `aiModelFor`).
 2. Drive (không bắt buộc, không có thì chỉ tải lên): Google Cloud → bật **Google Drive API** ở project của service account Gmail (`GOOGLE_SERVICE_ACCOUNT_JSON`). Chia sẻ thư mục gốc chứa các thư mục code tour cho email service account (xem ở Quản trị › Tích hợp), quyền **Người xem**. Không cần domain-wide delegation.
 3. Redeploy, rồi bật cờ.
 

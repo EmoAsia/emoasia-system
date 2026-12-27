@@ -4,8 +4,9 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { encryptionAvailable } from "@/lib/crypto";
 import { canSendFrom, emailConfig } from "@/lib/email/config";
-import { hasClaudeKey, scanModel } from "@/lib/ai/scan";
-import { emailSendEnabled, passportScanEnabled } from "@/lib/features";
+import { hasClaudeKey } from "@/lib/ai/scan";
+import { aiAssistEnabled, emailSendEnabled, passportScanEnabled } from "@/lib/features";
+import { AiModelsForm } from "./ai-models-form";
 import { serviceAccountEmail } from "@/lib/google/service-account";
 import { sql } from "@/lib/data/sql";
 import { listChannels } from "@/lib/integrations/store";
@@ -79,7 +80,7 @@ export default async function AdminIntegrationsPage() {
             <CardTitle>
               Đọc hộ chiếu, vé máy bay (Claude API + Google Drive)
               <InfoTip>
-                Ảnh hộ chiếu, vé máy bay được gửi sang Claude API để đọc, app không lưu ảnh. Biến môi trường Vercel: ANTHROPIC_API_KEY (bắt buộc), PASSPORT_MODEL (đổi model).
+                Ảnh hộ chiếu, vé máy bay được gửi sang Claude API để đọc, app không lưu ảnh. Biến môi trường Vercel: ANTHROPIC_API_KEY (bắt buộc). Model chọn ở thẻ AI bên dưới.
                 Lấy ảnh từ Drive: bật Google Drive API, chia sẻ thư mục gốc chứa các thư mục code tour cho email bên dưới, quyền Người xem. Bật / tắt ở Quản trị › Tính năng.
               </InfoTip>
             </CardTitle>
@@ -90,11 +91,30 @@ export default async function AdminIntegrationsPage() {
               <dd>{passportScanEnabled(d.settings) ? "Bật" : "Tắt"}</dd>
               <dt className="text-muted-foreground">Khoá Claude API</dt>
               <dd>{hasClaudeKey() ? "Có" : "Chưa có"}</dd>
-              <dt className="text-muted-foreground">Model</dt>
-              <dd>{scanModel()}</dd>
               <dt className="text-muted-foreground">Chia sẻ Drive cho</dt>
               <dd className="break-all">{driveEmail ?? "Chưa có service account"}</dd>
             </dl>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              AI (Claude API)
+              <InfoTip>
+                Model cho từng tác vụ: đọc hộ chiếu, vé máy bay; nút Dùng AI ở Pancake chat và màn soạn báo giá. Mặc định Haiku (rẻ nhất); Sonnet / Opus chính xác hơn, đắt hơn. Đoạn chat được che email, số điện thoại, số hộ chiếu trước khi gửi; bấm lại khi dữ liệu chưa đổi thì dùng kết quả cũ, không tính tiền; tối đa 100 lần gọi / người / 24 giờ cho mỗi nút Dùng AI. Mỗi lần gọi ghi model + số token vào nhật ký. Khoá: biến môi trường Vercel ANTHROPIC_API_KEY. Bật / tắt ở Quản trị › Tính năng.
+              </InfoTip>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[auto_1fr]">
+              <dt className="text-muted-foreground">Dùng AI</dt>
+              <dd>{aiAssistEnabled(d.settings) ? "Bật" : "Tắt"}</dd>
+              <dt className="text-muted-foreground">Khoá Claude API</dt>
+              <dd>{hasClaudeKey() ? "Có" : "Chưa có"}</dd>
+            </dl>
+            <div className="mt-4">
+              <AiModelsForm models={d.settings.aiModels} />
+            </div>
           </CardContent>
         </Card>
         <Card>

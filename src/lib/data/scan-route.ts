@@ -1,7 +1,8 @@
 import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import sharp from "sharp";
-import { ScanError, scanModel, type ScanFile, type ScanUsage } from "@/lib/ai/scan";
+import { ScanError, type ScanFile, type ScanUsage } from "@/lib/ai/scan";
+import { aiModelFor, type AiTask } from "@/lib/domain/ai-models";
 import { SESSION_EXPIRED } from "@/lib/auth/expired";
 import { audit, db, getBooking } from "@/lib/data/repo";
 import { tourRefs } from "@/lib/domain/passport";
@@ -20,7 +21,7 @@ const fail = (error: string, status = 400) => NextResponse.json({ error }, { sta
  * Đọc 1 file giấy tờ (tải lên `file`, hoặc `driveId` trong thư mục của tour) → dữ liệu đã kiểm, chưa ghi gì vào booking.
  * Là route chứ không phải server action vì server action chạy lần lượt, nhiều file phải chờ lâu. Không lưu ảnh.
  */
-export async function scanRoute<R>(req: NextRequest, id: string, log: { entity: string; action: string }, read: (file: ScanFile, b: Booking) => Promise<{ rows: R[]; usage: ScanUsage }>) {
+export async function scanRoute<R>(req: NextRequest, id: string, log: { entity: string; action: string; task: AiTask }, read: (file: ScanFile, b: Booking, model: string) => Promise<{ rows: R[]; usage: ScanUsage }>) {
   const user = await currentUser();
   if (!user || user.mustChangePassword) return fail(SESSION_EXPIRED, 401);
   const [b, d] = await Promise.all([getBooking(id), db()]);
@@ -47,8 +48,9 @@ export async function scanRoute<R>(req: NextRequest, id: string, log: { entity: 
       // Ảnh từ Drive chưa có trên máy người dùng: gửi kèm bản xem
       if (driveId) preview = `data:image/jpeg;base64,${(await sharp(jpeg).resize(1400, 1400, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer()).toString("base64")}`;
     }
-    const { rows, usage } = await read(file, b);
-    await audit(user.id, log.entity, b.id, log.action, { found: rows.length, source: driveId ? "drive" : "upload", model: scanModel(), ...usage });
+    const model = aiModelFor(d.settings, log.task);
+    const { rows, usage } = await read(file, b, model);
+    await audit(user.id, log.entity, b.id, log.action, { found: rows.length, source: driveId ? "drive" : "upload", model, ...usage });
     return NextResponse.json({ rows, preview }, { headers: { "cache-control": "no-store" } });
   } catch (e) {
     if (e instanceof ScanError || e instanceof DriveError) return fail(e.message, 422);

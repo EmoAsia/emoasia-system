@@ -6,9 +6,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
-  AlertTriangle, ArrowLeft, ChevronDown, ExternalLink, Inbox, Link2, ListChecks, MessageCircle, MessagesSquare, PartyPopper, Phone, Plus, RotateCcw, Search, SquarePen, UserRound, X,
+  AlertTriangle, ArrowLeft, ChevronDown, ExternalLink, Inbox, Link2, ListChecks, MessageCircle, MessagesSquare, PartyPopper, Phone, Plus, RotateCcw, Search, Sparkles, SquarePen, UserRound, X,
 } from "lucide-react";
 import { askPancakeMapping, createLeadFromChat, linkChatToRequest, setChatIgnored, startNewTrip } from "@/app/actions/leads";
+import { aiFillLead } from "@/app/actions/lead-ai";
+import { mergeLeadFill } from "@/lib/domain/lead-fill";
+import { durationCode } from "@/lib/domain/tour";
 import { toastNotice } from "@/components/action-dialog";
 import { ChatThread, type ChatTemplateOption } from "@/components/chat-thread";
 import { CustomerField, useCustomerForm } from "@/components/customer-form";
@@ -62,6 +65,8 @@ export interface InboxItem {
 }
 
 export interface LeadDetail {
+  /** Có nút Điền bằng AI (cờ leadAi + khoá Claude API) */
+  aiFill?: boolean;
   id: string;
   status: ChatLeadStatus;
   type: string;
@@ -501,10 +506,16 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
   useFocusError(formRef, errors);
   const [error, setError] = useState<string>();
   const cus = useCustomerForm({ name: d.customerName, phone: d.phone, email: d.email, match: d.match });
-  const { name, setName, phone, setPhone, email, setEmail, nat, check } = cus;
+  const { name, setName, phone, setPhone, email, setEmail, nat, setNationality, check } = cus;
   const [travelStart, setTravelStart] = useState("");
   const [days, setDays] = useState("");
   const [pax, setPax] = useState("");
+  const [notes, setNotes] = useState(d.customerNotes);
+  /** Ô Khoảng thời gian không điều khiển: đổi key để điền chữ mới */
+  const [dateText, setDateText] = useState({ key: 0, value: "" });
+  /** Ô tour mẫu không điều khiển: đổi key để chọn tour AI gợi ý (giữ chữ Ref package đang có) */
+  const [tourPick, setTourPick] = useState({ key: 0, id: "", ref: d.tagRef ?? "" });
+  const [aiPending, setAiPending] = useState(false);
   const [salesId, setSalesId] = useState(selfOnly ? (sales[0]?.id ?? "") : (d.suggestedSalesId ?? ""));
   const [withPerson, setWithPerson] = useState(true);
   const code = useTourCode({ name, sales: sales.find((x) => x.id === salesId), start: travelStart, days: Number(days) || 0, pax: paxOf(pax) });
@@ -565,6 +576,54 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
       if (res.error) return setError(res.error);
       router.refresh();
     });
+
+  /** Điền bằng AI: chỉ điền ô còn trống, người dùng xem lại rồi mới Tạo request; Hoàn tác trả về như trước */
+  const aiFill = async () => {
+    setError(undefined);
+    setAiPending(true);
+    try {
+      const res = await aiFillLead(d.id);
+      if (res.error || !res.fill) return setError(res.error ?? "AI không đọc được, thử lại");
+      const f = formRef.current ? new FormData(formRef.current) : undefined;
+      const now = {
+        customerName: name, nationality: String(f?.get("nationality") ?? ""), pax, travelStart, days, customerNotes: notes,
+        travelDateText: String(f?.get("travelDateText") ?? ""), defaultNotes: d.customerNotes,
+        tourProductId: tours ? String(f?.get("tourProductId") ?? "") : undefined,
+      };
+      const refNow = String(f?.get("refPackage") ?? "");
+      const { patch, filled } = mergeLeadFill(now, res.fill);
+      if (!filled.length) return void toast("AI không tìm thêm được thông tin cho các ô còn trống");
+      if (patch.customerName !== undefined) setName(patch.customerName);
+      if (patch.nationality !== undefined) setNationality(patch.nationality);
+      if (patch.pax !== undefined) setPax(patch.pax);
+      if (patch.travelStart !== undefined) setTravelStart(patch.travelStart);
+      if (patch.days !== undefined) setDays(patch.days);
+      if (patch.customerNotes !== undefined) setNotes(patch.customerNotes);
+      if (patch.travelDateText !== undefined) setDateText((t) => ({ key: t.key + 1, value: patch.travelDateText! }));
+      const pickedTour = patch.tourProductId ? tours?.find((t) => t.id === patch.tourProductId) : undefined;
+      if (pickedTour) setTourPick((t) => ({ key: t.key + 1, id: pickedTour.id, ref: refNow.trim() || durationCode(pickedTour.durationDays) }));
+      toast.success(`AI đã điền ${filled.join(", ")}`, {
+        description: pickedTour ? `Tour mẫu: ${pickedTour.name}${res.fill.tourReason ? ` (${res.fill.tourReason})` : ""}. Kiểm tra lại trước khi tạo request` : "Kiểm tra lại trước khi tạo request",
+        action: {
+          label: "Hoàn tác",
+          onClick: () => {
+            if (patch.customerName !== undefined) setName(now.customerName);
+            if (patch.nationality !== undefined) setNationality(now.nationality);
+            if (patch.pax !== undefined) setPax(now.pax);
+            if (patch.travelStart !== undefined) setTravelStart(now.travelStart);
+            if (patch.days !== undefined) setDays(now.days);
+            if (patch.customerNotes !== undefined) setNotes(now.customerNotes);
+            if (patch.travelDateText !== undefined) setDateText((t) => ({ key: t.key + 1, value: now.travelDateText }));
+            if (pickedTour) setTourPick((t) => ({ key: t.key + 1, id: now.tourProductId ?? "", ref: refNow }));
+          },
+        },
+      });
+    } catch {
+      setError("Không đọc được, thử lại");
+    } finally {
+      setAiPending(false);
+    }
+  };
 
   // Nguồn + Ads ID: khách đến từ quảng cáo thì hiện ngay (đã điền sẵn), không thì nằm trong "Thêm chi tiết"
   const sourceFields = (
@@ -670,6 +729,14 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
             )}
             {error && <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
 
+            {d.aiFill && (
+              <div className="flex items-center gap-1">
+                <Button type="button" size="sm" variant="outline" onClick={aiFill} disabled={pending || aiPending}>
+                  <Sparkles /> {aiPending ? "AI đang đọc chat…" : "Dùng AI"}
+                </Button>
+                <InfoTip>AI đọc đoạn chat của đợt này (đã che email, số điện thoại) rồi điền các ô còn trống: tên, quốc tịch, số khách, ngày đi, số ngày, notes của khách, tour mẫu (chỉ khi khớp rõ, vd. khách comment dưới bài của tour). Xem lại trước khi tạo request.</InfoTip>
+              </div>
+            )}
             <CustomerField id={id("customer")} form={cus} what="request" error={errors.customerId} onLink={(t) => link(t.requestId, t.label)} linking={pending} />
             {!!d.samePerson?.free.length && (
               <label className="flex items-start gap-2 text-sm">
@@ -705,9 +772,9 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
             <Field label="Số khách" htmlFor={id("pax")} error={errors.pax}>
               <Input id={id("pax")} name="pax" value={pax} placeholder="2 hoặc 4-6" onChange={(e) => setPax(e.target.value)} />
             </Field>
-            <TravelDatesFields className="gap-x-3 gap-y-3" idPrefix={`${uid}-`} start={travelStart} setStart={setTravelStart} days={days} setDays={setDays} errors={errors} />
+            <TravelDatesFields key={`dates-${dateText.key}`} defaultText={dateText.value} className="gap-x-3 gap-y-3" idPrefix={`${uid}-`} start={travelStart} setStart={setTravelStart} days={days} setDays={setDays} errors={errors} />
             {tours ? (
-              <TourPackageField tours={tours} idPrefix={`${uid}-`} days={Number(days) || d.tagDays} defaultRef={d.tagRef} error={errors.tourProductId} />
+              <TourPackageField key={`tour-${tourPick.key}`} tours={tours} idPrefix={`${uid}-`} days={Number(days) || d.tagDays} defaultTourId={tourPick.id || undefined} defaultRef={tourPick.ref} error={errors.tourProductId} />
             ) : (
               <Field label="Ref package" htmlFor={id("ref")}>
                 <Input id={id("ref")} name="refPackage" placeholder="5D4N" defaultValue={d.tagRef} />
@@ -715,7 +782,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
             )}
             <TourCodeField code={code} id={id("code")} error={errors.code} className="" noSalesHint="Chọn sales phụ trách để có tag sales trong code" />
             <Field label="Notes của khách" htmlFor={id("cnotes")} info="Lấy từ tin nhắn của khách — sửa gọn lại nếu cần">
-              <Textarea id={id("cnotes")} name="customerNotes" rows={4} defaultValue={d.customerNotes} />
+              <Textarea id={id("cnotes")} name="customerNotes" rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} />
             </Field>
             {d.adId && sourceFields}
             {d.receivedAt !== d.today && received}
