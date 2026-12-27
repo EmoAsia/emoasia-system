@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { addDays, diffDays, fmtDate } from "./dates";
 import type { ISODate } from "./types";
 
 /**
@@ -96,3 +97,19 @@ export type TaskCreate = z.infer<typeof createSchema>;
 export type TaskPatch = z.infer<typeof patchSchema>;
 export type TaskFilter = z.infer<typeof filterSchema>;
 export const taskSchemas = { create: createSchema, patch: patchSchema, filter: filterSchema };
+
+/** Nhóm theo hạn ở trang Công việc. Xếp theo hạn của việc, không theo ngày khách đến: đặt vé cho đoàn nửa năm nữa vẫn có thể là việc hôm nay */
+export const TASK_GROUPS = [
+  { id: "LATE", label: "Quá hạn" }, { id: "TODAY", label: "Hôm nay" }, { id: "TOMORROW", label: "Ngày mai" }, { id: "LATER", label: "Sắp tới" }, { id: "NONE", label: "Không có hạn" },
+] as const;
+export type TaskGroup = (typeof TASK_GROUPS)[number]["id"];
+export const taskGroup = (due: ISODate | undefined, today: ISODate): TaskGroup =>
+  !due ? "NONE" : due < today ? "LATE" : due === today ? "TODAY" : due === addDays(today, 1) ? "TOMORROW" : "LATER";
+
+/** "05/01 09:30 · quá 2 ngày" */
+export function dueText(t: Pick<WorkTask, "dueDate" | "dueTime">, today: ISODate): string {
+  if (!t.dueDate) return "";
+  const left = diffDays(today, t.dueDate);
+  const far = t.dueDate.slice(0, 4) !== today.slice(0, 4);
+  return [fmtDate(t.dueDate).slice(0, far ? 10 : 5), t.dueTime].filter(Boolean).join(" ") + (left < 0 ? ` · quá ${-left} ngày` : left > 1 ? ` · còn ${left} ngày` : "");
+}

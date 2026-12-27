@@ -5,8 +5,8 @@ import { db, type CoreDB } from "@/lib/data/repo";
 import { appBuild, shellCounts } from "@/lib/data/shell-counts";
 import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { User } from "@/lib/domain/types";
-import { can, canManageBusinessSettings, canManageContentBlocks, canManageTemplates, canViewCatalog, canViewCustomers, canViewOverview, canViewRequests, canViewSuppliers, canViewTours, isAdmin } from "@/lib/rbac";
-import { emailSendEnabled, mcpEnabled, quotesEnabled, releaseMenuEnabled } from "@/lib/features";
+import { can, canManageBusinessSettings, canManageContentBlocks, canManageTemplates, canUseTasks, canViewCatalog, canViewCustomers, canViewOverview, canViewRequests, canViewSuppliers, canViewTours, isAdmin } from "@/lib/rbac";
+import { emailSendEnabled, mcpEnabled, quotesEnabled, releaseMenuEnabled, tasksEnabled } from "@/lib/features";
 import { ShellB4, type ShellSection } from "@/components/shell-b4";
 import { impersonation, requireUser } from "@/lib/session";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
@@ -18,6 +18,7 @@ function navFor(user: User, d: CoreDB, badges: Record<string, number>): NavGroup
   // Bán hàng & Điều hành: các trang cốt lõi
   // Dashboard (trang chủ, khối theo vai trò) — dòng đầu menu, không có tiêu đề nhóm
   const home: NavGroup = { label: "", items: [{ href: "/", label: "Dashboard", icon: "dashboard" }] };
+  if (tasksEnabled(d.settings) && canUseTasks(user)) home.items.push({ href: "/tasks", label: "Công việc", icon: "tasks" });
   const sales: NavGroup = { label: "Bán hàng & Điều hành", items: [] };
   if (badges["/leads"] !== undefined) sales.items.push({ href: "/leads", label: "Pancake Leads", icon: "message" });
   if (canViewCustomers(user)) sales.items.push({ href: "/customers", label: "Khách hàng", icon: "users" });
@@ -86,7 +87,7 @@ function shellNav(groups: NavGroup[]) {
     items: hrefs.map((h) => all.get(h)).filter((i): i is NavItem => !!i).map((i) => (rename[i.href] ? { ...i, label: rename[i.href] } : i)),
   });
   const sections = [
-    pick("", ["/"]),
+    pick("", ["/", "/tasks"]),
     pick("Bán hàng", ["/leads", "/requests", "/customers"]),
     pick("Điều hành", ["/bookings", "/operations/resources"]),
     pick("Kế toán", ["/cash", "/operations/payables", "/finance"]),

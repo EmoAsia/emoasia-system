@@ -8,7 +8,16 @@ Việc giao tay hoặc ghi từ ngoài vào qua API / MCP. App chỉ lưu và hi
 | Hẹn follow-up khách | Follow-up của request |
 | Việc còn lại của phiếu điều tour | `booking.ops_todo` |
 
-Trạng thái: PR 1 (dữ liệu, quyền, REST, MCP) xong; trang `/tasks`, số trên menu, panel booking làm ở PR 2. Cờ `tasks` (Quản trị › Tính năng), mặc định tắt — nên bật sau PR 2 vì thông báo giao việc mở `/tasks`.
+Cờ `tasks` (Quản trị › Tính năng), mặc định tắt: tắt thì ẩn menu, `/tasks` trả 404, API trả 403, MCP không khai báo tool. API / MCP cần thêm cờ `mcp`.
+
+## Giao diện
+
+- **`/tasks`**, ngay dưới Dashboard (cả ở menu gọn). Người thấy cả hai team có tab Điều hành · Sales; người khác không có tab, việc ở team kia có nhãn team.
+- Nhóm theo hạn: Quá hạn · Hôm nay · Ngày mai · Sắp tới · Không có hạn (`taskGroup`, giờ Việt Nam). Xếp theo hạn của việc, không theo ngày khách đến.
+- Tick là lưu ngay, *Mở lại* trong thông báo góc màn hoặc bỏ tick ở *Xong 30 ngày qua*. Menu ⋯: Sửa, Nhận việc, Đang làm, Chuyển sang team kia, Xoá.
+- Số trên menu = việc chưa xong quá hạn + hôm nay người đó thấy (`dueTaskCount`).
+- Booking: việc chưa xong của booking hiện ở panel phải › Việc cần làm, kể cả khi chưa gửi điều hành.
+- Sửa chỉ ghi ô vừa đổi so với lúc mở form; người khác vừa đổi cùng ô thì báo lại, không đè.
 
 ## Dữ liệu — `app.work_task` (db/0202)
 
@@ -63,4 +72,4 @@ SĐT, email, số hộ chiếu trong tiêu đề / chi tiết bị che khi trả
 
 ## Code
 
-`src/lib/data/work-tasks.ts` (nghiệp vụ, dùng chung) · `src/lib/mcp/task-tools.ts` (dạng trả ra ngoài) · `src/lib/task-rest.ts` + `src/app/api/v1/tasks` (REST) · `src/lib/auth/api-caller.ts` (xác thực chung với `/api/mcp`). Test: `tests/work-task-db.test.ts`.
+`src/lib/data/work-tasks.ts` (nghiệp vụ, dùng chung) · `src/lib/mcp/task-tools.ts` (dạng trả ra ngoài) · `src/lib/task-rest.ts` + `src/app/api/v1/tasks` (REST) · `src/lib/auth/api-caller.ts` (xác thực chung với `/api/mcp`) · `src/app/actions/work-tasks.ts` + `src/app/(app)/tasks` (giao diện). Test: `tests/work-task-db.test.ts` (API, MCP, quyền), `tests/work-task-ui-db.test.ts` (action, menu).

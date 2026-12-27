@@ -1,5 +1,5 @@
 import { findBookingByRef, findRequestByRef } from "../domain/code";
-import type { Booking, Lead, Role, User } from "../domain/types";
+import type { Booking, ISODate, Lead, Role, User } from "../domain/types";
 import { WORK_TEAM_LABEL, type TaskCreate, type TaskFilter, type TaskPatch, type WorkTask, type WorkTeam } from "../domain/work-task";
 import { canDeleteTask, canManageTasks, canSeeBooking, canSeeRequest, canSeeTask, canTakeTask, canUseTasks, taskTeams } from "../rbac";
 import { fromRow, insertRow, updateRow } from "./rows";
@@ -13,6 +13,8 @@ import { notifyRoles, notifyUsers } from "./trip-notify";
 export interface TaskCtx {
   user: User;
   d: { users: User[]; bookings: Booking[]; requests: Lead[] };
+  /** Đang đăng nhập thay (`impersonatorTag`): ghi kèm nhật ký */
+  tag?: Record<string, unknown>;
 }
 
 /** Lỗi báo cho người gọi; `status` = mã HTTP */
@@ -58,8 +60,8 @@ function checkAssignee(c: TaskCtx, team: WorkTeam, to: string | undefined, from?
   if (!manage && (to !== c.user.id || from)) throw new TaskError(403, "Bạn không có quyền giao việc cho người khác");
 }
 
-const audit = (q: Query, user: User, id: string, action: string, detail: unknown) =>
-  insertRow(q, "audit_log", { userId: user.id, entity: "work_task", entityId: id, action, detail });
+const audit = (q: Query, c: TaskCtx, id: string, action: string, detail: Record<string, unknown>) =>
+  insertRow(q, "audit_log", { userId: c.user.id, entity: "work_task", entityId: id, action, detail: { ...detail, ...c.tag } });
 
 /** Báo người nhận: một lần ghi nhiều việc thì mỗi người một tin. Việc đưa sang team mình không quản mà chưa có người nhận thì báo quản lý team đó */
 async function notify(q: Query, actor: User, tasks: Pick<WorkTask, "team" | "title" | "assigneeId">[]) {
@@ -109,6 +111,27 @@ export async function listWorkTasks(q: Query, c: TaskCtx, f: TaskFilter = {}): P
   // Hạn gần trước, không hạn xuống cuối; thêm id để sang trang không lặp dòng
   const tasks = await read(q, `${where} ORDER BY work_task.due_date NULLS LAST, due_time NULLS LAST, work_task.created_at, id LIMIT $${p.length - 1} OFFSET $${p.length}`, p);
   return { total: n, tasks };
+}
+
+/** Việc còn lại / quá hạn người này thấy được (số trên menu): mọi việc chưa xong có hạn tới hôm nay */
+export async function dueTaskCount(q: Query, user: User, today: ISODate): Promise<number> {
+  const p: unknown[] = [];
+  const w = scope(user, p);
+  p.push(today);
+  const [r] = await q<{ n: number }>(`SELECT count(*)::int AS n FROM app.work_task WHERE ${w} AND status <> 'DONE' AND due_date <= $${p.length}::date`, p);
+  return r.n;
+}
+
+/** Trang Công việc: mọi việc chưa xong + việc xong trong 30 ngày. `bookingId`: chỉ việc chưa xong của booking đó (panel booking) */
+export async function taskBoard(q: Query, user: User, bookingId?: string): Promise<{ open: WorkTask[]; done: WorkTask[] }> {
+  const p: unknown[] = [];
+  const w = scope(user, p);
+  if (bookingId) p.push(bookingId);
+  const [open, done] = await Promise.all([
+    read(q, `${w} AND status <> 'DONE'${bookingId ? ` AND booking_id = $${p.length}::uuid` : ""} ORDER BY work_task.due_date NULLS LAST, due_time NULLS LAST, work_task.created_at, id LIMIT 1000`, p),
+    bookingId ? [] : read(q, `${w} AND status = 'DONE' AND work_task.done_at > now() - interval '30 days' ORDER BY work_task.done_at DESC, id LIMIT 300`, p),
+  ]);
+  return { open, done };
 }
 
 export async function getWorkTask(q: Query, c: TaskCtx, id: string, lock = false): Promise<WorkTask> {
@@ -161,7 +184,7 @@ export async function createWorkTasks(q: Query, c: TaskCtx, input: TaskCreate[])
   const by = new Map((await read(q, "id = ANY($1::uuid[])", [ids.map((x) => x.id)])).map((t) => [t.id, t]));
   const out = ids.map((x) => ({ created: x.created, task: by.get(x.id)! }));
   const fresh = out.filter((x) => x.created).map((x) => x.task);
-  for (const t of fresh) await audit(q, c.user, t.id, "create", { title: t.title, team: t.team, assigneeId: t.assigneeId ?? null });
+  for (const t of fresh) await audit(q, c, t.id, "create", { title: t.title, team: t.team, assigneeId: t.assigneeId ?? null });
   await notify(q, c.user, fresh.filter((t) => t.status !== "DONE"));
   return out;
 }
@@ -199,7 +222,7 @@ export async function updateWorkTask(q: Query, c: TaskCtx, id: string, v: TaskPa
   await updateRow(q, "work_task", t.id, { ...next, updatedAt: new Date().toISOString() });
   const [now] = await read(q, "id = $1", [t.id]);
   const old = t as unknown as Record<string, unknown>;
-  await audit(q, c.user, t.id, "update", { from: Object.fromEntries(keys.map((k) => [k, old[k] ?? null])), to: next });
+  await audit(q, c, t.id, "update", { from: Object.fromEntries(keys.map((k) => [k, old[k] ?? null])), to: next });
   if (now.status !== "DONE" && (moved || (next.assigneeId && next.assigneeId !== t.assigneeId))) await notify(q, c.user, [now]);
   return now;
 }
@@ -208,6 +231,6 @@ export async function deleteWorkTask(q: Query, c: TaskCtx, id: string): Promise<
   const t = await getWorkTask(q, c, id, true);
   if (!canDeleteTask(c.user, t)) throw new TaskError(403, "Chỉ người tạo hoặc quản lý của team được xoá việc");
   await q("DELETE FROM app.work_task WHERE id = $1", [t.id]);
-  await audit(q, c.user, t.id, "delete", { task: t });
+  await audit(q, c, t.id, "delete", { task: t });
   return t;
 }

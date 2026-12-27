@@ -6,20 +6,36 @@ import { partyText } from "@/lib/domain/guests";
 import { diffDays, fmtDate } from "@/lib/domain/dates";
 import { departureChecklist } from "@/lib/domain/ops";
 import type { Booking, Lead, User } from "@/lib/domain/types";
-import { canEditTravellers, canMarkFinalConfirmation, canOperateBooking, isOpsTeam } from "@/lib/rbac";
+import { canUseTasks, canEditTravellers, canMarkFinalConfirmation, canOperateBooking, isOpsTeam } from "@/lib/rbac";
 import { bookingUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
 import { TripActivity } from "../../_trip/activity";
 import { OpsInfoDialog } from "./ops/ops-actions";
 import { FinalConfirmationToggle, OpsOwnerSelect } from "./ops/ops-workflow";
 import { OpsTodo } from "./ops/service-cells";
+import { sql } from "@/lib/data/sql";
+import { taskItem } from "@/lib/data/task-item";
+import { taskBoard } from "@/lib/data/work-tasks";
+import { tasksEnabled } from "@/lib/features";
+import { PanelTasks } from "../../tasks/task-line";
 
 /** Phần của panel phải có ở mọi mục trong booking: Việc cần làm (từ lúc gửi điều hành) · Internal notes · Khách & lưu ý */
 export async function bookingPanel({ user, b, r, paid, awaiting, noteCount, today }: { user: User; b: Booking; r?: Lead; paid: number; awaiting: number; noteCount: number; today: string }): Promise<PanelSection[]> {
   const sent = b.opsStatus !== "NOT_SENT" && b.status !== "CANCELLED";
   const open = sent && b.opsStatus !== "COMPLETED" ? (await checklistOf(b, paid, awaiting, today)).filter((c) => !c.ok).length : 0;
+  // Công việc gắn booking này mà người xem thấy được: có thì hiện cả khi chưa gửi điều hành (việc cần đặt sớm)
+  const d = await db();
+  const tasks = tasksEnabled(d.settings) && canUseTasks(user) ? (await taskBoard((await sql()).query, user, b.id)).open.map((t) => taskItem({ user, d }, t, false)) : [];
   return [
-    ...(sent ? [{ id: "todo", icon: "todo", label: "Việc cần làm", count: open, tone: "warn", node: <DeparturePanel user={user} b={b} paid={paid} awaiting={awaiting} today={today} /> } satisfies PanelSection] : []),
+    ...(sent || tasks.length ? [{
+      id: "todo", icon: "todo", label: "Việc cần làm", count: open + tasks.length, tone: "warn",
+      node: (
+        <div className="space-y-4">
+          {sent ? <DeparturePanel user={user} b={b} paid={paid} awaiting={awaiting} today={today} /> : <h2 className="text-sm font-semibold">Việc cần làm</h2>}
+          {tasks.length > 0 && <PanelTasks tasks={tasks} today={today} />}
+        </div>
+      ),
+    } satisfies PanelSection] : []),
     { id: "activity", icon: "activity", label: "Internal notes", count: noteCount, tone: "info", node: <TripActivity user={user} r={r} b={b} place="panel" /> },
     { id: "people", icon: "people", label: "Khách & lưu ý", notOnOverview: true, node: <GuestPanel user={user} b={b} r={r} /> },
   ];

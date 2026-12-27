@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   BadgePercent, Banknote, Bell, BookOpenCheck, BookText, CalendarOff, ChartColumnBig, FileText, Handshake, IdCard, Inbox,
-  Landmark, LayoutDashboard, LayoutTemplate, LineChart, Map as MapIcon, MessageSquareText, Package, PhoneCall, Plug, Receipt, Scale, ScrollText, Settings,
+  Landmark, LayoutDashboard, LayoutTemplate, LineChart, ListChecks, Map as MapIcon, MessageSquareText, Package, PhoneCall, Plug, Receipt, Scale, ScrollText, Settings,
   ShieldCheck, SlidersHorizontal, Sun, ToggleRight, Upload, UserRound, Users, Wallet,
 } from "lucide-react";
 
@@ -18,6 +18,7 @@ export interface NavGroup {
 
 export const ICONS = {
   dashboard: LayoutDashboard,
+  tasks: ListChecks,
   inbox: Inbox,
   phone: PhoneCall,
   booking: BookOpenCheck,

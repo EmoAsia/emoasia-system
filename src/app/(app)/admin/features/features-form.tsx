@@ -69,7 +69,7 @@ export function FeaturesForm({ s }: { s: Settings }) {
             <span>
               <b>Công việc</b> (feature flag)
               <span className="block text-xs text-muted-foreground">
-                Bật: thêm, giao, cập nhật việc của Điều hành và Sales qua API (/api/v1/tasks) và kết nối AI. API dùng token ở trang Kết nối AI, cần bật cả Kết nối AI qua MCP.
+                Bật: menu Công việc để Điều hành và Sales thêm, giao, tick việc; việc của booking hiện ở panel phải. Mở cả API (/api/v1/tasks) và kết nối AI: API dùng token ở trang Kết nối AI, cần bật cả Kết nối AI qua MCP.
               </span>
             </span>
           </label>
