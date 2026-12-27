@@ -114,7 +114,7 @@ export function normalizeLeadFill(raw: RawLeadFill, today: string, refs: Map<str
   }
   if (dateText) out.travelDateText = dateText;
   if (raw.days != null && Number.isInteger(raw.days) && raw.days >= 1 && raw.days <= 90) out.days = raw.days;
-  const notes = s(raw.customerNotes, 1500);
+  const notes = s(raw.customerNotes, 3000);
   if (notes) out.customerNotes = notes;
   const tour = raw.tour?.trim();
   if (tour && refs.has(tour)) {
@@ -140,6 +140,13 @@ export interface LeadFormNow {
   tourProductId?: string;
 }
 
+/** Bản AI ngắn bất thường so với tin gốc của khách (dưới 1/3, tin gốc dài) → giữ cả tin gốc bên dưới, không để mất chi tiết */
+export function notesWithRaw(brief: string | undefined, raw: string): string | undefined {
+  const r = raw.trim();
+  if (!brief || r.length < 300 || brief.length * 3 >= r.length) return brief;
+  return `${brief}\n\nTin của khách:\n${r}`;
+}
+
 export function mergeLeadFill(now: LeadFormNow, fill: LeadFill): { patch: Partial<Omit<LeadFormNow, "defaultNotes">>; filled: string[] } {
   const patch: Partial<Omit<LeadFormNow, "defaultNotes">> = {};
   const filled: string[] = [];
@@ -155,7 +162,7 @@ export function mergeLeadFill(now: LeadFormNow, fill: LeadFill): { patch: Partia
   put("travelStart", fill.travelStart, "ngày đến", !now.travelStart.trim());
   put("travelDateText", fill.travelDateText, "khoảng thời gian", !now.travelDateText.trim());
   put("days", fill.days ? String(fill.days) : undefined, "số ngày", !now.days.trim());
-  put("customerNotes", fill.customerNotes, "notes của khách", !now.customerNotes.trim() || now.customerNotes.trim() === now.defaultNotes.trim());
+  put("customerNotes", notesWithRaw(fill.customerNotes, now.defaultNotes), "notes của khách", !now.customerNotes.trim() || now.customerNotes.trim() === now.defaultNotes.trim());
   if (now.tourProductId !== undefined) put("tourProductId", fill.tourProductId, "tour mẫu", !now.tourProductId);
   return { patch, filled };
 }

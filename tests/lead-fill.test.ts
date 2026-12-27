@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { leadAiInput, leadTranscript, mergeLeadFill, normalizeLeadFill, type RawLeadFill } from "../src/lib/domain/lead-fill";
+import { leadAiInput, leadTranscript, mergeLeadFill, normalizeLeadFill, notesWithRaw, type RawLeadFill } from "../src/lib/domain/lead-fill";
 
 const none: RawLeadFill = { customerName: null, nationality: null, pax: null, travelStart: null, travelDateText: null, days: null, customerNotes: null };
 const empty = { customerName: "", nationality: "", pax: "", travelStart: "", travelDateText: "", days: "", customerNotes: "", defaultNotes: "" };
@@ -84,5 +84,22 @@ describe("tour mẫu", () => {
     expect(mergeLeadFill({ ...empty, tourProductId: "" }, { tourProductId: "uuid-hl" }).patch).toEqual({ tourProductId: "uuid-hl" });
     expect(mergeLeadFill({ ...empty, tourProductId: "other" }, { tourProductId: "uuid-hl" }).patch).toEqual({});
     expect(mergeLeadFill(empty, { tourProductId: "uuid-hl" }).patch).toEqual({});
+  });
+});
+
+describe("notesWithRaw", () => {
+  const raw = "We are 2 adults and a 7 year old. ".repeat(20).trim();
+  it("bản AI đủ dài → dùng bản AI", () => {
+    expect(notesWithRaw("- a".repeat(100), raw)).toBe("- a".repeat(100));
+  });
+  it("bản AI ngắn bất thường so với tin gốc dài → giữ tin gốc bên dưới", () => {
+    expect(notesWithRaw("- Ha Long", raw)).toBe(`- Ha Long\n\nTin của khách:\n${raw}`);
+  });
+  it("tin gốc ngắn → dùng bản AI dù ngắn", () => {
+    expect(notesWithRaw("- 2 pax", "How much for 2 people in May?")).toBe("- 2 pax");
+  });
+  it("qua mergeLeadFill: notes chưa sửa + bản AI ngắn → kèm tin gốc", () => {
+    const now = { ...empty, customerNotes: raw, defaultNotes: raw };
+    expect(mergeLeadFill(now, { customerNotes: "- Ha Long" }).patch.customerNotes).toContain("Tin của khách:");
   });
 });
