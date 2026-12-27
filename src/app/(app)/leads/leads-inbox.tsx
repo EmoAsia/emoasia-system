@@ -748,7 +748,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
             {d.aiFill && (
               <div className="flex items-center gap-1">
                 <Button type="button" size="sm" variant="outline" onClick={aiFill} disabled={pending || aiPending}>
-                  <Sparkles /> {aiPending ? "AI đang đọc chat…" : "Dùng AI"}
+                  <Sparkles /> {aiPending ? "AI đang đọc chat…" : "AI tạo request"}
                 </Button>
                 <InfoTip>AI đọc đoạn chat của đợt này (đã che email, số điện thoại) rồi điền các ô còn trống: tên (thay tên Facebook nếu khách tự xưng tên khác), quốc tịch, số khách, ngày đi, số ngày, notes của khách (đủ ý, theo nhóm), tour mẫu (chỉ khi khớp rõ), nguồn (khi khách nói biết công ty từ đâu), ghi chú nội bộ (thông tin còn thiếu để báo giá). SĐT / email lấy thẳng từ chat khi chỉ có đúng một. Xem lại trước khi tạo request.</InfoTip>
               </div>

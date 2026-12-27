@@ -71,7 +71,7 @@ export async function aiPlanQuote(
     "SELECT count(*)::int AS n FROM app.audit_log WHERE user_id = $1::uuid AND action = 'quote_ai_plan' AND created_at > now() - interval '1 day'",
     [user.id],
   );
-  if (n >= DAILY_LIMIT) return { error: `Đã dùng hết ${DAILY_LIMIT} lượt Dùng AI ở báo giá trong 24 giờ, thử lại sau` };
+  if (n >= DAILY_LIMIT) return { error: `Đã dùng hết ${DAILY_LIMIT} lượt AI lên chương trình trong 24 giờ, thử lại sau` };
 
   try {
     const model = aiModelFor(settings, "quotePlan");
@@ -157,7 +157,7 @@ export async function aiSuggestServices(
     "SELECT count(*)::int AS n FROM app.audit_log WHERE user_id = $1::uuid AND action = 'quote_ai_services' AND created_at > now() - interval '1 day'",
     [user.id],
   );
-  if (n >= DAILY_LIMIT) return { error: `Đã dùng hết ${DAILY_LIMIT} lượt Dùng AI ở tab Tính giá trong 24 giờ, thử lại sau` };
+  if (n >= DAILY_LIMIT) return { error: `Đã dùng hết ${DAILY_LIMIT} lượt AI tính giá trong 24 giờ, thử lại sau` };
 
   try {
     const model = aiModelFor(settings, "quoteServices");

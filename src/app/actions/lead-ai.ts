@@ -48,7 +48,7 @@ export async function aiFillLead(conversationId: string): Promise<LeadAiResult> 
     "SELECT count(*)::int AS n FROM app.audit_log WHERE user_id = $1::uuid AND action = 'lead_ai_fill' AND created_at > now() - interval '1 day'",
     [user.id],
   );
-  if (n >= DAILY_LIMIT) return { error: `Đã dùng hết ${DAILY_LIMIT} lượt Dùng AI trong 24 giờ, nhập tay hoặc thử lại sau` };
+  if (n >= DAILY_LIMIT) return { error: `Đã dùng hết ${DAILY_LIMIT} lượt AI tạo request trong 24 giờ, nhập tay hoặc thử lại sau` };
 
   const today = todayISO();
   try {
