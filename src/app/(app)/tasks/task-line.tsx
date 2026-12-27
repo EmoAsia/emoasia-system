@@ -17,6 +17,8 @@ export function TaskLine({ t, today, showTeam, narrow, menu }: { t: TaskItem; to
   const [pending, run] = useRun();
   // Tick là đổi ngay trên màn, server báo lỗi thì trả lại
   const [now, setNow] = useState<boolean>();
+  /** Chi tiết dài bị gọn còn 3 dòng: bấm để xem hết */
+  const [full, setFull] = useState(false);
   const done = now ?? t.status === "DONE";
   const set = (on: boolean) => {
     setNow(on);
@@ -43,7 +45,11 @@ export function TaskLine({ t, today, showTeam, narrow, menu }: { t: TaskItem; to
             {t.status === "DOING" && !done && <Pill tone="blue">Đang làm</Pill>}
             {showTeam && <Pill>{WORK_TEAM_LABEL[t.team]}</Pill>}
           </div>
-          {t.detail && <p className="mt-0.5 line-clamp-3 break-words whitespace-pre-line text-muted-foreground" title={t.detail}>{t.detail}</p>}
+          {t.detail && (
+            <button type="button" aria-expanded={full} onClick={() => setFull(!full)} className="mt-0.5 block w-full text-left text-muted-foreground">
+              <span className={cn("break-words whitespace-pre-line", !full && "line-clamp-3")}>{t.detail}</span>
+            </button>
+          )}
           {(t.trip || t.link) && (
             <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[13px]">
               {t.trip && <Link href={t.trip.href} className="min-w-0 break-all text-primary underline-offset-4 hover:underline">{t.trip.ref}</Link>}
