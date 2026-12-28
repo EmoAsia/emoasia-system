@@ -6,12 +6,13 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { InfoTip } from "@/components/info-tip";
 import { PRODUCT_CATEGORY_LABEL, type ProductCategory } from "@/lib/domain/catalog";
 import type { MissingItem, ServicePick } from "@/lib/domain/service-suggest";
-import { runs } from "@/lib/domain/tick-grid";
+import { runs, wholeKind } from "@/lib/domain/tick-grid";
 
 export type ServiceSuggestion = ServicePick & { name: string; category: ProductCategory };
 
-/** "1–3, 5" — trống = cả tour */
-const daysText = (days: number[]) => (days.length ? runs(days).map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`)).join(", ") : "Cả tour");
+/** "1–3, 5" — không gắn ngày: nước, tips cả tour; khoản thu 1 lần; còn lại chưa chọn ngày */
+const WHOLE_TEXT = { daily: "Cả tour", once: "1 lần", dated: "Chưa chọn ngày" };
+const daysText = (days: number[], c: ProductCategory) => (days.length ? runs(days).map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`)).join(", ") : WHOLE_TEXT[wholeKind(c)]);
 
 /**
  * Hộp duyệt của nút Dùng AI ở tab Tính giá: dịch vụ AI chọn trong danh mục (mặc định tick hết) + mục danh mục chưa có.
@@ -51,7 +52,7 @@ export function AiServicesDialog({ open, onOpenChange, picks, missing, onAdd }: 
                   <span className="block truncate font-medium">{p.name}</span>
                   <span className="block text-xs text-muted-foreground">{PRODUCT_CATEGORY_LABEL[p.category] ?? p.category}{p.reason ? ` · ${p.reason}` : ""}</span>
                 </span>
-                <span className="tabular-nums">{daysText(p.days)}</span>
+                <span className="tabular-nums">{daysText(p.days, p.category)}</span>
               </label>
             ))}
           </div>
