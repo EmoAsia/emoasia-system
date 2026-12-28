@@ -31,7 +31,7 @@ export interface RawQuotePlan {
   note: string | null;
 }
 
-/** Nơi nghỉ chỉ ghi khi tiêu đề chưa nhắc tới (285 ngày tour mẫu, phần lớn tiêu đề đã có tên thành phố) */
+/** Nơi nghỉ chỉ ghi khi tiêu đề chưa nhắc tới (phần lớn tiêu đề đã có tên thành phố) */
 const dayText = (d: QuoteAiDay, none = "(chưa có tiêu đề)") => {
   const title = d.title?.replace(/\s+/g, " ").trim() || none;
   return `${d.dayNo} ${title}${d.city && !cityNorm(title).includes(cityNorm(d.city)) ? ` [${d.city}]` : ""}`;

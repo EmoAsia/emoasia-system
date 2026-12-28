@@ -5,7 +5,8 @@ import { pancakeConversationUrl } from "@/lib/integrations/leads";
 import { replyWindow } from "@/lib/integrations/pancake";
 import { canLinkChat, canReplyChat, canViewChat } from "@/lib/rbac";
 import { ChatLinkDialog, ChatThreadMenu } from "@/components/chat-link";
-import { chatReplyEnabled } from "@/lib/features";
+import { aiAssistEnabled, chatReplyEnabled } from "@/lib/features";
+import { hasClaudeKey } from "@/lib/ai/scan";
 import { db } from "@/lib/data/repo";
 
 const REPLY_OFF = "Gửi tin từ app đang tắt (Quản trị › Tính năng) — trả lời khách trên Pancake.";
@@ -23,7 +24,8 @@ export async function ChatSection({ user, r, b, templates }: { user: User; r: Le
       </div>
     );
   }
-  const replyOn = chatReplyEnabled((await db()).settings);
+  const { settings } = await db();
+  const replyOn = chatReplyEnabled(settings), aiOn = aiAssistEnabled(settings) && hasClaudeKey();
   const canReply = canReplyChat(user, r, b);
   const now = Date.now();
   return (
@@ -45,6 +47,7 @@ export async function ChatSection({ user, r, b, templates }: { user: User; r: Le
             outside24h={w.outside24h}
             hoursSince={w.hours}
             templates={canReply ? templates : []}
+            aiReply={aiOn}
             pancakeUrl={pancakeConversationUrl(c.pageId, c.externalId)}
             sendDisabledReason={replyOn ? undefined : REPLY_OFF}
             headerEnd={canLink && !c.moved ? <ChatThreadMenu key={`menu-${c.id}`} conversationId={c.id} name={c.customerName} /> : undefined}

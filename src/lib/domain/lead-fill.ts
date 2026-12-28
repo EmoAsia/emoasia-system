@@ -51,7 +51,7 @@ export interface LeadTour { id: string; code?: string; name: string; durationDay
 
 type Msg = { fromCustomer: boolean; body?: string; attachments?: unknown[]; sentAt: string };
 
-/** Giới hạn chữ gửi AI (9 / 3.900 hội thoại dài hơn mức này) */
+/** Giới hạn chữ gửi AI (rất ít hội thoại dài hơn mức này) */
 export const TRANSCRIPT_MAX_CHARS = 12_000;
 /** Tin của trang (chào tự động, chương trình dán vào chat) chỉ cần đủ hiểu khách đang trả lời câu gì */
 const PAGE_MSG_CHARS = 400;

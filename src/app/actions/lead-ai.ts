@@ -11,9 +11,8 @@ import { leadAiInput, leadTranscript, normalizeLeadFill, onlyOne, type LeadFill 
 import { aiAssistEnabled } from "@/lib/features";
 import { currentThread } from "@/lib/inbox";
 import { chatConversations } from "@/lib/integrations/chat";
-import { fetchPancakeMessages, storeMessages } from "@/lib/integrations/fetch-history";
+import { ensureHistory } from "@/lib/integrations/fetch-history";
 import { findEmails, findPhones } from "@/lib/integrations/pancake";
-import { channelToken } from "@/lib/integrations/store";
 import { listChatLeads, mayHandleChat } from "@/lib/integrations/leads";
 import { requireUser } from "@/lib/session";
 
@@ -38,7 +37,7 @@ export async function aiFillLead(conversationId: string): Promise<LeadAiResult> 
   let [[lead], [conv]] = await load();
   if (!lead || !conv) return { error: "Không tìm thấy hội thoại" };
   // Webhook chỉ có tin từ lúc nối Pancake: chưa tải tin cũ thì tải trước (không tốn token), không thì AI chỉ thấy phần đuôi hội thoại
-  if (!conv.historySyncedAt && (await loadHistory(conversationId, conv.externalId))) [[lead], [conv]] = await load();
+  if (await ensureHistory(conv)) [[lead], [conv]] = await load();
   if (!lead || !conv) return { error: "Không tìm thấy hội thoại" };
   const thread = currentThread(conv.messages, lead.handledAt);
   const said = thread.filter((m) => m.fromCustomer && m.body?.trim()).map((m) => m.body!);
@@ -73,19 +72,5 @@ export async function aiFillLead(conversationId: string): Promise<LeadAiResult> 
   } catch (e) {
     if (e instanceof ScanError) return { error: e.message };
     throw e;
-  }
-}
-
-/** Tải tin cũ như nút "Tải tin cũ từ Pancake"; không tải được (preview không có token, Pancake lỗi) thì đọc phần đang có */
-async function loadHistory(conversationId: string, externalId: string): Promise<boolean> {
-  try {
-    const [c] = await (await sql()).query<{ channel_id: string }>("SELECT channel_id FROM app.chat_conversation WHERE id = $1::uuid", [conversationId]);
-    const ch = c && (await channelToken(c.channel_id));
-    if (!ch) return false;
-    const got = await fetchPancakeMessages(ch, externalId);
-    if ("error" in got) return false;
-    return (await storeMessages(conversationId, got.messages)) > 0;
-  } catch {
-    return false;
   }
 }
