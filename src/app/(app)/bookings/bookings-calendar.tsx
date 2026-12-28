@@ -6,6 +6,8 @@ import { parseMonth } from "@/lib/domain/period";
 import { cn } from "@/lib/utils";
 import { CalendarScroll } from "./calendar-scroll";
 import { CutOffDate } from "./cut-off-date";
+import { birthdayText } from "@/lib/domain/birthday";
+import { Cake } from "lucide-react";
 import type { BookingRow } from "./bookings-table";
 import { TourBar } from "./tour-popover";
 
@@ -88,12 +90,19 @@ export function BookingsCalendar({ rows, today, month: picked, filters }: { rows
                     </div>
                     <TourBar
                       bookingId={b.id}
+                      birthdays={b.birthdays.map(birthdayText)}
                       href={href}
-                      className={cn("absolute top-1.5 bottom-1.5 flex items-center overflow-hidden rounded px-2 whitespace-nowrap", BAR[b.col])}
+                      className={cn("absolute top-1.5 bottom-1.5 flex items-center overflow-hidden rounded px-2 whitespace-nowrap", b.birthdays.length > 0 && "items-start pt-0.5", BAR[b.col])}
                       style={{ left: `calc(${((s - 1) / nDays) * 100}% + 2px)`, width: `calc(${((e - s + 1) / nDays) * 100}% - 4px)` }}
-                      title={[`${b.customerName} · ${b.pax} khách · ${BOOKING_COLUMN_LABEL[b.col]}`, `${fmtDate(b.startDate)} → ${fmtDate(b.endDate)}`, b.cutOffDate && `Cut-off: ${fmtDate(b.cutOffDate)}`, b.otherNotes && `Lưu ý: ${b.otherNotes}`, b.note && `Ghi chú: ${b.note}`].filter(Boolean).join("\n")}
+                      title={[`${b.customerName} · ${b.pax} khách · ${BOOKING_COLUMN_LABEL[b.col]}`, `${fmtDate(b.startDate)} → ${fmtDate(b.endDate)}`, ...b.birthdays.map((x) => `Sinh nhật ${birthdayText(x)}`), b.cutOffDate && `Cut-off: ${fmtDate(b.cutOffDate)}`, b.otherNotes && `Lưu ý: ${b.otherNotes}`, b.note && `Ghi chú: ${b.note}`].filter(Boolean).join("\n")}
                     >
                       <span className="truncate">{b.customerName} · {b.pax} khách</span>
+                      {/* Bánh sinh nhật đặt đúng ô ngày, ở mép dưới để không che tên khách; nhiều khách cùng ngày → 1 biểu tượng */}
+                      {[...new Set(b.birthdays.map((x) => x.date))].filter((d) => d >= first && d <= last).map((d) => (
+                        <span key={d} className={cn("absolute bottom-0.5 grid size-4 -translate-x-1/2 place-items-center rounded-full bg-card text-rose-600 shadow-sm", b.birthdays.every((x) => x.date !== d || x.done) && "text-muted-foreground")} style={{ left: `${((diffDays(first, d) + 1 - s + 0.5) / (e - s + 1)) * 100}%` }}>
+                          <Cake className="size-3" aria-label={`Sinh nhật ${fmtDate(d).slice(0, 5)}`} />
+                        </span>
+                      ))}
                     </TourBar>
                   </div>
                 </div>

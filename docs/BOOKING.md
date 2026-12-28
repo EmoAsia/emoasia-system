@@ -81,5 +81,6 @@ Dữ liệu chung: `bookingDocData` (`src/lib/booking-docs.ts`) — mỗi ngày 
 `src/lib/domain/birthday.ts`: tính từ ngày sinh trong danh sách đoàn (đọc từ hộ chiếu, dán, gõ) và ngày tour mỗi lần xem, nên đổi ngày tour là đúng ngay. Sinh 29/02 thì năm thường tính 28/02.
 
 - Danh sách khách: biểu tượng bánh + ngày + tuổi cạnh tên. Phiếu điều tour (cả bản in) và phiếu guide `/g`: mục Sinh nhật.
+- Bookings: List hiện trong cột Lưu ý + lọc nhanh *Có sinh nhật* (từ hôm nay trở đi); Calendar có biểu tượng bánh đúng ô ngày, tên + tuổi khi rê chuột hoặc bấm thanh tour. Đã bấm Xong thì nhạt đi.
 - Việc cần làm của điều hành (Dashboard): nhắc trước 5 ngày (`BIRTHDAY`). Bấm **Xong** ở phiếu điều tour thì thôi nhắc: `traveller.birthday_done` (db/0206) lưu ngày sinh nhật đã chuẩn bị, rơi sang ngày khác thì nhắc lại.
 - Vừa lưu ngày sinh rơi vào tour thì điều hành phụ trách được báo; tour chưa gửi điều hành thì báo lúc gửi.
