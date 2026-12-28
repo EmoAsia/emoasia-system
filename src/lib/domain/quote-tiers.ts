@@ -1,4 +1,4 @@
-import { guideDays, swapVehicles, syncAuto, type ProductGroup, type VehicleRule } from "./quote-auto";
+import { defaultRooms, guideDays, swapVehicles, syncAuto, type ProductGroup, type VehicleRule } from "./quote-auto";
 import { bedGuests, focFor, guestSplit, hasChildRate, quoteTotals, singleGuestsOf, toUsd, type PricedQuote, type Quote, type QuoteLine } from "./quote";
 import { PRICE_LINE_CATEGORY_EN, childLabel, fmtMoney, lineQtyText, manualRate, manualTotals, payersEn, programPriceRows, singleRow, singleUnit, type ManualPriceLine, type PriceRow, type QuoteCurrency } from "./quote-price";
 
@@ -25,7 +25,7 @@ type Repick = (l: QuoteLine, pax: number) => number | undefined;
 
 export const MAX_TIERS = 8;
 
-type CatalogQuote = PricedQuote & Pick<Quote, "rooms">;
+type CatalogQuote = PricedQuote;
 
 export interface CatalogTierResult {
   pax: number;
@@ -50,7 +50,7 @@ export interface CatalogTierResult {
 
 /**
  * Tính giá báo giá từ danh mục cho `n` khách, cùng cách với đổi số khách ở màn soạn:
- * - số lượng, số phòng, loại xe đang đúng số tự tính → tính lại cho n khách (phòng = ceil(n / 2)); số sửa tay giữ nguyên;
+ * - số lượng, loại xe đang đúng số tự tính → tính lại cho n khách (phòng theo đầu người); số sửa tay giữ nguyên;
  * - giá vốn: dòng đang đúng giá danh mục (`repick`) → giá danh mục cho n khách; giá sales sửa tay, giá chưa cập nhật theo danh mục → giữ,
  *   nên cỡ nhóm luôn cùng mặt bằng giá với đoàn đang báo. Danh mục chưa có giá cho n khách → `missing`;
  * - % lợi nhuận land = % đang báo + chênh lệch mức tối thiểu theo cỡ nhóm (`minMargin`) — giữ phần sales cộng thêm.
@@ -64,7 +64,7 @@ export function catalogTier(
   const { repick = () => undefined, vehicleRules: vehicles } = opts;
   const pax0 = Math.max(1, q.adults + q.children);
   const gd = guideDays(lines);
-  const from = { pax: pax0, beds: bedGuests(q), rooms: Math.max(1, q.rooms), days: 1, guideDays: gd, vehicles, singles: singleGuestsOf(q) };
+  const from = { pax: pax0, beds: bedGuests(q), rooms: defaultRooms(q), days: 1, guideDays: gd, vehicles, singles: singleGuestsOf(q) };
   const synced = syncAuto(lines, from, { pax: n, rooms: n === from.beds ? from.rooms : Math.max(1, Math.ceil(n / 2)), days: 1, guideDays: gd, vehicles });
   // Cỡ nhóm dùng loại xe khác: giá xe mới theo danh mục, giữ tỉ lệ sales đã cộng / bớt (vd. +30% dịp lễ) — không thì nhóm đông thiếu phần đó
   const swapped = opts.groupOf ? swapVehicles(synced, opts.groupOf, pax0, n, (l, p) => repick({ ...l, productId: p.id }, n), vehicles, (l) => repick(l, pax0)) : synced;

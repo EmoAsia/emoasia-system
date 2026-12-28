@@ -305,7 +305,7 @@ Bỏ cấp "lựa chọn". Người dùng chỉ thấy **nhà cung cấp** và *
 **Nhà cung cấp** `/suppliers?tab=` hotels · cruises · transport · tours · other (`SUPPLIER_TABS`); tab Nhà xe có biểu giá, so với định mức và cài đặt giá xe.
 **Thành phố** ở Thông số kinh doanh › Danh mục chọn (`settings/city-list.tsx`); *Tự gắn thành phố theo tên* chỉ hiện ở tab Khách sạn / Du thuyền khi còn chỗ chưa gắn.
 
-**Bảng tính giá** (`tick-grid.tsx`): mỗi nhóm có tiêu đề cột riêng (`COL_SECTIONS`), dính đầu bảng khi cuộn. Xe: Loại xe · Km · Số xe; khách sạn / tàu: ô tên + ô hạng phòng · Số đêm · Số phòng. Chọn khách sạn mà chưa chọn hạng phòng: dòng lưu với tên khách sạn, `productId` trống, giá 0, ô vàng. Đổi số đêm thì nối / bớt ngày; xoá trống ô số lượng là về số tự tính; đổi loại xe thì số xe tính lại nếu chưa sửa tay.
+**Bảng tính giá** (`tick-grid.tsx`): mỗi nhóm có tiêu đề cột riêng (`COL_SECTIONS`), dính đầu bảng khi cuộn. Xe: Loại xe · Km · Số xe; khách sạn / tàu: ô tên + ô hạng phòng · Số đêm · Số khách. Chọn khách sạn mà chưa chọn hạng phòng: dòng lưu với tên khách sạn, `productId` trống, giá 0, ô vàng. Đổi số đêm thì nối / bớt ngày; xoá trống ô số lượng là về số tự tính; đổi loại xe thì số xe tính lại nếu chưa sửa tay.
 
 **File nhập / xuất** (`catalog-simple.ts`): 3 sheet không mã *Phòng & cabin* · *Dịch vụ khác* · *Xe*, nhận ra theo tên (dịch vụ: tên + vùng), **ô trống = giữ nguyên, không xoá gì**. Hai sheet đầu dịch sang PRODUCTS / SUPPLIER_PRODUCTS / RATES rồi qua `planTemplateImport` như cũ; sheet Xe ghi bằng `writeRoutes` trong cùng transaction. SUPPLIERS · CONTACTS · CONTRACTS giữ nguyên theo mã NCC. Giá USD, giá theo số khách và giá riêng của từng NCC không có trong file, sửa trên app. File mẫu cũ theo mã vẫn đọc được.
 

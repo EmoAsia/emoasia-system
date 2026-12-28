@@ -7,14 +7,15 @@ import { bedGuests, singleGuestsOf, type PayingQuote, type QuoteLine } from "./q
  * - xe: loại xe + số xe theo số khách — bảng quy tắc cấu hình ở Thông số kinh doanh (`Settings.vehicleRules`),
  *   mặc định như sheet (≤3: 7 chỗ, ≤9: 16, ≤17: 29, ≤28: 35, ≤40: 45; 41–50: 2 xe 35; 51–89: 2 xe 45; ≥90: 3 xe 45);
  * - guide: 1 / 2 / 3 guide theo mốc 40 / 90 khách;
- * - tour ghép, vé, bữa, bảo hiểm, eVisa: theo số khách; phòng/đêm: theo số phòng, đoàn lẻ tính nửa phòng (`costRooms`), trẻ em trả giá trẻ em ngủ chung nên không thêm phòng;
+ * - tour ghép, vé, bữa, bảo hiểm, eVisa: theo số khách; phòng/đêm: theo đầu người, giá phòng ÷ 2 × số khách (`costRooms`), trẻ em trả giá trẻ em ngủ chung nên không tính; sales không nhập số phòng;
  * - nước: số khách × số ngày tour; tips: số khách × số ngày có guide (đón/tiễn bay tính nửa ngày).
- * Đổi số khách / số phòng / số ngày → dòng nào đang đúng bằng số tự tính cũ thì đổi theo, dòng đã sửa tay giữ nguyên.
+ * Đổi số khách / số ngày → dòng nào đang đúng bằng số tự tính cũ thì đổi theo, dòng đã sửa tay giữ nguyên.
  */
 export interface AutoCtx {
   pax: number;
   /** Số khách cần nửa phòng (`bedGuests`: trẻ em ngủ chung không tính); trống = cả đoàn */
   beds?: number;
+  /** Số phòng ghép đôi (`defaultRooms`), suy từ số khách */
   rooms: number;
   /** Số khách ở phòng đơn (nửa phòng còn lại do phụ thu trả) */
   singles?: number;
@@ -111,14 +112,14 @@ export function guideDays(lines: Pick<QuoteLine, "category" | "name" | "times">[
   return lines.filter((l) => l.category === "GUIDE").reduce((t, l) => t + (l.times || 0) * guideDayWeight(l.name), 0);
 }
 
-export function autoCtx(q: PayingQuote & { rooms: number; singleGuests?: number }, days: number, lines: Pick<QuoteLine, "category" | "name" | "times">[], vehicles?: VehicleRule[]): AutoCtx {
-  return { pax: Math.max(1, q.adults + q.children), beds: bedGuests(q), rooms: Math.max(1, q.rooms), singles: singleGuestsOf(q) || undefined, days: Math.max(1, days), guideDays: guideDays(lines), vehicles };
+export function autoCtx(q: PayingQuote & { singleGuests?: number }, days: number, lines: Pick<QuoteLine, "category" | "name" | "times">[], vehicles?: VehicleRule[]): AutoCtx {
+  return { pax: Math.max(1, q.adults + q.children), beds: bedGuests(q), rooms: defaultRooms(q), singles: singleGuestsOf(q) || undefined, days: Math.max(1, days), guideDays: guideDays(lines), vehicles };
 }
 
 /**
  * Số phòng để tính giá vốn. Đoàn lẻ ở phòng đôi (3 khách / 2 phòng) → 1,5 phòng như sheet: giá / khách là giá ở ghép đôi,
- * nửa phòng còn lại thu của khách ở một mình bằng phụ thu phòng đơn. Đi 1 khách, hoặc số phòng sales tự đặt khác → đủ phòng.
- * Có khách ở phòng đơn (`singles`) và sales đã đặt đủ phòng: trừ nửa phòng / khách đó, không tính trùng với phụ thu.
+ * nửa phòng còn lại thu của khách ở một mình bằng phụ thu phòng đơn. Đi 1 khách, hoặc nhiều trẻ ngủ chung phải thêm phòng (tối đa 3 người / phòng) → đủ phòng.
+ * Thêm phòng vì trẻ mà có khách ở phòng đơn (`singles`): trừ nửa phòng / khách đó, không tính trùng với phụ thu.
  */
 export function costRooms(pax: number, rooms: number, singles = 0): number {
   const r = Math.max(1, rooms);
@@ -129,11 +130,18 @@ export function costRooms(pax: number, rooms: number, singles = 0): number {
 /** Số phòng ghép đôi: 2 khách / phòng, trẻ em ngủ chung nhưng mỗi phòng tối đa 3 người */
 export const defaultRooms = (q: PayingQuote): number => Math.max(1, Math.ceil(bedGuests(q) / 2), Math.ceil((q.adults + q.children) / 3));
 
-/** Số phòng khi đổi khách: ghép đôi + số phòng sales đã thêm / bớt so với ghép đôi, ít nhất 1 phòng / 3 khách */
-export const shiftRooms = (rooms: number, from: PayingQuote, to: PayingQuote): number => (rooms > 0 ? Math.max(1, Math.ceil((to.adults + to.children) / 3), defaultRooms(to) + rooms - defaultRooms(from)) : 0);
-
 /** Số cabin đôi để tính giá vốn: như khách sạn (nửa cabin khi đoàn lẻ), ít nhất 1 cabin / 2 khách cần giường vì cabin không ở 3–4 người như phòng gia đình */
 export const costCabins = (pax: number, rooms: number, singles = 0): number => costRooms(pax, Math.max(rooms, Math.ceil(pax / 2)), singles);
+
+/** Dòng tính tiền theo phòng / cabin đôi: khách sạn, tàu giá phòng/đêm, tàu giá 1 cabin / 2 khách */
+export const byGuest = (l: Pick<QuoteLine, "category" | "unit" | "perPax">) =>
+  (l.unit === "ROOM_NIGHT" && (l.category === "HOTEL" || l.category === "CRUISE")) || (l.category === "CRUISE" && l.perPax === 2);
+
+/**
+ * Số khách ứng với 1 đơn vị số lượng, để màn báo giá hiện và nhập theo đầu người như sheet: phòng / cabin đôi = 2 khách
+ * (DB vẫn lưu số phòng, 3 khách = 1,5). Đi 1 khách trả đủ phòng nên 1 phòng = 1 khách. Loại khác = 1.
+ */
+export const guestsPerUnit = (l: Pick<QuoteLine, "category" | "unit" | "perPax">, c: Pick<AutoCtx, "pax" | "beds">): number => (byGuest(l) && (c.beds ?? c.pax) > 1 ? 2 : 1);
 
 /** Đơn vị của dòng tự nhập: phòng / đêm; vé máy bay, tour ghép, tour nước ngoài theo khách (đổi số khách / cỡ nhóm thì tính lại); còn lại 1 lần */
 export function manualUnit(category: ProductCategory): Unit {

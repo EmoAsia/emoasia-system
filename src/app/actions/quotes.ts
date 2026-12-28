@@ -19,6 +19,7 @@ import { stateAfter } from "@/lib/domain/request-list";
 import { lockRequest, saveState } from "@/lib/data/request-state";
 import { partyBrief } from "@/lib/domain/guests";
 import { ITINERARY_SOURCES, defaultMargins, priceUnit, quoteTotals, QUOTE_STATUS_LABEL, cleanRevName, type PayingQuote, type Quote } from "@/lib/domain/quote";
+import { defaultRooms } from "@/lib/domain/quote-auto";
 import { cleanTiers, MAX_TIERS } from "@/lib/domain/quote-tiers";
 import { validUntilError } from "@/lib/domain/quote-check";
 import { cleanSkips } from "@/lib/domain/tick-grid";
@@ -239,7 +240,6 @@ const SaveSchema = z.object({
   infants: z.number().int().min(0).max(100).optional(),
   foc: z.number().int().min(0).max(100).optional(),
   childPct: z.number().min(0).max(100).nullable().optional(),
-  rooms: z.number().int().min(0).max(500),
   marginLand: z.number().min(0).max(90),
   marginFlight: z.number().min(0).max(90),
   marginOverseas: z.number().min(0).max(90),
@@ -314,7 +314,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
     const [cur] = await tx<{ u: string; status: string }>(`SELECT status, to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS u FROM app.quote WHERE id = $1 FOR UPDATE`, [id]);
     if (cur?.u !== v.updatedAt || cur.status !== q.status) return false;
     await updateRow(tx, "quote", id, {
-      title: v.title || null, startDate: v.startDate || null, adults: v.adults, children: v.children, infants: v.infants ?? q.infants ?? 0, foc, childPct: childPct ?? null, rooms: v.rooms,
+      title: v.title || null, startDate: v.startDate || null, adults: v.adults, children: v.children, infants: v.infants ?? q.infants ?? 0, foc, childPct: childPct ?? null, rooms: defaultRooms(head),
       marginLand: v.marginLand, marginFlight: v.marginFlight, marginOverseas: v.marginOverseas, usdRate: v.usdRate,
       singleSupplement: v.singleSupplement ?? null, singleGuests, note: v.note || null,
       introEn: v.introEn || null, showPrice: v.showPrice ?? true, validUntil: v.validUntil || null,

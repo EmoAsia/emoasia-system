@@ -549,7 +549,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     const pax = q.adults + q.children;
     const cost = catalogCost(db.productPrices.filter((x) => x.productId === p.id), p.unit, addDays(q.startDate!, Math.max(0, (l.dayNo ?? 1) - 1)), { usdRate: q.usdRate, pax, nights: times ?? l.times }) ?? 0;
     const cabins = p.category === "CRUISE" && p.unit === "PAX" ? 2 : undefined; // giá / cabin đôi
-    Object.assign(l, { productId: p.id, name: p.name, unit: p.unit, unitCost: cost, perPax: cabins, quantity: cabins ? Math.ceil(pax / cabins) : l.quantity, times: times ?? l.times });
+    Object.assign(l, { productId: p.id, name: p.name, unit: p.unit, unitCost: cost, perPax: cabins, quantity: cabins ? costRooms(pax, Math.ceil(pax / cabins)) : l.quantity, times: times ?? l.times });
   };
   const draftQuote = (r: Lead, swaps: [string, string, number?][]) => {
     const q = mkCatalogQuote(r, 1, { status: "DRAFT", sentAt: undefined, viewCount: 0, createdAt: at(T(-1)), updatedAt: at(T(-1)) });
