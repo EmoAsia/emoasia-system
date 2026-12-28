@@ -8,7 +8,7 @@ import { bedGuests, singleGuestsOf, type PayingQuote, type QuoteLine } from "./q
  *   mặc định như sheet (≤3: 7 chỗ, ≤9: 16, ≤17: 29, ≤28: 35, ≤40: 45; 41–50: 2 xe 35; 51–89: 2 xe 45; ≥90: 3 xe 45);
  * - guide: 1 / 2 / 3 guide theo mốc 40 / 90 khách;
  * - tour ghép, vé, bữa, bảo hiểm, eVisa: theo số khách; phòng/đêm: theo đầu người, giá phòng ÷ 2 × số khách (`costRooms`), trẻ em trả giá trẻ em ngủ chung nên không tính; sales không nhập số phòng;
- * - nước: số khách × số ngày tour; tips: số khách × số ngày có guide (đón/tiễn bay tính nửa ngày).
+ * - nước: số khách × số ngày guide đi cả ngày như sheet (chưa có guide: số ngày tour); tips: số khách × số ngày có guide (đón/tiễn bay tính nửa ngày).
  * Đổi số khách / số ngày → dòng nào đang đúng bằng số tự tính cũ thì đổi theo, dòng đã sửa tay giữ nguyên.
  */
 export interface AutoCtx {
@@ -174,7 +174,7 @@ export function autoQty(l: Pick<QuoteLine, "category" | "unit" | "perPax"> & { n
     case "GUIDE":
       return { quantity: guideCount(c.pax) };
     case "WATER":
-      return { quantity: c.pax, times: c.days };
+      return { quantity: c.pax, times: Math.floor(c.guideDays) || c.days };
     case "TIPS":
       return { quantity: c.pax, times: c.guideDays > 0 ? c.guideDays : c.days };
   }

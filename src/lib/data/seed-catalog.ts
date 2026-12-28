@@ -3,7 +3,7 @@ import { addDays } from "../domain/dates";
 import { tetDay } from "../domain/tet";
 
 /** Danh mục GIẢ cho demo: tên nhà cung cấp / sản phẩm là hư cấu */
-type Def = [ProductCategory, Region, string, Unit, number, { vehicle?: string; km?: number; rule?: string; desc?: string; peak?: number; tet?: number; weekend?: number; small?: number; perPax?: number; hidden?: boolean;
+type Def = [ProductCategory, Region, string, Unit, number, { vehicle?: string; km?: number; rule?: string; desc?: string; peak?: number; tet?: number; weekend?: number; small?: number; perPax?: number; hidden?: boolean; default?: boolean;
   /** Năm có giá, so với năm nay (mặc định [-1, 1]) — [-1, 0] = chưa có giá năm sau, [-1, -1] = đã hết giá */
   span?: [number, number]; usd?: boolean; note?: string;
   /** Dòng giá thứ hai cùng kỳ, khác tiền (nhập trùng, cần rà) */
@@ -48,7 +48,7 @@ const PRODUCTS: Def[] = [
   ["TICKET", "NORTH", "Vé thuyền Tràng An", "TICKET", 250_000],
   ["TICKET", "NORTH", "Thuyền Tam Cốc", "ITEM", 500_000, { perPax: 2 }],
   ["TICKET", "CENTRAL", "Vé tham quan phố cổ Hội An", "TICKET", 120_000],
-  ["WATER", "NORTH", "Nước uống trên xe", "DAY", 20_000],
+  ["WATER", "NORTH", "Nước uống trên xe", "DAY", 20_000, { default: true }],
   ["EVISA", "NORTH", "eVisa Việt Nam 30 ngày", "PAX", 650_000],
   ["SURCHARGE", "NORTH", "Phụ thu phòng đơn (tham khảo)", "ROOM_NIGHT", 600_000],
   // Các ca khó của danh mục (12/2026): nhiều nơi cùng có phòng Deluxe, giá cũ, trùng giá, cabin, tàu trọn chuyến, giá USD
@@ -93,7 +93,7 @@ export function seedCatalog(id: (p: string) => string, year: number): { supplier
     const p: Product = {
       id: id("prd"), category, region, name, unit, vehicle: o.vehicle, km: o.km, supplierId: owner?.id,
       serviceCode: owner?.code, optionLabel: room || undefined, vehicleSeats: o.vehicle ? Number(/^(\d+)/.exec(o.vehicle)?.[1]) || undefined : undefined,
-      ruleNote: o.rule, descriptionEn: o.desc, active: true, quoteSort: o.hidden ? undefined : (i + 1) * 10, perPax: o.perPax,
+      ruleNote: o.rule, descriptionEn: o.desc, active: true, quoteSort: o.hidden ? undefined : (i + 1) * 10, quoteDefault: !!o.default, perPax: o.perPax,
     };
     products.push(p);
     const span = o.span ?? [-1, 1];

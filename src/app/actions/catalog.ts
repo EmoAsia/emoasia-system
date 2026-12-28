@@ -97,7 +97,7 @@ export async function saveProduct(id: string | undefined, _: ActionState, form: 
   const serviceCode = resolveServiceCode(d.products, { ...p.data, name: baseName }, id);
   const code = p.data.code || (id ? d.products.find((x) => x.id === id)?.code : undefined)
     || suggestProductCode(serviceCode, p.data.optionLabel ?? p.data.vehicle ?? undefined, p.data.vehicleSeats ?? undefined, d.products.map((x) => x.code ?? ""));
-  const v = { ...p.data, code, serviceCode, active: p.data.active === "on", ...(form.has("cityForm") ? { cityIds } : {}) };
+  const v = { ...p.data, code, serviceCode, active: p.data.active === "on", ...(form.has("cityForm") ? { cityIds } : {}), ...(form.has("quoteDefaultForm") ? { quoteDefault: form.get("quoteDefault") === "on" } : {}) };
   const q = (await sql()).query;
   let pid = id;
   if (id) {
