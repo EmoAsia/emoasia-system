@@ -98,6 +98,19 @@ export function gridRows<L extends GridLine>(lines: L[], nDays: number): GridRow
   return [...map.values()];
 }
 
+/**
+ * Dòng không gắn ngày nghĩa là gì, theo loại dịch vụ:
+ * - `daily`: nước, tips — tính mỗi ngày, `times` = số ngày;
+ * - `once`: bảo hiểm, eVisa, phụ thu, vé máy bay, tour nước ngoài — thu 1 lần;
+ * - `dated`: còn lại — phải có ngày, chưa gắn là chưa chọn xong.
+ */
+export type WholeKind = "daily" | "once" | "dated";
+const ONCE: ReadonlySet<ProductCategory> = new Set(["INSURANCE", "EVISA", "SURCHARGE", "FLIGHT", "OVERSEAS_TOUR"]);
+export const wholeKind = (c: ProductCategory): WholeKind => (c === "WATER" || c === "TIPS" ? "daily" : ONCE.has(c) ? "once" : "dated");
+
+/** Chia `k` bữa cho `days` ngày: đều nhau, dư thì các ngày đầu thêm 1 */
+export const spreadTimes = (k: number, days: number): number[] => Array.from({ length: days }, (_, i) => Math.floor(k / days) + (i < k % days ? 1 : 0));
+
 /** Dịch vụ danh mục đã có trong ngày đó (hoặc đã tính Cả tour) — thêm nữa là tính tiền 2 lần */
 export function hasOnDay(lines: Pick<QuoteLine, "dayNo" | "productId" | "category" | "unit" | "times">[], productId: string | null | undefined, dayNo: number | null | undefined, nDays: number): "day" | "whole" | false {
   const same = productId ? lines.filter((l) => l.productId === productId) : [];
