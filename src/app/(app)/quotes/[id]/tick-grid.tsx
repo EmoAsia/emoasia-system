@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { setCatalogCostFromQuote } from "@/app/actions/catalog-grid";
-import { AlertTriangle, Check, ChevronDown, ChevronUp, Minimize2, Pencil, Plus, Send, Settings2 } from "lucide-react";
+import { AlertTriangle, Check, Minus, ChevronDown, ChevronUp, Minimize2, Pencil, Plus, Send, Settings2 } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -380,21 +380,34 @@ export function TickGrid({
       return rest;
     });
   };
-  /** Nút chọn nhanh cả hàng: nước, tips = mọi ngày tính tiền; khoản thu 1 lần = bỏ ngày; guide, bữa ăn, xe theo ngày = mọi ngày của tour */
-  const pickAll = (row: GridRow<Line>): { label: string; on: boolean; run: () => void } | undefined => {
-    const l = row.lines[0], kind = wholeKind(l.category);
-    if (kind === "daily") return { label: byGuideDays(l) ? "Ngày có guide" : "Cả tour", on: row.whole && l.times === fullTimes(l), run: () => setDays(row, [], true) };
-    if (kind === "once") return { label: "1 lần", on: row.whole && l.times === 1, run: () => (row.whole ? patchRow(row, { times: 1 }) : setDays(row, [], true)) };
-    if (l.category !== "GUIDE" && l.category !== "MEAL" && !(l.category === "TRANSPORT" && l.unit === "DAY")) return undefined;
-    return { label: "Mọi ngày", on: row.days.length === n, run: () => setDays(row, days.map((d) => d.dayNo), false, l.category === "MEAL" && row.whole && l.times > n ? spreadTimes(l.times, n) : undefined) };
+  /** Hàng nước / tips / khách sạn vừa bỏ hết ngày trong khung chọn: chờ chọn ngày khác, đóng khung mà vẫn trống thì bỏ dòng */
+  const [emptyRow, setEmptyRow] = useState<string | null>(null);
+  /** Các ngày đang tick trong khung chọn */
+  const tickedDays = (row: GridRow<Line>) => (emptyRow === row.key ? [] : wholeDays(row));
+  /** Các ngày / đêm chọn được */
+  const allDays = (row: GridRow<Line>) => days.map((d) => d.dayNo).filter((d) => !isNightly(row.lines[0]) || d < n);
+  const pickDays = (row: GridRow<Line>, ds: number[]) => {
+    if (!editable) return;
+    const l = row.lines[0], kind = wholeKind(l.category), all = allDays(row);
+    if (ds.length === 0) return isNightly(l) || kind === "daily" ? setEmptyRow(row.key) : setDays(row, [], true);
+    setEmptyRow(null);
+    const full = ds.length === all.length;
+    // Nước đủ mọi ngày = Cả tour (tự theo khi đổi số ngày)
+    if (full && kind === "daily" && fullTimes(l) === n) return setDays(row, [], true);
+    setDays(row, ds, false, full && l.category === "MEAL" && row.whole && l.times > n ? spreadTimes(l.times, n) : undefined);
   };
   const toggle = (row: GridRow<Line>, d: number) => {
-    if (!editable) return;
-    const cur = wholeDays(row);
-    const ds = cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d];
-    // Bỏ ngày cuối: dòng ở lại (chưa chọn ngày / thu 1 lần) để chọn ngày khác; nước, tips, khách sạn thì bỏ dòng
-    if (ds.length === 0) return isNightly(row.lines[0]) || wholeKind(row.lines[0].category) === "daily" ? removeRow(row) : setDays(row, [], true);
-    setDays(row, ds, false);
+    // Tàu trọn chuyến: chọn 1 ngày lên tàu
+    if (tripNights(row.lines[0])) return pickDays(row, [d]);
+    const cur = tickedDays(row);
+    pickDays(row, cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d]);
+  };
+  const closeDays = (row: GridRow<Line>) => {
+    if (emptyRow !== row.key) return;
+    const before = lines;
+    setEmptyRow(null);
+    removeRow(row);
+    toast(`Đã bỏ “${row.lines[0].name}” vì không chọn ngày nào`, { action: { label: "Hoàn tác", onClick: () => setLines(() => before) } });
   };
   const patchRow = (row: GridRow<Line>, patch: RowPatch) => {
     const keys = new Set(row.lines.map((l) => l.key));
@@ -551,33 +564,30 @@ export function TickGrid({
     const nightly = isNightly(r.lines[0]);
     const v = parseDayText(t, nightly ? Math.max(n - 1, 1) : n);
     if (!v) return false;
-    if (!v.whole) { setDays(r, v.days, false); return true; }
-    const all = pickAll(r);
-    if (!all || nightly) return false;
-    all.run();
+    if (v.whole && tripNights(r.lines[0])) return false;
+    pickDays(r, v.whole ? allDays(r) : v.days);
     return true;
   };
   /** Danh sách chọn ngày của ô × Ngày: nút nhanh + ngày theo chặng (chọn nhiều) */
   const daysPanel = (r: GridRow<Line>, need?: number[]) => {
     const l = r.lines[0];
     const nightly = isNightly(l);
-    const p = l.productId ? productsById.get(l.productId) : undefined;
-    const cities = p?.cityIds?.filter((c) => days.some((d) => dayCities(d).includes(c))) ?? [];
-    const cityDays = (c: string) => days.filter((d) => (nightly ? d.cityId === c && d.dayNo < n : dayCities(d).includes(c))).map((d) => d.dayNo);
-    const tag = autoTagOf(r), rule = ruleOf(r), all = nightly ? undefined : pickAll(r), ticked = wholeDays(r);
+    const tag = autoTagOf(r), rule = ruleOf(r), trip = tripNights(l) > 0, ticked = tickedDays(r), all = allDays(r), full = ticked.length === all.length;
+    const noun = nightly ? "đêm" : "ngày", empty = emptyRow === r.key;
     const amount = r.lines.reduce((t, x) => t + lineAmount(x), 0);
     return (
       <div className="grid gap-2.5">
-        {editable && (
-          <div className="flex flex-wrap gap-1.5">
-            {rule && !rule.whole && rule.days.length > 0 && !sameAutoDays({ days: r.days, whole: r.whole }, rule) && <Button size="sm" variant="outline" onClick={() => setDays(r, rule.days, false)}>Theo chương trình ({rangeText(rule.days)})</Button>}
-            {cities.map((c) => (
-              <Button key={c} size="sm" variant="outline" onClick={() => setDays(r, cityDays(c), false)}>Các {nightly ? "đêm" : "ngày"} ở {cityName(c)}</Button>
-            ))}
-            {all && <Button size="sm" variant={all.on ? "default" : "outline"} aria-pressed={all.on} onClick={all.run}>{all.label}</Button>}
-          </div>
-        )}
-        <ul className="max-h-[min(24rem,55vh)] divide-y overflow-y-auto rounded-md border" aria-label={`Chọn ${nightly ? "đêm" : "ngày"}`}>
+        <div className="overflow-hidden rounded-md border">
+          {trip ? <div className="border-b bg-muted/40 px-2.5 py-1.5 text-xs font-medium">Ngày lên tàu</div> : (
+            <button type="button" role="checkbox" aria-checked={full ? true : ticked.length ? "mixed" : false} disabled={!editable} onClick={() => pickDays(r, full ? [] : all)}
+              className="flex w-full items-center gap-2.5 border-b bg-muted/40 px-2.5 py-1.5 text-left hover:bg-muted disabled:cursor-default">
+              <span aria-hidden className={cn("grid size-4 shrink-0 place-items-center rounded border", ticked.length ? "border-primary bg-primary text-primary-foreground" : "bg-card")}>
+                {full ? <Check className="size-3" /> : ticked.length > 0 && <Minus className="size-3" />}
+              </span>
+              <b className="text-xs">Tất cả</b><span className="text-xs text-muted-foreground">{all.length} {noun}</span>
+            </button>
+          )}
+        <ul className="max-h-[min(24rem,55vh)] divide-y overflow-y-auto" aria-label={`Chọn ${nightly ? "đêm" : "ngày"}`}>
           {days.filter((d) => !nightly || d.dayNo < n).map((d) => {
             const on = ticked.includes(d.dayNo);
             const iso = !tourMode && startDate ? dayDate(startDate, d.dayNo) : undefined;
@@ -600,11 +610,13 @@ export function TickGrid({
             );
           })}
         </ul>
+        </div>
         <span className="border-t pt-2 text-xs">
-          <b>{undated(r) ? "Chưa chọn ngày" : r.whole ? (wholeKind(l.category) === "once" ? `Thu ${dayTextOf(r)}, không theo ngày` : `× ${l.times.toLocaleString("vi-VN")} ngày`) : `× ${r.days.length} ${nightly ? "đêm" : "ngày"}`}</b>
-          {!r.whole && datesOf(r.days) && <span className="text-muted-foreground"> · {datesOf(r.days)}</span>}
-          <span className="text-muted-foreground"> · thành tiền {money(amount)}</span>
-          {tag && <> · <AutoTag v={tag} /></>}
+          <b>{empty || undated(r) ? `Chưa chọn ${noun}` : r.whole ? (wholeKind(l.category) === "once" ? `Thu ${dayTextOf(r)}, không theo ngày` : `× ${l.times.toLocaleString("vi-VN")} ngày`) : `× ${r.days.length} ${nightly ? "đêm" : "ngày"}`}</b>
+          {!empty && !r.whole && datesOf(r.days) && <span className="text-muted-foreground"> · {datesOf(r.days)}</span>}
+          {!empty && <span className="text-muted-foreground"> · thành tiền {money(amount)}</span>}
+          {!empty && tag && <> · <AutoTag v={tag} /></>}
+          {editable && tag === "manual" && rule && <> · <button type="button" className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => { setEmptyRow(null); setDays(r, rule.days, rule.whole); }}>Về theo chương trình ({rule.whole ? (byGuideDays(l) ? "ngày có guide" : "cả tour") : rangeText(rule.days)})</button></>}
         </span>
       </div>
     );
@@ -613,8 +625,10 @@ export function TickGrid({
     <ChosenRow key={r.lines[0].productId ? r.key : `m:${r.lines[0].rowId ?? r.lines[0].key}`} row={r} col={col} group={roomGroupOf(r.lines[0])} productsById={productsById} editable={editable} ctx={ctx} catalogCost={catalogCost} priceOf={priceOf} catalogOf={catalogOf} dm={dm} tourMode={tourMode} nDays={n} onPatchLine={patchLine} noteOf={priceNote} label={label} combo={combo} need={need} change={changeOf(r)}
       ops={opsTag?.(r.lines[0])} warn={undated(r) ? "chưa chọn ngày" : warnOf(r)} autoTag={autoTagOf(r)} dates={r.whole ? "" : datesOf(r.days)}
       days={
-        <DaysCombo value={dayTextOf(r)} label={label ?? r.lines[0].name} editable={editable} warn={undated(r) || !!warnOf(r)}
-          open={openRow === r.key} onOpenChange={(o) => setOpenRow((k) => (o ? r.key : k === r.key ? null : k))} onCommit={(t) => commitText(r, t)}>
+        // Bảo hiểm, eVisa: luôn thu 1 lần, không chọn ngày
+        r.whole && ["INSURANCE", "EVISA"].includes(r.lines[0].category) ? <span className="flex h-7 items-center pl-1.5 text-xs font-medium">{dayTextOf(r)}</span> :
+        <DaysCombo value={emptyRow === r.key ? "" : dayTextOf(r)} label={label ?? r.lines[0].name} editable={editable} warn={undated(r) || !!warnOf(r)}
+          open={openRow === r.key} onOpenChange={(o) => { if (!o) closeDays(r); setOpenRow((k) => (o ? r.key : k === r.key ? null : k)); }} onCommit={(t) => commitText(r, t)}>
           {openRow === r.key && daysPanel(r, need)}
         </DaysCombo>
       }
