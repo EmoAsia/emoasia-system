@@ -75,3 +75,12 @@ Dữ liệu chung: `bookingDocData` (`src/lib/booking-docs.ts`) — mỗi ngày 
 - **Phiếu guide** `/g/<token>`: mỗi phân công một link (`resource_assignment.guide_token`, nút *Gửi phiếu* ở Guide & tài xế) — chỉ những ngày người đó đi, có số lượng, ghi rõ *Bạn trả / Công ty trả* cho bữa ăn, vé; gỡ phân công thì link tắt. Link *Phiếu guide cả đoàn* dùng khi guide do NCC cử.
 - **Yêu cầu đặt** `/s/<token>` và tin gửi NCC: xe có chuyến bay trong ngày + khách sạn đón / trả, khách sạn có chia phòng (`requestExtras`); vé máy bay, tàu, du thuyền có ngày sinh + hộ chiếu khách (chỉ trên link). NCC xác nhận cả loạt bằng một mã, nhà xe tự điền lái xe (tính là đã nhận lịch). Điều hành nhận một tin gộp cho mỗi kiểu trả lời của một NCC.
 - **Đề nghị thanh toán** từ phiếu: chọn lẫn NCC thì chia theo NCC, gửi một lần (`createPaymentRequests`, một transaction); chọn *Cọc* tự điền % ở hồ sơ NCC. **Trả nhà cung cấp**: vai trò Ops mặc định xem khoản của booking mình phụ trách.
+
+## Sinh nhật khách trong tour
+
+`src/lib/domain/birthday.ts`: tính từ ngày sinh trong danh sách đoàn (đọc từ hộ chiếu, dán, gõ) và ngày tour mỗi lần xem, nên đổi ngày tour là đúng ngay. Sinh 29/02 thì năm thường tính 28/02.
+
+- Danh sách khách: biểu tượng bánh + ngày + tuổi cạnh tên. Phiếu điều tour (cả bản in) và phiếu guide `/g`: mục Sinh nhật.
+- Bookings: List hiện trong cột Lưu ý + lọc nhanh *Có sinh nhật* (từ hôm nay trở đi); Calendar có biểu tượng bánh đúng ô ngày, tên + tuổi khi rê chuột hoặc bấm thanh tour. Đã bấm Xong thì nhạt đi.
+- Việc cần làm của điều hành (Dashboard): nhắc trước 5 ngày (`BIRTHDAY`). Bấm **Xong** ở phiếu điều tour thì thôi nhắc: `traveller.birthday_done` (db/0206) lưu ngày sinh nhật đã chuẩn bị, rơi sang ngày khác thì nhắc lại.
+- Vừa lưu ngày sinh rơi vào tour thì điều hành phụ trách được báo; tour chưa gửi điều hành thì báo lúc gửi.

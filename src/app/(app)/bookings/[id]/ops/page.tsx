@@ -39,6 +39,8 @@ import { flightLabel, flightsOnDay } from "@/lib/domain/flights";
 import { loadBookingForm } from "@/lib/data/booking-form";
 import { programStart } from "@/lib/domain/trip-change";
 import { FlightsCard } from "../travellers/flights-card";
+import { BirthdayList } from "@/components/birthday-list";
+import { tripBirthdays } from "@/lib/domain/birthday";
 import { VISA_STATUS_LABEL } from "@/lib/domain/types";
 import { BookingLinkRow, GuideSheetButton } from "./docs-client";
 import { Button } from "@/components/ui/button";
@@ -391,6 +393,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             <p className="whitespace-pre-line">{formNote}</p>
           </div>
         )}
+
+        {b.status !== "CANCELLED" && <BirthdayList bookingId={b.id} items={tripBirthdays(travellers, b)} editable={editable} />}
 
         {/* Thanh chi phí: tổng chi phí NCC (+ lãi) · đã chi / chờ kế toán / còn phải trả */}
         <div className="grid gap-x-10 gap-y-3 rounded-xl border bg-card px-4 py-3.5 sm:px-5 md:grid-cols-[auto_minmax(0,1fr)] md:items-center print:hidden">

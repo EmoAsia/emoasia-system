@@ -1,12 +1,13 @@
 import { holdLate, isHolding } from "./booking-state";
 import { addDays, diffDays, fmtDate, vnDay } from "./dates";
 import { nightGaps, type SupplierDeadline } from "./ops";
-import type { Booking, ISODate, OpsService } from "./types";
+import { birthdayText, tripBirthdays } from "./birthday";
+import type { Booking, ISODate, OpsService, Traveller } from "./types";
 
 /** Việc cần làm của điều hành ở trang chủ — mỗi tour mỗi loại việc 1 dòng, gấp nhất lên đầu. */
-export type OpsTaskKind = "RELEASE" | "HOLD" | "DEPOSIT" | "PENDING_ACTION" | "CANCEL" | "DECLINED" | "UNCONFIRMED" | "NIGHT" | "RECONFIRM" | "REJECTED" | "UNSENT" | "NO_REPLY" | "TODO" | "GUIDE" | "COMPLETE";
+export type OpsTaskKind = "RELEASE" | "HOLD" | "DEPOSIT" | "PENDING_ACTION" | "CANCEL" | "DECLINED" | "UNCONFIRMED" | "NIGHT" | "RECONFIRM" | "BIRTHDAY" | "REJECTED" | "UNSENT" | "NO_REPLY" | "TODO" | "GUIDE" | "COMPLETE";
 export const OPS_TASK_LABEL: Record<OpsTaskKind, string> = {
-  RELEASE: "Nhả chỗ", HOLD: "Hết giữ chỗ", DEPOSIT: "Hạn trả NCC", PENDING_ACTION: "Cần đổi / huỷ", CANCEL: "Booking huỷ", DECLINED: "NCC từ chối", UNCONFIRMED: "Chưa xác nhận", NIGHT: "Thiếu chỗ nghỉ", RECONFIRM: "Chốt lại NCC",
+  RELEASE: "Nhả chỗ", HOLD: "Hết giữ chỗ", DEPOSIT: "Hạn trả NCC", PENDING_ACTION: "Cần đổi / huỷ", CANCEL: "Booking huỷ", DECLINED: "NCC từ chối", UNCONFIRMED: "Chưa xác nhận", NIGHT: "Thiếu chỗ nghỉ", RECONFIRM: "Chốt lại NCC", BIRTHDAY: "Sinh nhật khách",
   REJECTED: "Kế toán từ chối", UNSENT: "Chưa gửi NCC", NO_REPLY: "NCC chưa trả lời", TODO: "Việc còn lại", GUIDE: "Quyết toán guide", COMPLETE: "Chưa hoàn tất",
 };
 export interface OpsTask {
@@ -31,13 +32,15 @@ type B = Pick<Booking, "id" | "customerName" | "bookingNo" | "startDate" | "endD
 const UNSENT_DAYS = 2, NO_REPLY_DAYS = 2;
 /** Còn mấy ngày tới ngày đến: mọi dịch vụ phải xác nhận xong · đủ chỗ nghỉ · gọi lại NCC chốt lịch */
 const CONFIRM_DAYS = 7, NIGHT_DAYS = 14, RECONFIRM_DAYS = 3;
+/** Còn mấy ngày tới sinh nhật khách thì nhắc chuẩn bị */
+const BIRTHDAY_DAYS = 5;
 const RECONFIRM: readonly string[] = ["HOTEL", "TRANSPORT", "GUIDE"];
 /** Việc gấp lên đầu, việc theo dõi sau, thủ tục sau tour xuống cuối; cùng hạng thì theo mốc gần nhất */
 const rank = (t: OpsTask) => (t.kind === "COMPLETE" || t.kind === "GUIDE" ? 2 : t.kind === "UNSENT" || t.kind === "NO_REPLY" || t.kind === "TODO" ? 1 : 0);
 
-export function opsTasks(tours: { booking: B; services: OpsService[]; deadlines: SupplierDeadline[]; /** Tiền từng guide chưa quyết toán (+ còn giữ, − công ty nợ) */ guides?: { id: string; name: string; amount: number }[]; /** Đề nghị thanh toán Kế toán từ chối, chưa gửi lại */ rejected?: string[]; /** Khách báo đã trả, chờ Kế toán xác nhận */ awaiting?: boolean }[], today: ISODate): OpsTask[] {
+export function opsTasks(tours: { booking: B; services: OpsService[]; deadlines: SupplierDeadline[]; /** Tiền từng guide chưa quyết toán (+ còn giữ, − công ty nợ) */ guides?: { id: string; name: string; amount: number }[]; /** Đề nghị thanh toán Kế toán từ chối, chưa gửi lại */ rejected?: string[]; /** Khách báo đã trả, chờ Kế toán xác nhận */ awaiting?: boolean; /** Khách của tour: nhắc sinh nhật rơi vào ngày tour */ travellers?: Pick<Traveller, "id" | "name" | "dob" | "birthdayDone">[] }[], today: ISODate): OpsTask[] {
   const out: OpsTask[] = [];
-  for (const { booking: b, services, deadlines, guides = [], rejected = [], awaiting } of tours) {
+  for (const { booking: b, services, deadlines, guides = [], rejected = [], awaiting, travellers = [] } of tours) {
     const add = (kind: OpsTaskKind, date: ISODate, detail: string, href?: string) =>
       out.push({ kind, bookingId: b.id, customerName: b.customerName, bookingNo: b.bookingNo, detail, date, left: diffDays(today, date), ...(href ? { href } : {}), ...(b.status === "CANCELLED" ? { cancelled: true } : {}) });
     // Tour đã về (kể cả đã hoàn tất) hoặc đã huỷ mà guide chưa trả lại tiền / công ty chưa chi bù
@@ -81,6 +84,8 @@ export function opsTasks(tours: { booking: B; services: OpsService[]; deadlines:
     if (nights.length) add("NIGHT", nights[0], `Đêm ${list(nights.map((d) => fmtDate(d).slice(0, 5)))}`);
     const recall = left >= 0 && left <= RECONFIRM_DAYS ? live.filter((s) => s.status === "BOOKED" && !s.selfBooked && !s.pendingAction && !s.reconfirmedAt && RECONFIRM.includes(s.category)) : [];
     if (recall.length) add("RECONFIRM", b.startDate, `${recall.length} dịch vụ: ${list(recall.map((s) => s.supplierName || s.description))}`);
+    const born = tripBirthdays(travellers, b).filter((x) => !x.done && x.date >= today && diffDays(today, x.date) <= BIRTHDAY_DAYS);
+    if (born.length) add("BIRTHDAY", born[0].date, list(born.map(birthdayText)));
     if (b.opsTodo?.trim()) add("TODO", b.startDate, b.opsTodo.trim());
   }
   return out.sort((a, b) => rank(a) - rank(b) || a.date.localeCompare(b.date));

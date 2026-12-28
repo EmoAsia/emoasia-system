@@ -14,6 +14,7 @@ import { bookingToVnd, sellingPriceRaw } from "@/lib/domain/finance";
 import { BookingsTable, type BookingRow } from "./bookings-table";
 import { NewBookingDialog } from "./new-booking-dialog";
 import { BookingsBoard } from "./bookings-board";
+import { tripBirthdays } from "@/lib/domain/birthday";
 import { BookingsCalendar } from "./bookings-calendar";
 import type { BoardCard } from "@/components/board";
 import { ParamFilter } from "@/components/param-filter";
@@ -79,6 +80,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         cutOffDate: b.cutOffDate ?? "",
         note: b.note ?? "",
         otherNotes: b.otherNotes ?? "",
+        birthdays: b.status === "CANCELLED" ? [] : tripBirthdays(rowsOf(d0.travellers, "bookingId", b.id), b),
         opsOwnerName: b.opsOwnerId ? users.get(b.opsOwnerId)?.name ?? "" : "",
         cost: f.cost,
         // Chưa có chi phí → chưa tính được lãi, margin, hoa hồng (tránh hiện cả giá bán là lãi)
