@@ -4,12 +4,11 @@ import type { PayingQuote, QuoteLine } from "./quote";
 import { headCount, paxOf } from "./guests";
 import { autoCtx, swapVehicles, syncAuto, type ProductGroup, type VehicleRule } from "./quote-auto";
 
-/** Chuyến của 1 bản: số khách, số phòng */
+/** Chuyến của 1 bản: số khách */
 export interface TripSize extends Pick<PayingQuote, "foc" | "childPct" | "pricingMode"> {
   adults: number;
   children: number;
   infants?: number;
-  rooms: number;
   singleGuests?: number;
 }
 

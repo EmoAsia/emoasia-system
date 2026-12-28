@@ -65,7 +65,7 @@ describe("số phòng", () => {
     expect(costRooms(7, 3, 1)).toBe(2.5); // 2 triple + 1 đơn
     expect(costRooms(3, 2, 1)).toBe(1.5);
     expect(costRooms(6, 4)).toBe(4);
-    expect(autoQty(hotel, autoCtx({ adults: 6, children: 0, rooms: 4, singleGuests: 2 }, 5, lines)).quantity).toBe(3);
+    expect(autoQty(hotel, autoCtx({ adults: 6, children: 0, singleGuests: 2 }, 5, lines)).quantity).toBe(3);
   });
   it("phiếu điều tour đặt đủ phòng thật; số sửa tay giữ nguyên", () => {
     const ops = (quantity: number, stay?: { beds: number; rooms: number; singles: number }) => opsServicesFromQuote([{ ...hotel, quantity, times: 1 }], "2027-01-01", new Map(), new Map(), undefined, undefined, stay)[0].quantity;

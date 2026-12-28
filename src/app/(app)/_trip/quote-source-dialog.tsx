@@ -18,10 +18,10 @@ type Kind = "rev" | "tour" | "other";
 const LABEL: Record<Kind, string> = { rev: "Revision trước", tour: "Tour mẫu", other: "Báo giá khác" };
 const INFO: Record<Kind, string> = {
   rev: "Chép toàn bộ nội dung, dịch vụ và % lãi. Request / booking đã đổi ngày đến hoặc số khách thì tính lại số lượng, loại xe, giá, tỷ giá theo chuyến hiện tại; giá sửa tay giữ nguyên. Bản cũ không đổi.",
-  tour: "Lấy chương trình, ảnh, dịch vụ. Số phòng, loại xe và giá tính theo chuyến này.",
-  other: "Lấy chương trình, ảnh, dịch vụ, % lãi. Số phòng, loại xe và giá tính lại theo chuyến này. Không lấy tên khách và ghi chú nội bộ.",
+  tour: "Lấy chương trình, ảnh, dịch vụ. Số lượng, loại xe và giá tính theo chuyến này.",
+  other: "Lấy chương trình, ảnh, dịch vụ, % lãi. Số lượng, loại xe và giá tính lại theo chuyến này. Không lấy tên khách và ghi chú nội bộ.",
 };
-const INFO_REQUEST = "Lấy chương trình, ảnh, dịch vụ, % lãi từ báo giá ở request. Số phòng, loại xe và giá tính lại theo booking.";
+const INFO_REQUEST = "Lấy chương trình, ảnh, dịch vụ, % lãi từ báo giá ở request. Số lượng, loại xe và giá tính lại theo booking.";
 const FAILED = "Không tải được, thử lại";
 
 /** Popup Tạo báo giá, chọn nguồn: revision trước · tour mẫu · báo giá khác (request khác) · bản trống */

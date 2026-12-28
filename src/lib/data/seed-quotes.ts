@@ -1,7 +1,7 @@
 import { catalogCost, type Product } from "../domain/catalog";
 import { addDays } from "../domain/dates";
-import { defaultMargins, defaultQuantity, type PayingQuote, type QuoteDay, type QuoteLine } from "../domain/quote";
-import { defaultRooms } from "../domain/quote-auto";
+import { bedGuests, defaultMargins, defaultQuantity, type PayingQuote, type QuoteDay, type QuoteLine } from "../domain/quote";
+import { costRooms, defaultRooms } from "../domain/quote-auto";
 import type { DB } from "./seed";
 
 /** Lịch trình mẫu 4N Hà Nội – Ninh Bình – Lan Hạ: ngày + dòng dịch vụ lấy giá từ danh mục */
@@ -38,7 +38,7 @@ export function demoItinerary(db: DB, start: string, guests: number | PayingQuot
       const cost = catalogCost(db.productPrices.filter((x) => x.productId === prod.id), prod.unit, date, { usdRate: head.usdRate, pax, nights: times ?? 1 });
       return {
         dayNo: day || null, sort: k, productId: prod.id, category: prod.category, name: prod.vehicle ? `${prod.name} · ${prod.vehicle}` : prod.name,
-        unit: prod.unit, unitCost: cost ?? 0, quantity: prod.category === "WATER" ? pax : defaultQuantity(prod.unit, head), times: times ?? 1,
+        unit: prod.unit, unitCost: cost ?? 0, quantity: prod.category === "WATER" ? pax : prod.unit === "ROOM_NIGHT" ? costRooms(bedGuests(party), rooms) : defaultQuantity(prod.unit, head), times: times ?? 1,
       };
     });
   return { head, days, lines };
