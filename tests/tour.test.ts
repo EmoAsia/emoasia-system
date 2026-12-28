@@ -46,7 +46,7 @@ describe("dịch vụ từ tour", () => {
       ["Vé", 1, 6, 1, 200],
       ["HDV full day", 1, 1, 2, 800],
       ["Vé tự nhập", 2, 2, 1, 99],
-      ["Nước", null, 6, 4, 8],
+      ["Nước", null, 6, 2, 8],
       ["Tips", null, 6, 2, 75],
     ]);
   });
@@ -86,7 +86,7 @@ describe("lưu báo giá thành tour", () => {
   it("số đúng tự tính → NULL, số sửa tay giữ", () => {
     const L = (p: Partial<QuoteLine>): QuoteLine => ({ sort: 0, category: "TICKET", name: "x", unit: "TICKET", unitCost: 5, quantity: 4, times: 1, ...p });
     const out = tourLinesFromQuote(
-      [L({}), L({ quantity: 2 }), L({ category: "WATER", unit: "DAY", quantity: 4, times: 5 }), L({ category: "GUIDE", unit: "DAY", quantity: 1, times: 3 })],
+      [L({}), L({ quantity: 2 }), L({ category: "WATER", unit: "DAY", quantity: 4, times: 3 }), L({ category: "GUIDE", unit: "DAY", quantity: 1, times: 3 })],
       { pax: 4, rooms: 2, days: 5, guideDays: 3 },
     );
     expect(out.map((l) => [l.quantity, l.times])).toEqual([[null, null], [2, null], [null, null], [null, 3]]);

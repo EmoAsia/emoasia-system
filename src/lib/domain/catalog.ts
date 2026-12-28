@@ -113,6 +113,8 @@ export interface Product {
   cityIds?: string[];
   /** Thứ tự ở bảng tính giá (như sheet); trống = không hiện sẵn, gõ tìm mới ra */
   quoteSort?: number;
+  /** Tick sẵn khi tạo báo giá mới (nước, phụ thu khác — như ô TRUE có sẵn trong sheet) */
+  quoteDefault?: boolean;
   /** 1 đơn vị giá cho N khách (thuyền 2 khách / chiếc) — số lượng = khách / N làm tròn lên */
   perPax?: number;
   /** perPax suy từ ghi chú giá (cabin du thuyền), chưa ai chọn */

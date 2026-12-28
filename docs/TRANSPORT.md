@@ -44,7 +44,7 @@ Phần tự sinh **không sửa tay được ở đường nào** (`isAutoPriced
 ## Màn hình
 
 Không có mục menu riêng (12/2026 gộp vào 2 chỗ quen thuộc; `/transport`, `/transport/tariffs/<id>` chỉ còn chuyển hướng):
-- **Dịch vụ & giá › tab Xe** (`/catalog?tab=transport`, `catalog/transport/std-panel.tsx`): đơn giá/km theo miền + danh sách tuyến với giá định mức. Mặc định chỉ hiện tuyến có trong bảng tính giá, *Hiện thêm* mở phần còn lại, *Ngưng* xem tuyến đã ngưng. Đây là nơi duy nhất thêm / sửa tuyến.
+- **Dịch vụ & giá › tab Xe** (`/catalog?tab=transport`, `catalog/transport/std-panel.tsx`): đơn giá/km theo miền + danh sách tuyến với giá định mức. Mặc định chỉ hiện tuyến có trong bảng tính giá, gõ tìm mở phần còn lại, *Ngưng* xem tuyến đã ngưng. Đây là nơi duy nhất thêm / sửa tuyến.
 - **Nhà cung cấp › tab Nhà xe** (`/suppliers?tab=transport&sub=…`, `transport-panel.tsx`): Biểu giá nhà xe · So với định mức (biểu giá còn hiệu lực) · Cao tốc · Ngày lễ · Loại xe. Không cho Sales (`canViewTransport`). Link cũ `/catalog?tab=transport&sub=…` tự chuyển sang đây.
 - **Hồ sơ nhà xe › tab Biểu giá xe** (`/suppliers/<id>?tab=transport&tariff=<id>`, `catalog/transport/tariff-panel.tsx`; hiện khi NCC loại Xe hoặc đã có biểu giá): chọn biểu giá, thông tin + lưới đơn giá/km, km riêng, giá trọn (ô trống hiện giá tính theo km). *Chép sang kỳ mới* (`copyTariff`) tạo bảng giá năm sau từ biểu giá đang xem, tăng %, giữ phụ phí và ưu tiên. Link: `tariffHref`.
 - Trang dịch vụ của xe có thông báo giá tự tính + link về tab Xe.

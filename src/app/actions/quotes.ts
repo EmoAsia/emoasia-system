@@ -24,7 +24,7 @@ import { cleanTiers, MAX_TIERS } from "@/lib/domain/quote-tiers";
 import { validUntilError } from "@/lib/domain/quote-check";
 import { cleanSkips } from "@/lib/domain/tick-grid";
 import { toursData, tourDetail } from "@/lib/data/tours";
-import { copyChildPct, costerFor, draftFromOther, draftFromRev, draftFromTour, newQuoteInfo, tiersOf, tripNow } from "@/lib/data/quote-source";
+import { copyChildPct, costerFor, draftFromOther, draftFromRev, draftBlank, draftFromTour, newQuoteInfo, tiersOf, tripNow } from "@/lib/data/quote-source";
 import { durationLabel, regionsLabel, tourDayCount } from "@/lib/domain/tour";
 import { foldText } from "@/lib/domain/catalog-grid";
 import { tripLabel, type QuoteSource, type QuoteSources, type SourceItem, type SourcePreview } from "@/lib/domain/quote-source";
@@ -169,6 +169,7 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
     const tour = tourSrc?.tour;
     const draft = tourSrc ? draftFromTour(d, tourSrc, info) : undefined;
     const days = draft ? draft.days.length : Math.min(60, Math.max(1, info.days ?? 1));
+    const blank = draftBlank(d, info, days);
     const nid = await insertRow(q, "quote", {
       requestId: own.bookingId ? undefined : own.requestId, bookingId: own.bookingId ?? undefined, revision, revName: name, status: "DRAFT", title: tour?.name || info.ref || undefined,
       startDate: info.start, adults: info.adults, children: info.children, infants: info.infants, childPct: info.childPct, rooms,
@@ -178,12 +179,15 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
       introEn: tour?.introEn, sourceTourProductId: tour?.id,
       // Phụ thu phòng đơn gợi ý từ các dòng khách sạn của tour
       singleSupplement: draft?.singleSupplement,
-      ...(draft && mode !== "MANUAL" ? draft.money : {}),
+      ...(mode !== "MANUAL" ? (draft ?? blank).money : {}),
     });
     if (draft) {
       await insertMany(q, "quote_day", draft.days.map((x) => ({ ...x, quoteId: nid })));
       if (mode !== "MANUAL") await insertMany(q, "quote_line", draft.lines.map((x) => ({ ...x, quoteId: nid, dayNo: x.dayNo ?? null, productId: x.productId ?? null, perPax: x.perPax ?? null, km: x.km ?? null, note: x.note || null })));
-    } else await insertMany(q, "quote_day", Array.from({ length: days }, (_, i) => ({ quoteId: nid, dayNo: i + 1 })));
+    } else {
+      await insertMany(q, "quote_day", Array.from({ length: days }, (_, i) => ({ quoteId: nid, dayNo: i + 1 })));
+      if (mode !== "MANUAL") await insertMany(q, "quote_line", blank.lines.map((x) => ({ ...x, quoteId: nid })));
+    }
     // Từng loại: tour có đoạn loại đó thì dùng của tour, không có thì lấy đoạn mặc định của thư viện
     const blocks = blocksForQuote(draft?.blocks ?? [], d.contentBlocks, mode !== "MANUAL");
     await insertMany(q, "quote_block", blocks.map((b) => ({ ...b, quoteId: nid })));

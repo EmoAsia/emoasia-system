@@ -62,10 +62,10 @@ describe("tạo báo giá từ nguồn đã chọn", () => {
     expect((await db()).requests.find((r) => r.id === target)?.tourProductId).toBe(s.tours[0].id);
   });
 
-  it("bản trống: không chép bản cũ, không lấy tour của request", async () => {
+  it("bản trống: không chép bản cũ, không lấy tour của request; chỉ có dịch vụ tick sẵn (nước cả tour)", async () => {
     const x = (await create({ kind: "blank" })) as { id: string };
     const d = await dbq();
-    expect(d.quoteLines.filter((y) => y.quoteId === x.id)).toEqual([]);
+    expect(d.quoteLines.filter((y) => y.quoteId === x.id).map((y) => [y.name, y.dayNo ?? null, y.quantity, y.times, y.unitCost > 0])).toEqual([["Nước uống trên xe", null, 6, 4, true]]);
     expect(d.quoteDays.filter((y) => y.quoteId === x.id).map((y) => y.title ?? null)).toEqual([null, null, null, null]);
   });
 
