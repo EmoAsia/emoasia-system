@@ -9,6 +9,7 @@ import { logMessage, saveTemplate } from "@/app/actions/messages";
 import { markAllNotificationsRead } from "@/app/actions/notifications";
 import { createBookingLink, saveRooms } from "@/app/actions/ops-docs";
 import { createSupplierRequest, setFinalConfirmation, setOpsOwner } from "@/app/actions/ops";
+import { fillPassports } from "@/app/actions/passports";
 import { createQuote, declineQuote, saveQuote, sendQuote, shareQuote, type SaveQuoteInput } from "@/app/actions/quotes";
 import { linkSupplierProduct, setPreferredSupplier, setYearCost } from "@/app/actions/rates";
 import { addDocument, convertToBooking, createDirectBooking, linkRequestBooking, setRequestStatus, updateRequest } from "@/app/actions/requests";
@@ -58,6 +59,7 @@ const RUN: Record<ActionName, Run> = {
   update_guest_info: (a, f) => updateGuestInfo(S(a.bookingId), st, f),
   add_traveller: (a, f) => addTraveller(S(a.bookingId), st, f),
   update_traveller: (a, f) => updateTraveller(S(a.bookingId), S(a.travellerId), st, f),
+  fill_passports: (a) => fillPassports(S(a.bookingId), O(a.folder)),
   save_rooms: (a) => saveRooms(S(a.bookingId), (a.rooms ?? {}) as Record<string, string>),
   save_flight: (a, f) => saveFlight(S(a.bookingId), O(a.flightId) ?? null, st, f),
   save_service_request: (a, f) => saveFormItem(S(a.bookingId), O(a.serviceId) ?? null, st, f),

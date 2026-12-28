@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { driveFolderId, folderHasRef, folderScore, looksPassport, matchTraveller, mrzDigit, parseMrz, reviewPassport, tourParts, tourRefs, type RawPassport } from "@/lib/domain/passport";
+import { driveFolderId, folderHasRef, folderScore, looksPassport, matchTraveller, mrzDigit, parseMrz, planFill, reviewPassport, tourParts, tourRefs, type RawPassport } from "@/lib/domain/passport";
 
 const T = "2026-12-26";
 // Hộ chiếu mẫu của ICAO 9303 (Utopia), không phải người thật
@@ -111,5 +111,26 @@ describe("ghép khách, thư mục Drive", () => {
     expect(driveFolderId("https://drive.google.com/drive/u/0/folders/1AbC_def-GHIjklmn?usp=sharing")).toBe("1AbC_def-GHIjklmn");
     expect(driveFolderId("https://example.com")).toBeUndefined();
     expect([looksPassport("Hộ chiếu"), looksPassport("PASSPORT - Alice.jpg"), looksPassport("Invoice.pdf")]).toEqual([true, true, false]);
+  });
+});
+
+describe("tự lưu hộ chiếu (planFill)", () => {
+  const row = (name: string, no: string, o = {}) => ({ name, sex: "F" as const, dob: "1980-01-02", passportNo: no, passportIssued: "2020-01-01", passportExpiry: "2030-01-01", nationality: "Australia", issues: {}, ...o });
+  const trip = { pax: 3, startDate: "2027-01-10" };
+  const plan = (rows: ReturnType<typeof row>[], known: { id: string; name: string; dob?: string; passportNo?: string }[] = [], t = trip) => planFill(rows, known, t).map((p) => ("why" in p ? p.why : p.travellerId ?? "new"));
+  it("ô vàng, thiếu số, hết hạn → không tự lưu", () => {
+    expect(plan([row("A B", "N1", { issues: { dob: "x" } }), row("C D", "", {}), row("E F", "N3", { passportExpiry: "2026-12-31" }), row("G H", "N4")])).toEqual(["unclear", "unclear", "expired", "new"]);
+  });
+  it("khớp khách có sẵn; khách đã có số khác thì không ghi đè", () => {
+    const known = [{ id: "1", name: "Emma Carter" }, { id: "2", name: "CARTER JOHN", passportNo: "OLD1", dob: "1980-01-02" }];
+    expect(plan([row("CARTER EMMA JANE", "N1"), row("CARTER JOHN", "N2")], known)).toEqual(["1", "otherPassport"]);
+  });
+  it("có thể trùng khách ghi tên tắt → không thêm mới", () => {
+    expect(plan([row("CARTER EMMA", "N1")], [{ id: "1", name: "Emma" }])).toEqual(["maybeSame"]);
+    // Khách kia đã có hộ chiếu rồi thì chỉ là người cùng họ
+    expect(plan([row("CARTER EMMA", "N1")], [{ id: "1", name: "CARTER JOHN", passportNo: "X1" }])).toEqual(["new"]);
+  });
+  it("không thêm quá số khách; hai ảnh cùng hộ chiếu tính một; cả nhà cùng họ vẫn thêm đủ", () => {
+    expect(plan([row("LEE A", "N1"), row("LEE A", "N1"), row("LEE BO", "N2", { dob: "1990-01-01" }), row("KIM C", "N3"), row("PARK D", "N4")])).toEqual(["new", "new-0", "new", "new", "full"]);
   });
 });

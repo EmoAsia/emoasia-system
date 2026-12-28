@@ -16,6 +16,15 @@ Booking › Danh sách khách › **Đọc hộ chiếu**: lấy ảnh / PDF h�
 
 Quyền: người sửa được danh sách khách (`canEditTravellers`). Mỗi lần đọc ghi `audit_log` (`passport_scan`: số hộ chiếu tìm thấy, model, token — không có dữ liệu hộ chiếu).
 
+## Tự điền qua MCP (`fill_passports`)
+
+`run_action { action: "fill_passports", args: { bookingId } }` — `fillPassports` trong `src/app/actions/passports.ts`: app tự lấy ảnh ở thư mục Drive mang code tour, đọc, kiểm MRZ rồi lưu, **không có người xem ảnh trước**. AI gọi chỉ nhận số lượng; tên, số hộ chiếu, tên file không ra khỏi app.
+
+- Chỉ tự lưu khi **không có ô vàng nào** và chắc chắn là ai (`planFill`): khớp khách có sẵn, hoặc khách mới khi đoàn còn thiếu người và không có khách chưa có hộ chiếu nào trùng một chữ trong tên. Khách đã có số hộ chiếu khác thì không ghi đè; hộ chiếu hết hạn trước ngày đi (hay là bản cũ) thì không lưu.
+- Còn lại đếm vào `review`, người xem ở nút Đọc hộ chiếu (file vẫn được chọn sẵn). App nhớ khoá các file này (`audit_log` action `passport_fill`, `tried`) nên gọi lại không trả tiền đọc lần nữa.
+- Mỗi lần gọi đọc 5 file, `remaining` = còn lại. Không có thư mục đúng code tour thì trả `folders` gần giống để người dùng chọn.
+- Ngày cấp và middle name không có trong MRZ: soát lại trước khi đặt vé.
+
 ## Vé máy bay
 
 Booking › Danh sách khách › Chuyến bay › **Đọc vé**: cùng cách lấy file, hàng đợi, Đọc lại như hộ chiếu (`travellers/doc-scan.tsx`, `src/lib/data/scan-route.ts`), cùng cờ `passportScan`.

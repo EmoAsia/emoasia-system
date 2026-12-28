@@ -17,6 +17,13 @@ const MAX_UPLOAD = 4 * 1024 * 1024;
 
 const fail = (error: string, status = 400) => NextResponse.json({ error }, { status, headers: { "cache-control": "no-store" } });
 
+/** Ảnh / PDF → dạng gửi cho Claude (ảnh xoay đúng chiều, tối đa 2000px); không mở được → undefined */
+export async function toScanFile(data: Buffer): Promise<ScanFile | undefined> {
+  if (data.subarray(0, 5).toString("latin1") === "%PDF-") return { kind: "pdf", data };
+  const jpeg = await sharp(data, { limitInputPixels: 100_000_000 }).rotate().resize(2000, 2000, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 88 }).toBuffer().catch(() => undefined);
+  return jpeg && { kind: "image", jpeg };
+}
+
 /**
  * Đọc 1 file giấy tờ (tải lên `file`, hoặc `driveId` trong thư mục của tour) → dữ liệu đã kiểm, chưa ghi gì vào booking.
  * Là route chứ không phải server action vì server action chạy lần lượt, nhiều file phải chờ lâu. Không lưu ảnh.
@@ -38,15 +45,12 @@ export async function scanRoute<R>(req: NextRequest, id: string, log: { entity: 
       data = Buffer.from(await up.arrayBuffer());
     } else return fail("Chưa có file");
 
-    let file: ScanFile, preview: string | undefined;
-    if (data.subarray(0, 5).toString("latin1") === "%PDF-") file = { kind: "pdf", data };
-    else {
-      const img = sharp(data, { limitInputPixels: 100_000_000 }).rotate();
-      const jpeg = await img.resize(2000, 2000, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 88 }).toBuffer().catch(() => undefined);
-      if (!jpeg) return fail("Không mở được ảnh này, đổi sang JPG / PNG / PDF rồi thử lại");
-      file = { kind: "image", jpeg };
+    const file = await toScanFile(data);
+    if (!file) return fail("Không mở được ảnh này, đổi sang JPG / PNG / PDF rồi thử lại");
+    let preview: string | undefined;
+    if (file.kind === "image") {
       // Ảnh từ Drive chưa có trên máy người dùng: gửi kèm bản xem
-      if (driveId) preview = `data:image/jpeg;base64,${(await sharp(jpeg).resize(1400, 1400, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer()).toString("base64")}`;
+      if (driveId) preview = `data:image/jpeg;base64,${(await sharp(file.jpeg).resize(1400, 1400, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer()).toString("base64")}`;
     }
     const model = aiModelFor(d.settings, log.task);
     const { rows, usage } = await read(file, b, model);

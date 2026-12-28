@@ -167,6 +167,38 @@ export function matchTraveller<T extends Known>(p: Pick<ScannedPassport, "name" 
   return hits.length === 1 ? hits[0] : undefined;
 }
 
+/** Vì sao một hộ chiếu không được tự lưu */
+export type FillReason = "unclear" | "expired" | "maybeSame" | "otherPassport" | "full";
+export type FillPlan<R> = { row: R; travellerId?: string } | { row: R; why: FillReason };
+
+/**
+ * Tự lưu hộ chiếu không qua người xem (thao tác MCP `fill_passports`): chỉ nhận bản không có ô nào phải xem lại và chắc chắn là ai.
+ * Thêm khách mới khi đoàn còn thiếu người và không có khách nào chưa có hộ chiếu trùng một chữ trong tên (có thể là cùng người, vd. "Emma").
+ */
+export function planFill<R extends ScannedPassport>(rows: R[], known: Known[], trip: { pax: number; startDate: string }): FillPlan<R>[] {
+  const list = known.map((t) => ({ ...t })), used = new Set<string>();
+  return rows.map((row) => {
+    if (Object.keys(row.issues).length || !row.passportNo) return { row, why: "unclear" };
+    // Khách hay gửi kèm hộ chiếu cũ
+    if (!row.passportExpiry || row.passportExpiry < trip.startDate) return { row, why: "expired" };
+    const hit = matchTraveller(row, list);
+    if (hit) {
+      const old = cleanNo(hit.passportNo);
+      // Cùng người nhưng số khác: hộ chiếu mới, hoặc một trong hai bản sai
+      if ((old && old !== row.passportNo) || (used.has(hit.id) && old !== row.passportNo)) return { row, why: "otherPassport" };
+      used.add(hit.id);
+      hit.passportNo = row.passportNo;
+      hit.dob = row.dob;
+      return { row, travellerId: hit.id };
+    }
+    const words = norm(row.name).split(" ").filter((w) => w.length > 1);
+    if (list.some((t) => !t.passportNo?.trim() && norm(t.name).split(" ").some((w) => words.includes(w)))) return { row, why: "maybeSame" };
+    if (list.length >= trip.pax) return { row, why: "full" };
+    list.push({ id: `new-${list.length}`, name: row.name, dob: row.dob, passportNo: row.passportNo });
+    return { row };
+  });
+}
+
 /** Tên thư mục có chứa code tour (đứng riêng, không dính chữ số khác) */
 export function folderHasRef(folder: string, refs: string[]): boolean {
   return refs.some((r) => {
