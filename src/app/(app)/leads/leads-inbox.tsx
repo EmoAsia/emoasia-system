@@ -67,6 +67,8 @@ export interface InboxItem {
 export interface LeadDetail {
   /** Có nút Điền bằng AI (cờ leadAi + khoá Claude API) */
   aiFill?: boolean;
+  /** Có nút AI soạn tin ở ô trả lời */
+  aiReply?: boolean;
   id: string;
   status: ChatLeadStatus;
   type: string;
@@ -338,6 +340,7 @@ export function LeadsInbox({
             outside24h={detail.outside24h}
             hoursSince={detail.hoursSince}
             templates={detail.templates}
+            aiReply={detail.aiReply}
             pancakeUrl={detail.pancakeUrl}
             sendDisabledReason={detail.replyOff ? "Gửi tin từ app đang tắt (Quản trị › Tính năng) — trả lời khách trên Pancake." : undefined}
             headerStart={

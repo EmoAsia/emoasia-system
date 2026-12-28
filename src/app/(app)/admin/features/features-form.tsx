@@ -78,7 +78,7 @@ export function FeaturesForm({ s }: { s: Settings }) {
             <span>
               <b>Dùng AI ở Pancake chat và báo giá</b> (feature flag)
               <span className="block text-xs text-muted-foreground">
-                Bật: nút AI tạo request ở form tạo request của Pancake chat (điền ô còn trống, chọn tour mẫu khi khớp rõ; đoạn chat đã che email, số điện thoại, số hộ chiếu) và ở màn soạn báo giá: AI lên chương trình (tab Chương trình, ghép từ tour mẫu theo yêu cầu khách) · AI tính giá (tab Tính giá, gợi ý dịch vụ trong danh mục; giá vẫn tính từ danh mục). Dữ liệu gửi sang Claude API (Anthropic); người dùng xem lại, có Hoàn tác. Cấu hình ở Quản trị › Tích hợp.
+                Bật: nút AI tạo request ở form tạo request của Pancake chat (điền ô còn trống, chọn tour mẫu khi khớp rõ; đoạn chat đã che email, số điện thoại, số hộ chiếu); AI soạn tin ở ô trả lời khách (viết nháp, sales tự gửi) và ở màn soạn báo giá: AI lên chương trình (tab Chương trình, ghép từ tour mẫu theo yêu cầu khách) · AI tính giá (tab Tính giá, gợi ý dịch vụ trong danh mục; giá vẫn tính từ danh mục). Dữ liệu gửi sang Claude API (Anthropic); người dùng xem lại, có Hoàn tác. Cấu hình ở Quản trị › Tích hợp.
               </span>
             </span>
           </label>
