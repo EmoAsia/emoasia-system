@@ -229,8 +229,8 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
         description:
           "Danh sách hội thoại Pancake (tin nhắn / bình luận Facebook…) như trang Pancake Leads: khách, trạng thái, tin cuối, sales được gán, request đã gắn. Quản lý: mọi hội thoại; Sales: hội thoại gán cho mình. SĐT / email trong tin bị che.",
         inputSchema: {
-          status: z.enum(LEAD_FILTERS).optional().describe("NEW = chưa xử lý (mặc định), DONE = đã tạo / gắn request, IGNORED = bỏ qua, ALL"),
-          query: z.string().max(200).optional().describe("Tìm theo tên khách, mã request, nội dung tin"),
+          status: z.enum(LEAD_FILTERS).optional().describe("NEW = chưa xử lý (mặc định khi không có query), DONE = đã tạo / gắn request, IGNORED = bỏ qua, ALL. Có query mà không nêu status thì tìm mọi trạng thái"),
+          query: z.string().max(200).optional().describe("Tìm như ô tìm trang Pancake Leads: tên khách, SĐT, email, mã request, tag, nhân viên được gán, cụm từ trong tin; không dấu cũng được"),
           limit: z.number().int().min(1).max(50).optional(),
         },
         annotations: READ,
