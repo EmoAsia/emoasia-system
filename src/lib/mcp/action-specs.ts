@@ -190,6 +190,11 @@ export const ACTION_SPECS = {
     group: "Khách & bay", desc: "Sửa thông tin 1 khách trong đoàn.", args: [bookingId, arg("travellerId", "id khách (get_booking → travellers)")], fields: TRAVELLER_FIELDS,
     prefill: (d, a) => pick(byId(d.travellers, a.travellerId), names(TRAVELLER_FIELDS)),
   },
+  save_travellers: {
+    group: "Khách & bay",
+    desc: "Lưu nhiều khách của đoàn một lần (tối đa 200): có travellerId = điền vào khách đó, không có = thêm khách. Ô trống không xoá thông tin cũ; ô có giá trị ghi đè. Trùng số hộ chiếu với khách khác trong đoàn thì bỏ qua, tên nằm trong skipped.",
+    args: [bookingId, arg("travellers", "mảng { travellerId?, name, sex: M | F, dob, passportNo, nationality, passportIssued, passportExpiry }, ngày YYYY-MM-DD", { type: "json" })],
+  },
   fill_passports: {
     group: "Khách & bay",
     desc: "App tự đọc hộ chiếu trong thư mục Drive của tour rồi lưu vào danh sách đoàn. Chỉ lưu bản khớp mã MRZ và chắc chắn là ai; chỉ trả số lượng, không trả tên / số hộ chiếu. Tốn tiền Claude API theo số file. Mỗi lần đọc tối đa 5 file: remaining > 0 thì gọi lại, và dừng khi remaining = 0 hoặc read = 0. review = cần người xem ở nút Đọc hộ chiếu (unclear: ô chưa chắc; expired: hết hạn trước ngày đi; maybeSame: có thể trùng khách có sẵn; otherPassport: khách đã có số hộ chiếu khác; full: đoàn đã đủ người). Có folders = không thấy thư mục đúng code tour: hỏi người dùng chọn, không tự chọn. Lưu xong nhắc người dùng soát ngày cấp và middle name trước khi đặt vé.",
