@@ -3,7 +3,7 @@ import type { ChatLead, ChatLeadStatus } from "../integrations/leads";
 import { canManageChatLeads, canViewChat, chatLeadScope } from "../rbac";
 import { leadUrl } from "../trip-nav";
 import { maskContacts } from "./mask";
-import { FROM_OUTSIDE, ToolError, plain, requestByRef, type ToolCtx } from "./tools";
+import { FROM_OUTSIDE, ToolError, requestByRef, type ToolCtx } from "./tools";
 
 /**
  * Tool MCP đọc chat Pancake (docs/MCP.md): `list_leads` + `get_chat`.
@@ -12,7 +12,7 @@ import { FROM_OUTSIDE, ToolError, plain, requestByRef, type ToolCtx } from "./to
  * Không trả SĐT / email của khách: bỏ trường liên hệ, che số điện thoại / email trong nội dung tin.
  */
 export interface ChatLoaders {
-  leads: (f: { status: ChatLeadStatus | "ALL" | "DONE"; assignedTo?: string; limit: number }) => Promise<ChatLead[]>;
+  leads: (f: { status: ChatLeadStatus | "ALL" | "DONE"; assignedTo?: string; q?: string; limit: number }) => Promise<ChatLead[]>;
   conversations: (f: { ids?: string[]; requestId?: string }) => Promise<ChatConversationView[]>;
   /** Số hội thoại theo trạng thái (như số trên tab trang Pancake Leads) */
   counts?: (assignedTo?: string) => Promise<Record<ChatLeadStatus, number>>;
@@ -27,6 +27,8 @@ const TYPE_LABEL: Record<string, string> = { INBOX: "Tin nhắn", COMMENT: "Bìn
 const link = (c: ToolCtx, path: string) => c.baseUrl.replace(/\/$/, "") + path;
 const chatUrl = (c: ToolCtx, id: string) => link(c, `/leads?c=${id}`);
 const MAX = 50;
+/** Trần số hội thoại khớp khi tìm chữ (trần của `listChatLeads`) */
+const SEARCH_MAX = 1001;
 
 /** Phạm vi chat Pancake của người dùng; không có → lỗi */
 function scopeOf(c: ToolCtx): "ALL" | "MINE" {
@@ -39,17 +41,15 @@ export async function listLeads(c: ToolCtx, L: ChatLoaders, a: { status?: (typeo
   const scope = scopeOf(c);
   const limit = Math.min(Math.max(1, Math.round(a.limit ?? 20)), MAX);
   const status = a.status ?? "NEW";
-  const words = plain(a.query ?? "").split(/\s+/).filter(Boolean);
-  // Tìm theo chữ → nạp rộng hơn rồi lọc
+  const q = a.query?.trim();
   const mine = scope === "MINE" ? c.user.id : undefined;
-  const all = await L.leads({ status, assignedTo: mine, limit: words.length ? 500 : limit });
-  const hits = all.filter((l) => {
-    if (!words.length) return true;
-    const hay = plain([l.customerName, l.requestCode, l.adName, ...l.assignees.map((x) => x.name), ...l.messages.map((m) => m.body)].filter(Boolean).join(" "));
-    return words.every((w) => hay.includes(w));
-  });
+  // Có chữ → tìm trong DB như ô tìm trang Pancake Leads (mọi hội thoại, mọi trạng thái), rồi mới lọc trạng thái nếu người gọi nêu rõ
+  const all = await L.leads({ status, assignedTo: mine, q, limit: q ? SEARCH_MAX : limit });
+  const hits = q && a.status && a.status !== "ALL"
+    ? all.filter((l) => (a.status === "DONE" ? l.status === "LEAD" || l.status === "LINKED" : l.status === a.status))
+    : all;
   // Không tìm chữ: `all` đã cắt theo limit → tổng lấy từ số đếm
-  const n = words.length ? undefined : await L.counts?.(mine);
+  const n = q ? undefined : await L.counts?.(mine);
   const total = n ? (status === "DONE" ? n.LEAD + n.LINKED : status === "ALL" ? n.NEW + n.LEAD + n.LINKED + n.IGNORED : n[status]) : hits.length;
   return {
     notice: FROM_OUTSIDE,

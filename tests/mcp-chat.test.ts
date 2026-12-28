@@ -71,8 +71,19 @@ describe("list_leads", () => {
     expect(out).toContain("2027-04-15");
     expect(out).toContain("/leads?c=" + C1);
   });
-  it("tìm theo nội dung không dấu", async () => {
-    expect((await listLeads(ctx(admin), L, { query: "hanoi" })).results.map((r) => r.conversationId)).toEqual([C2]);
+  it("tìm chữ: giao cho DB tìm mọi trạng thái, không tự lọc trong số hội thoại mới nhất", async () => {
+    const calls: Parameters<ChatLoaders["leads"]>[0][] = [];
+    const found = [lead(C1, "Guest One", "Hi"), lead(C2, "Guest Two", "Hi", { status: "LINKED" })];
+    const S: ChatLoaders = { ...L, leads: async (f) => (calls.push(f), found) };
+    const ids = async (a: Parameters<typeof listLeads>[2], u = admin) => (await listLeads(ctx(u), S, a)).results.map((r) => r.conversationId);
+    expect(await ids({ query: " Guest " })).toEqual([C1, C2]);
+    expect(await ids({ query: "Guest", status: "ALL" })).toEqual([C1, C2]);
+    expect(await ids({ query: "Guest", status: "NEW" })).toEqual([C1]);
+    expect(await ids({ query: "Guest", status: "DONE" })).toEqual([C2]);
+    expect(await listLeads(ctx(admin), S, { query: "Guest", limit: 1 })).toMatchObject({ total: 2, shown: 1 });
+    await ids({ query: "Guest" }, sales);
+    expect(calls[0]).toMatchObject({ q: "Guest", assignedTo: undefined });
+    expect(calls.at(-1)).toMatchObject({ q: "Guest", assignedTo: sales.id });
   });
 });
 
