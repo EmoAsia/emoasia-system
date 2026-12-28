@@ -11,6 +11,8 @@ import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useRun } from "@/components/use-run";
+import { Pill } from "@/components/lean";
+import { missingFacts, type ReplyFacts } from "@/lib/domain/chat-reply";
 import type { ChatConversationView } from "@/lib/integrations/chat";
 import { cn } from "@/lib/utils";
 
@@ -95,7 +97,7 @@ export function ChatThread({
   const [marking, startMark] = useRun();
   const [drafting, startDraft] = useRun();
   /** Bản nháp AI vừa điền + điều cần kiểm — hết khi gửi xong hoặc xoá trắng ô */
-  const [ai, setAi] = useState<{ draft: string; note?: string; warnings: string[] }>();
+  const [ai, setAi] = useState<{ draft: string; note?: string; warnings: string[]; facts?: ReplyFacts }>();
   /** Chặn gửi trùng: Ctrl + Enter bấm liên tiếp nhanh hơn lúc nút kịp khoá */
   const busy = useRef(false);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -137,7 +139,7 @@ export function ChatThread({
       if (res.error || !res.draft) return setError(res.error ?? "AI chưa soạn được tin, thử lại");
       setText(res.draft);
       setTplId("");
-      setAi({ draft: res.draft, note: res.note, warnings: res.warnings ?? [] });
+      setAi({ draft: res.draft, note: res.note, warnings: res.warnings ?? [], facts: res.facts });
       input.current?.focus();
       if (before.trim()) toast("AI đã thay nội dung trong ô trả lời", { action: { label: "Hoàn tác", onClick: () => { setText(before); setAi(undefined); } } });
     });
@@ -277,7 +279,7 @@ export function ChatThread({
                   <Button type="button" size="sm" variant="outline" onClick={draft} disabled={drafting || sending}>
                     <Sparkles /> {drafting ? "AI đang soạn…" : "AI soạn tin"}
                   </Button>
-                  <InfoTip>AI đọc đoạn chat (đã che email, số điện thoại), thông tin chuyến và tên tour mẫu rồi viết nháp vào ô trả lời, bằng ngôn ngữ của khách. AI không gửi tin, không tự báo giá, không hứa còn chỗ. Bấm lại khi chưa sửa để có cách viết khác.</InfoTip>
+                  <InfoTip>AI đọc đoạn chat (đã che email, số điện thoại), thông tin chuyến và tên tour mẫu rồi viết nháp vào ô trả lời, bằng ngôn ngữ của khách: trả lời, tư vấn và hỏi tiếp điều còn thiếu (ngày đến, số khách, vé máy bay, email / WhatsApp). AI không gửi tin, không tự báo giá, không hứa còn chỗ. Bấm lại khi chưa sửa để có cách viết khác.</InfoTip>
                 </span>
               )}
             </div>
@@ -298,8 +300,17 @@ export function ChatThread({
               <Send /> {sending ? "Đang gửi…" : "Gửi qua Pancake"}
             </Button>
           </div>
-          {ai && text.trim() && (ai.note || ai.warnings.length > 0) && (
+          {ai && text.trim() && (ai.facts || ai.note || ai.warnings.length > 0) && (
             <div className="space-y-1 text-xs">
+              {ai.facts && (
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+                  {ai.facts.flights === "booked" && <Pill tone="red">Khách nóng · đã có vé máy bay</Pill>}
+                  {ai.facts.dates && <span>Ngày đến: <b className="font-medium text-foreground">{ai.facts.dates}</b></span>}
+                  {ai.facts.pax && <span>Số khách: <b className="font-medium text-foreground">{ai.facts.pax}</b></span>}
+                  {ai.facts.flights === "not_booked" && <span>Chưa có vé máy bay</span>}
+                  <span>{missingFacts(ai.facts).length ? <>Còn thiếu: <b className="font-medium text-foreground">{missingFacts(ai.facts).join(", ")}</b></> : "Đủ thông tin"}</span>
+                </p>
+              )}
               {ai.warnings.some((w) => text.includes(w)) && <p className="text-amber-700 dark:text-amber-300">Không có trong chat, kiểm tra lại: {ai.warnings.filter((w) => text.includes(w)).join(", ")}</p>}
               {ai.note && <p className="text-muted-foreground">Lưu ý: {ai.note}</p>}
             </div>

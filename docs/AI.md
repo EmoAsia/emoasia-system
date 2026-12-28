@@ -19,6 +19,7 @@ Lời dặn cố định ở `src/lib/ai/*`, chữ gửi đi dựng bằng hàm 
 - **Pancake**: chưa tải tin cũ thì nút tự tải trước khi hỏi AI (không tốn token).
 - **Chưa dùng prompt caching**: ghi cache đắt hơn 25% và chỉ giữ 5 phút, cần khoảng 20 lần bấm / giờ cùng một nút mới có lãi. Xem lại khi lượng dùng tăng.
 
+- **AI soạn tin nhằm lấy đủ 4 thông tin lọc khách**: ngày đến, số khách, vé máy bay, email / WhatsApp (`replyFacts`), vừa trả lời vừa tư vấn, mỗi tin hỏi 1–2 điều; xin liên hệ sớm vì phần lớn khách dừng sau vài tin. Đã có vé = nhãn *Khách nóng*. Liên hệ do code kiểm (chỗ che trong tin khách, hồ sơ request), AI chỉ biết có / chưa. Đã chốt booking thì bỏ phần này.
 - **AI soạn tin chỉ viết nháp** (`draftChatReply`, `src/lib/domain/chat-reply.ts`): điền vào ô trả lời, sales đọc, sửa rồi tự bấm Gửi (`sendChatReply`). Không có đường nào để AI tự gửi. Lời dặn cấm tự đưa ra giá, cọc, chỗ trống, link; `draftWarnings` so lại số tiền, phần trăm, link trong nháp với dữ liệu đã gửi AI và báo ngay dưới ô. Cam kết bằng chữ ("còn phòng") thì code không bắt được, sales phải đọc.
 
 ## Đo

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { replyKey } from "../src/lib/ai/chat-reply";
-import { cleanDraft, draftWarnings, replyAiInput, type ReplyInput } from "../src/lib/domain/chat-reply";
+import { cleanDraft, contactInChat, draftWarnings, missingFacts, replyAiInput, replyFacts, type ReplyInput } from "../src/lib/domain/chat-reply";
 
 const base: ReplyInput = {
   transcript: "[2026-12-20]\nKhách: Is October rainy?", comment: false, customerName: "Mr. Liam Walker", sales: "Anna", quietDays: 0,
@@ -33,6 +33,23 @@ describe("replyAiInput", () => {
     expect(t).toContain("<previous_draft>\nHello");
   });
   it("comment công khai được nói rõ", () => expect(replyAiInput({ ...base, comment: true })).toContain("public comment"));
+});
+
+describe("thông tin lọc khách", () => {
+  it("liên hệ: chỉ tính chỗ che ở tin của khách, không tính email của trang", () => {
+    expect(contactInChat("[2026-12-20]\nKhách: my mail is [email ẩn]")).toBe(true);
+    expect(contactInChat("[2026-12-20]\nTrang: write to [email ẩn]\nKhách: ok")).toBe(false);
+  });
+  it("báo cho AI đã có liên hệ hay chưa; đã chốt thì không nhắc", () => {
+    expect(replyAiInput(base)).toContain("Contact: missing");
+    expect(replyAiInput({ ...base, hasContact: true })).toContain("Contact: known");
+    expect(replyAiInput({ ...base, trip: { booked: true } })).not.toContain("Contact:");
+  });
+  it("request có sẵn thì hơn bản AI đọc; còn thiếu theo thứ tự ưu tiên", () => {
+    expect(replyFacts({ dates: "April", pax: " 4 people ", flights: null }, false, { dates: "2027-04-02" })).toEqual({ dates: "2027-04-02", pax: "4 people", flights: undefined, contact: false });
+    expect(missingFacts({ contact: false })).toEqual(["Ngày đến", "Số khách", "Vé máy bay", "Email / WhatsApp"]);
+    expect(missingFacts({ dates: "April", pax: "4", flights: "not_booked", contact: true })).toEqual([]);
+  });
 });
 
 describe("draftWarnings", () => {

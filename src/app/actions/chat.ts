@@ -17,7 +17,7 @@ import { draftReply, replyKey } from "@/lib/ai/chat-reply";
 import { ScanError, hasClaudeKey } from "@/lib/ai/scan";
 import { toursData } from "@/lib/data/tours";
 import { aiModelFor } from "@/lib/domain/ai-models";
-import { cleanDraft, draftWarnings, replyAiInput } from "@/lib/domain/chat-reply";
+import { cleanDraft, contactInChat, draftWarnings, replyAiInput, replyFacts, type ReplyFacts } from "@/lib/domain/chat-reply";
 import { diffDays } from "@/lib/domain/dates";
 import { headCount } from "@/lib/domain/guests";
 import { leadTranscript } from "@/lib/domain/lead-fill";
@@ -169,7 +169,7 @@ export async function sendChatReply(conversationId: string, text: string, templa
 /** Số lần gọi AI thật mỗi người trong 24 giờ */
 const DRAFT_LIMIT = 200;
 
-export type DraftResult = { error?: string; draft?: string; note?: string; warnings?: string[] };
+export type DraftResult = { error?: string; draft?: string; note?: string; warnings?: string[]; /** Không có khi đã chốt booking */ facts?: ReplyFacts };
 
 /**
  * Nút "AI soạn tin" ở ô trả lời: AI viết nháp tin kế tiếp từ đoạn chat (đã che liên hệ), thông tin chuyến và tên tour mẫu.
@@ -195,15 +195,19 @@ export async function draftChatReply(conversationId: string, again = false): Pro
   const [last] = again
     ? await s.query<{ draft: string | null }>("SELECT detail->>'draft' AS draft FROM app.audit_log WHERE entity = 'chat' AND entity_id = $1::uuid AND action = 'chat_ai_reply' ORDER BY created_at DESC LIMIT 1", [c.id])
     : [];
+  const transcript = leadTranscript(thread);
+  const hasContact = !!(r?.phone || r?.email || b?.phone || b?.email || conv.phone || conv.email) || contactInChat(transcript);
+  const trip = r || b ? { pax: (b ? String(headCount(b)) : paxText(r!)) || undefined, days: b ? diffDays(b.startDate, b.endDate) + 1 : r?.days, dates: b?.startDate ?? r?.travelStart ?? r?.travelDateText, booked: !!b } : undefined;
   const text = replyAiInput({
-    transcript: leadTranscript(thread),
+    transcript,
+    hasContact,
     comment: conv.type === "COMMENT",
     customerName: b?.customerName ?? r?.customerName ?? conv.customerName,
     sales: greetingName(user),
     postText: maskContacts(conv.postText),
     adName: lead?.adName,
     quietDays: Math.max(0, Math.floor((Date.now() - Date.parse(thread[thread.length - 1].sentAt)) / 86_400_000)),
-    trip: r || b ? { pax: String(b ? headCount(b) : paxText(r!)) || undefined, days: b ? diffDays(b.startDate, b.endDate) + 1 : r?.days, dates: b?.startDate ?? r?.travelStart ?? r?.travelDateText, booked: !!b } : undefined,
+    trip,
     tours: tours.tours,
     chosen: r?.tourProductId ? { id: r.tourProductId, days: tours.days.filter((x) => x.tourProductId === r.tourProductId).sort((x, y) => x.dayNo - y.dayNo) } : undefined,
     templates: d.messageTemplates,
@@ -211,20 +215,22 @@ export async function draftChatReply(conversationId: string, again = false): Pro
   });
   const model = aiModelFor(d.settings, "reply");
   const hash = replyKey(text, model);
-  const done = (draft: string, note?: string): DraftResult => ({ draft, note, warnings: draftWarnings(draft, text) });
-  const [prev] = await s.query<{ draft: string | null; note: string | null }>(
-    "SELECT detail->>'draft' AS draft, detail->>'note' AS note FROM app.audit_log WHERE entity = 'chat' AND entity_id = $1::uuid AND action = 'chat_ai_reply' AND detail->>'hash' = $2 ORDER BY created_at DESC LIMIT 1",
+  type Found = Parameters<typeof replyFacts>[0];
+  const done = (draft: string, note: string | undefined, found: Found): DraftResult => ({ draft, note, warnings: draftWarnings(draft, text), facts: b ? undefined : replyFacts(found, hasContact, trip) });
+  const [prev] = await s.query<{ draft: string | null; note: string | null; found: Found | null }>(
+    "SELECT detail->>'draft' AS draft, detail->>'note' AS note, detail->'found' AS found FROM app.audit_log WHERE entity = 'chat' AND entity_id = $1::uuid AND action = 'chat_ai_reply' AND detail->>'hash' = $2 ORDER BY created_at DESC LIMIT 1",
     [c.id, hash],
   );
-  if (prev?.draft) return done(prev.draft, prev.note ?? undefined);
+  if (prev?.draft) return done(prev.draft, prev.note ?? undefined, prev.found ?? {});
   const [{ n }] = await s.query<{ n: number }>("SELECT count(*)::int AS n FROM app.audit_log WHERE user_id = $1::uuid AND action = 'chat_ai_reply' AND created_at > now() - interval '1 day'", [user.id]);
   if (n >= DRAFT_LIMIT) return { error: `Đã dùng hết ${DRAFT_LIMIT} lượt AI soạn tin trong 24 giờ` };
   try {
     const { raw, usage } = await draftReply(text, model);
     const draft = cleanDraft(raw.reply), note = raw.note?.trim().slice(0, 200) || undefined;
+    const found: Found = { dates: raw.dates, pax: raw.pax, flights: raw.flights };
     if (!draft) return { error: "AI chưa soạn được tin, thử lại hoặc viết tay" };
-    await audit(user.id, "chat", c.id, "chat_ai_reply", { model, ...usage, hash, draft, note });
-    return done(draft, note);
+    await audit(user.id, "chat", c.id, "chat_ai_reply", { model, ...usage, hash, draft, note, found });
+    return done(draft, note, found);
   } catch (e) {
     if (e instanceof ScanError) return { error: e.message };
     throw e;
