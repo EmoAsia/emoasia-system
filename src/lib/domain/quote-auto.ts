@@ -108,11 +108,21 @@ export function guideDayWeight(name: string): number {
   return 1;
 }
 
-export function guideDays(lines: Pick<QuoteLine, "category" | "name" | "times">[]): number {
-  return lines.filter((l) => l.category === "GUIDE").reduce((t, l) => t + (l.times || 0) * guideDayWeight(l.name), 0);
+/** Số ngày có guide (tips): ngày có 2 dịch vụ guide vẫn là 1 ngày */
+export function guideDays(lines: (Pick<QuoteLine, "category" | "name" | "times"> & { dayNo?: number | null })[]): number {
+  const byDay = new Map<number, number>();
+  let loose = 0;
+  for (const l of lines) {
+    if (l.category !== "GUIDE") continue;
+    const w = guideDayWeight(l.name);
+    // Dòng ghi "từ ngày 2, × 3" = ngày 2, 3, 4
+    if (l.dayNo) for (let left = l.times || 0, d = l.dayNo; left > 0; left--, d++) byDay.set(d, Math.max(byDay.get(d) ?? 0, Math.min(1, left) * w));
+    else loose += (l.times || 0) * w;
+  }
+  return [...byDay.values()].reduce((t, w) => t + w, loose);
 }
 
-export function autoCtx(q: PayingQuote & { singleGuests?: number }, days: number, lines: Pick<QuoteLine, "category" | "name" | "times">[], vehicles?: VehicleRule[]): AutoCtx {
+export function autoCtx(q: PayingQuote & { singleGuests?: number }, days: number, lines: Parameters<typeof guideDays>[0], vehicles?: VehicleRule[]): AutoCtx {
   return { pax: Math.max(1, q.adults + q.children), beds: bedGuests(q), rooms: defaultRooms(q), singles: singleGuestsOf(q) || undefined, days: Math.max(1, days), guideDays: guideDays(lines), vehicles };
 }
 

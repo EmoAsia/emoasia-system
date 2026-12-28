@@ -20,7 +20,7 @@ import { money } from "@/lib/format";
 import { productInCity, type City } from "@/lib/domain/city";
 import { dayDate, lineAmount, markupFromMargin, type QuoteDay, type QuoteLine } from "@/lib/domain/quote";
 import { isVariantGroup, variantGroups, autoQty, byGuest, defaultOption, guestsPerUnit, lineName, manualUnit, suggestedOption, withKm, guideDayWeight, type AutoCtx, type ProductGroup } from "@/lib/domain/quote-auto";
-import { autoDaysFor, offPlaceDays, sameAutoDays, type AutoDays, type AutoProduct } from "@/lib/domain/auto-days";
+import { autoDaysFor, mainMeals, suggestDays, offPlaceDays, sameAutoDays, type AutoDays, type AutoProduct } from "@/lib/domain/auto-days";
 import {
   GRID_SECTIONS, SECTION_SHORT, autoRegions, cityNights, coverage, coverageGaps, gapSummary, gridRows, hasOnDay, isNightly, sleepNights, tripNights, joinRoom, lineDays, matchSearch, mealSet, quoteSortOf, rowCity, runs, setRowDays, splitRoom, spreadTimes, wholeKind,
   type Cover, type CoverageSkip, type GridRow,
@@ -91,8 +91,10 @@ const unitShort = (l: { unit: Unit; category: ProductCategory; perPax?: number |
 
 const sectionOf = (c: ProductCategory) => GRID_SECTIONS.find((s) => s.cats.includes(c))?.key ?? "misc";
 const optLabel = (g: ProductGroup, p: Product) => g.options.find((o) => o.product.id === p.id)?.label || g.name;
-/** Chú thích dưới ô chọn: số chỗ xe, ghi chú quy tắc của dịch vụ */
-const captionOf = (p?: Product) => (p ? [p.vehicleSeats ? `${p.vehicleSeats} chỗ` : null, p.perPax && p.perPax > 1 ? `1 ${unitShort(p)} / ${p.perPax} khách` : null, p.ruleNote].filter(Boolean).join(" · ") : "");
+/** Cách tính ngắn cạnh tên ("1 chiếc / 2 khách") */
+const captionOf = (p?: Product) => (p?.perPax && p.perPax > 1 ? `1 ${p.unit === "ITEM" ? "chiếc" : unitShort(p)} / ${p.perPax} khách` : "");
+/** Ghi chú của danh mục: dài, lặp ở nhiều dòng → chỉ trong ⓘ */
+const NoteTip = ({ p }: { p?: Pick<Product, "ruleNote"> }) => (p?.ruleNote ? <InfoTip label="Ghi chú">{p.ruleNote}</InfoTip> : null);
 
 /**
  * Bảng tick dạng lưới (theo mockup Program Studio — DESIGN.md "Ghi chú bảng tick dạng lưới"):
@@ -430,18 +432,18 @@ export function TickGrid({
     const o = p ?? defaultOption(g, ctx.pax, ctx.vehicles).product;
     if (d !== "auto") return onAdd(o, d);
     // Tự gán ngày theo chương trình (nơi nghỉ đêm)
-    const a = autoDaysFor(autoOf(o), days);
+    const a = suggestDays(autoOf(o), days, lines);
     if (a.whole) return onAdd(o, null);
     if (!a.days.length) {
-      const firstDay = days.find((x) => dayCities(x).some((c) => productInCity(o, cityOf(c))))?.dayNo;
+      // Không đoán được ngày: để "Chưa chọn", không gán bừa
+      if (!["TRANSPORT", "JOIN_TOUR", "HOTEL", "CRUISE"].includes(o.category)) return onAdd(o, null);
       // Đi trong ngày từ nơi nghỉ (Hà Nội → Ninh Bình): ngày cùng miền đầu tiên sau ngày đến chưa có xe / tour
       const busy = new Set(lines.filter((l) => l.category === "TRANSPORT" || l.category === "JOIN_TOUR").flatMap((l) => (l.dayNo ? [l.dayNo] : [])));
       const trip = (o.category === "TRANSPORT" || o.category === "JOIN_TOUR") && o.region
         ? days.find((x) => x.dayNo > 1 && x.dayNo < n && !busy.has(x.dayNo) && cityOf(x.cityId)?.region === o.region)?.dayNo : undefined;
-      // Guide miền chương trình chưa tới: đặt tạm ngày 1 (dòng hiện "xem lại"), không để Cả tour
-      return onAdd(o, firstDay ?? trip ?? (o.category === "GUIDE" ? 1 : null));
+      return onAdd(o, trip ?? null);
     }
-    setLines((ls) => [...ls, ...(isNightly(o) ? runs(a.days).map(([x, y]) => lineFor(o, x, y - x + 1, ls.length)) : a.days.map((x, i) => lineFor(o, x, undefined, ls.length + i)))]);
+    setLines((ls) => [...ls, ...(isNightly(o) ? runs(a.days).map(([x, y]) => lineFor(o, x, y - x + 1, ls.length)) : a.days.map((x, i) => lineFor(o, x, o.category === "MEAL" ? mainMeals(days.find((d) => d.dayNo === x)) : undefined, ls.length + i)))]);
   };
   const skipOf = (s: string, d: number) => skips.find((x) => x.s === s && x.d === d);
   const setSkip = (s: string, d: number, on: boolean, text?: string) => {
@@ -536,7 +538,8 @@ export function TickGrid({
   /** Ngày tự gán của dòng (dịch vụ danh mục); undefined = dòng tự nhập */
   const ruleOf = (r: GridRow<Line>): AutoDays | undefined => {
     const p = r.lines[0].productId ? productsById.get(r.lines[0].productId) : undefined;
-    return p ? autoDaysFor(autoOf(p), days) : undefined;
+    const own = new Set(r.lines.map((l) => l.key));
+    return p ? suggestDays(autoOf(p), days, lines.filter((l) => !own.has(l.key))) : undefined;
   };
   /** Dòng phải có ngày mà chưa chọn */
   const undated = (r: GridRow<Line>) => r.whole && wholeKind(r.lines[0].category) === "dated";
@@ -562,7 +565,7 @@ export function TickGrid({
     const l = r.lines[0];
     if (emptyRow === r.key) return "";
     if (!r.whole) return datesOf(r.days) || `Ngày ${rangeText(r.days)}`;
-    return wholeKind(l.category) !== "daily" || l.times !== fullTimes(l) ? "" : byGuideDays(l) ? "ngày có guide" : "cả tour";
+    return wholeKind(l.category) !== "daily" || l.times !== fullTimes(l) ? "" : byGuideDays(l) ? "có guide" : "cả tour";
   };
   /** Danh sách chọn ngày của ô × Ngày: nút nhanh + ngày theo chặng (chọn nhiều) */
   const daysPanel = (r: GridRow<Line>, need?: number[]) => {
@@ -641,7 +644,8 @@ export function TickGrid({
     const c = many ? (costs.length ? Math.min(...costs) : undefined) : priceOf(o.product, null);
     const only = g.key.startsWith("var:") && !many; // tìm ra đúng 1 loại
     const choose = many && <RoomSelect group={g} noun="loại" optional disabled={!editable} priceOf={(p) => priceOf(p, null)} onPick={(p) => addGroup(g, "auto", p)} />;
-    const cap = many ? "" : captionOf(o.product).split(" · ").filter((x) => x && !o.label.includes(x)).join(" · ");
+    const cap = many ? "" : captionOf(o.product);
+    const wide = !col.type || !many; // loại xe tự chọn khi tick, không cần ghi trước
     return (
       <tr key={g.key} className={cn("text-muted-foreground", M_ROW)}>
         <td className="border-b py-[3px] pl-3 text-center align-top max-sm:text-left"><input type="checkbox" checked={false} disabled={!editable} onChange={(e) => {
@@ -651,9 +655,9 @@ export function TickGrid({
           box?.focus();
           try { box?.showPicker(); } catch { /* trình duyệt cũ: đã đưa con trỏ vào ô */ }
         }} aria-label={`Chọn ${only ? o.product.name : g.name}`} className="mt-0.5 block size-4 sm:mx-auto" /></td>
-        <td colSpan={col.type ? 1 : 2} className="border-b py-[3px] pr-3 pl-1 align-top text-[13px] text-foreground/80 max-sm:col-span-2">
-          {many && !col.type ? <div className="flex items-center gap-3 max-sm:block"><span className="min-w-0 flex-1">{g.name}</span><div className="w-56 shrink-0 max-sm:mt-1 max-sm:w-full">{choose}</div></div> : only ? o.product.name : g.name}{cap && <span className="ml-1.5 text-[11px] text-muted-foreground max-sm:ml-0 max-sm:block">{cap}</span>}</td>
-        {col.type && <td className="border-b py-[3px] pr-3 align-top text-xs max-sm:order-1 max-sm:col-span-3 max-sm:col-start-2 max-sm:!pt-0">{many ? choose : !only && o.label !== g.name ? o.label : ""}</td>}
+        <td colSpan={wide ? 2 : 1} className="border-b py-[3px] pr-3 pl-1 align-top text-[13px] text-foreground/80 max-sm:col-span-2">
+          {many && !col.type ? <div className="flex items-center gap-3 max-sm:block"><span className="min-w-0 flex-1">{g.name}<NoteTip p={o.product} /></span><div className="w-56 shrink-0 max-sm:mt-1 max-sm:w-full">{choose}</div></div> : <>{only ? o.product.name : g.name}<NoteTip p={o.product} /></>}{cap && <span className="ml-1.5 text-[11px] text-muted-foreground max-sm:ml-0 max-sm:block">{cap}</span>}</td>
+        {!wide && <td className="border-b py-[3px] pr-3 align-top text-xs max-sm:order-1 max-sm:col-span-3 max-sm:col-start-2 max-sm:!pt-0">{choose}</td>}
         <td className="border-b max-sm:hidden" />
         <td className="border-b pr-2 text-right text-xs tabular-nums max-sm:hidden">{col.mid && o.product.km ? o.product.km.toLocaleString("vi-VN") : ""}</td>
         <td className="border-b max-sm:hidden" />
@@ -780,7 +784,7 @@ export function TickGrid({
           /** Số dịch vụ không hiện sẵn của 1 vùng */
           const hiddenIn = (key: string) => (searching ? 0 : inView.filter((g) => isHidden(g) && areaOf(g).key === key).length);
           const areas = [...new Map(items.map((x) => [x.area.key, x.area])).values()].sort((a, b) => a.order - b.order);
-          const showAreas = !isHotel && sec.key !== "cruise" && areas.length > 1;
+          const showAreas = !isHotel && sec.key !== "cruise" && areas.filter((a) => a.key.startsWith("r:")).length > 1;
           return (
             <SectionRows key={sec.key}>
               <tr id={`tg-sec-${sec.key}`} className="scroll-mt-48 text-xs text-muted-foreground max-sm:grid max-sm:grid-cols-[2.5rem_minmax(0,1fr)_auto]">
@@ -834,7 +838,7 @@ export function TickGrid({
                         placeholder={options.length ? `Gõ tìm khách sạn (${options.length})…` : "Danh mục chưa có KS ở đây, gõ tìm…"}
                         priceOf={(p) => priceOf(p, need[0] ?? null, need.length)} onPick={(p) => addHotel(p, c)} onPickGroup={(g) => addManualHotel(c, g.name)} onManual={() => addManualHotel(c)} /></div></div>
                     </td>
-                    <td className="border-b py-2 pr-2 text-xs font-medium text-amber-800 max-sm:px-3 max-sm:pt-0 dark:text-amber-200">cần ngày {rangeText(open)}<span className="block font-normal">{open.length} đêm{datesOf(open) && ` · ${datesOf(open)}`}</span></td>
+                    <td className="border-b py-2 pr-2 text-xs font-medium text-amber-800 max-sm:px-3 max-sm:pt-0 dark:text-amber-200">{open.length} đêm <span className="font-normal">{datesOf(open) || `Ngày ${rangeText(open)}`}</span></td>
                     <td colSpan={3} className="border-b max-sm:!hidden" />
                     <td className="border-b pr-3 text-right text-xs text-amber-800 max-sm:!hidden dark:text-amber-200">chưa có</td>
                   </tr>
@@ -1441,7 +1445,7 @@ function ChosenRow({
   const same = <K extends keyof QuoteLine>(k: K) => row.lines.every((x) => x[k] === l[k]);
   const nightly = isNightly(l);
   const price = (x: Product) => priceOf?.(x, l.dayNo, nightly ? l.times : undefined);
-  const caption = captionOf(p).split(" · ").filter((x) => x && !/^\d+ chỗ$/.test(x)).join(" · ");
+  const caption = captionOf(p);
   const rooms = combo && g;
   const noun = l.category === "CRUISE" ? "loại cabin" : "hạng phòng";
   // Xe: "Tự chọn" theo số khách, đổi tay thì giữ nguyên
@@ -1487,7 +1491,7 @@ function ChosenRow({
               <OptionCombo ariaLabel={`${l.category === "CRUISE" ? "Tàu" : "Khách sạn"} ${label ?? g.name}`} current={g.name} currentKey={g.key} placeholder="Chọn…" noun={l.category === "CRUISE" ? "loại" : "hạng"}
                 disabled={!editable} options={combo.options} elsewhere={combo.elsewhere} priceOf={price} onPick={onSwap} onPickGroup={onGroup} />
             ) : l.productId || !editable ? (
-              <span className="line-clamp-2 font-medium leading-tight" title={l.name}>{g?.name ?? ((room ? typed.hotel : l.name) || "Dòng tự nhập")}</span>
+              <span className="line-clamp-2 font-medium leading-tight" title={l.name}>{g?.name ?? ((room ? typed.hotel : l.name) || "Dòng tự nhập")}<NoteTip p={p} /></span>
             ) : room ? (
               <TextCell label={l.category === "CRUISE" ? "Tên tàu" : "Tên khách sạn"} value={typed.hotel} autoFocus={!l.name && !!l.rowId} missing={!typed.hotel.trim()} onCommit={(v) => onPatch({ name: joinRoom(v, typed.room) })} />
             ) : (
@@ -1514,7 +1518,7 @@ function ChosenRow({
         {warn && <span className="block text-[11px] font-medium text-amber-700 dark:text-amber-300">{warn}</span>}
         {need && need.length > 0 && <span className="block text-[11px] font-medium text-amber-700 dark:text-amber-300">đêm {need.join(", ")} chưa có chỗ ngủ</span>}
       </td>
-      {col.mid && <td data-label={col.mid} className={cn("border-b py-1 pr-2 text-right align-top tabular-nums max-sm:order-3 max-sm:col-start-2", M_LABEL)}>
+      {col.mid && <td data-label={col.mid} className={cn("border-b py-1 pr-2 text-right align-top tabular-nums max-sm:order-3 max-sm:col-start-2", !p?.km && "max-sm:hidden", M_LABEL)}>
         {p?.km && same("km") ? (
           <>
             <NumCell value={l.km ?? p.km} label={`Số km ${l.name}`} disabled={!editable} max={20_000} manual={!!l.km && l.km !== p.km} onChange={(km) => setKm(km ?? p.km!)} className="w-16" />
