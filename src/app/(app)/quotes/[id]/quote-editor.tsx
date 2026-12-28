@@ -822,8 +822,11 @@ export function QuoteEditor({
         const p = productsById.get(pk.productId);
         if (!p) return [];
         // Khách sạn / tàu theo đêm: ngày cuối không có đêm nghỉ
-        const free = pk.days.filter((dn) => !hasOnDay(lines, p.id, dn, days.length) && (!isNightly(p) || dn < days.length));
-        if (pk.days.length ? !free.length : hasOnDay(lines, p.id, null, days.length)) return [];
+        // Cùng tuyến loại xe khác, cùng khách sạn hạng phòng khác cũng là đã có
+        const same = groupOf(p.id)?.options.map((x) => x.product.id) ?? [p.id];
+        const has = (dn: number | null) => same.some((id) => hasOnDay(lines, id, dn, days.length));
+        const free = pk.days.filter((dn) => !has(dn) && (!isNightly(p) || dn < days.length));
+        if (pk.days.length ? !free.length : has(null)) return [];
         return [{ ...pk, days: free, name: lineName(p), category: p.category }];
       });
       if (!picks.length && !res.missing?.length) return void toast("AI không thấy dịch vụ nào cần thêm");

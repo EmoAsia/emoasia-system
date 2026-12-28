@@ -1,8 +1,9 @@
+import { cityNorm } from "./city";
 import { tourDayCount } from "./tour";
 import type { PlanDay } from "./tour-compose";
 
 /**
- * Nút "Dùng AI" ở màn soạn báo giá: dựng chữ gửi AI (yêu cầu khách, chương trình đang có, tour mẫu rút gọn)
+ * Nút "AI lên chương trình" ở màn soạn báo giá: dựng chữ gửi AI (yêu cầu khách, chương trình đang có, tour mẫu rút gọn)
  * và đọc kế hoạch AI trả về. Tour gửi đi bằng mã ngắn T1, T2… (tiết kiệm token, AI không phải chép id dài).
  * Hàm thuần, test ở tests/quote-ai.test.ts.
  */
@@ -30,39 +31,55 @@ export interface RawQuotePlan {
   note: string | null;
 }
 
-const dayLine = (d: QuoteAiDay) => `${d.dayNo}. ${d.title?.trim() || "(chưa có tiêu đề)"}${d.city ? ` [${d.city}]` : ""}`;
+/** Nơi nghỉ chỉ ghi khi tiêu đề chưa nhắc tới (285 ngày tour mẫu, phần lớn tiêu đề đã có tên thành phố) */
+const dayText = (d: QuoteAiDay, none = "(chưa có tiêu đề)") => {
+  const title = d.title?.replace(/\s+/g, " ").trim() || none;
+  return `${d.dayNo} ${title}${d.city && !cityNorm(title).includes(cityNorm(d.city)) ? ` [${d.city}]` : ""}`;
+};
 
-export function quoteAiInput(o: { today: string; trip: QuoteAiTrip; adults: number; children: number; current: QuoteAiDay[]; tours: QuoteAiTour[] }): { text: string; refs: Map<string, string> } {
+export function quoteAiInput(o: { trip: QuoteAiTrip; adults: number; children: number; current: QuoteAiDay[]; tours: QuoteAiTour[] }): { text: string; refs: Map<string, string> } {
   const refs = new Map<string, string>();
-  const tourText = o.tours.map((t, i) => {
+  const tours = o.tours.map((t, i) => {
     const ref = `T${i + 1}`;
     refs.set(ref, t.id);
-    const head = `${ref} | ${t.code ? `${t.code} · ` : ""}${t.name} | ${tourDayCount(t.durationDays)} days${t.id === o.trip.refTourId ? " | chosen in Ref package" : ""}`;
-    return [head, ...t.days.map((d) => `  ${dayLine(d)}`)].join("\n");
+    return [`${ref} ${t.name} (${tourDayCount(t.durationDays)} days)${t.id === o.trip.refTourId ? " — chosen by the sales person" : ""}`, ...t.days.map((d) => dayText(d))].join("\n");
   });
   const trip = o.trip;
   const pax = trip.pax ? (trip.paxMax ? `${trip.pax}-${trip.paxMax}` : String(trip.pax)) : `${o.adults + o.children}`;
-  const hasCurrent = o.current.some((d) => d.title?.trim() || d.city);
   const text = [
-    `Today in Vietnam: ${o.today}`,
-    "",
+    "<sample_tours>",
+    tours.join("\n") || "(none)",
+    "</sample_tours>",
     "<request>",
-    `Travellers: ${pax} (quote set for ${o.adults} adults, ${o.children} children)`,
+    `Travellers: ${pax}${o.children ? ` (${o.children} children)` : ""}`,
     trip.days ? `Trip length asked: ${trip.days} days` : "",
     trip.travelStart ? `Arrival: ${trip.travelStart}` : trip.travelDateText ? `Dates: ${trip.travelDateText}` : "",
     trip.refPackage ? `Ref package: ${trip.refPackage}` : "",
     trip.customerNotes?.trim() ? `Customer wishes:\n${trip.customerNotes.trim()}` : "",
     "</request>",
-    "",
     "<current_program>",
-    hasCurrent ? o.current.map(dayLine).join("\n") : "(empty)",
+    hasProgram(o.current) ? o.current.map((d) => dayText(d)).join("\n") : "(empty)",
     "</current_program>",
-    "",
-    "<sample_tours>",
-    tourText.join("\n") || "(none)",
-    "</sample_tours>",
   ].filter((x) => x !== "").join("\n");
   return { text, refs };
+}
+
+const hasProgram = (days: QuoteAiDay[]) => days.some((d) => d.title?.trim() || d.city);
+
+/**
+ * Việc không cần hỏi AI (0 token): chương trình trống + đã chọn tour mẫu ở Ref package + khách không có yêu cầu gì khác
+ * → lấy nguyên tour đó. `"nothing"`: chưa biết gì về khách, chưa có chương trình → AI chỉ có thể đoán bừa.
+ */
+export function planWithoutAi(o: { trip: QuoteAiTrip; current: QuoteAiDay[]; tours: QuoteAiTour[] }): { plan: PlanDay[]; baseTourId: string } | "nothing" | undefined {
+  if (o.trip.customerNotes?.trim()) return undefined;
+  if (hasProgram(o.current)) return undefined;
+  const ref = o.trip.refTourId ? o.tours.find((t) => t.id === o.trip.refTourId) : undefined;
+  if (ref) {
+    const n = tourDayCount(ref.durationDays);
+    if (o.trip.days && o.trip.days !== n) return undefined;
+    return { plan: Array.from({ length: n }, (_, i) => ({ from: "tour" as const, tourId: ref.id, dayNo: i + 1 })), baseTourId: ref.id };
+  }
+  return o.trip.days || o.trip.refPackage?.trim() ? undefined : "nothing";
 }
 
 /** Kế hoạch AI → các bước có id thật; bước sai dạng bỏ đi (cleanPlan kiểm tiếp số ngày) */

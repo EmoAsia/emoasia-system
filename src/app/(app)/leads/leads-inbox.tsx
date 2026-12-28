@@ -598,7 +598,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
         defaultName: d.customerName, phone, email, source, defaultSource: d.defaultSource, fromAd: !!d.adId, note,
       };
       const refNow = String(f?.get("refPackage") ?? "");
-      const { patch, filled } = mergeLeadFill(now, { ...res.fill, phone: onlyOne(d.phones), email: onlyOne(d.emails) });
+      const { patch, filled } = mergeLeadFill(now, { ...res.fill, phone: res.fill.phone ?? onlyOne(d.phones), email: res.fill.email ?? onlyOne(d.emails) });
       const pickedTour = patch.tourProductId ? tours?.find((t) => t.id === patch.tourProductId) : undefined;
       // Khách không nói số ngày → theo Ref package: tour AI vừa chọn / tour đang chọn, không có tour thì chữ Ref package (tag "7D6N")
       if (patch.days === undefined && !days.trim()) {

@@ -1,0 +1,29 @@
+# Các nút AI trong app (Claude API)
+
+| Nút | Ở đâu | Gửi gì | Effort |
+|---|---|---|---|
+| Đọc hộ chiếu, Đọc vé | Danh sách khách, Chuyến bay ([PASSPORT.md](PASSPORT.md)) | 1 ảnh / PDF | medium |
+| AI tạo request | Pancake chat ([INTEGRATIONS.md](INTEGRATIONS.md)) | đoạn chat + tour mẫu nhiều ngày + nguồn request | low |
+| AI lên chương trình | Báo giá, tab Chương trình (DESIGN.md D21) | yêu cầu khách + chương trình đang soạn + tiêu đề từng ngày của tour mẫu | medium |
+| AI tính giá | Báo giá, tab Tính giá (DESIGN.md D21) | chương trình + danh mục rút gọn | medium |
+
+Lời dặn cố định ở `src/lib/ai/*`, chữ gửi đi dựng bằng hàm thuần ở `src/lib/domain/` (`lead-fill`, `quote-ai`, `service-suggest`). Model chọn ở Quản trị › Tích hợp.
+
+## Quy ước
+
+- **Việc nào code làm chắc được thì không hỏi AI**: SĐT / email lấy bằng biểu thức, loại xe theo số khách, số lượng, giá, đêm chưa có khách sạn; chương trình trống + đã chọn tour + khách không yêu cầu gì khác thì lấy nguyên tour (`planWithoutAi`).
+- **Khoá dùng lại kết quả** (`aiKey`) phải gồm model + lời dặn + chữ gửi đi + mã thật. Thiếu một thứ thì sửa lời dặn hoặc đổi model xong bấm lại vẫn ra kết quả cũ (lỗi đã gặp 12/2026).
+- **Danh mục gửi AI** qua `suggestCatalog`: mỗi tuyến xe một dòng; khách sạn / tàu không có `quote_sort` nên lấy theo tên có trong chương trình, rồi tới nơi tour mẫu đang dùng. Không gửi cả nghìn khách sạn.
+- **Cắt phần thừa, không cắt phần cần**: nội dung ngày gửi tới 2.000 ký tự; chat dài thì bỏ tin của trang trước tin của khách.
+- **Pancake**: chưa tải tin cũ thì nút tự tải trước khi hỏi AI (không tốn token).
+- **Chưa dùng prompt caching**: ghi cache đắt hơn 25% và chỉ giữ 5 phút, cần khoảng 20 lần bấm / giờ cùng một nút mới có lãi. Xem lại khi lượng dùng tăng.
+
+## Đo
+
+`audit_log`: `passport_scan`, `ticket_scan`, `lead_ai_fill`, `quote_ai_plan`, `quote_ai_services` ghi `model`, `input`, `output`, `thinking`; đọc giấy tờ có `flags` (số ô bị đánh dấu cần xem lại) để so chất lượng model; chat có `chars` (độ dài đoạn chat). Muốn nói chat dài hay ngắn thì đọc `chars`, không suy từ token.
+
+```sql
+select action, detail->>'model' as model, count(*), round(avg((detail->>'input')::int)) as vao, round(avg((detail->>'output')::int)) as ra,
+       round(avg((detail->>'flags')::numeric / nullif((detail->>'found')::int, 0)), 2) as o_can_xem_moi_giay_to
+  from app.audit_log where detail ? 'input' group by 1, 2 order by 1, 2;
+```
