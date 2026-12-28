@@ -13,6 +13,8 @@ import { bookingUrl } from "@/lib/trip-nav";
 import { requireUser } from "@/lib/session";
 import { VISA_STATUS_LABEL } from "@/lib/domain/types";
 import { passportScanEnabled } from "@/lib/features";
+import { Cake } from "lucide-react";
+import { tripBirthdays } from "@/lib/domain/birthday";
 import { GroupListExport } from "./group-list-export";
 import { groupListFile, sexText } from "@/lib/domain/ops-docs";
 import { partyShort } from "@/lib/domain/guests";
@@ -41,6 +43,7 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
   const pax = headCount(b);
   const edit = canEditTravellers(user, b);
   const expiring = new Set(passportExpiring(travellers, b.startDate).map((t) => t.id));
+  const birthdays = new Map(tripBirthdays(travellers, b).map((x) => [x.travellerId, x]));
   const noPassport = travellers.filter((t) => !t.passportNo?.trim()).length;
   const owner = b.opsOwnerId ? users.get(b.opsOwnerId)?.name : undefined;
   const flights = d.flights.filter((f) => f.bookingId === b.id);
@@ -87,7 +90,7 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
                   {travellers.map((t, i) => (
                     <TableRow key={t.id}>
                       <TableCell className="px-6">{i + 1}</TableCell>
-                      <TableCell className="font-medium">{t.name}</TableCell>
+                      <TableCell className="font-medium">{t.name}{birthdays.has(t.id) && <span className="ml-2 inline-flex items-center gap-1 text-xs font-normal whitespace-nowrap text-rose-700 dark:text-rose-300"><Cake className="size-3.5" aria-label="Sinh nhật trong tour" /> {fmtDate(birthdays.get(t.id)!.date).slice(0, 5)} · {birthdays.get(t.id)!.age} tuổi</span>}</TableCell>
                       <TableCell>{sexText(t.sex)}</TableCell>
                       <TableCell>{fmtDate(t.dob)}</TableCell>
                       <TableCell className="font-mono text-xs">{t.passportNo}</TableCell>

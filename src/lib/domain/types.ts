@@ -285,6 +285,8 @@ export interface Traveller {
   dob?: string;
   passportNo?: string;
   nationality?: string;
+  /** Ngày sinh nhật trong tour (YYYY-MM-DD) điều hành đã chuẩn bị — xem domain/birthday.ts */
+  birthdayDone?: string;
   /** Ngày cấp hộ chiếu */
   passportIssued?: string;
   passportExpiry?: string;

@@ -289,7 +289,7 @@ export function createSeed(today = todayISO()): DB {
   if (paidSvc) db.supplierPayments.push({ id: id("sp"), opsServiceId: paidSvc.id, date: addDays(confirmed, 3), amount: Math.round(paidSvc.unitPrice * paidSvc.quantity * 0.5), method: "Chuyển khoản", note: "Cọc 50%" } as SupplierPayment);
 
   // Đoàn khách + xếp phòng
-  const pp = [["CARTER EMMA", "F", "1985-04-12", "Tour leader"], ["CARTER JAMES", "M", "1983-09-03"], ["CARTER LILY", "F", "2014-06-21", "Ăn chay"], ["CARTER NOAH", "M", "2011-02-08"]];
+  const pp = [["CARTER EMMA", "F", "1985-04-12", "Tour leader"], ["CARTER JAMES", "M", `1983${addDays(start, 2).slice(4)}`], ["CARTER LILY", "F", "2014-06-21", "Ăn chay"], ["CARTER NOAH", "M", "2011-02-08"]];
   pp.forEach(([nm, sex, dob, note], i) =>
     db.travellers.push({ id: id("tr"), bookingId: b.id, name: nm, sex, dob, nationality: "Australia", passportNo: `PA${5_123_400 + i}`, room: i < 2 ? "R1 DBL" : "R2 TWN", note, visaStatus: "EVISA_SELF" } as Traveller),
   );
