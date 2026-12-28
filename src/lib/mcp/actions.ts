@@ -20,7 +20,7 @@ import { saveFlight } from "@/app/actions/trip-info";
 import { saveFormItem } from "@/app/actions/booking-form";
 import {
   addOpsLog, addTraveller, changeBookingCode, completeOps, reopenOps, saveService, sendToOps, updateBooking, updateGuestInfo,
-  updateOpsInfo, updateTraveller,
+  updateOpsInfo, updateTraveller, savePassports,
 } from "@/app/actions/bookings";
 import type { CatalogDB } from "@/lib/data/repo";
 import type { PricingMode } from "@/lib/domain/quote-price";
@@ -59,6 +59,7 @@ const RUN: Record<ActionName, Run> = {
   update_guest_info: (a, f) => updateGuestInfo(S(a.bookingId), st, f),
   add_traveller: (a, f) => addTraveller(S(a.bookingId), st, f),
   update_traveller: (a, f) => updateTraveller(S(a.bookingId), S(a.travellerId), st, f),
+  save_travellers: (a) => savePassports(S(a.bookingId), a.travellers),
   fill_passports: (a) => fillPassports(S(a.bookingId), O(a.folder)),
   save_rooms: (a) => saveRooms(S(a.bookingId), (a.rooms ?? {}) as Record<string, string>),
   save_flight: (a, f) => saveFlight(S(a.bookingId), O(a.flightId) ?? null, st, f),

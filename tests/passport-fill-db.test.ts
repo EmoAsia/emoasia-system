@@ -91,3 +91,20 @@ describe("fill_passports", () => {
     expect(await run()).toMatchObject({ added: 1, remaining: 0 });
   });
 });
+
+describe("save_travellers", () => {
+  const save = (u: User, travellers: unknown) => dbWithCatalog().then((d) => runAction(u.id, d, "http://x", { action: "save_travellers", args: { bookingId: bk, travellers } }));
+  it("lưu cả đoàn một lần: điền khách có sẵn, thêm khách mới, bỏ qua số trùng; sales khác bị chặn", async () => {
+    const id = (await q<{ id: string }>("INSERT INTO app.traveller (booking_id, name, note) VALUES ($1,'Ann','ăn chay') RETURNING id", [bk]))[0].id;
+    const rows = [
+      { travellerId: id, name: "LEE ANN", sex: "F", dob: "1980-01-02", passportNo: "N1111111", nationality: "Australia", passportIssued: "2020-01-01", passportExpiry: "2030-01-01" },
+      { name: "KIM BO", passportNo: "N2222222" }, { name: "KIM BO", passportNo: "N2222222" },
+    ];
+    await expect(save(other, rows)).rejects.toThrow("quyền");
+    expect(await save(sales, rows)).toMatchObject({ ok: true, added: 1, updated: 1, skipped: ["KIM BO"] });
+    const now = await list();
+    expect(now).toHaveLength(2);
+    expect(now.find((t) => t.id === id)).toMatchObject({ name: "LEE ANN", passportNo: "N1111111", note: "ăn chay", passportIssued: "2020-01-01" });
+    await expect(save(sales, "sai")).rejects.toThrow();
+  });
+});
