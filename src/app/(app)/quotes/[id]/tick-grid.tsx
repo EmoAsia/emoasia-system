@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { money } from "@/lib/format";
 import { productInCity, type City } from "@/lib/domain/city";
 import { dayDate, lineAmount, markupFromMargin, type QuoteDay, type QuoteLine } from "@/lib/domain/quote";
-import { autoQty, byGuest, defaultOption, guestsPerUnit, lineName, manualUnit, suggestedOption, withKm, guideDayWeight, type AutoCtx, type ProductGroup } from "@/lib/domain/quote-auto";
+import { isVariantGroup, variantGroups, autoQty, byGuest, defaultOption, guestsPerUnit, lineName, manualUnit, suggestedOption, withKm, guideDayWeight, type AutoCtx, type ProductGroup } from "@/lib/domain/quote-auto";
 import { autoDaysFor, offPlaceDays, sameAutoDays, type AutoDays, type AutoProduct } from "@/lib/domain/auto-days";
 import {
   GRID_SECTIONS, SECTION_SHORT, autoRegions, cityNights, coverage, coverageGaps, gapSummary, gridRows, hasOnDay, isNightly, sleepNights, tripNights, joinRoom, lineDays, matchSearch, mealSet, quoteSortOf, rowCity, runs, setRowDays, splitRoom, spreadTimes, wholeKind,
@@ -107,7 +107,7 @@ type CostOf = (l: Pick<QuoteLine, "productId" | "dayNo" | "times" | "km">) => nu
 type RowPatch = Partial<QuoteLine> | ((l: QuoteLine) => Partial<QuoteLine>);
 
 export function TickGrid({
-  days, startDate, tripCities, cityName, lines, groups, productsById, autoOf, ctx, editable, priceOf, catalogOf, priceNote, makeKey, catalogCost,
+  days, startDate, tripCities, cityName, lines, groups: rawGroups, productsById, autoOf, ctx, editable, priceOf, catalogOf, priceNote, makeKey, catalogCost,
   setLines, onAdd, onAddManual, onSwap, full, onFull, settings, settingsLabel, saveState, tiers, skips = [], onSkips, userName, opsTag, tourMode,
   onMeal, onOpenDay, summary, onSend, sendLabel, dayPicker, title, booking, footerExtra,
 }: {
@@ -239,6 +239,9 @@ export function TickGrid({
     const all = gridRows(lines, n);
     return changesOnly && booking ? all.filter((r) => { const ks = r.lines.map((l) => booking.kindOf(lines.indexOf(l))); return ks.some(Boolean); }) : all;
   }, [lines, n, changesOnly, booking]);
+  // Cùng dịch vụ khác loại (13 tàu Hạ Long 1 ngày) → 1 dòng có ô chọn loại như sheet
+  const groups = useMemo(() => variantGroups(rawGroups), [rawGroups]);
+  const usedIds = useMemo(() => new Set(lines.map((l) => l.productId).filter(Boolean)), [lines]);
   const groupByProduct = useMemo(() => {
     const m = new Map<string, ProductGroup>();
     for (const g of groups) for (const o of g.options) m.set(o.product.id, g);
@@ -633,18 +636,28 @@ export function TickGrid({
       onPatch={(p) => patchRow(r, p)} onSwap={(p) => r.lines.forEach((l) => onSwap(l.key, p))} onRemove={() => removeRow(r)} />
   );
   const unchosen = (g: ProductGroup, col: SectionCols) => {
-    const o = defaultOption(g, ctx.pax, ctx.vehicles);
-    const c = priceOf(o.product, null);
-    const cap = captionOf(o.product).split(" · ").filter((x) => x && !o.label.includes(x)).join(" · ");
+    const o = defaultOption(g, ctx.pax, ctx.vehicles), many = isVariantGroup(g);
+    const costs = many ? g.options.flatMap((x) => priceOf(x.product, null) ?? []) : [];
+    const c = many ? (costs.length ? Math.min(...costs) : undefined) : priceOf(o.product, null);
+    const only = g.key.startsWith("var:") && !many; // tìm ra đúng 1 loại
+    const choose = many && <RoomSelect group={g} noun="loại" optional disabled={!editable} priceOf={(p) => priceOf(p, null)} onPick={(p) => addGroup(g, "auto", p)} />;
+    const cap = many ? "" : captionOf(o.product).split(" · ").filter((x) => x && !o.label.includes(x)).join(" · ");
     return (
       <tr key={g.key} className={cn("text-muted-foreground", M_ROW)}>
-        <td className="border-b py-[3px] pl-3 text-center align-top max-sm:text-left"><input type="checkbox" checked={false} disabled={!editable} onChange={() => addGroup(g, "auto")} aria-label={`Chọn ${g.name}`} className="mt-0.5 block size-4 sm:mx-auto" /></td>
-        <td colSpan={col.type ? 1 : 2} className="border-b py-[3px] pr-3 pl-1 align-top text-[13px] text-foreground/80 max-sm:col-span-2">{g.name}{cap && <span className="ml-1.5 text-[11px] text-muted-foreground max-sm:ml-0 max-sm:block">{cap}</span>}</td>
-        {col.type && <td className="border-b py-[3px] pr-3 align-top text-xs max-sm:order-1 max-sm:col-span-3 max-sm:col-start-2 max-sm:!pt-0">{o.label !== g.name ? o.label : ""}</td>}
+        <td className="border-b py-[3px] pl-3 text-center align-top max-sm:text-left"><input type="checkbox" checked={false} disabled={!editable} onChange={(e) => {
+          if (!many) return addGroup(g, "auto");
+          // Nhiều loại: tick = mở ô chọn loại
+          const box = e.currentTarget.closest("tr")?.querySelector("select");
+          box?.focus();
+          try { box?.showPicker(); } catch { /* trình duyệt cũ: đã đưa con trỏ vào ô */ }
+        }} aria-label={`Chọn ${only ? o.product.name : g.name}`} className="mt-0.5 block size-4 sm:mx-auto" /></td>
+        <td colSpan={col.type ? 1 : 2} className="border-b py-[3px] pr-3 pl-1 align-top text-[13px] text-foreground/80 max-sm:col-span-2">
+          {many && !col.type ? <div className="flex items-center gap-3 max-sm:block"><span className="min-w-0 flex-1">{g.name}</span><div className="w-56 shrink-0 max-sm:mt-1 max-sm:w-full">{choose}</div></div> : only ? o.product.name : g.name}{cap && <span className="ml-1.5 text-[11px] text-muted-foreground max-sm:ml-0 max-sm:block">{cap}</span>}</td>
+        {col.type && <td className="border-b py-[3px] pr-3 align-top text-xs max-sm:order-1 max-sm:col-span-3 max-sm:col-start-2 max-sm:!pt-0">{many ? choose : !only && o.label !== g.name ? o.label : ""}</td>}
         <td className="border-b max-sm:hidden" />
         <td className="border-b pr-2 text-right text-xs tabular-nums max-sm:hidden">{col.mid && o.product.km ? o.product.km.toLocaleString("vi-VN") : ""}</td>
         <td className="border-b max-sm:hidden" />
-        <td className="border-b pr-1 text-right text-xs tabular-nums">{c === undefined ? "chưa có giá" : money(c)}</td>
+        <td className="border-b pr-1 text-right text-xs tabular-nums">{c === undefined ? "chưa có giá" : `${many ? "từ " : ""}${money(c)}`}</td>
         <td className="border-b max-sm:hidden" />
       </tr>
     );
@@ -731,7 +744,12 @@ export function TickGrid({
           const cityOfRow = (r: GridRow<Line>) => rowCity(r.days, dayCity);
           const slots = isHotel ? nightCities.map((c) => ({ c, rows: hotelRows.filter((r) => cityOfRow(r) === c) })) : [];
           const loose = isHotel && !searching ? secRows.filter((r) => !hotelRows.includes(r) || !nightCities.includes(cityOfRow(r) ?? "")) : secRows;
-          const pool = isHotel ? [] : groups.filter((g) => sec.cats.includes(g.category) && g.category !== "CRUISE" && !usedGroups.has(g.key));
+          const pool = isHotel ? [] : groups.filter((g) => sec.cats.includes(g.category) && g.category !== "CRUISE").flatMap((g) => {
+            if (!isVariantGroup(g) || !searching) return usedGroups.has(g.key) ? [] : [g];
+            // Đang tìm: chỉ các loại khớp chưa dùng (thêm được loại thứ 2 của cùng dịch vụ)
+            const left = g.options.filter((o) => !usedIds.has(o.product.id)), fit = left.filter((o) => matchSearch(q, o.product.name));
+            return fit.length ? [{ ...g, options: fit }] : [];
+          });
           // Gõ tìm: mọi miền, kể cả dịch vụ không hiện sẵn; không gõ: miền đang bật
           const inView = searching ? pool.filter(hit) : all ? pool.filter((g) => !g.region || regionOn(g.region)) : [];
           const others = inView.filter((g) => searching || !isHidden(g) || moreOpen.has(`${sec.key}|${areaOf(g).key}`));
@@ -972,7 +990,7 @@ export function TickGrid({
                   const cityId = day.cityId;
                   const hotel = sec.key === "hotel" && !!cityId;
                   const region = dayCities(day).map((c) => cityOf(c)?.region);
-                  const pool = groups.filter((g) => sec.cats.includes(g.category)).sort((x, y) => (quoteSortOf(x.options) ?? 1e9) - (quoteSortOf(y.options) ?? 1e9));
+                  const pool = rawGroups.filter((g) => sec.cats.includes(g.category)).sort((x, y) => (quoteSortOf(x.options) ?? 1e9) - (quoteSortOf(y.options) ?? 1e9));
                   const near = (g: ProductGroup) => !isHidden(g) && (!g.region || !region.some(Boolean) || region.includes(g.region));
                   /** Xe: chọn tuyến là đủ, loại xe theo số khách */
                   const one = (g: ProductGroup): ProductGroup => (g.category === "TRANSPORT" ? { ...g, options: [defaultOption(g, ctx.pax, ctx.vehicles)] } : g);
@@ -1433,11 +1451,13 @@ function ChosenRow({
   // Khách sạn / tàu nhập tay: 2 ô tên + hạng phòng, lưu chung trong tên dòng
   const room = !l.productId && (l.category === "HOTEL" || l.category === "CRUISE");
   const typed = splitRoom(l.name);
+  /** Dịch vụ nhiều loại: ô chọn loại như sheet */
+  const variant = !!g && isVariantGroup(g) && !!l.productId && <RoomSelect group={g} value={l.productId} noun="loại" disabled={!editable} priceOf={price} onPick={onSwap} />;
   const type = !col.type ? null : room && !rooms ? (
     editable ? <TextCell label={l.category === "CRUISE" ? "Loại cabin" : "Hạng phòng"} value={typed.room} onCommit={(v) => onPatch({ name: joinRoom(typed.hotel, v) })} /> : <span className="text-xs">{typed.room}</span>
   ) : rooms ? (
     <RoomSelect group={g} value={l.productId} noun={noun} disabled={!editable} priceOf={price} onPick={onSwap} />
-  ) : vehicle ? (
+  ) : variant ? variant : vehicle ? (
     <select aria-label={`Loại xe ${g.name}`} value={pick && !byHand ? "" : l.productId!} disabled={!editable}
       onChange={(e) => { const o = e.target.value ? g.options.find((x) => x.product.id === e.target.value) : pick; if (o) onSwap(o.product); }}
       className={cn("h-7 w-full rounded-md border bg-card px-1.5 text-xs font-medium disabled:opacity-70", byHand && CELL_MAN)}>
@@ -1475,6 +1495,7 @@ function ChosenRow({
             )}
           </div>
           {caption && <span className="max-w-[45%] truncate text-[11px] text-muted-foreground" title={caption}>{caption}</span>}
+          {variant && !col.type && <div className="w-56 shrink-0 max-sm:w-full">{variant}</div>}
           {change && <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold", change === "NEW" ? "bg-sky-100 text-sky-900" : "border border-amber-500 bg-amber-50 text-amber-900")} title="So với bản đã gửi điều hành">{change === "NEW" ? "mới" : "đổi"}</span>}
           {ops && <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold", OPS_CLS[ops.tone])}>{ops.label}</span>}
         </div>

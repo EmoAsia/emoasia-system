@@ -62,6 +62,10 @@ const PRODUCTS: Def[] = [
   // Tàu bán theo khách: đổi qua lại với tàu bán theo cabin
   ["CRUISE", "NORTH", "Du thuyền Sao Biển – 2N1Đ – Ocean Double", "PAX", 2_900_000, { note: "giá / khách" }],
   ["CRUISE", "NORTH", "Du thuyền Sao Biển – 2N1Đ – Ocean Suite", "PAX", 3_600_000, { note: "giá / khách" }],
+  // Cùng dịch vụ, khác loại: bảng tính giá gom 1 dòng có ô chọn loại
+  ["JOIN_TOUR", "NORTH", "Tour ghép vịnh Lan Hạ 1 ngày · Tàu Sao Biển (5*)", "PAX", 1_890_000],
+  ["JOIN_TOUR", "NORTH", "Tour ghép vịnh Lan Hạ 1 ngày · Tàu Cánh Buồm (4*)", "PAX", 1_600_000],
+  ["JOIN_TOUR", "NORTH", "Tour ghép vịnh Lan Hạ 1 ngày · Tàu Bình Minh (3*)", "PAX", 1_050_000],
 ];
 
 const SUPPLIER_OF: Partial<Record<string, string>> = {

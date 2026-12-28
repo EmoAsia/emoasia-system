@@ -103,11 +103,13 @@ export function OptionCombo({ options, elsewhere = [], elsewhereLabel = "nơi kh
 }
 
 /** Ô hạng phòng / loại cabin của khách sạn / tàu đã chọn; chưa chọn → nền vàng, chưa tính tiền */
-export function RoomSelect({ group, value, noun, disabled, priceOf, onPick }: {
+export function RoomSelect({ group, value, noun, optional, disabled, priceOf, onPick }: {
   group: ProductGroup;
   value?: string | null;
   /** "hạng phòng" / "loại cabin" */
   noun: string;
+  /** Dịch vụ chưa dùng: chưa chọn không phải là thiếu */
+  optional?: boolean;
   disabled?: boolean;
   priceOf?: (p: Product) => number | undefined;
   onPick: (p: Product) => void;
@@ -116,8 +118,8 @@ export function RoomSelect({ group, value, noun, disabled, priceOf, onPick }: {
   return (
     <select aria-label={`Chọn ${noun} ${group.name}`} value={has ? value! : ""} disabled={disabled}
       onChange={(e) => { const o = group.options.find((x) => x.product.id === e.target.value); if (o) onPick(o.product); }}
-      className={cn("h-7 w-full rounded-md border px-1.5 text-xs font-medium disabled:opacity-70", has ? "bg-card" : "border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-100")}>
-      {!has && <option value="">Chọn {noun}…</option>}
+      className={cn("h-7 w-full rounded-md border px-1.5 text-xs font-medium disabled:opacity-70", has ? "bg-card" : optional ? "h-6 bg-card font-normal text-muted-foreground" : "border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-100")}>
+      {!has && <option value="">Chọn {noun}{optional ? ` (${group.options.length})` : "…"}</option>}
       {group.options.map((o) => { const c = priceOf?.(o.product); return <option key={o.product.id} value={o.product.id}>{o.label || o.product.name}{priceOf ? ` — ${c === undefined ? "chưa có giá" : priced(o.product, c)}` : ""}</option>; })}
     </select>
   );
