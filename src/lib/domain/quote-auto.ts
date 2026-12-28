@@ -108,11 +108,21 @@ export function guideDayWeight(name: string): number {
   return 1;
 }
 
-export function guideDays(lines: Pick<QuoteLine, "category" | "name" | "times">[]): number {
-  return lines.filter((l) => l.category === "GUIDE").reduce((t, l) => t + (l.times || 0) * guideDayWeight(l.name), 0);
+/** Số ngày có guide (tips): ngày có 2 dịch vụ guide vẫn là 1 ngày */
+export function guideDays(lines: (Pick<QuoteLine, "category" | "name" | "times"> & { dayNo?: number | null })[]): number {
+  const byDay = new Map<number, number>();
+  let loose = 0;
+  for (const l of lines) {
+    if (l.category !== "GUIDE") continue;
+    const w = guideDayWeight(l.name);
+    // Dòng ghi "từ ngày 2, × 3" = ngày 2, 3, 4
+    if (l.dayNo) for (let left = l.times || 0, d = l.dayNo; left > 0; left--, d++) byDay.set(d, Math.max(byDay.get(d) ?? 0, Math.min(1, left) * w));
+    else loose += (l.times || 0) * w;
+  }
+  return [...byDay.values()].reduce((t, w) => t + w, loose);
 }
 
-export function autoCtx(q: PayingQuote & { singleGuests?: number }, days: number, lines: Pick<QuoteLine, "category" | "name" | "times">[], vehicles?: VehicleRule[]): AutoCtx {
+export function autoCtx(q: PayingQuote & { singleGuests?: number }, days: number, lines: Parameters<typeof guideDays>[0], vehicles?: VehicleRule[]): AutoCtx {
   return { pax: Math.max(1, q.adults + q.children), beds: bedGuests(q), rooms: defaultRooms(q), singles: singleGuestsOf(q) || undefined, days: Math.max(1, days), guideDays: guideDays(lines), vehicles };
 }
 
@@ -275,6 +285,33 @@ export function suggestedOption(g: ProductGroup, pax: number, rules?: VehicleRul
   const bigger = sized.filter((x) => x.s > seats).sort((a, b) => a.s - b.s)[0];
   return (bigger ?? sized.sort((a, b) => b.s - a.s)[0]).o;
 }
+
+const VARIANT_SEP = " · ";
+/**
+ * Bảng tính giá: các dịch vụ cùng tên, khác loại ("Tour ghép tàu Hạ Long · Symphony", "… · Cozy") gom thành 1 dòng có ô chọn loại như sheet.
+ * Chỉ là cách hiện — danh mục vẫn mỗi loại 1 dịch vụ. Tên chung = phần trước " · " đầu tiên; xe theo tuyến, khách sạn, tàu ngủ đêm giữ nguyên.
+ */
+export function variantGroups(groups: ProductGroup[]): ProductGroup[] {
+  const baseOf = (g: ProductGroup) => {
+    const p = g.options.length === 1 ? g.options[0].product : undefined;
+    const i = p && !isRoom(p) && !hasVehicle(p) ? p.name.indexOf(VARIANT_SEP) : -1;
+    return i > 0 ? p!.name.slice(0, i).trim() : undefined;
+  };
+  const keyOf = (g: ProductGroup) => { const b = baseOf(g); return b && `var:${g.category}|${g.region ?? ""}|${fold(b).replace(/\s+/g, " ")}`; };
+  const by = new Map<string, ProductGroup[]>();
+  for (const g of groups) { const k = keyOf(g); if (k) by.set(k, [...(by.get(k) ?? []), g]); }
+  const seen = new Set<string>();
+  return groups.flatMap((g) => {
+    const k = keyOf(g), all = k ? by.get(k)! : [];
+    if (!k || all.length < 2) return [g];
+    if (seen.has(k)) return [];
+    seen.add(k);
+    const name = baseOf(g)!;
+    return [{ ...g, key: k, name, options: all.map((x) => ({ product: x.options[0].product, label: x.options[0].product.name.slice(name.length).replace(/^\s*·\s*/, "") })) }];
+  });
+}
+/** Dòng gom nhiều loại (`variantGroups`): phải chọn loại, không tự lấy loại đầu */
+export const isVariantGroup = (g: Pick<ProductGroup, "key" | "options">): boolean => g.key.startsWith("var:") && g.options.length > 1;
 
 /** Lựa chọn mặc định khi tick: xe theo số khách, còn lại lấy lựa chọn đầu */
 export const defaultOption = (g: ProductGroup, pax: number, rules?: VehicleRule[]): ProductOption => suggestedOption(g, pax, rules) ?? g.options[0];
