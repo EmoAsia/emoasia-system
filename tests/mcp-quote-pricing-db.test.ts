@@ -12,7 +12,7 @@ import { todayISO } from "@/lib/domain/dates";
 import type { User } from "@/lib/domain/types";
 import { runAction } from "@/lib/mcp/actions";
 import { matchesAll, searchCatalog } from "@/lib/mcp/edit-data";
-import { findRooms, planServices, priceSheet, refOf, type SetServicesArgs } from "@/lib/mcp/quote-pricing";
+import { contractTerms, findRooms, planServices, priceSheet, refOf, type SetServicesArgs } from "@/lib/mcp/quote-pricing";
 import type { ToolCtx } from "@/lib/mcp/tools";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -133,6 +133,40 @@ describe("set_quote_services", () => {
     const sheet = await priceSheet(await ctx(), await citiesData(), { quoteId: id });
     expect(sheet.rules!.some((x) => x.includes("không vào thị trấn"))).toBe(true);
     await expect(planServices(await ctx(), await citiesData(), { quoteId: id, skipCars: ["SAPA:abc"] })).rejects.toThrow(/SAPA:abc/);
+  });
+  it("cảnh báo giá như màn soạn: phụ thu cuối tuần chỉ ghi ở hợp đồng, chưa VAT, giá năm cũ", async () => {
+    const q = (await sql()).query, start = "2028-05-11"; // thứ 5: đêm 2 là thứ 6
+    const base = await find((p) => p.category === "HOTEL" && !!p.supplierId && !!p.cityIds?.length);
+    const cityCode = (await citiesData()).find((x) => x.id === base.cityIds![0])!.code;
+    const supplierId = await insertRow(q, "supplier", { name: "Zebra Hotel", category: "HOTEL", types: ["HOTEL"], active: true });
+    const room = async (name: string, price: Record<string, unknown>) => {
+      const pid = await insertRow(q, "product", { name, category: "HOTEL", unit: "ROOM_NIGHT", region: base.region, supplierId, active: true, cityIds: base.cityIds });
+      await insertRow(q, "product_price", { productId: pid, season: "NORMAL", validFrom: "2028-01-01", validTo: "2028-12-31", dayType: "ALL", cost: 780000, currency: "VND", ...price });
+      return pid;
+    };
+    const wk = await room("Zebra Hotel — Deluxe", { note: "CN–T5 giá gốc; T6–7 phụ thu (xem note)", vatIncluded: false });
+    const old = await room("Okapi Hotel — Deluxe", { validFrom: "2027-01-01", validTo: "2027-12-31" });
+    await insertRow(q, "supplier_contract", { code: "HD-THU-MCP", supplierId, validFrom: "2028-01-01", validTo: "2028-12-31", currency: "VND", active: true, note: "Phụ thu cuối tuần T6–T7: +100.000/phòng/đêm. Extra bed 300.000. File: https://x.test/abc" });
+    const id = await newQuote(2);
+    await q("UPDATE app.quote SET start_date = $1 WHERE id = $2", [start, id]);
+    const days = [1, 2, 3].map((dayNo) => ({ dayNo, cityCode }));
+    const s = await set({ quoteId: id, days, add: [{ ref: wk, days: [1, 2, 3] }] });
+    const note = s.notes.find((x) => x.includes("phụ thu cuối tuần"))!;
+    expect(note).toContain("đêm 2, 3");
+    expect(note).toContain("+100.000/phòng/đêm");
+    expect(note).not.toContain("Extra bed");
+    expect(s.notes.some((x) => x.startsWith("Giá chưa gồm VAT"))).toBe(true);
+    const r = await priceSheet(await ctx(), await citiesData(), { quoteId: id, rooms: "Zebra Hotel" });
+    expect(r.terms!.join()).toContain("Extra bed 300.000");
+    expect(r.terms!.join()).not.toContain("https");
+    // Đêm ngày thường: không nhắc cuối tuần; giá năm trước thì nói rõ năm
+    const s2 = await set({ quoteId: id, remove: [{ ref: wk }], add: [{ ref: old, days: [1] }] });
+    expect(s2.notes.some((x) => x.includes("cuối tuần"))).toBe(false);
+    expect(s2.notes.some((x) => x.includes("đang dùng giá 2027"))).toBe(true);
+  });
+  it("điều khoản hợp đồng: tách câu, bỏ link và ghi chú lúc nhập", () => {
+    expect(contractTerms("Extra bed 300.000 (Lễ 500.000). Gồm ăn sáng\nGhi chú khi đọc file: abc\nxem https://a.b")).toEqual(["Extra bed 300.000 (Lễ 500.000)", "Gồm ăn sáng"]);
+    expect(contractTerms(undefined)).toEqual([]);
   });
   it("mã sai, thiếu ngày, ngày ngoài tour, bản đã khoá → báo lỗi, không ghi", async () => {
     const id = await newQuote(2), ticket = await find((p) => p.category === "TICKET");

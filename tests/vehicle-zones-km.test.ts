@@ -105,6 +105,12 @@ describe("quy tắc xe theo khu vực: Sapa", () => {
     expect(localTrips([L({ category: "JOIN_TOUR", unit: "PAX", name: "Tour ghép Hà Nội Sapa 2 ngày", dayNo: 2 })], { startDate: THU, days: prog })).toEqual([]);
     expect(localTrips([L({ unit: "PAX", name: "Phụ thu cho khách ghép Hà Nội - Sapa muốn đi Limousine" })], { startDate: THU, days: prog })).toEqual([]);
   });
+  it("có vé tàu Mường Hoa (thị trấn → ga cáp treo) → không nhắc xe Fansipan, chuyến khác vẫn nhắc", () => {
+    const train = L({ category: "TICKET", unit: "TICKET", name: "Xe Lửa Mường Hoa (Từ thị trấn Sapa đến ga cáp treo) - 2 chiều", dayNo: 3 });
+    const ts = localTrips([car(29), train], { startDate: MON, days: prog });
+    expect(ts.find((x) => x.id === "SAPA:fansipan")!.status).toBe("maybe");
+    expect(ts.find((x) => x.id === "SAPA:catcat")!.status).toBe("open");
+  });
   it("nội dung ngày nhắc cảnh Fansipan không tính khi tiêu đề đã rõ; chưa viết gì → hỏi hết; bữa tối ở Sapa → xe đi ăn", () => {
     const scenery = D({ 2: { t: "Cat Cat Village", x: "a valley at the foot of Fansipan Peak" }, 3: { t: "Back to Hanoi" } });
     expect(st(localTrips([car(29)], { startDate: MON, days: scenery }))).toMatchObject({ catcat: "open 2", fansipan: "maybe 2" });
