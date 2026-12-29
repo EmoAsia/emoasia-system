@@ -3,9 +3,8 @@ import { headCount } from "@/lib/domain/guests";
 import { pricesInBooking, sellingPrice, sellingPriceRaw } from "@/lib/domain/finance";
 import { notFound } from "next/navigation";
 import { dbWithCatalog, withQuotes } from "@/lib/data/repo";
-import { addDays, fmtDate, todayISO, vnDay } from "@/lib/domain/dates";
-import { slimPrices, slimProduct, supplierStars } from "@/lib/domain/catalog-slim";
-import { packRows } from "@/lib/pack-rows";
+import { fmtDate, todayISO, vnDay } from "@/lib/domain/dates";
+import { catalogPackKey, retiredProducts } from "@/lib/data/catalog-pack";
 import { messageVars, needsBooking } from "@/lib/domain/message";
 import { clientName } from "@/lib/domain/user-name";
 import { quoteValidUntil } from "@/lib/domain/program";
@@ -23,7 +22,8 @@ import { bookingQuoteUrl, bookingUrl, leadQuoteUrl, leadUrl } from "@/lib/trip-n
 import { requireUser } from "@/lib/session";
 import { TripView } from "./trip-view";
 import { ChooseQuoteButton } from "./choose-quote";
-import { QuoteEditor, type BookingCtx } from "../quotes/[id]/quote-editor";
+import type { BookingCtx } from "../quotes/[id]/quote-editor";
+import { QuoteEditorLoader } from "../quotes/[id]/quote-editor-loader";
 import { opsChangesForQuote } from "@/lib/data/booking-quote";
 import { SetMainQuoteDialog } from "./set-main-quote";
 import { ProgramMismatchBanner } from "./program-mismatch";
@@ -138,23 +138,20 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   // Giá theo bản này, quy sang tiền tệ booking để so với giá bán
   const newPrice = inBooking ? pricesInBooking(b!, quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id))) : undefined;
 
-  // Danh mục gửi xuống màn soạn: bỏ cột thừa, chỉ giá chuẩn còn hiệu lực từ ~1 tháng trước ngày đến / hôm nay
+  // Danh mục nằm ở gói trình duyệt đã tải sẵn: trang chỉ gửi mã gói + dịch vụ đã ngưng mà bản này còn dùng
   const usedIds = new Set(d.quoteLines.filter((l) => l.quoteId === q.id && l.productId).map((l) => l.productId!));
-  const stars = supplierStars(d.suppliers);
-  const editorProducts = d.products.filter((p) => p.active || usedIds.has(p.id)).map((p) => slimProduct(p, stars));
-  const editorPrices = slimPrices(d.productPrices, addDays(q.startDate && q.startDate < today ? q.startDate : today, -31), new Set(editorProducts.map((p) => p.id)));
 
   const inner = (
     <>
-        <QuoteEditor
+        <QuoteEditorLoader
           key={`${q.id}-${q.status}`}
           quote={q}
           initialDays={d.quoteDays.filter((x) => x.quoteId === q.id)}
           initialLines={d.quoteLines.filter((x) => x.quoteId === q.id)}
           initialBlocks={d.quoteBlocks.filter((x) => x.quoteId === q.id)}
           library={d.contentBlocks}
-          products={packRows(editorProducts)}
-          prices={packRows(editorPrices)}
+          packKey={await catalogPackKey()}
+          retired={await retiredProducts(usedIds)}
           editable={editable}
           canRevise={canEdit}
           margins={d.settings}

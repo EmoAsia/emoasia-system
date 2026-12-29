@@ -4,7 +4,6 @@ import { confirmDialog, promptDialog } from "@/components/confirm-dialog";
 import { InfoTip } from "@/components/info-tip";
 import { zoneVehicleWarnings } from "@/lib/domain/vehicle-zones";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { unpackRows, type PackedRows } from "@/lib/pack-rows";
 import { loadDayTours } from "@/app/actions/day-tours";
 import { aiPlanQuote, aiSuggestServices } from "@/app/actions/quote-ai";
 import { linesForDays, type MissingItem } from "@/lib/domain/service-suggest";
@@ -146,7 +145,7 @@ const enDateVar = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "nume
 const usdText = (n: number) => (n > 0 ? `USD ${Math.round(n).toLocaleString("en-US")}` : "—");
 
 export function QuoteEditor({
-  quote, initialDays, initialLines, initialBlocks, library, products: packedProducts, prices: packedPrices, editable, canRevise, margins, acceptSlot, notice, revisionPicker, tourMode, canSaveAsTour, cities, catalogEdit, customerName, messaging, validUntilDefault, opsServices, bookingCtx, trip, dayTourCount, dayToursExclude, transportHolidays, aiQuote,
+  quote, initialDays, initialLines, initialBlocks, library, products, prices, editable, canRevise, margins, acceptSlot, notice, revisionPicker, tourMode, canSaveAsTour, cities, catalogEdit, customerName, messaging, validUntilDefault, opsServices, bookingCtx, trip, dayTourCount, dayToursExclude, transportHolidays, aiQuote,
 }: {
   /** Dịp lễ nhà xe cộng %, số ngày của tuyến nhiều ngày — nhắc ở dòng xe */
   transportHolidays?: { rates: HolidayRate[]; routeDays: Record<string, number> };
@@ -157,9 +156,9 @@ export function QuoteEditor({
   quote: Quote;
   initialDays: QuoteDay[];
   initialLines: QuoteLine[];
-  /** Danh mục gửi dạng cột (`packRows`) — vài nghìn dịch vụ / dòng giá */
-  products: PackedRows<Product>;
-  prices: PackedRows<ProductPrice>;
+  /** Danh mục từ gói tải sẵn ở trình duyệt (`QuoteEditorLoader`) — vài nghìn dịch vụ / dòng giá */
+  products: Product[];
+  prices: ProductPrice[];
   editable: boolean;
   canRevise: boolean;
   initialBlocks: QuoteBlock[];
@@ -213,8 +212,6 @@ export function QuoteEditor({
     return () => { stale = true; };
   }, [hasDayTours, dayTours, dayToursExclude]);
   const tourList = dayTours ?? [];
-  const products = unpackRows(packedProducts);
-  const prices = unpackRows(packedPrices);
   const [h, setH] = useState<Header>({
     title: tourMode && quote.title === NEW_TOUR_NAME ? "" : quote.title, startDate: quote.startDate, adults: quote.adults, children: quote.children, infants: quote.infants ?? 0, foc: quote.foc ?? 0, childPct: quote.childPct, childAirPct: quote.childAirPct ?? margins.childAirPct, childFrom: quote.childFrom ?? margins.childFrom, adultFrom: quote.adultFrom ?? margins.adultFrom,
     marginLand: quote.marginLand, marginFlight: quote.marginFlight, marginOverseas: quote.marginOverseas, usdRate: quote.usdRate,

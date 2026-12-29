@@ -15,6 +15,9 @@ const PRICE_KEYS = [
   "id", "productId", "season", "validFrom", "validTo", "dayType", "minPax", "maxPax", "cost", "currency", "paxType", "vatIncluded", "supplierId", "tariffId",
 ] as const satisfies readonly (keyof ProductPrice)[];
 
+/** Danh sách trường gửi xuống: đổi thì trình duyệt phải tải lại gói danh mục (`catalogPackKey`) */
+export const SLIM_KEYS = [...PRODUCT_KEYS, "supplierStar", "/", ...PRICE_KEYS].join(",");
+
 function pick<T extends object, K extends keyof T>(x: T, keys: readonly K[]): Pick<T, K> {
   const out = {} as Pick<T, K>;
   for (const k of keys) if (x[k] !== undefined && x[k] !== null) out[k] = x[k];
