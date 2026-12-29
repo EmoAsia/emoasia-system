@@ -27,7 +27,7 @@ import {
   type Cover, type CoverageSkip, type GridRow,
 } from "@/lib/domain/tick-grid";
 import { REGIONS, REGION_LABEL, type Product, type ProductCategory, type Region, type Unit } from "@/lib/domain/catalog";
-import { foldText } from "@/lib/domain/catalog-grid";
+import { entersZone, localTripGroup, type LocalTrip } from "@/lib/domain/vehicle-zones";
 import { OptionCombo, RoomSelect } from "./option-combo";
 import { WarnBody, warnText, type QuoteWarn } from "./quote-warn";
 
@@ -112,7 +112,7 @@ type RowPatch = Partial<QuoteLine> | ((l: QuoteLine) => Partial<QuoteLine>);
 
 export function TickGrid({
   days, startDate, tripCities, cityName, lines, groups: rawGroups, productsById, autoOf, ctx, editable, priceOf, catalogOf, priceNote, makeKey, catalogCost,
-  setLines, onAdd, onAddManual, onSwap, full, onFull, settings, settingsLabel, saveState, tiers, skips = [], onSkips, userName, opsTag, tourMode,
+  setLines, onAdd, onAddManual, onSwap, full, onFull, settings, settingsLabel, saveState, tiers, skips = [], onSkips, userName, opsTag, tourMode, carTrips = [],
   onMeal, onOpenDay, summary, onSend, sendLabel, dayPicker, title, booking, footerExtra,
 }: {
   days: QuoteDay[];
@@ -159,6 +159,8 @@ export function TickGrid({
   opsTag?: (l: Line) => OpsTag | undefined;
   /** Tour mẫu: không có ngày tháng, thiếu dịch vụ ảnh hưởng mọi báo giá chép từ tour */
   tourMode?: boolean;
+  /** Xe trong khu vực hạn chế xe (Sapa) cần hỏi, hiện ngay dưới dòng xe đi vào */
+  carTrips?: LocalTrip[];
   /** Bật / tắt bữa của 1 ngày (đồng bộ với chương trình) */
   onMeal?: (dayNo: number, m: Meal) => void;
   /** Mở 1 ngày ở tab Chương trình (chọn nơi nghỉ còn thiếu) */
@@ -529,11 +531,6 @@ export function TickGrid({
   const warnOf = (r: GridRow<Line>) => {
     const l = r.lines[0];
     const p = l.productId ? productsById.get(l.productId) : undefined;
-    // Xe lớn không vào nội thị Sapa (quy tắc sheet): đi Hà Nội – Sapa bằng xe từ 29 chỗ thì cần thêm xe nội thị
-    if (p?.transportRouteId && (p.vehicleSeats ?? 0) >= 29) {
-      const f = foldText(p.name);
-      if (f.includes("ha noi") && f.includes("sapa") && !lines.some((x) => x.category === "TRANSPORT" && x.key !== l.key && foldText(x.name).includes("sapa") && !foldText(x.name).includes("ha noi"))) return `Xe ${p.vehicleSeats} chỗ không vào nội thị Sapa, thêm xe nội thị`;
-    }
     if (!p || r.whole) return undefined;
     const bad = offPlaceDays(autoOf(p), r.days, days);
     return bad.length ? `Ngày ${bad.join(", ")} không ở ${p.cityIds?.map((c) => cityName(c)).filter(Boolean).join(" / ") || (p.region ? REGION_LABEL[p.region] : "nơi của dịch vụ")}, xem lại` : undefined;
@@ -672,6 +669,48 @@ export function TickGrid({
       </tr>
     );
   };
+  /** Xe trong khu vực hạn chế xe (Sapa), như các dòng con dưới xe Hà Nội – Sapa của sheet: Thêm xe hoặc Không cần */
+  const askTrips = carTrips.filter((t) => t.status !== "done");
+  const carAnchor = askTrips.length ? rows.find((r) => entersZone(r.lines[0]))?.key : undefined;
+  const addCar = (t: LocalTrip, p: Product) => setLines((ls) => [...ls, ...t.days.map((d, i) => lineFor(p, d, undefined, ls.length + i))]);
+  const carRows = (r: GridRow<Line>, row: React.ReactNode) => (
+    <SectionRows key={`cars-${r.key}`}>
+      {row}
+      <tr className={M_BLOCK}>
+        <td className="border-b max-sm:!hidden" />
+        <td colSpan={totalCols - 1} className="border-b py-1.5 pr-3 pl-1 max-sm:px-3">
+          <div className="border-l-2 border-amber-500 pl-3">
+            <div className="flex items-center text-xs font-medium">Xe trong {askTrips[0]?.area}<InfoTip>{askTrips[0]?.reason}. Chọn Thêm hoặc Không cần cho từng chuyến; loại xe và số xe tính theo số khách.</InfoTip></div>
+            <ul>
+              {askTrips.map((t) => {
+                const g = localTripGroup(t, groups), p = g && defaultOption(g, ctx.pax, ctx.vehicles).product;
+                const l = p && lineFor(p, t.days[0]), amount = l && l.unitCost > 0 ? lineAmount(l) * t.days.length : 0;
+                return (
+                  <li key={t.id} className={cn("flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 text-sm", t.status !== "open" && "text-muted-foreground")}>
+                    <span className="w-full min-w-0 sm:w-72">{t.label}</span>
+                    <span className="w-24 text-xs">Ngày {t.days.join(", ")}</span>
+                    {t.status === "skip" ? <span className="text-xs">Không cần</span> : t.status === "open" ? <span className="text-xs font-medium text-amber-800 dark:text-amber-200">Chưa có xe</span> : null}
+                    {editable && (
+                      <span className="ml-auto flex gap-1.5">
+                        {t.status === "skip" ? (
+                          onSkips && <Button type="button" size="sm" variant="ghost" className="h-7" aria-label={`Bỏ đánh dấu không cần: ${t.label}`} onClick={() => onSkips(skips.filter((x) => x.s !== t.id))}>Bỏ đánh dấu</Button>
+                        ) : (
+                          <>
+                            {p ? <Button type="button" size="sm" variant="outline" className="h-7" aria-label={`Thêm xe: ${t.label}`} onClick={() => addCar(t, p)}><Plus /> Thêm{amount ? ` ${money(amount)}` : ""}</Button> : <span className="self-center text-xs">Danh mục chưa có xe</span>}
+                            {t.status === "open" && onSkips && <Button type="button" size="sm" variant="ghost" className="h-7" aria-label={`Không cần xe: ${t.label}`} onClick={() => onSkips([...skips.filter((x) => x.s !== t.id), { s: t.id, d: t.days[0], by: userName }])}>Không cần</Button>}
+                          </>
+                        )}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </td>
+      </tr>
+    </SectionRows>
+  );
   /** Tàu ngủ đêm chưa chọn: 1 dòng / miền */
   const cruiseSlot = (r: Region) => (
     <tr key={`cruise-${r}`} className={cn("text-muted-foreground", M_BLOCK)}>
@@ -763,7 +802,7 @@ export function TickGrid({
               const g = groupOf(r);
               const cruise = r.lines[0].category === "CRUISE" && !!g;
               if (isHotel && g) return { area: areaOf(g), sort: LAST, node: chosen(r, sec, cityName(cityOfRow(r) ?? "") ?? "Chưa rõ thành phố", { options: hotels }) };
-              return { area: areaOf(g), sort: (g && quoteSortOf(g.options)) ?? LAST, node: cruise ? chosen(r, sec, undefined, { options: cruises }) : chosen(r, sec) };
+              return { area: areaOf(g), sort: (g && quoteSortOf(g.options)) ?? LAST, node: cruise ? chosen(r, sec, undefined, { options: cruises }) : r.key === carAnchor ? carRows(r, chosen(r, sec)) : chosen(r, sec) };
             }),
             ...others.map((g) => ({ area: areaOf(g), sort: quoteSortOf(g.options) ?? LAST, node: unchosen(g, sec) })),
             // Tàu ngủ đêm: 1 dòng / miền, gõ để tìm tàu + cabin

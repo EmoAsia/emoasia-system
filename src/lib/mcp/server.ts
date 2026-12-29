@@ -213,7 +213,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
       "price_sheet",
       {
         title: "Bảng tính giá",
-        description: "Bảng tính giá gọn của một báo giá: mọi dịch vụ sales đang dùng ở các nơi trong chương trình (xe, guide, vé, bữa ăn, tour ghép…), một lần gọi, giá vốn đúng ngày đi, loại xe đúng số khách. Dùng thay search_catalog khi tính giá. Khách sạn / tàu ngủ đêm không nằm trong bảng: gọi lại với rooms = tên khách sạn; chương trình không ghi tên khách sạn thì hỏi người dùng, không tự chọn.",
+        description: "Bảng tính giá gọn của một báo giá: mọi dịch vụ sales đang dùng ở các nơi trong chương trình (xe, guide, vé, bữa ăn, tour ghép…), một lần gọi, giá vốn đúng ngày đi, loại xe đúng số khách. Dùng thay search_catalog khi tính giá. Đọc rules: điều kiện của từng dịch vụ. Khách sạn / tàu ngủ đêm không nằm trong bảng: gọi lại với rooms = tên khách sạn; chương trình không ghi tên khách sạn thì hỏi người dùng, không tự chọn.",
         inputSchema: {
           quoteId: z.string().min(1).max(100),
           cityCodes: z.array(z.string().max(50)).max(20).optional().describe("Thêm nơi ngoài nơi nghỉ của chương trình (mã thành phố)"),
@@ -228,7 +228,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
       "set_quote_services",
       {
         title: "Chọn dịch vụ cho báo giá",
-        description: "Thêm / bỏ dịch vụ của báo giá nháp theo mã ở price_sheet, kèm tiêu đề, bữa ăn, nơi nghỉ từng ngày. Chỉ gửi phần cần đổi: app tự tính số lượng, loại xe, giá vốn, giá bán; phần khác của báo giá giữ nguyên. Trả lại các dòng, giá mỗi khách và chỗ còn thiếu. Chỉ thêm dịch vụ chương trình có nhắc; dịch vụ không có trong bảng thì báo người dùng.",
+        description: "Thêm / bỏ dịch vụ của báo giá nháp theo mã ở price_sheet, kèm tiêu đề, bữa ăn, nơi nghỉ từng ngày. Chỉ gửi phần cần đổi: app tự tính số lượng, loại xe, giá vốn, giá bán; phần khác của báo giá giữ nguyên. Trả lại các dòng, giá mỗi khách và notes: đọc notes, bổ sung chỗ còn thiếu rồi gọi lại, phần không chắc thì hỏi người dùng. Chỉ thêm dịch vụ chương trình có nhắc; dịch vụ không có trong bảng thì báo người dùng.",
         inputSchema: {
           quoteId: z.string().min(1).max(100),
           days: z.array(z.object({
@@ -245,6 +245,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
             quantity: z.number().min(0).max(10_000).optional().describe("Số lượng, chỉ khi khác số app tự tính"),
           })).max(200).optional(),
           remove: z.array(z.object({ ref: z.string().min(8).max(100), days: z.array(z.number().int().min(1).max(60)).max(60).optional() })).max(200).optional().describe("Bỏ dịch vụ; bỏ trống days = bỏ mọi ngày"),
+          skipCars: z.array(z.string().max(20)).max(10).optional().describe("Chuyến xe nội thị (mã trong notes) người dùng xác nhận không cần"),
         },
         annotations: WRITE,
       },

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Product } from "../src/lib/domain/catalog";
 import type { QuoteLine } from "../src/lib/domain/quote";
 import { autoQty, capacityOf, groupProducts, kmCost, swapVehicles, vehicleCount, withKm, type AutoCtx } from "../src/lib/domain/quote-auto";
-import { isInboundVehicle, isLocalVehicle, seatsOfVehicle, VEHICLE_ZONES, zoneVehicleWarnings, type VehicleZoneRule } from "../src/lib/domain/vehicle-zones";
+import { isInboundVehicle, isLocalVehicle, localTripGroup, localTrips, localTripWarnings, seatsOfVehicle, VEHICLE_ZONES } from "../src/lib/domain/vehicle-zones";
 
 const SAPA = VEHICLE_ZONES.find((z) => z.cityCode === "SAPA")!;
 const isSapaLongHaul = (l: QuoteLine) => isInboundVehicle(l, SAPA);
@@ -71,39 +71,59 @@ describe("quy tắc xe theo khu vực: Sapa", () => {
     expect(seatsOfVehicle("Xe · 29 chỗ")).toBe(29);
     expect(seatsOfVehicle("Limousine 28")).toBe(28);
   });
-  it("xe lớn hơn 16 chỗ, không có xe local → cảnh báo", () => {
-    const w = zoneVehicleWarnings([longHaul], {});
-    expect(w).toHaveLength(1);
-    expect(w[0]).toContain("29 chỗ");
-    expect(zoneVehicleWarnings([{ ...longHaul, name: "Hà Nội – Sapa · 16 chỗ" }], {})).toEqual([]);
-  });
-  it("ở Sapa thứ 6 – CN → cảnh báo; có xe local → không", () => {
-    // 2026-12-10 là thứ 5: ngày 2 = T6, ngày 3 = T7
-    const w = zoneVehicleWarnings([{ ...longHaul, name: "Hà Nội – Sapa · 16 chỗ" }], { startDate: "2026-12-10" });
-    expect(w).toHaveLength(1);
-    expect(w[0]).toContain("T6 11/12");
-    expect(w[0]).toContain("T7 12/12");
-    expect(zoneVehicleWarnings([{ ...longHaul, name: "Hà Nội – Sapa · 16 chỗ" }], { startDate: "2026-12-07" })).toEqual([]);
-    expect(zoneVehicleWarnings([longHaul, L({ name: "Sapa – Cát Cát · 16 chỗ" })], { startDate: "2026-12-10" })).toEqual([]);
-  });
-  it("ngày ở Sapa theo ô Điểm đến", () => {
-    const w = zoneVehicleWarnings([{ ...longHaul, name: "Hà Nội – Sapa · 16 chỗ" }], { startDate: "2026-12-07", dayCities: [{ dayNo: 2, cityCode: "HANOI" }, { dayNo: 5, cityCode: "SAPA" }] });
-    expect(w[0]).toContain("T6 11/12");
-  });
-});
+  const D = (o: Partial<Record<number, { t?: string; x?: string; m?: string }>> = {}) =>
+    ["HANOI", "SAPA", "HANOI", undefined].map((cityCode, i) => ({ dayNo: i + 1, cityCode, title: o[i + 1]?.t, text: o[i + 1]?.x, meals: o[i + 1]?.m }));
+  const prog = D({ 2: { t: "Hanoi – Sapa – Cat Cat Village" }, 3: { t: "Fansipan peak – back to Hanoi" } });
+  const car = (seats: number) => L({ name: `Hà Nội - Sapa - Hà Nội (2 ngày) · ${seats} chỗ`, dayNo: 2, km: 1200 });
+  const cat = L({ name: "Sapa: KS - Cát Cát / Bản Mòng - KS (2 chiều) · 16 chỗ", dayNo: 2 });
+  const st = (ts: ReturnType<typeof localTrips>) => Object.fromEntries(ts.map((t) => [t.id.split(":")[1], `${t.status} ${t.days.join(",")}`]));
+  const THU = "2027-03-04", MON = "2027-03-08"; // ngày 2 = thứ 6 / thứ 3
 
-describe("quy tắc xe theo khu vực: khu vực khác", () => {
-  const zone: VehicleZoneRule = {
-    cityCode: "HOI_AN", name: "Hội An", area: "phố cổ", match: /hoi an/, from: /da nang/,
-    localMatch: /pho co/, examples: "phố cổ", maxSeats: 29,
-  };
-  it("chỉ theo quy tắc của khu vực đó", () => {
-    const lines = [L({ name: "Đà Nẵng – Hội An · 45 chỗ", dayNo: 1 })];
-    expect(zoneVehicleWarnings(lines, { startDate: "2026-12-11" }, [zone])).toEqual([
-      "Xe đi Hội An 45 chỗ không chạy được trong phố cổ (chỉ xe ≤ 29 chỗ) — thêm xe local cho các điểm ở Hội An (phố cổ)",
+  it("xe 29 chỗ: cần xe ở điểm chương trình nhắc, điểm khác chỉ gợi ý", () => {
+    const ts = localTrips([car(29)], { startDate: MON, days: prog });
+    expect(st(ts)).toEqual({ catcat: "open 2", fansipan: "open 3", town: "maybe 2", laochai: "maybe 2" });
+    expect(localTripWarnings(ts)).toEqual(["Thiếu xe trong thị trấn Sapa: Cát Cát / Bản Mòng (ngày 2) · Fansipan (ngày 3) — xe 29 chỗ không vào được thị trấn Sapa (chỉ xe ≤ 16 chỗ)"]);
+  });
+  it("đã có xe Cát Cát mà thiếu Fansipan → vẫn nhắc; đánh dấu không cần → thôi", () => {
+    const ts = localTrips([car(29), cat], { startDate: MON, days: prog });
+    expect(st(ts)).toMatchObject({ catcat: "done 2", fansipan: "open 3" });
+    expect(localTripWarnings(localTrips([car(29), cat], { startDate: MON, days: prog, skips: [{ s: "SAPA:fansipan", d: 3 }] }))).toEqual([]);
+  });
+  it("xe ≤ 16 chỗ: giữa tuần không hỏi; thứ 6 – CN hỏi, chỉ các ngày đó", () => {
+    expect(localTrips([car(16)], { startDate: MON, days: prog })).toEqual([]);
+    expect(localTrips([car(16)], { days: prog })).toEqual([]);
+    expect(st(localTrips([car(16)], { startDate: THU, days: prog }))).toMatchObject({ catcat: "open 2", fansipan: "open 3" });
+    // Đến thứ 4 → ngày 2 thứ 5, ngày 3 thứ 6: Cát Cát đi xe Hà Nội lên được, Fansipan thì không
+    const wed = st(localTrips([car(16)], { startDate: "2027-03-03", days: prog }));
+    expect(wed.catcat).toBeUndefined();
+    expect(wed.fansipan).toBe("open 3");
+  });
+  it("đi xe ghép: thêm đón / tiễn bến; đi tàu: ga Lào Cai; tour ghép trọn gói: không hỏi", () => {
+    const bus = (n: string) => L({ name: `Xe giường nằm / tàu hỏa Hà Nội - Sapa (2 chiều) · ${n}`, unit: "PAX", dayNo: 2 });
+    expect(st(localTrips([bus("Xe Limo")], { startDate: MON, days: prog }))).toMatchObject({ catcat: "open 2", fansipan: "open 3", town: "open 2,3" });
+    expect(st(localTrips([bus("Tàu hỏa, cabin 4 khách")], { startDate: MON, days: prog }))).toMatchObject({ laocai: "open 2,3", town: "maybe 2" });
+    expect(localTrips([L({ category: "JOIN_TOUR", unit: "PAX", name: "Tour ghép Hà Nội Sapa 2 ngày", dayNo: 2 })], { startDate: THU, days: prog })).toEqual([]);
+    expect(localTrips([L({ unit: "PAX", name: "Phụ thu cho khách ghép Hà Nội - Sapa muốn đi Limousine" })], { startDate: THU, days: prog })).toEqual([]);
+  });
+  it("nội dung ngày nhắc cảnh Fansipan không tính khi tiêu đề đã rõ; chưa viết gì → hỏi hết; bữa tối ở Sapa → xe đi ăn", () => {
+    const scenery = D({ 2: { t: "Cat Cat Village", x: "a valley at the foot of Fansipan Peak" }, 3: { t: "Back to Hanoi" } });
+    expect(st(localTrips([car(29)], { startDate: MON, days: scenery }))).toMatchObject({ catcat: "open 2", fansipan: "maybe 2" });
+    expect(st(localTrips([car(29)], { startDate: MON, days: D() }))).toEqual({ catcat: "open 2", fansipan: "open 2", town: "maybe 2", laochai: "open 2" });
+    expect(st(localTrips([car(29)], { startDate: MON, days: D({ 2: { t: "Cat Cat", m: "B/L/D" } }) })).town).toBe("open 2");
+  });
+  it("xe lớn chưa chọn ngày, chương trình chưa có nơi nghỉ → vẫn nhắc", () => {
+    expect(localTripWarnings(localTrips([{ ...car(29), dayNo: null }], { days: [{ dayNo: 1 }, { dayNo: 2 }] }))).toHaveLength(1);
+  });
+  it("vé tham quan cũng tính là có đi", () => {
+    const ticket = L({ category: "TICKET", unit: "TICKET", name: "Fansipan", dayNo: 3 });
+    expect(st(localTrips([car(29), ticket], { startDate: MON, days: D() }))).toMatchObject({ fansipan: "open 3", catcat: "maybe 2" });
+  });
+  it("tìm đúng xe trong danh mục", () => {
+    const gs = groupProducts([
+      P({ id: "a", name: "Hà Nội - Sapa - Hà Nội (2 ngày)", vehicleSeats: 16 }), P({ id: "b", name: "Sapa: KS - Cát Cát / Bản Mòng - KS (2 chiều)", vehicleSeats: 16 }),
+      P({ id: "c", name: "Sapa: đưa đón trong thị trấn (bến xe ↔ KS, đi ăn, Moana) 1 lượt", vehicleSeats: 16 }), P({ id: "d", name: "Đón / tiễn ga Lào Cai ↔ Sapa (1 lượt)", vehicleSeats: 16 }),
     ]);
-    expect(zoneVehicleWarnings([...lines, L({ name: "Xe phố cổ Hội An · 16 chỗ" })], {}, [zone])).toEqual([]);
-    // mặc định chỉ có Sapa
-    expect(zoneVehicleWarnings(lines, { startDate: "2026-12-11" })).toEqual([]);
+    const id = (k: string) => localTripGroup(SAPA.trips.find((t) => t.key === k)!, gs)?.options[0].product.id;
+    expect([id("catcat"), id("town"), id("laocai"), id("fansipan")]).toEqual(["b", "c", "d", undefined]);
   });
 });
