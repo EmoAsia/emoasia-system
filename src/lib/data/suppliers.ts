@@ -6,6 +6,12 @@ import { sql } from "./sql";
 
 const TS = (c: string) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS ${c}`;
 
+/** Hợp đồng còn hiệu lực trong khoảng ngày của vài NCC (ghi chú phụ thu, giường phụ… cho MCP tính giá) */
+export async function contractsDuring(supplierIds: string[], from: string, to: string): Promise<SupplierContract[]> {
+  if (!supplierIds.length) return [];
+  return (await (await sql()).query("SELECT * FROM app.supplier_contract WHERE active AND supplier_id = ANY($1) AND valid_from <= $3 AND valid_to >= $2 ORDER BY valid_from DESC", [supplierIds, from, to])).map((x) => fromRow<SupplierContract>(x));
+}
+
 /** Người liên hệ, tài khoản ngân hàng, hợp đồng của mọi NCC (D22) — nạp riêng, không nằm trong db() */
 export const supplierExtras = cache(async () => {
   const s = await sql();

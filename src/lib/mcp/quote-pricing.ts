@@ -1,14 +1,19 @@
-import { PRODUCT_CATEGORY_LABEL, UNIT_LABEL, type Product, type ProductCategory } from "../domain/catalog";
+import { doubleGuideDays, offPlaceDays } from "../domain/auto-days";
+import { effectivePrice, isWeekend, PRODUCT_CATEGORY_LABEL, UNIT_LABEL, type Product, type ProductCategory } from "../domain/catalog";
+import { addDays } from "../domain/dates";
+import { holidayOf } from "../domain/transport";
 import { cityNorm, cityTerms, type City } from "../domain/city";
-import { quoteTotals, type QuoteLine } from "../domain/quote";
+import { dayDate, quoteTotals, type QuoteLine } from "../domain/quote";
 import { autoCtx, autoQty, defaultOption, lineName, manualUnit, serviceName, syncAuto, vehicleWarnings, type ProductGroup } from "../domain/quote-auto";
 import { retripLines } from "../domain/quote-source";
 import { linesForDays } from "../domain/service-suggest";
 import { singleSupplementCost, singleSupplementSell } from "../domain/tour";
 import { coverage, coverageGaps, freshMornings, gapSummary, hasOnDay, isNightly, lineDays, packageDays, quoteSortOf, wholeKind, withBreakfast, type CoverageSkip } from "../domain/tick-grid";
 import { localTripGroup, localTrips } from "../domain/vehicle-zones";
-import { costerFor } from "../data/quote-source";
-import { productGroupIndex } from "../data/repo";
+import { costInfoFor } from "../data/quote-source";
+import { contractsDuring } from "../data/suppliers";
+import { transportHolidayInfo } from "../data/transport";
+import { pricesByProduct, productGroupIndex } from "../data/repo";
 import { canViewCatalog } from "../rbac";
 import { quoteForEdit } from "./edit-data";
 import { ToolError, type ToolCtx } from "./tools";
@@ -40,8 +45,9 @@ async function draftOf(c: ToolCtx, quoteId: string) {
   const e = await quoteForEdit(c, quoteId);
   if (e.input.pricingMode === "MANUAL") throw new ToolError("Báo giá này nhập giá tay, không tính từ danh mục");
   const { input } = e;
-  const costOf = costerFor(c.d, { startDate: input.startDate || undefined, usdRate: input.usdRate });
-  return { ...e, input, pax: Math.max(1, input.adults + input.children), costOf };
+  const costInfo = costInfoFor(c.d, { startDate: input.startDate || undefined, usdRate: input.usdRate });
+  const costOf = (l: Parameters<typeof costInfo>[0], n: number) => costInfo(l, n)?.cost;
+  return { ...e, input, pax: Math.max(1, input.adults + input.children), costOf, costInfo };
 }
 
 const cityList = (cities: City[]) => cities.filter((x) => x.active !== false).map((x) => `${x.code} (${x.nameEn})`);
@@ -52,11 +58,59 @@ function cityOf(cities: City[], code: string): City {
   return x;
 }
 
+/** Câu có ích khi tính giá trong ghi chú hợp đồng: bỏ link, mã file, ghi chú lúc nhập */
+export const contractTerms = (note: string | undefined): string[] =>
+  (note ?? "").split(/\n|\. +(?=\p{Lu})/u).map((x) => x.trim().replace(/\.$/, "")).filter((x) => x && !/https?:|ghi chú khi đọc file|[\w-]{25,}/i.test(x));
+
+/** Cảnh báo giá như màn soạn (quote-editor `priceNote`), để AI nói lại cho sales thay vì im lặng dùng giá chưa chắc */
+async function priceNotes(c: ToolCtx, e: Awaited<ReturnType<typeof draftOf>>, lines: Line[], days: { dayNo: number; cityId?: string | null; destCityIds?: string[] }[]): Promise<string[]> {
+  const start = e.input.startDate || undefined, out: string[] = [];
+  if (!start) out.push("Chưa có ngày đến: giá đang lấy tạm theo hôm nay");
+  const products = new Map(c.d.products.map((p) => [p.id, p])), by = pricesByProduct(c.d.productPrices);
+  const holidays = await transportHolidayInfo();
+  const groups = new Map<string, Set<string>>();
+  const add = (k: string, name: string) => groups.set(k, (groups.get(k) ?? new Set()).add(name));
+  const weekend: { p: Product; nights: number[] }[] = [];
+  for (const l of lines) {
+    const p = l.productId ? products.get(l.productId) : undefined, info = p && !l.costManual ? e.costInfo(l, e.pax) : undefined;
+    if (!p) continue;
+    const off = l.dayNo ? offPlaceDays(p, lineDays(l as Parameters<typeof lineDays>[0], days.length), days as Parameters<typeof offPlaceDays>[2]) : [];
+    if (off.length) add(`Ngày ${off.join(", ")} chương trình không ở nơi của dịch vụ này`, l.name);
+    if (!info) continue;
+    if (info.cost !== l.unitCost) { add("Đang tính theo giá cũ, danh mục đã đổi giá (bỏ rồi thêm lại để cập nhật)", l.name); continue; }
+    const from = start && l.dayNo ? dayDate(start, l.dayNo) : undefined;
+    const holiday = from && !info.tariff && p.transportRouteId ? holidayOf(holidays.rates, p.region, from, addDays(from, (holidays.routeDays[p.transportRouteId] ?? 1) - 1)) : undefined;
+    if (holiday) add(holiday.pct ? `Đi dịp ${holiday.name}, nhà xe +${holiday.pct}%, giá CHƯA cộng` : `Đi dịp ${holiday.name}, chưa rõ nhà xe cộng bao nhiêu %`, l.name);
+    else if (info.noTet && ["HOTEL", "CRUISE", "TRANSPORT", "GUIDE"].includes(l.category)) add("Rơi vào Tết mà chưa có giá Tết, giá thật thường cao hơn", l.name);
+    if (info.oldYear) add(`Chưa có giá mới, đang dùng giá ${info.oldYear}`, l.name);
+    if (info.noVat) add("Giá chưa gồm VAT", l.name);
+    // Giá mọi ngày mà ghi chú nói cuối tuần phụ thu: tiền chỉ nằm trong chữ, app không cộng được
+    if (from && isNightly(l)) {
+      const nights = Array.from({ length: l.times ?? 1 }, (_, i) => i).filter((i) => {
+        const at = addDays(from, i), row = isWeekend(at, p.unit) ? effectivePrice(by.get(p.id) ?? [], p.unit, at, e.pax) : undefined;
+        return row?.dayType === "ALL" && /phụ thu|surcharge/i.test(row.note ?? "") && /T ?[67]|thứ [67]|cuối tuần|weekend/i.test(row.note ?? "");
+      }).map((i) => l.dayNo! + i);
+      if (nights.length) weekend.push({ p, nights });
+    }
+  }
+  for (const [k, names] of groups) out.push(`${k}: ${[...names].join("; ")}`);
+  if (weekend.length) {
+    const terms = await contractsDuring([...new Set(weekend.flatMap((x) => x.p.supplierId ?? []))], start!, addDays(start!, days.length));
+    for (const { p, nights } of weekend) {
+      const said = [...new Set(terms.filter((x) => x.supplierId === p.supplierId).flatMap((x) => contractTerms(x.note)))].filter((x) => /cuối tuần|T ?6/i.test(x));
+      out.push(`CHƯA cộng phụ thu cuối tuần đêm ${nights.join(", ")}: ${serviceName(p)}. ${said.length ? `Hợp đồng: ${said.join("; ")}. Tính rồi thêm bằng custom (loại SURCHARGE)` : "Hỏi khách sạn mức phụ thu"}`);
+    }
+  }
+  const twice = doubleGuideDays(lines);
+  if (twice) out.push(`Ngày ${twice.days.join(", ")} đang có 2 guide cả ngày: ${twice.names.join("; ")}`);
+  return out;
+}
+
 export interface PriceSheetArgs { quoteId: string; cityCodes?: string[]; rooms?: string }
 const MAX_HOTELS = 3, MAX_ROOMS = 40;
 export interface PriceSheet {
   url: string; pax: number; guests: ReturnType<typeof guestsOf>; missing?: string; days: number; startDate: string | null; cities?: (string | undefined)[]; note?: string; cityCodes?: string[];
-  count?: number; columns?: string; sheet?: Record<string, string[]>; rules?: string[]; rooms?: string[];
+  count?: number; columns?: string; sheet?: Record<string, string[]>; rules?: string[]; rooms?: string[]; /** Ghi chú hợp đồng: phụ thu cuối tuần / lễ, giường phụ, trẻ em */ terms?: string[];
 }
 
 /** Chữ không giúp nhận ra khách sạn: chữ chung, hạng phòng, viết tắt hạng phòng */
@@ -75,11 +129,12 @@ export function findRooms(groups: ProductGroup[], query: string, skip: string[] 
   const all = wordsOf(query), city = new Set(skip.flatMap(wordsOf));
   const ws = [...new Set(all.filter((w) => w.length > 1 && !/^\d+$/.test(w) && w !== "the" && !NOISE.has(w) && !city.has(w)))];
   if (!ws.length) return { rooms: [], near: false, noName: true, unmatched: [] };
-  const names = groups.map((g) => wordsOf(g.name)), sets = names.map((n) => new Set(n));
+  // Nhóm gộp theo NCC nên 1 NCC có 2 khách sạn chỉ mang tên khách sạn đầu: tìm theo mọi tên trong nhóm
+  const names = groups.map((g) => [...new Set([g.name, ...g.options.map((o) => o.product.name.split(" — ")[0])])].map(wordsOf)), sets = names.map((n) => new Set(n.flat()));
   const df = (w: string) => sets.filter((n) => n.has(w)).length;
   const weight = new Map(ws.map((w, i) => [w, (1 + 1 / Math.max(1, df(w))) / (1 + i)]));
   const start = (all[0] === "the" ? ["the", ...ws] : ws).slice(0, all[0] === "the" ? 2 : 1).join(" ");
-  const scored = groups.map((g, i) => ({ g, first: names[i].find((w) => w !== "the") === ws[0], score: ws.reduce((t, w) => t + (sets[i].has(w) ? weight.get(w)! : 0), 0) + (sets[i].has(ws[0]) && names[i].join(" ").startsWith(start) ? 1.5 : 0) }))
+  const scored = groups.map((g, i) => ({ g, first: names[i].some((n) => n.find((w) => w !== "the") === ws[0]), score: ws.reduce((t, w) => t + (sets[i].has(w) ? weight.get(w)! : 0), 0) + (sets[i].has(ws[0]) && names[i].some((n) => n.join(" ").startsWith(start)) ? 1.5 : 0) }))
     .filter((x) => x.score > 0).sort((x, y) => y.score - x.score);
   const top = scored.filter((x) => x.score >= scored[0].score * 0.6).slice(0, MAX_HOTELS);
   const fit = (p: Product) => { const t = new Set(wordsOf(`${p.name} ${p.optionLabel ?? ""}`)); return all.filter((w) => t.has(w === "dlx" ? "deluxe" : w === "sup" ? "superior" : w)).length; };
@@ -151,8 +206,12 @@ export async function priceSheet(c: ToolCtx, cities: City[], a: PriceSheetArgs):
         note: list.length ? `${list.length} khách sạn${want ? ` ${want} sao` : ""} ở ${place}, mỗi nơi hạng phòng rẻ nhất, giá thấp trước. Đưa vài lựa chọn cho người dùng, không tự chọn thay` : `Danh mục chưa ghi khách sạn${want ? ` ${want} sao` : ""} nào ở ${place}${want ? ". Bỏ số sao để xem mọi khách sạn (nhiều nơi chưa ghi sao)" : ""}`,
       };
     }
+    // Giường phụ, phụ thu cuối tuần / lễ, bữa bắt buộc… chỉ ghi trong hợp đồng: đưa kèm để không báo "không có"
+    const owners = [...new Set(found.rooms.flatMap((p) => p.supplierId ?? []))].slice(0, MAX_HOTELS), from = input.startDate || c.today;
+    const nameOf = new Map(c.d.suppliers.map((x) => [x.id, x.name]));
+    const terms = (await contractsDuring(owners, from, addDays(from, n))).flatMap((x) => { const t = [...contractTerms(x.note), ...(x.childPolicy ? [`Trẻ em: ${x.childPolicy}`] : [])].join(". "); return t ? [`${nameOf.get(x.supplierId) ?? ""}: ${t.slice(0, 1200)}`] : []; });
     return {
-      ...head, rooms: found.rooms.slice(0, MAX_ROOMS).map(row),
+      ...head, rooms: found.rooms.slice(0, MAX_ROOMS).map(row), ...(terms.length ? { terms: [...new Set(terms)] } : {}),
       note: !found.rooms.length ? `KHÔNG có khách sạn / tàu "${q}" ở ${place}. Báo người dùng, hoặc thêm bằng custom để sales nhập giá`
         : found.near ? `KHÔNG có đúng "${q}" ở ${place}, dưới đây chỉ là tên gần giống. Hỏi người dùng trước khi dùng`
         : `${found.unmatched.length ? `Tên không có chữ “${found.unmatched.join(", ")}”: kiểm lại có đúng nơi khách cần không. ` : ""}Mọi hạng phòng của khách sạn khớp tên nhất; không có đúng hạng khách cần thì hỏi người dùng`,
@@ -333,6 +392,7 @@ export async function planServices(c: ToolCtx, cities: City[], a: SetServicesArg
   const missing = gapSummary(gaps);
   if (missing) notes.push(`Còn thiếu: ${missing}`);
   for (const w of vehicleWarnings(lines, pax, rules)) notes.push(w.text);
+  notes.push(...(await priceNotes(c, e, lines, days)));
   return {
     quoteId: e.quoteId, url: e.url, input: { ...next, ...(newSkips.length ? { coverageSkips: skips } : {}) },
     summary: {

@@ -40,13 +40,17 @@ type QuoteData = PriceData & Pick<DB, "quoteDays" | "quoteLines">;
 
 /** Giá vốn danh mục của dòng cho 1 chuyến (ngày đến + tỷ giá), dùng chung với màn soạn và lúc lưu */
 export function costerFor(d: PriceData, trip: { startDate?: ISODate; usdRate: number }) {
+  const of = costInfoFor(d, trip);
+  return (l: Parameters<typeof of>[0], pax: number) => of(l, pax)?.cost;
+}
+/** Như trên, kèm cờ của giá: giá năm cũ, chưa có giá Tết, giá nhà xe, chưa VAT */
+export function costInfoFor(d: PriceData, trip: { startDate?: ISODate; usdRate: number }) {
   const by = pricesByProduct(d.productPrices), products = new Map(d.products.map((p) => [p.id, p]));
-  const of = lineCoster({
+  return lineCoster({
     productOf: (id) => products.get(id),
     pricesOf: (id) => by.get(id) ?? [],
     startDate: trip.startDate, usdRate: trip.usdRate, oldPct: d.settings.oldPricePct,
   });
-  return (l: Parameters<typeof of>[0], pax: number) => of(l, pax)?.cost;
 }
 
 const supplement = (lines: QuoteLine[], marginLand: number) => singleSupplementSell(singleSupplementCost(lines), marginLand) || undefined;

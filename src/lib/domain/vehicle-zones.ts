@@ -25,6 +25,8 @@ export interface ZoneTrip {
   train?: boolean;
   /** Chỉ hiện khi chương trình có nhắc */
   rare?: boolean;
+  /** Đã có vé đi bằng cách khác (tàu Mường Hoa ra ga cáp treo) thì không nhắc xe nữa */
+  instead?: RegExp;
 }
 
 export interface VehicleZoneRule {
@@ -64,7 +66,7 @@ export const VEHICLE_ZONES: VehicleZoneRule[] = [
     localAlso: /ga lao cai/,
     trips: [
       { key: "catcat", label: "Cát Cát / Bản Mòng", car: /cat cat|ban mong/, place: /cat cat|ban mong/ },
-      { key: "fansipan", label: "Fansipan", car: /fansipan/, place: /fansipan|fanxipan/ },
+      { key: "fansipan", label: "Fansipan", car: /fansipan/, place: /fansipan|fanxipan/, instead: /muong hoa/ },
       { key: "town", label: "Trong thị trấn (bến ↔ khách sạn, ăn tối, Moana)", car: /thi tran|tt sa ?pa|moana/, place: /moana/, station: true, dinner: true },
       { key: "laochai", label: "Lao Chải - Tả Van", car: /lao chai|ta van/, place: /lao chai|ta van/ },
       { key: "thacbac", label: "Thác Bạc - Cầu Kính", car: /thac bac|cau kinh/, place: /thac bac|cau kinh|silver waterfall|love waterfall|glass bridge|rong may/, rare: true },
@@ -177,7 +179,8 @@ export function localTrips(
       const dinner = t.dinner ? here.filter((d) => stay.includes(d.dayNo) && /D/.test(d.meals ?? "")).map((d) => d.dayNo) : [];
       const all = [...new Set([...(station ? [zoneDays[0], zoneDays.at(-1)] : []), ...mentioned, ...dinner].filter((d): d is number => !!d))].sort((a, b) => a - b);
       // Chương trình chưa viết gì về khu vực: hỏi hết như sheet
-      const needed = all.length > 0 || (silent && !!t.place && !t.rare && !t.station);
+      const other = !!t.instead && tickets.some((l) => t.instead!.test(fold(l.name)));
+      const needed = !other && (all.length > 0 || (silent && !!t.place && !t.rare && !t.station));
       if (t.rare && !all.length) return [];
       const days = (all.length ? all : zoneDays.slice(0, 1)).filter((d) => every || localDay(d));
       if (!days.length) return [];

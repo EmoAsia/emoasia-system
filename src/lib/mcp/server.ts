@@ -218,7 +218,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
         inputSchema: {
           quoteId: z.string().min(1).max(100),
           cityCodes: z.array(z.string().max(50)).max(20).optional().describe("Thêm nơi ngoài nơi nghỉ của chương trình (mã thành phố)"),
-          rooms: z.string().min(2).max(100).optional().describe("Tên khách sạn / tàu (+ hạng phòng, thành phố nếu có), mỗi lần 1 nơi, vd. bonne nuit deluxe; hoặc chỉ số sao + thành phố, vd. 3 sao da nang"),
+          rooms: z.string().min(2).max(100).optional().describe("Tên khách sạn / tàu (+ hạng phòng, thành phố nếu có), mỗi lần 1 nơi, vd. bonne nuit deluxe; hoặc chỉ số sao + thành phố, vd. 3 sao da nang. Kèm terms = điều khoản hợp đồng (phụ thu cuối tuần / lễ, giường phụ, trẻ em): khoản nào áp dụng mà chưa nằm trong giá phòng thì thêm bằng custom"),
         },
         annotations: READ,
       },
