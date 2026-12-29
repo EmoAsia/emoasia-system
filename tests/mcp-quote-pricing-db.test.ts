@@ -59,6 +59,20 @@ describe("price_sheet", () => {
     const extra = await priceSheet(await ctx(), await citiesData(), { quoteId: id, cityCodes: [code], rooms: `${hotel.name.split(/ [—–] /)[0]} Superwindow` });
     expect(extra.rooms!.some((x) => x.startsWith(refOf(hotel)))).toBe(true);
   });
+  it("tuyến / vé ít dùng nằm ở more, thêm được bằng mã; vé tự nhập theo số khách", async () => {
+    const hn = (await citiesData()).find((x) => x.code === "HANOI")!, region = hn.region;
+    const pid = await insertRow((await sql()).query, "product", { name: "Vé Quokka ít dùng", category: "TICKET", unit: "TICKET", region, active: true, cityIds: [hn.id] });
+    await insertRow((await sql()).query, "product_price", { productId: pid, season: "NORMAL", validFrom: "2020-01-01", validTo: "2099-12-31", dayType: "ALL", cost: 90000, currency: "VND" });
+    const id = await newQuote(3);
+    await set({ quoteId: id, days: HANOI });
+    const r = await priceSheet(await ctx(), await citiesData(), { quoteId: id });
+    expect(Object.values(r.sheet!).flat().some((x) => x.includes("Quokka"))).toBe(false);
+    expect(r.more!.find((x) => x.includes("Quokka"))).toContain("90000");
+    const s = await set({ quoteId: id, add: [{ ref: r.more!.find((x) => x.includes("Quokka"))!.slice(0, 8), days: [2] }], custom: [{ name: "Vé tự nhập", category: "TICKET", days: [2] }, { name: "Xe tự nhập", category: "TRANSPORT", days: [2] }] });
+    expect(s.lines.find((x) => x.includes("Quokka"))).toContain("3 × 1 × 90000");
+    expect(s.lines.find((x) => x.includes("Vé tự nhập"))).toContain("| 3 × 1 × 0");
+    expect(s.lines.find((x) => x.includes("Xe tự nhập"))).toContain("| 1 × 1 × 0");
+  });
   it("Marketing không xem danh mục / báo giá → lỗi", async () => {
     const id = await newQuote(2);
     await expect(priceSheet(await ctx({ ...admin, role: "USER" }), await citiesData(), { quoteId: id })).rejects.toThrow(/quyền/);

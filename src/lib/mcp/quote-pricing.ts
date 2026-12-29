@@ -112,7 +112,7 @@ export interface PriceSheetArgs { quoteId: string; cityCodes?: string[]; rooms?:
 const MAX_HOTELS = 3, MAX_ROOMS = 40;
 export interface PriceSheet {
   url: string; pax: number; guests: ReturnType<typeof guestsOf>; missing?: string; days: number; startDate: string | null; cities?: (string | undefined)[]; note?: string; cityCodes?: string[];
-  count?: number; columns?: string; sheet?: Record<string, string[]>; rules?: string[]; rooms?: string[]; /** Ghi chú hợp đồng: phụ thu cuối tuần / lễ, giường phụ, trẻ em */ terms?: string[];
+  count?: number; columns?: string; sheet?: Record<string, string[]>; /** Tuyến xe, vé ít dùng ở các nơi này */ more?: string[]; rules?: string[]; rooms?: string[]; /** Ghi chú hợp đồng: phụ thu cuối tuần / lễ, giường phụ, trẻ em */ terms?: string[];
 }
 
 /** Chữ không giúp nhận ra khách sạn: chữ chung, hạng phòng, viết tắt hạng phòng */
@@ -220,28 +220,32 @@ export async function priceSheet(c: ToolCtx, cities: City[], a: PriceSheetArgs):
     };
   }
 
-  const rows: { g: ProductGroup; sort: number }[] = [];
+  const rows: { g: ProductGroup; sort: number }[] = [], rare: ProductGroup[] = [];
   for (const g of new Set(groupsById.values())) {
+    if (isRoom(g)) continue;
     const sort = quoteSortOf(g.options);
-    if (sort === undefined || isRoom(g)) continue;
     const ids = [...new Set(g.options.flatMap((o) => o.product.cityIds ?? []))];
     if (ids.length ? !near(ids) : g.region && !regions.has(g.region)) continue;
-    rows.push({ g, sort });
+    if (sort === undefined) rare.push(g);
+    else rows.push({ g, sort });
   }
   rows.sort((x, y) => x.sort - y.sort);
   const sheet: Record<string, string[]> = {};
   // Lưu ý ở danh mục (điều kiện đặt xe, cỡ xe được chạy…): nhiều dòng chung 1 câu → gom lại, ghi mã các dòng
   const rules = new Map<string, string[]>();
-  for (const { g } of rows) {
+  const rowOf = (g: ProductGroup) => {
     const p = defaultOption(g, pax, c.d.settings.vehicleRules).product;
     const label = g.options.length > 1 ? `${g.name} · ${g.options.find((o) => o.product.id === p.id)?.label ?? ""}` : serviceName(p);
     const rule = p.ruleNote?.trim();
-    if (rule) rules.set(rule, [...(rules.get(rule) ?? []), refOf(p)]);
-    (sheet[PRODUCT_CATEGORY_LABEL[g.category] ?? g.category] ??= []).push(line(p, label));
-  }
+    if (rule && !/^km chuẩn/i.test(rule)) rules.set(rule, [...(rules.get(rule) ?? []), refOf(p)]);
+    return line(p, label);
+  };
+  for (const { g } of rows) (sheet[PRODUCT_CATEGORY_LABEL[g.category] ?? g.category] ??= []).push(rowOf(g));
+  // Tuyến, vé ít dùng: bảng tick chỉ hiện khi gõ tìm. Không đưa ra thì AI báo "danh mục không có" rồi ghi dòng tự nhập
+  const more = rare.sort((x, y) => x.name.localeCompare(y.name, "vi")).map(rowOf);
 
   // Hai dòng AI hay thắc mắc: vì sao có sẵn, vì sao số ngày ít hơn số ngày tour
-  const seen = new Set(rows.flatMap(({ g }) => g.options.flatMap((o) => o.product.cityIds ?? [])));
+  const seen = new Set([...rows.map((x) => x.g), ...rare].flatMap((g) => g.options.flatMap((o) => o.product.cityIds ?? [])));
   const bare = [...at].filter((id) => !seen.has(id)).map((id) => byId.get(id)?.nameEn);
   const auto = [
     "Tour ghép: giá đã gồm xe, guide, vé, bữa của tour đó — không cộng thêm, trừ khi tên hoặc lưu ý ghi chưa gồm / phụ thu",
@@ -250,7 +254,7 @@ export async function priceSheet(c: ToolCtx, cities: City[], a: PriceSheetArgs):
   ];
   return {
     ...head, ...(bare.length ? { missing: `Danh mục CHƯA có xe / tour / vé nào ở ${bare.join(", ")}: ghi bằng custom để sales nhập giá` } : {}), cities: [...at].map((id) => byId.get(id)?.code).filter(Boolean), count: rows.length, columns: "mã | dịch vụ | giá vốn VND / đơn vị",
-    sheet, rules: [...rules].map(([t, refs]) => `${refs.join(", ")}: ${t}`).concat(auto),
+    sheet, ...(more.length ? { more } : {}), rules: [...rules].map(([t, refs]) => `${refs.join(", ")}: ${t}`).concat(auto),
   };
 }
 
@@ -366,7 +370,7 @@ export async function planServices(c: ToolCtx, cities: City[], a: SetServicesArg
     const cost = costOf({ ...l, times }, pax);
     return { ...l, quantity: quantity ?? q.quantity, times, unitCost: cost ?? 0 };
   });
-  const lines = [...syncAuto(kept, before, after), ...fresh, ...own.map((l) => (l.quantity < 0 ? { ...l, quantity: autoQty(l, after).quantity } : l))].map((l, i) => ({ ...l, sort: i }));
+  const lines = [...syncAuto(kept, before, after), ...fresh, ...own.map((l) => (l.quantity < 0 ? { ...l, quantity: l.category === "TICKET" || l.category === "MEAL" ? after.pax : autoQty(l, after).quantity } : l))].map((l, i) => ({ ...l, sort: i }));
   const mornings = freshMornings(old, lines, n);
   if (mornings.length) days = withBreakfast(days, lines, mornings);
 
