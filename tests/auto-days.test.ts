@@ -65,6 +65,8 @@ describe("dịch vụ theo miền", () => {
   });
   it("đón / tiễn sân bay theo chặng ở miền đó, không ra sân bay giữa Hà Nội – Hạ Long – Hà Nội", () => {
     const xe = (name: string, cityIds: string[]) => P({ category: "TRANSPORT", unit: "VEHICLE_TRIP", name, cityIds });
+    expect(autoDaysFor(xe("Đón sân bay Nội Bài → KS Hà Nội (có guide)", [HN]), tour).days).toEqual([1]);
+    expect(autoDaysFor(xe("Tiễn KS Hà Nội → sân bay Nội Bài (có guide)", [HN]), tour).days).toEqual([4]);
     expect(autoDaysFor(xe("Đón/tiễn sân bay Nội Bài", [HN]), tour).days).toEqual([1, 4]);
     expect(autoDaysFor(xe("Đón sân bay Đà Nẵng", ["ha"]), tour).days).toEqual([4]);
     expect(autoDaysFor(xe("Tiễn sân bay Tân Sơn Nhất", ["sg"]), tour).days).toEqual([8]);

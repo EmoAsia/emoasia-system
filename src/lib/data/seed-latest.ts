@@ -11,7 +11,8 @@ import type { Query } from "./sql";
 type RouteDef = { code: string; name: string; region: string; km: number; kind: string; days?: number; mountain?: boolean; maxSeats?: number; note?: string; toll?: number; sort: number };
 /** Tuyến trùng tên dịch vụ xe trong seed-catalog → nối vào dịch vụ đó (giá trọn = giá ở seed-catalog); tuyến khác tính theo km */
 const ROUTES: RouteDef[] = [
-  { code: "DEMO-HN-APT", name: "Đón/tiễn sân bay Nội Bài", region: "NORTH", km: 30, kind: "TRANSFER", sort: 10 },
+  { code: "DEMO-HN-APT", name: "Đón sân bay Nội Bài", region: "NORTH", km: 30, kind: "TRANSFER", sort: 10 },
+  { code: "DEMO-HN-APT-OUT", name: "Tiễn sân bay Nội Bài", region: "NORTH", km: 30, kind: "TRANSFER", sort: 11 },
   { code: "DEMO-HN-HL", name: "Hà Nội – Hạ Long 1 chiều", region: "NORTH", km: 170, kind: "TRANSFER", toll: 1, sort: 20 },
   { code: "DEMO-HN-SP", name: "Hà Nội – Sapa 1 chiều", region: "NORTH", km: 320, kind: "TRANSFER", maxSeats: 16, note: "Sapa chỉ đi xe ≤ 16 chỗ", sort: 30 },
   { code: "DEMO-HN-CITY", name: "Hà Nội city tour cả ngày", region: "NORTH", km: 60, kind: "DAY", sort: 40 },

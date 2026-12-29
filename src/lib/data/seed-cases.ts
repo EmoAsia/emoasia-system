@@ -36,14 +36,14 @@ type Ctx = { id: (p: string) => string; today: ISODate; adminId: ID };
 /** Dịch vụ trong lịch trình mẫu: tên sản phẩm (đầu tên), ngày thứ mấy, số đêm (phòng) */
 type Step = { n: string; day: number; nights?: number; region?: Region };
 const NORTH_4: Step[] = [
-  { n: "Đón/tiễn sân bay Nội Bài", day: 1 }, { n: "Khách sạn Hoa Sen Hà Nội", day: 1, nights: 2 }, { n: "Tour ghép Ninh Bình", day: 2 },
-  { n: "Hà Nội – Hạ Long 1 chiều", day: 3 }, { n: "Du thuyền Ngọc Trai", day: 3, nights: 1 }, { n: "Đón/tiễn sân bay Nội Bài", day: 4 },
+  { n: "Đón sân bay Nội Bài", day: 1 }, { n: "Khách sạn Hoa Sen Hà Nội", day: 1, nights: 2 }, { n: "Tour ghép Ninh Bình", day: 2 },
+  { n: "Hà Nội – Hạ Long 1 chiều", day: 3 }, { n: "Du thuyền Ngọc Trai", day: 3, nights: 1 }, { n: "Tiễn sân bay Nội Bài", day: 4 },
 ];
 const NORTH_7: Step[] = [
-  { n: "Đón/tiễn sân bay Nội Bài", day: 1 }, { n: "Khách sạn Hoa Sen Hà Nội", day: 1, nights: 2 }, { n: "Hà Nội city tour cả ngày", day: 2 },
+  { n: "Đón sân bay Nội Bài", day: 1 }, { n: "Khách sạn Hoa Sen Hà Nội", day: 1, nights: 2 }, { n: "Hà Nội city tour cả ngày", day: 2 },
   { n: "Guide tiếng Anh cả ngày", day: 2, region: "NORTH" }, { n: "Hà Nội – Sapa 1 chiều", day: 3 }, { n: "Mây Núi Sapa Lodge", day: 3, nights: 2 },
   { n: "Vé cáp treo Fansipan", day: 4 }, { n: "Hà Nội – Sapa 1 chiều", day: 5 }, { n: "Hà Nội – Hạ Long 1 chiều", day: 6 },
-  { n: "Du thuyền Ngọc Trai", day: 6, nights: 1 }, { n: "Đón/tiễn sân bay Nội Bài", day: 7 },
+  { n: "Du thuyền Ngọc Trai", day: 6, nights: 1 }, { n: "Tiễn sân bay Nội Bài", day: 7 },
 ];
 const CENTRAL_5: Step[] = [
   { n: "Đà Nẵng – Hội An 1 chiều", day: 1 }, { n: "Hội An Riverside Retreat", day: 1, nights: 4 }, { n: "Guide tiếng Anh cả ngày", day: 2, region: "CENTRAL" },
