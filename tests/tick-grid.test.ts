@@ -132,6 +132,15 @@ describe("thêm / xoá ngày", () => {
   });
 });
 
+describe("sáng xuống du thuyền", () => {
+  it("bữa trưa đã gồm trong cabin; bữa tối trên bờ thì vẫn thiếu", () => {
+    const days = (m: string) => [{ dayNo: 1, cityId: "hn", meals: "L" }, { dayNo: 2, cityId: "hn", meals: m }, { dayNo: 3 }];
+    const boat = { category: "CRUISE", name: "Tàu 2N1Đ", unit: "ROOM_NIGHT", dayNo: 1, times: 1, quantity: 1 };
+    expect(coverage(days("B/L") as never, [boat] as never).meal[1]).toBe("inc");
+    expect(coverage(days("B/L/D") as never, [boat] as never).meal[1]).toBe("gap");
+  });
+});
+
 describe("tour ghép nhiều ngày trọn gói", () => {
   it("đọc số ngày từ tên", () => {
     expect(packageDays("Tour ghép Sapa 2 days (Ăn 3 bữa: 2 trưa, 1 tối) Cat cat -Fansipan gồm cabin bus")).toBe(2);

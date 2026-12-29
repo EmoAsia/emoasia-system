@@ -229,7 +229,8 @@ export function coverage(days: CovDay[], lines: CovLine[], skips: CoverageSkip[]
         const m = mealSet(day.meals);
         const main = m.has("L") || m.has("D");
         if (on(["MEAL"], d)) c = "ok";
-        else if (main && pkg) c = "inc";
+        // Sáng xuống tàu: bữa trưa / brunch trên tàu đã nằm trong giá cabin
+        else if (main && (pkg || (aboard(d - 1) && !m.has("D")))) c = "inc";
         else if (main) c = "gap";
         else if (m.has("B")) c = d > 1 && (on(["HOTEL"], d - 1, isNightly) || aboard(d - 1) || packNight(d - 1)) ? "inc" : "none";
       } else if (s.key === "guide") {
