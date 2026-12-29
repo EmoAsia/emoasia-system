@@ -26,6 +26,8 @@ export async function TransportPanel({ user, sub }: { user: User; sub?: string }
   const tollOf = routeTolls(segments, rtolls);
   const quoteOf = tariffIndex(detail.rates, detail.kms, detail.prices, tollOf);
   const live = tariffs.filter((t) => t.active && t.validTo >= today);
+  // Chưa bật biểu giá nào: không hiện phần này; thêm / bật lại ở hồ sơ nhà xe › Biểu giá xe
+  if (!live.length) return null;
   const activeVehicles = vehicles.filter((v) => v.active);
   const editTariffs = canEditSupplierRates(user);
 

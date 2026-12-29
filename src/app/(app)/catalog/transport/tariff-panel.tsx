@@ -56,7 +56,7 @@ export async function SupplierTariffsPanel({ user, supplierId, tariffId }: { use
           <InfoTip>Mỗi biểu giá là bảng giá của nhà xe trong 1 thời kỳ, 1 miền. Nhập đơn giá/km cho từng loại xe (nhà xe tính theo km), km riêng của nhà xe cho tuyến (trống = km chuẩn) và giá trọn cho tuyến × loại xe (ưu tiên hơn km). Ô giá trọn để trống hiện giá tính theo km (mờ). Lưu là giá dịch vụ xe trong danh mục cập nhật ngay. Tuyến sửa ở Dịch vụ & giá › Xe; cao tốc, ngày lễ, so giá ở Nhà cung cấp › Nhà xe.</InfoTip>
         </span>
         <div className="ml-auto flex gap-2">
-          <Button asChild variant="outline" size="sm"><Link href="/suppliers?tab=transport&sub=compare">So với định mức</Link></Button>
+          {tariffs.some((x) => x.active && x.validTo >= today) && <Button asChild variant="outline" size="sm"><Link href="/suppliers?tab=transport&sub=compare">So với định mức</Link></Button>}
           {edit && <TariffDialog suppliers={supplierOpts} supplierId={supplierId} trigger={<Button size="sm"><Plus /> Thêm biểu giá</Button>} />}
         </div>
       </div>
