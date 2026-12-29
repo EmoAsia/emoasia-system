@@ -28,8 +28,10 @@ const SUPPLIERS: Omit<Supplier, "id">[] = [
 ];
 
 const PRODUCTS: Def[] = [
-  ["TRANSPORT", "NORTH", "Đón/tiễn sân bay Nội Bài", "VEHICLE_TRIP", 450_000, { vehicle: "7 chỗ", km: 30 }],
-  ["TRANSPORT", "NORTH", "Đón/tiễn sân bay Nội Bài", "VEHICLE_TRIP", 650_000, { vehicle: "16 chỗ", km: 30 }],
+  ["TRANSPORT", "NORTH", "Đón sân bay Nội Bài", "VEHICLE_TRIP", 450_000, { vehicle: "7 chỗ", km: 30 }],
+  ["TRANSPORT", "NORTH", "Đón sân bay Nội Bài", "VEHICLE_TRIP", 650_000, { vehicle: "16 chỗ", km: 30 }],
+  ["TRANSPORT", "NORTH", "Tiễn sân bay Nội Bài", "VEHICLE_TRIP", 450_000, { vehicle: "7 chỗ", km: 30 }],
+  ["TRANSPORT", "NORTH", "Tiễn sân bay Nội Bài", "VEHICLE_TRIP", 650_000, { vehicle: "16 chỗ", km: 30 }],
   ["TRANSPORT", "NORTH", "Hà Nội – Hạ Long 1 chiều", "VEHICLE_TRIP", 1_600_000, { vehicle: "7 chỗ", km: 170 }],
   ["TRANSPORT", "NORTH", "Hà Nội – Sapa 1 chiều", "VEHICLE_TRIP", 3_200_000, { vehicle: "16 chỗ", km: 320, rule: "Sapa chỉ đi xe ≤ 16 chỗ" }],
   ["TRANSPORT", "NORTH", "Hà Nội city tour cả ngày", "VEHICLE_TRIP", 1_200_000, { vehicle: "7 chỗ" }],

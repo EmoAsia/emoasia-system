@@ -20,10 +20,10 @@ export async function seedTours(q: Query, prod: Prod) {
         { dayNo: 4, title: "Hanoi Departure", meals: "B", descriptionEn: "Free time until your transfer to the airport." },
       ],
       lines: [
-        line("Đón/tiễn sân bay Nội Bài", 1, 0),
+        line("Đón sân bay Nội Bài", 1, 0),
         line("Tour ghép Ninh Bình 1 ngày", 2, 1),
         line("Tour ghép Hạ Long 1 ngày (tàu)", 3, 2),
-        line("Đón/tiễn sân bay Nội Bài", 4, 3),
+        line("Tiễn sân bay Nội Bài", 4, 3),
         line("Nước uống trên xe", null, 4),
       ],
       blocks: [

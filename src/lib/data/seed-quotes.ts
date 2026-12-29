@@ -10,12 +10,12 @@ export function demoItinerary(db: DB, start: string, guests: number | PayingQuot
   const party = typeof guests === "number" ? { adults: guests, children: 0 } : guests;
   const pax = party.adults + party.children, rooms = defaultRooms(party);
   const plan: [number, string, Product | undefined, number?][] = [
-    [1, "Hanoi Arrival – Old Quarter", find("Đón/tiễn sân bay Nội Bài", pax > 6 ? "16 chỗ" : "7 chỗ")],
+    [1, "Hanoi Arrival – Old Quarter", find("Đón sân bay Nội Bài", pax > 6 ? "16 chỗ" : "7 chỗ")],
     [1, "", find("Khách sạn Hoa Sen Hà Nội"), 2],
     [2, "Hanoi – Ninh Binh day trip", find("Tour ghép Ninh Bình")],
     [3, "Hanoi – Lan Ha Bay overnight cruise", find("Hà Nội – Hạ Long 1 chiều")],
     [3, "", find("Du thuyền Ngọc Trai")],
-    [4, "Cruise – Hanoi – Departure", find("Đón/tiễn sân bay Nội Bài", pax > 6 ? "16 chỗ" : "7 chỗ")],
+    [4, "Cruise – Hanoi – Departure", find("Tiễn sân bay Nội Bài", pax > 6 ? "16 chỗ" : "7 chỗ")],
     [2, "", find("Guide tiếng Anh cả ngày")],
     [0, "", find("Nước uống trên xe"), 4],
   ];
