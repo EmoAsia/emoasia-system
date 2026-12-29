@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { leadKey } from "../src/lib/ai/lead-fill";
-import { planKey, servicesKey } from "../src/lib/ai/quote-plan";
+import { planKey } from "../src/lib/ai/quote-plan";
+import { pricingKey } from "../src/lib/ai/quote-services";
 
 describe("khoá dùng lại kết quả AI", () => {
   it("cùng model + chữ gửi + mã thật → cùng khoá; đổi một thứ → hỏi lại", () => {
@@ -14,6 +15,6 @@ describe("khoá dùng lại kết quả AI", () => {
     expect(leadKey("chat", "claude-haiku-5-5", ["b", "a"])).not.toBe(k); // T1 / T2 trỏ sang tour khác
   });
   it("lời dặn khác nhau → khoá khác nhau", () => {
-    expect(planKey("x", "m", [])).not.toBe(servicesKey("x", "m", []));
+    expect(planKey("x", "m", [])).not.toBe(pricingKey("x", "m"));
   });
 });

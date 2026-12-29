@@ -6,9 +6,9 @@ import { InfoTip } from "@/components/info-tip";
 import { localTrips, localTripWarnings } from "@/lib/domain/vehicle-zones";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadDayTours } from "@/app/actions/day-tours";
-import { aiPlanQuote, aiSuggestServices } from "@/app/actions/quote-ai";
-import { linesForDays, type MissingItem } from "@/lib/domain/service-suggest";
-import { AiServicesDialog, type ServiceSuggestion } from "./ai-services-dialog";
+import { aiPlanQuote, aiSuggestServices, type ServiceAiResult } from "@/app/actions/quote-ai";
+import type { ServicePick } from "@/lib/domain/service-suggest";
+import { AiServicesDialog } from "./ai-services-dialog";
 import { cleanPlan, composeProgram, planSummary } from "@/lib/domain/tour-compose";
 import { useRouter } from "next/navigation";
 import { QuoteMessageDialog, SendQuoteDialog, type QuoteMessaging } from "./quote-send";
@@ -806,59 +806,47 @@ export function QuoteEditor({
   };
 
   /**
-   * Dùng AI ở tab Tính giá: AI chọn dịch vụ trong danh mục cho chương trình đang có (không đổi ngày nào) → hộp duyệt →
-   * dòng tạo như khi tick ở bảng (ngày, số đêm, số lượng tự tính, giá danh mục theo ngày). Thông báo có Hoàn tác.
+   * AI tính giá: AI tự tra khách sạn, chọn dịch vụ, đọc cảnh báo rồi sửa trên bản nháp tạm (không đổi ngày nào) → hộp duyệt →
+   * thêm các dòng đã tick, số lượng + giá máy chủ tính bằng cùng hàm với bảng tick. Thông báo có Hoàn tác.
    */
-  const [svc, setSvc] = useState<{ picks: ServiceSuggestion[]; missing: MissingItem[] } | null>(null);
+  const [svc, setSvc] = useState<{ picks: ServicePick[]; result: ServiceAiResult } | null>(null);
   const runAiServices = async () => {
     setAiPending(true);
     try {
+      const p = payload();
       const res = await aiSuggestServices(quote.id, {
-        adults: h.adults, children: h.children,
-        days: days.map((x) => ({ dayNo: x.dayNo, title: x.title, cityId: x.cityId, destCityIds: x.destCityIds, meals: x.meals, descriptionEn: x.descriptionEn })),
-        lines: lines.map((l) => ({ productId: l.productId, dayNo: l.dayNo, name: l.name })),
+        adults: p.adults, children: p.children, infants: p.infants ?? 0, startDate: p.startDate, days: p.days,
+        lines: p.lines.map((l) => ({
+          dayNo: l.dayNo, sort: l.sort, productId: l.productId, category: l.category, name: l.name, unit: l.unit, unitCost: l.unitCost, costManual: l.costManual,
+          quantity: l.quantity, times: l.times, perPax: l.perPax ?? null, km: l.km ?? null, note: l.note,
+        })),
       });
       if (res.error || !res.picks) return void toast.error(res.error ?? "AI không trả lời được, thử lại");
-      // Bỏ ngày đã có dịch vụ này (đã tick sau lần hỏi trước)
-      const picks = res.picks.flatMap((pk): ServiceSuggestion[] => {
-        const p = productsById.get(pk.productId);
-        if (!p) return [];
-        // Khách sạn / tàu theo đêm: ngày cuối không có đêm nghỉ
-        // Cùng tuyến loại xe khác, cùng khách sạn hạng phòng khác cũng là đã có
-        const same = groupOf(p.id)?.options.map((x) => x.product.id) ?? [p.id];
-        const has = (dn: number | null) => same.some((id) => hasOnDay(lines, id, dn, days.length));
-        const free = pk.days.filter((dn) => !has(dn) && (!isNightly(p) || dn < days.length));
-        if (pk.days.length ? !free.length : has(null)) return [];
-        return [{ ...pk, days: free, name: lineName(p), category: p.category }];
-      });
-      if (!picks.length && !res.missing?.length) return void toast("AI không thấy dịch vụ nào cần thêm");
-      setSvc({ picks, missing: res.missing ?? [] });
+      if (!res.picks.length && !res.questions?.length) return void toast("AI không thấy dịch vụ nào cần thêm");
+      setSvc({ picks: res.picks, result: res });
     } catch {
       toast.error("AI không trả lời được, thử lại");
     } finally {
       setAiPending(false);
     }
   };
-  const addSuggested = (picked: ServiceSuggestion[]) => {
+  const addSuggested = (picked: ServicePick[]) => {
     const before = lines;
-    const add: Line[] = [];
-    for (const pk of picked) {
-      const p = productsById.get(pk.productId);
-      if (!p) continue;
-      const a = autoQty({ ...p, name: lineName(p) }, ctx);
-      for (const x of linesForDays({ ...p, name: lineName(p) }, pk.days, days.length)) {
-        const times = x.times ?? (x.dayNo ? 1 : a.times) ?? 1;
-        add.push({
-          key: newKey(), dayNo: x.dayNo, sort: 0, productId: p.id, category: p.category, name: lineName(p), unit: p.unit,
-          unitCost: catalogOf({ productId: p.id, dayNo: x.dayNo, times, km: p.km ?? null }) ?? 0, quantity: a.quantity, times, km: p.km ?? null, perPax: p.perPax ?? null,
-        });
-      }
-    }
+    // AI chạy cả phút: trong lúc đó có thể đã tick tay dịch vụ này (kể cả loại xe / hạng phòng khác) hoặc bớt ngày
+    const taken = (l: ServicePick["lines"][number]) => (l.productId
+      ? (groupOf(l.productId)?.options.map((x) => x.product.id) ?? [l.productId]).some((id) => hasOnDay(lines, id, l.dayNo, days.length))
+      : lines.some((x) => !x.productId && x.name === l.name && (x.dayNo ?? null) === l.dayNo));
+    const add = picked.flatMap((p) => p.lines).filter((l) => (l.dayNo ?? 0) <= days.length && !taken(l))
+      .map((l): Line => ({
+        key: newKey(), dayNo: l.dayNo, sort: 0, productId: l.productId ?? undefined, category: l.category, name: l.name, unit: l.unit,
+        unitCost: l.unitCost, quantity: l.quantity, times: l.times, km: l.km, perPax: l.perPax,
+      }));
+    setSvc(null);
+    if (!add.length) return void toast("Các dịch vụ này đã có trong báo giá");
     const next = [...lines, ...add].map((l, i) => ({ ...l, sort: i }));
     setLines(next);
     setDirty(true);
-    setSvc(null);
-    toast.success(`Đã thêm ${picked.length} dịch vụ`, {
+    toast.success(`Đã thêm ${new Set(add.map((l) => l.productId ?? l.name)).size} dịch vụ`, {
       description: `Giá / khách: ${usdText(totals.pricePerPaxUsd)} → ${usdText(quoteTotals(h, next, minMargin).pricePerPaxUsd)}`,
       duration: 15_000,
       action: { label: "Hoàn tác", onClick: () => { setLines(before); setDirty(true); } },
@@ -1507,7 +1495,7 @@ export function QuoteEditor({
   /** Công cụ của tab: toàn màn hình (cách tính / nguồn chuyển vào menu ⋯ — ít khi đổi, giữ thanh 1 dòng) */
   const aiButton = aiQuote && editable && !tourMode && !linkIt && !manual && (part === "pricing" ? (
     <span className="inline-flex items-center">
-      <Button size="sm" variant="outline" onClick={runAiServices} disabled={aiPending}><Sparkles /> {aiPending ? "AI đang chọn…" : "AI tính giá"}</Button>
+      <Button size="sm" variant="outline" onClick={runAiServices} disabled={aiPending}><Sparkles /> {aiPending ? "AI đang tính, khoảng 1 phút…" : "AI tính giá"}</Button>
       <InfoTip>AI đọc chương trình đang có và chọn dịch vụ trong danh mục cho từng ngày; chương trình không đổi. Duyệt trong hộp gợi ý rồi bấm Thêm; số lượng, giá tính như khi tick ở bảng. Thông báo có Hoàn tác.</InfoTip>
     </span>
   ) : (
@@ -1652,7 +1640,7 @@ export function QuoteEditor({
           <Button size="sm" variant="outline" className="bg-card" onClick={applyTrip}>Áp dụng</Button>
         </div>
       )}
-      {svc && <AiServicesDialog open onOpenChange={(v) => { if (!v) setSvc(null); }} picks={svc.picks} missing={svc.missing} onAdd={addSuggested} />}
+      {svc && <AiServicesDialog onOpenChange={(v) => { if (!v) setSvc(null); }} picks={svc.picks} result={svc.result} onAdd={addSuggested} />}
       {!tourMode && hasDayTours && (
         <ReplaceTourDialog open={replaceOpen} onOpenChange={setReplaceOpen} tours={tourList} current={{ days: days.length, lines: lines.length, link: h.itinerarySource === "LINK", request: !!quote.requestId && !quote.bookingId, keep: [ownTitle && `tên tour “${h.title}”`, ownIntro && "lời mở đầu"].filter((x): x is string => !!x), kinds: BLOCK_KINDS.filter((k) => blocks.some((b) => b.kind === k)) }} onReplace={replaceWithTour} />
       )}

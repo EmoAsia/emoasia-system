@@ -54,6 +54,9 @@ export async function quoteForEdit(c: ToolCtx, quoteId: string) {
   };
 }
 
+/** Nội dung báo giá ở dạng save_quote nhận */
+export type QuoteEditInput = Awaited<ReturnType<typeof quoteForEdit>>["input"];
+
 /** Tour mẫu ở dạng save_tour nhận */
 export function tourForEdit(c: ToolCtx, t: { tour: TourProduct; days: TourDay[]; lines: TourLine[]; blocks: TourBlock[] } | undefined, tourId: string) {
   if (!canViewTours(c.user) || !t) throw new ToolError(`Không tìm thấy tour "${tourId}" (hoặc bạn không có quyền xem)`);

@@ -1,90 +1,44 @@
 import { describe, expect, it } from "vitest";
-import { PRODUCT_CATEGORY_LABEL, type Product } from "../src/lib/domain/catalog";
-import { groupProducts } from "../src/lib/domain/quote-auto";
-import { linesForDays, readServicePlan, serviceAiInput, suggestCatalog } from "../src/lib/domain/service-suggest";
+import { linesForDays, pickNewLines, serviceAiInput, type SuggestLine } from "../src/lib/domain/service-suggest";
 
 describe("serviceAiInput", () => {
-  it("danh mục gộp theo nhóm, mã ngắn, không lộ id; dịch vụ đã chọn gộp theo tên", () => {
-    const { text, refs } = serviceAiInput({
-      adults: 2, children: 1,
+  const base = { adults: 2, children: 1, infants: 0, current: [], sheet: { rules: ["r"] } };
+  it("bảng giá, chương trình, yêu cầu của khách; dịch vụ đã chọn gộp theo tên", () => {
+    const text = serviceAiInput({
+      ...base, startDate: "2027-03-01", request: " hotel 4* ",
       days: [
-        { dayNo: 1, title: "Arrive Hanoi", city: "Hà Nội", meals: "D", content: "Pick up at Noi Bai airport." },
-        { dayNo: 2, title: "Hanoi – Ha Long", city: "Hạ Long", dest: ["Hà Nội"] },
-        { dayNo: 3, title: "Depart", city: "Hà Nội" },
+        { dayNo: 1, title: "Arrive Hanoi", city: "Hanoi", meals: "D", content: "Pick up at Noi Bai airport." },
+        { dayNo: 2, title: "Hanoi – Ha Long", city: "Ha Long", dest: ["Hanoi"] },
+        { dayNo: 3, title: "Depart", city: "Hanoi" },
       ],
       current: [{ dayNo: 1, name: "Car" }, { dayNo: 3, name: "Car" }, { dayNo: null, name: "Water" }],
-      catalog: [
-        { id: "uuid-cruise", category: "CRUISE", name: "Orchid – Deluxe", city: "Hạ Long" },
-        { id: "uuid-t1", category: "TICKET", name: "Vé A" },
-        { id: "uuid-t2", category: "TICKET", name: "Vé B" },
-      ],
     });
-    expect(refs.get("P1")).toBe("uuid-cruise");
-    expect(text).toContain(`# ${PRODUCT_CATEGORY_LABEL.CRUISE}\nP1 Orchid – Deluxe [Hạ Long]\n# ${PRODUCT_CATEGORY_LABEL.TICKET}\nP2 Vé A\nP3 Vé B`);
-    expect(text).toContain("Day 1: Arrive Hanoi\nOvernight: Hà Nội\nMeals: D\nPick up at Noi Bai airport.");
+    expect(text).toContain('<price_sheet>\n{"rules":["r"]}\n</price_sheet>');
+    expect(text).toContain('travellers="2 adults, 1 children, 0 infants" arrival="2027-03-01"');
+    expect(text).toContain("Day 1: Arrive Hanoi\nOvernight: Hanoi\nMeals: D\nPick up at Noi Bai airport.");
     // ngày cuối có thành phố (nơi kết thúc) nhưng không có đêm nghỉ
     expect(text).toContain("Day 3: Depart\n</program>");
+    expect(text).toContain("<customer_request>\nhotel 4*\n</customer_request>");
     expect(text).toContain("Car: day 1, 3\nWater: whole trip");
-    expect(text).not.toContain("uuid");
   });
-  it("nội dung ngày dài không bị cắt mất phần buổi chiều", () => {
+  it("nội dung ngày dài không bị cắt mất phần buổi chiều; không có yêu cầu thì bỏ khối đó", () => {
     const content = `${"Morning visit. ".repeat(80)}Afternoon: Trang An boat trip.`;
-    expect(content.length).toBeGreaterThan(1000);
-    expect(serviceAiInput({ adults: 2, children: 0, days: [{ dayNo: 1, content }], current: [], catalog: [] }).text).toContain("Trang An boat trip");
+    const text = serviceAiInput({ ...base, days: [{ dayNo: 1, content }] });
+    expect(text).toContain("Trang An boat trip");
+    expect(text).not.toContain("customer_request");
   });
 });
 
-describe("suggestCatalog", () => {
-  const P = (x: Partial<Product> & Pick<Product, "id" | "name" | "category">): Product => ({ unit: "PAX", active: true, ...x }) as Product;
-  const products = [
-    ...[7, 16, 29].map((n) => P({ id: `hl${n}`, name: "Hà Nội – Hạ Long", category: "TRANSPORT", unit: "VEHICLE_TRIP", serviceCode: "HNHL", optionLabel: `${n} chỗ`, vehicleSeats: n, cityIds: ["HN", "HL"], quoteSort: 1 })),
-    P({ id: "dn", name: "Đà Nẵng – Huế", category: "TRANSPORT", unit: "VEHICLE_TRIP", serviceCode: "DNH", vehicleSeats: 7, cityIds: ["DN"], quoteSort: 2 }),
-    P({ id: "nb", name: "Vé Tràng An", category: "TICKET", region: "NORTH", quoteSort: 5 }),
-    P({ id: "hue", name: "Vé Đại Nội", category: "TICKET", region: "CENTRAL", quoteSort: 6 }),
-    P({ id: "an", name: "Vé ẩn", category: "TICKET", region: "NORTH" }),
-    P({ id: "tips", name: "Tips", category: "TIPS", quoteSort: 9 }),
-    ...["Superior", "Deluxe"].map((r, i) => P({ id: `usual${i}`, name: `Khách sạn Sen Vàng — ${r}`, optionLabel: r, category: "HOTEL", unit: "ROOM_NIGHT", supplierId: "s1", cityIds: ["HN"] })),
-    P({ id: "named", name: "La Siesta Classic Hotel — Deluxe", optionLabel: "Deluxe", category: "HOTEL", unit: "ROOM_NIGHT", supplierId: "s2", cityIds: ["HN"] }),
-    P({ id: "other", name: "Khách sạn Khác — Deluxe", optionLabel: "Deluxe", category: "HOTEL", unit: "ROOM_NIGHT", supplierId: "s3", cityIds: ["HN"] }),
-    P({ id: "far", name: "Khách sạn Biển — Deluxe", optionLabel: "Deluxe", category: "HOTEL", unit: "ROOM_NIGHT", supplierId: "s4", cityIds: ["DN"] }),
-  ];
-  const make = (programText = "", pax = 2) => suggestCatalog({
-    groups: groupProducts(products), cityIds: new Set(["HN", "HL"]), regions: new Set(["NORTH"]), pax, programText,
-    usual: new Map([["usual1", 3], ["far", 9]]), cityName: (id) => ({ HN: "Hà Nội" } as Record<string, string>)[id],
-  });
-  it("mỗi tuyến xe một dòng, loại xe theo số khách; chỉ miền / thành phố của chương trình; dịch vụ ẩn không gửi", () => {
-    const ids = make().map((p) => p.id);
-    expect(ids.filter((x) => x.startsWith("hl"))).toEqual(["hl7"]);
-    expect(make("", 12).map((p) => p.id).filter((x) => x.startsWith("hl"))[0]).not.toBe("hl7");
-    expect(ids).toEqual(expect.arrayContaining(["nb", "tips"]));
-    for (const x of ["dn", "hue", "an"]) expect(ids).not.toContain(x);
-  });
-  it("khách sạn: chỉ nơi tour mẫu hay dùng (đúng hạng phòng) ở thành phố của chương trình", () => {
-    expect(make().filter((p) => p.category === "HOTEL")).toEqual([expect.objectContaining({ id: "usual1", city: "Hà Nội" })]);
-  });
-  it("chương trình nhắc tên khách sạn (không dấu, thiếu chữ Hotel) → đứng đầu", () => {
-    expect(make("Overnight at La Siesta Classic, Hanoi").filter((p) => p.category === "HOTEL").map((p) => p.id)).toEqual(["named", "usual1"]);
-  });
-});
-
-describe("readServicePlan", () => {
-  const refs = new Map([["P1", "a"], ["P2", "b"], ["P3", "c"]]);
-  it("mã → id, ngày ngoài chương trình bỏ, gộp dịch vụ lặp, cả tour = []", () => {
-    const r = readServicePlan({
-      services: [
-        { product: "P1", days: [2, 9], reason: "Ngày 2: ngủ đêm trên tàu" },
-        { product: "P9", days: [1], reason: null },
-        { product: "P2", days: [], reason: "Cả tour" },
-        { product: "P1", days: [3], reason: null },
-        { product: "P3", days: [12], reason: null },
-      ],
-      missing: [{ day: 2, item: "Kayak ticket" }, { day: 99, item: "Show" }, { day: null, item: " " }],
-    }, refs, 4);
-    expect(r.picks).toEqual([
-      { productId: "a", days: [2, 3], reason: "Ngày 2: ngủ đêm trên tàu" },
-      { productId: "b", days: [], reason: "Cả tour" },
-    ]);
-    expect(r.missing).toEqual([{ day: 2, item: "Kayak ticket" }, { item: "Show" }]);
+describe("pickNewLines", () => {
+  const L = (x: Partial<SuggestLine>): SuggestLine => ({ productId: "a", dayNo: 1, category: "TICKET", name: "Vé", unit: "TICKET", unitCost: 100, quantity: 2, times: 1, perPax: null, km: null, ...x });
+  it("chỉ lấy dòng mới, gộp theo dịch vụ, cộng vốn, báo dòng chưa có giá", () => {
+    const water = L({ productId: "w", dayNo: null, category: "WATER", name: "Nước", times: 3 });
+    const r = pickNewLines([{ productId: "w", name: "Nước", dayNo: null }, { productId: "a", name: "Vé", dayNo: 1 }], [
+      { ...water, times: 2 }, L({}), L({ dayNo: 3 }), L({ dayNo: 2 }),
+      L({ productId: "h", category: "HOTEL", name: "KS", unit: "ROOM_NIGHT", dayNo: 1, times: 2, quantity: 1, unitCost: 1000 }),
+      L({ productId: null, name: "Show", dayNo: 2, unitCost: 0 }),
+    ], 4);
+    expect(r.map((x) => [x.name, x.days, x.cost, !!x.noPrice])).toEqual([["KS", [1, 2], 2000, false], ["Vé", [2, 3], 400, false], ["Show", [2], 0, true]]);
   });
 });
 
