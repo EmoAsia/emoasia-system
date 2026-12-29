@@ -156,6 +156,10 @@ describe("set_quote_services", () => {
     expect(note).toContain("+100.000/phòng/đêm");
     expect(note).not.toContain("Extra bed");
     expect(s.notes.some((x) => x.startsWith("Giá chưa gồm VAT"))).toBe(true);
+    // Cộng rồi thì thôi nhắc; mới cộng 1 đêm thì còn nhắc đêm kia
+    const fee = { name: "Phụ thu cuối tuần Zebra", category: "SURCHARGE" as const, quantity: 1, unitCost: 100_000 };
+    expect((await set({ quoteId: id, custom: [{ ...fee, days: [2] }] })).notes.find((x) => x.includes("CHƯA cộng phụ thu cuối tuần"))).toContain("đêm 3:");
+    expect((await set({ quoteId: id, custom: [{ ...fee, days: [2, 3] }] })).notes.some((x) => x.includes("CHƯA cộng phụ thu cuối tuần"))).toBe(false);
     const r = await priceSheet(await ctx(), await citiesData(), { quoteId: id, rooms: "Zebra Hotel" });
     expect(r.terms!.join()).toContain("Extra bed 300.000");
     expect(r.terms!.join()).not.toContain("https");
@@ -163,6 +167,19 @@ describe("set_quote_services", () => {
     const s2 = await set({ quoteId: id, remove: [{ ref: wk }], add: [{ ref: old, days: [1] }] });
     expect(s2.notes.some((x) => x.includes("cuối tuần"))).toBe(false);
     expect(s2.notes.some((x) => x.includes("đang dùng giá 2027"))).toBe(true);
+  });
+  it("bữa ăn: ngày ghi trưa + tối tính 2 bữa, có tour ghép hoặc dòng bữa khác thì trừ; gửi lại kèm quantity = đổi số lượng", async () => {
+    const id = await newQuote(2);
+    const m1 = await find((p) => p.category === "MEAL" && !/sáng|breakfast/i.test(p.name));
+    const m2 = { id: await insertRow((await sql()).query, "product", { name: "Bữa tối thử", category: "MEAL", unit: "MEAL", region: m1.region, active: true }) };
+    const tour = await find((p) => p.category === "JOIN_TOUR" && !/[2-9] ?(days|ngày|N)/i.test(p.name));
+    const meals = async () => (await quoteParts([id])).quoteLines.filter((l) => l.category === "MEAL").sort((a, b) => (a.dayNo ?? 0) - (b.dayNo ?? 0)).map((l) => [l.dayNo, l.quantity, l.times]);
+    await set({ quoteId: id, days: [{ dayNo: 1, cityCode: "HANOI", meals: "L" }, { dayNo: 2, cityCode: "HANOI", meals: "B, L, D" }, { dayNo: 3, cityCode: "HANOI", meals: "B, L, D" }], add: [{ ref: tour.id, days: [3] }, { ref: m1.id, days: [1, 2, 3] }] });
+    expect(await meals()).toEqual([[1, 2, 1], [2, 2, 2], [3, 2, 1]]);
+    await set({ quoteId: id, add: [{ ref: m1.id, days: [2], quantity: 3 }] });
+    expect(await meals()).toEqual([[1, 2, 1], [2, 3, 1], [3, 2, 1]]);
+    await set({ quoteId: id, remove: [{ ref: m1.id }], add: [{ ref: m1.id, days: [2] }, { ref: m2.id, days: [2] }] });
+    expect(await meals()).toEqual([[2, 2, 1], [2, 2, 1]]);
   });
   it("điều khoản hợp đồng: tách câu, bỏ link và ghi chú lúc nhập", () => {
     expect(contractTerms("Extra bed 300.000 (Lễ 500.000). Gồm ăn sáng\nGhi chú khi đọc file: abc\nxem https://a.b")).toEqual(["Extra bed 300.000 (Lễ 500.000)", "Gồm ăn sáng"]);

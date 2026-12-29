@@ -1,4 +1,4 @@
-import { doubleGuideDays, offPlaceDays } from "../domain/auto-days";
+import { doubleGuideDays, mainMeals, offPlaceDays } from "../domain/auto-days";
 import { effectivePrice, isWeekend, PRODUCT_CATEGORY_LABEL, UNIT_LABEL, type Product, type ProductCategory } from "../domain/catalog";
 import { addDays } from "../domain/dates";
 import { holidayOf } from "../domain/transport";
@@ -70,7 +70,9 @@ async function priceNotes(c: ToolCtx, e: Awaited<ReturnType<typeof draftOf>>, li
   const holidays = await transportHolidayInfo();
   const groups = new Map<string, Set<string>>();
   const add = (k: string, name: string) => groups.set(k, (groups.get(k) ?? new Set()).add(name));
-  const weekend: { p: Product; nights: number[] }[] = [];
+  const weekend: { p: Product; nights: number[]; rooms: number }[] = [];
+  // Đã có dòng tự nhập "phụ thu cuối tuần" ở đêm đó (hoặc cho cả tour) thì thôi nhắc, tránh cộng hai lần
+  const paid = lines.filter((l) => !l.productId && /cuối tuần|weekend/i.test(l.name)), covered = (d: number) => paid.some((l) => !l.dayNo || (d >= l.dayNo && d < l.dayNo + (l.times ?? 1)));
   for (const l of lines) {
     const p = l.productId ? products.get(l.productId) : undefined, info = p && !l.costManual ? e.costInfo(l, e.pax) : undefined;
     if (!p) continue;
@@ -89,16 +91,16 @@ async function priceNotes(c: ToolCtx, e: Awaited<ReturnType<typeof draftOf>>, li
       const nights = Array.from({ length: l.times ?? 1 }, (_, i) => i).filter((i) => {
         const at = addDays(from, i), row = isWeekend(at, p.unit) ? effectivePrice(by.get(p.id) ?? [], p.unit, at, e.pax) : undefined;
         return row?.dayType === "ALL" && /phụ thu|surcharge/i.test(row.note ?? "") && /T ?[67]|thứ [67]|cuối tuần|weekend/i.test(row.note ?? "");
-      }).map((i) => l.dayNo! + i);
-      if (nights.length) weekend.push({ p, nights });
+      }).map((i) => l.dayNo! + i).filter((d) => !covered(d));
+      if (nights.length) weekend.push({ p, nights, rooms: l.quantity });
     }
   }
   for (const [k, names] of groups) out.push(`${k}: ${[...names].join("; ")}`);
   if (weekend.length) {
     const terms = await contractsDuring([...new Set(weekend.flatMap((x) => x.p.supplierId ?? []))], start!, addDays(start!, days.length));
-    for (const { p, nights } of weekend) {
+    for (const { p, nights, rooms } of weekend) {
       const said = [...new Set(terms.filter((x) => x.supplierId === p.supplierId).flatMap((x) => contractTerms(x.note)))].filter((x) => /cuối tuần|T ?6/i.test(x));
-      out.push(`CHƯA cộng phụ thu cuối tuần đêm ${nights.join(", ")}: ${serviceName(p)}. ${said.length ? `Hợp đồng: ${said.join("; ")}. Tính rồi thêm bằng custom (loại SURCHARGE)` : "Hỏi khách sạn mức phụ thu"}`);
+      out.push(`CHƯA cộng phụ thu cuối tuần đêm ${nights.join(", ")}: ${serviceName(p)}. ${said.length ? `Hợp đồng: ${said.join("; ")}. Thêm bằng custom: name "Phụ thu cuối tuần …", category SURCHARGE, days [${nights.join(", ")}], quantity ${rooms} (số phòng), unitCost = mức của tháng đi` : "Hỏi khách sạn mức phụ thu"}`);
     }
   }
   const twice = doubleGuideDays(lines);
@@ -329,6 +331,12 @@ export async function planServices(c: ToolCtx, cities: City[], a: SetServicesArg
     const now = [...kept, ...added.map((z) => z.line)];
     const has = (d: number | null) => (isRoom(p) ? [p.id] : same(p.id)).some((id) => hasOnDay(now, id, d, n));
     const free = all.filter((d) => !has(d));
+    // Có sẵn mà ghi quantity: đổi số lượng dòng đó (số bữa / ngày gộp luôn vào quantity)
+    if (x.quantity !== undefined) {
+      const ids = new Set(isRoom(p) ? [p.id] : same(p.id));
+      kept = kept.map((l) => (l.productId && ids.has(l.productId) && (all.length ? !!l.dayNo && lineDays(l, n).every((d) => all.includes(d)) : !l.dayNo) ? { ...l, quantity: x.quantity!, ...(l.category === "MEAL" ? { times: 1 } : {}) } : l));
+      if (all.length ? !free.length : has(null)) continue;
+    }
     if (all.length ? !free.length : has(null)) { notes.push(`Đã có sẵn, không thêm lại: ${name}`); continue; }
     for (const y of linesForDays({ ...p, name }, free, n)) {
       added.push({ quantity: x.quantity, line: { dayNo: y.dayNo, sort: 0, productId: p.id, category: p.category, name, unit: p.unit, unitCost: 0, quantity: 1, times: y.times ?? 1, perPax: p.perPax ?? undefined, km: p.km ?? undefined } as Line });
@@ -348,8 +356,13 @@ export async function planServices(c: ToolCtx, cities: City[], a: SetServicesArg
   // Thêm guide / xe → số ngày nước, tips… của dòng đang có tính lại như màn soạn; số sửa tay giữ nguyên
   const people = { ...input, childPct: input.childPct ?? undefined };
   const before = autoCtx(people, n, old, rules), after = autoCtx(people, n, [...kept, ...added.map((x) => x.line), ...own], rules);
+  // Ngày ghi trưa + tối = 2 bữa như màn soạn; trừ bữa đã có dòng khác hoặc nằm trong tour ghép / tàu của ngày đó
+  const mealsLeft = (l: Line) => {
+    const others = [...kept, ...added.map((x) => x.line)].filter((o) => o !== l && o.dayNo && ["MEAL", "JOIN_TOUR", "CRUISE"].includes(o.category) && lineDays(o, n).includes(l.dayNo!));
+    return /sáng|breakfast/i.test(l.name) ? 1 : Math.max(1, mainMeals(days.find((x) => x.dayNo === l.dayNo) as Parameters<typeof mainMeals>[0]) - others.length);
+  };
   const fresh = added.map(({ line: l, quantity }) => {
-    const q = autoQty(l, after), times = l.dayNo ? l.times : q.times ?? 1;
+    const q = autoQty(l, after), times = l.category === "MEAL" && l.dayNo ? (quantity === undefined ? mealsLeft(l) : 1) : l.dayNo ? l.times : q.times ?? 1;
     const cost = costOf({ ...l, times }, pax);
     return { ...l, quantity: quantity ?? q.quantity, times, unitCost: cost ?? 0 };
   });
