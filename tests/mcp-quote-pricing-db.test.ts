@@ -12,7 +12,7 @@ import { todayISO } from "@/lib/domain/dates";
 import type { User } from "@/lib/domain/types";
 import { runAction } from "@/lib/mcp/actions";
 import { matchesAll, searchCatalog } from "@/lib/mcp/edit-data";
-import { planServices, priceSheet, refOf, type SetServicesArgs } from "@/lib/mcp/quote-pricing";
+import { findRooms, planServices, priceSheet, refOf, type SetServicesArgs } from "@/lib/mcp/quote-pricing";
 import type { ToolCtx } from "@/lib/mcp/tools";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -39,7 +39,10 @@ beforeAll(async () => {
 describe("price_sheet", () => {
   it("chỉ dịch vụ ở nơi của chương trình, mỗi tuyến xe một dòng, không có khách sạn; tìm phòng theo tên", async () => {
     const id = await newQuote(2);
-    const all = await priceSheet(await ctx(), await citiesData(), { quoteId: id });
+    const first = await priceSheet(await ctx(), await citiesData(), { quoteId: id });
+    expect(first.sheet).toBeUndefined();
+    expect(first.cityCodes!.some((x) => x.startsWith("HANOI ("))).toBe(true);
+    const all = await priceSheet(await ctx(), await citiesData(), { quoteId: id, cityCodes: (await citiesData()).map((x) => x.code) });
     await set({ quoteId: id, days: HANOI });
     const near = await priceSheet(await ctx(), await citiesData(), { quoteId: id });
     expect(near.count!).toBeGreaterThan(0);
@@ -52,6 +55,9 @@ describe("price_sheet", () => {
     const r = await priceSheet(await ctx(), await citiesData(), { quoteId: id, cityCodes: [code], rooms: hotel.name.split(" ").reverse().join(" ") });
     expect(r.rooms!.some((x) => x.startsWith(refOf(hotel)))).toBe(true);
     expect(r.sheet).toBeUndefined();
+    // Thừa chữ (hạng phòng không có) vẫn ra khách sạn đó
+    const extra = await priceSheet(await ctx(), await citiesData(), { quoteId: id, cityCodes: [code], rooms: `${hotel.name.split(/ [—–] /)[0]} Superwindow` });
+    expect(extra.rooms!.some((x) => x.startsWith(refOf(hotel)))).toBe(true);
   });
   it("Marketing không xem danh mục / báo giá → lỗi", async () => {
     const id = await newQuote(2);
@@ -64,7 +70,7 @@ describe("set_quote_services", () => {
     const id = await newQuote(3);
     const blocks = (await quoteParts([id])).quoteBlocks.length;
     expect(blocks).toBeGreaterThan(0);
-    const guide = await find((p) => p.category === "GUIDE" && p.quoteSort !== undefined && !/đón|tiễn|phụ/i.test(p.name));
+    const guide = await find((p) => p.category === "GUIDE" && (!p.region || p.region === "NORTH") && p.quoteSort !== undefined && !/đón|tiễn|phụ/i.test(p.name));
     const ticket = await find((p) => p.category === "TICKET" && p.quoteSort !== undefined && !p.perPax);
     const hotel = await find((p) => p.category === "HOTEL" && p.unit === "ROOM_NIGHT");
     const add = [{ ref: refOf(guide), days: [2, 3] }, { ref: refOf(ticket), days: [2] }, { ref: refOf(hotel), days: [1, 2, 3, 4] }];
@@ -84,6 +90,14 @@ describe("set_quote_services", () => {
     expect(q.pricePerPaxUsd).toBeCloseTo(s.pricePerPaxUsd, 2);
     expect(q.totalCost).toBeCloseTo(s.totalCostVnd, 0);
 
+    // Bảng đánh dấu dịch vụ đã có, giá phòng tra = giá đã lưu (đúng các đêm ở)
+    const sheet = Object.values((await priceSheet(await ctx(), await citiesData(), { quoteId: id })).sheet!).flat();
+    expect(sheet.find((x) => x.startsWith(refOf(guide)))).toContain("ĐÃ CÓ (ngày 2, 3)");
+    expect(sheet.filter((x) => x.includes("ĐÃ CÓ (cả tour)")).length).toBe(quoteLines.filter((l) => !l.dayNo).length);
+    if (hotel.cityIds?.includes((await citiesData()).find((x) => x.code === "HANOI")!.id)) {
+      const room = (await priceSheet(await ctx(), await citiesData(), { quoteId: id, rooms: hotel.name })).rooms!.find((x) => x.startsWith(refOf(hotel)))!;
+      expect(room).toContain(`${of(hotel.id)[0].unitCost} (đêm 1–3)`);
+    }
     const again = await set({ quoteId: id, add });
     expect(again.lines).toEqual(s.lines);
     expect(again.notes.filter((x) => x.startsWith("Đã có sẵn"))).toHaveLength(3);
@@ -108,13 +122,13 @@ describe("set_quote_services", () => {
       days: [{ dayNo: 1, cityCode: "HANOI" }, { dayNo: 2, cityCode: "SAPA", title: "Hanoi - Sapa - Cat Cat Village" }, { dayNo: 3, cityCode: "HANOI", title: "Fansipan - Hanoi" }],
     });
     const asks = s.notes.filter((x) => x.startsWith("Cần xe trong thị trấn Sapa"));
-    expect(asks).toHaveLength(2);
+    expect(asks).toHaveLength(3); // Cát Cát, Fansipan, đưa về khách sạn
     const ref = /ref: "([0-9a-f]{8})", days: \[2\]/.exec(asks.find((x) => x.includes("Cát Cát"))!)![1];
-    const next = await set({ quoteId: id, add: [{ ref, days: [2] }], skipCars: ["SAPA:fansipan"] });
+    const next = await set({ quoteId: id, add: [{ ref, days: [2] }], skipCars: ["SAPA:fansipan", "SAPA:town"] });
     expect(next.notes.some((x) => x.startsWith("Cần xe trong"))).toBe(false);
     // Lưu lại, lần sau không hỏi nữa
     const q = (await dbWithCatalog()).quotes.find((x) => x.id === id)!;
-    expect(q.coverageSkips).toMatchObject([{ s: "SAPA:fansipan", d: 3 }]);
+    expect(q.coverageSkips).toMatchObject([{ s: "SAPA:fansipan", d: 3 }, { s: "SAPA:town", d: 2 }]);
     expect((await planServices(await ctx(), await citiesData(), { quoteId: id })).summary.notes.some((x) => x.startsWith("Cần xe trong"))).toBe(false);
     const sheet = await priceSheet(await ctx(), await citiesData(), { quoteId: id });
     expect(sheet.rules!.some((x) => x.includes("không vào thị trấn"))).toBe(true);
@@ -130,6 +144,14 @@ describe("set_quote_services", () => {
     const sent = (await dbWithCatalog()).quotes.find((q) => q.status === "SENT" && q.pricingMode !== "MANUAL")!;
     await expect(planServices(await ctx(), await citiesData(), { quoteId: sent.id })).rejects.toThrow(/khoá/);
   });
+});
+
+it("tìm khách sạn: từ hiếm trong tên quyết định, trả đủ hạng phòng, hạng khớp xếp đầu", () => {
+  const g = (name: string, ...rooms: string[]) => ({ key: name, category: "HOTEL" as const, name, options: rooms.map((r) => ({ label: r, product: { id: `${name}|${r}`, name: `${name} — ${r}`, category: "HOTEL" as const, unit: "ROOM_NIGHT" as const, active: true } })) });
+  const gs = [g("Babeeni", "Family", "Deluxe Double"), g("Sapa Family Hotel", "Deluxe"), g("Family House", "Deluxe"), g("Babylon Grand Hotel (3* +)", "Suite", "Deluxe Double"), g("Grand Sapa", "Deluxe")];
+  expect(findRooms(gs, "Babeeni Family Deluxe").map((p) => p.id).slice(0, 2).sort()).toEqual(["Babeeni|Deluxe Double", "Babeeni|Family"]);
+  expect(findRooms(gs, "Babylon Grand Deluxe Window").map((p) => p.id)[0]).toBe("Babylon Grand Hotel (3* +)|Deluxe Double");
+  expect(findRooms(gs, "Khách sạn Zzz")).toEqual([]);
 });
 
 it("search_catalog: đủ từ là ra, không cần đúng thứ tự / dấu", async () => {

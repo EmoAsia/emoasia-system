@@ -81,13 +81,13 @@ describe("quy tắc xe theo khu vực: Sapa", () => {
 
   it("xe 29 chỗ: cần xe ở điểm chương trình nhắc, điểm khác chỉ gợi ý", () => {
     const ts = localTrips([car(29)], { startDate: MON, days: prog });
-    expect(st(ts)).toEqual({ catcat: "open 2", fansipan: "open 3", town: "maybe 2", laochai: "maybe 2" });
-    expect(localTripWarnings(ts)).toEqual(["Thiếu xe trong thị trấn Sapa: Cát Cát / Bản Mòng (ngày 2) · Fansipan (ngày 3) — xe 29 chỗ không vào được thị trấn Sapa (chỉ xe ≤ 16 chỗ)"]);
+    expect(st(ts)).toEqual({ catcat: "open 2", fansipan: "open 3", town: "open 2,3", laochai: "maybe 2" });
+    expect(localTripWarnings(ts)).toEqual(["Thiếu xe trong thị trấn Sapa: Cát Cát / Bản Mòng (ngày 2) · Fansipan (ngày 3) · Trong thị trấn (bến ↔ khách sạn, ăn tối, Moana) (ngày 2, 3) — xe 29 chỗ không vào được thị trấn Sapa (chỉ xe ≤ 16 chỗ)"]);
   });
   it("đã có xe Cát Cát mà thiếu Fansipan → vẫn nhắc; đánh dấu không cần → thôi", () => {
     const ts = localTrips([car(29), cat], { startDate: MON, days: prog });
     expect(st(ts)).toMatchObject({ catcat: "done 2", fansipan: "open 3" });
-    expect(localTripWarnings(localTrips([car(29), cat], { startDate: MON, days: prog, skips: [{ s: "SAPA:fansipan", d: 3 }] }))).toEqual([]);
+    expect(localTripWarnings(localTrips([car(29), cat], { startDate: MON, days: prog, skips: [{ s: "SAPA:fansipan", d: 3 }, { s: "SAPA:town", d: 2 }] }))).toEqual([]);
   });
   it("xe ≤ 16 chỗ: giữa tuần không hỏi; thứ 6 – CN hỏi, chỉ các ngày đó", () => {
     expect(localTrips([car(16)], { startDate: MON, days: prog })).toEqual([]);
@@ -108,8 +108,9 @@ describe("quy tắc xe theo khu vực: Sapa", () => {
   it("nội dung ngày nhắc cảnh Fansipan không tính khi tiêu đề đã rõ; chưa viết gì → hỏi hết; bữa tối ở Sapa → xe đi ăn", () => {
     const scenery = D({ 2: { t: "Cat Cat Village", x: "a valley at the foot of Fansipan Peak" }, 3: { t: "Back to Hanoi" } });
     expect(st(localTrips([car(29)], { startDate: MON, days: scenery }))).toMatchObject({ catcat: "open 2", fansipan: "maybe 2" });
-    expect(st(localTrips([car(29)], { startDate: MON, days: D() }))).toEqual({ catcat: "open 2", fansipan: "open 2", town: "maybe 2", laochai: "open 2" });
-    expect(st(localTrips([car(29)], { startDate: MON, days: D({ 2: { t: "Cat Cat", m: "B/L/D" } }) })).town).toBe("open 2");
+    expect(st(localTrips([car(29)], { startDate: MON, days: D() }))).toEqual({ catcat: "open 2", fansipan: "open 2", town: "open 2,3", laochai: "open 2" });
+    expect(st(localTrips([car(16)], { startDate: THU, days: D({ 2: { t: "Cat Cat", m: "B/L/D" } }) })).town).toBe("open 2");
+    expect(st(localTrips([car(16)], { startDate: THU, days: prog })).town).toBe("maybe 2");
   });
   it("xe lớn chưa chọn ngày, chương trình chưa có nơi nghỉ → vẫn nhắc", () => {
     expect(localTripWarnings(localTrips([{ ...car(29), dayNo: null }], { days: [{ dayNo: 1 }, { dayNo: 2 }] }))).toHaveLength(1);
