@@ -36,6 +36,10 @@ Khi vai trò được **Ghi**, ngoài 3 tool ghi riêng (`create_request`, `add_
   **nhân sự & lương**; thêm: trả lời khách qua Pancake, email cho khách / NCC (gửi ra ngoài; thư nội bộ có tool `send_team_email` riêng) và thao tác hàng loạt (chép giá sang năm sau, tự gắn thành phố).
 - Tool đọc phục vụ ghi: `get_quote_for_edit` / `get_tour_for_edit` (đúng dạng `save_quote` / `save_tour` nhận), `search_catalog` (dịch vụ + giá vốn chuẩn),
   `list_items` (id người dùng, tour, thành phố, NCC, guide / tài xế, đoạn nội dung, mẫu tin); `get_request` / `get_booking` trả id báo giá, dịch vụ, khách, chuyến bay.
+- **Tính giá báo giá** (`src/lib/mcp/quote-pricing.ts`, không dùng Claude API): AI của sales đọc chương trình rồi chọn dịch vụ, app tính số.
+  `price_sheet { quoteId }` = bảng tính giá gọn (dịch vụ có `quote_sort`, đúng nơi của chương trình, mỗi tuyến xe một dòng, giá đúng ngày đi); khách sạn / tàu ngủ đêm chỉ trả khi tìm bằng `rooms`.
+  `set_quote_services { quoteId, days, add, remove }` (cần quyền Ghi) chỉ nhận mã dịch vụ + ngày: số lượng, loại xe, giá vốn, số ngày nước / tips, bữa sáng tính bằng đúng hàm của bảng tick, rồi lưu qua `save_quote`
+  (nên cùng quyền, cùng chống ghi đè); không đụng điều khoản. Mã = 8 ký tự đầu của id dịch vụ. Trả về các dòng, giá / khách, chỗ còn thiếu, dòng chưa có giá. Test `tests/mcp-quote-pricing-db.test.ts`.
 - Tool đọc chat Pancake (`src/lib/mcp/chat-tools.ts`, loader nối ở `route.ts`): `list_leads` (hội thoại như trang Pancake Leads — lọc NEW / DONE / IGNORED / ALL,
   có `query` thì tìm trong DB bằng `chatSearchSql` như ô tìm của trang, mọi trạng thái trừ khi nêu `status`) và `get_chat` (tin nhắn theo `conversationId` hoặc mọi hội thoại gắn 1 request, tối đa 300 tin gần nhất).
   Quyền như giao diện: `chatLeadScope` (Quản lý: mọi hội thoại; Sales: hội thoại Pancake gán cho mình + chat của chuyến mình phụ trách), chat đã gắn request theo `canViewChat`;

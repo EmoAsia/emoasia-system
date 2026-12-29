@@ -8,6 +8,7 @@ import {
 import { sendTeamEmail, type Mailer } from "./team-email";
 import { addFollowUp, addInternalNote, createRequest, type Tx } from "./write-tools";
 import { ACTION_NAMES, describeAction } from "./action-specs";
+import { planServices, priceSheet } from "./quote-pricing";
 import { LIST_KINDS, listItems, quoteForEdit, searchCatalog, tourForEdit, type ListKind } from "./edit-data";
 import type { City } from "../domain/city";
 import type { TourBlock, TourDay, TourLine, TourProduct } from "../domain/tour";
@@ -207,6 +208,51 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
         annotations: READ,
       },
       async (a) => run("search_catalog", a, async (c) => searchCatalog(c, await L.cities(), a)),
+    );
+    reg(
+      "price_sheet",
+      {
+        title: "Bảng tính giá",
+        description: "Bảng tính giá gọn của một báo giá: mọi dịch vụ sales đang dùng ở các nơi trong chương trình (xe, guide, vé, bữa ăn, tour ghép…), một lần gọi, giá vốn đúng ngày đi, loại xe đúng số khách. Dùng thay search_catalog khi tính giá. Khách sạn / tàu ngủ đêm không nằm trong bảng: gọi lại với rooms = tên khách sạn; chương trình không ghi tên khách sạn thì hỏi người dùng, không tự chọn.",
+        inputSchema: {
+          quoteId: z.string().min(1).max(100),
+          cityCodes: z.array(z.string().max(50)).max(20).optional().describe("Thêm nơi ngoài nơi nghỉ của chương trình (mã thành phố)"),
+          rooms: z.string().min(2).max(100).optional().describe("Tìm phòng khách sạn / cabin tàu theo tên, vd. bonne nuit deluxe"),
+        },
+        annotations: READ,
+      },
+      async (a) => run("price_sheet", a, async (c) => priceSheet(c, await L.cities(), a)),
+    );
+    const save = opts.runAction;
+    if (save) reg(
+      "set_quote_services",
+      {
+        title: "Chọn dịch vụ cho báo giá",
+        description: "Thêm / bỏ dịch vụ của báo giá nháp theo mã ở price_sheet, kèm tiêu đề, bữa ăn, nơi nghỉ từng ngày. Chỉ gửi phần cần đổi: app tự tính số lượng, loại xe, giá vốn, giá bán; phần khác của báo giá giữ nguyên. Trả lại các dòng, giá mỗi khách và chỗ còn thiếu. Chỉ thêm dịch vụ chương trình có nhắc; dịch vụ không có trong bảng thì báo người dùng.",
+        inputSchema: {
+          quoteId: z.string().min(1).max(100),
+          days: z.array(z.object({
+            dayNo: z.number().int().min(1).max(60),
+            title: z.string().max(300).optional(),
+            meals: z.string().max(100).optional().describe("B, L, D cách nhau dấu phẩy"),
+            cityCode: z.string().max(50).optional().describe("Nơi nghỉ đêm (mã thành phố); trống = không nghỉ đêm"),
+            visitCodes: z.array(z.string().max(50)).max(10).optional().describe("Nơi đi trong ngày mà không nghỉ đêm"),
+          })).max(60).optional(),
+          add: z.array(z.object({
+            ref: z.string().min(8).max(100).describe("Mã dịch vụ"),
+            days: z.array(z.number().int().min(1).max(60)).max(60).optional().describe("Các ngày dùng; khách sạn = các đêm. Bỏ trống chỉ với khoản cả tour (nước, tips, bảo hiểm, visa, phụ thu)"),
+            seats: z.number().int().min(1).max(60).optional().describe("Số chỗ xe, chỉ khi người dùng yêu cầu khác loại app tự chọn"),
+            quantity: z.number().min(0).max(10_000).optional().describe("Số lượng, chỉ khi khác số app tự tính"),
+          })).max(200).optional(),
+          remove: z.array(z.object({ ref: z.string().min(8).max(100), days: z.array(z.number().int().min(1).max(60)).max(60).optional() })).max(200).optional().describe("Bỏ dịch vụ; bỏ trống days = bỏ mọi ngày"),
+        },
+        annotations: WRITE,
+      },
+      async (a) => run("set_quote_services", a, async (c) => {
+        const { input, quoteId, ...out } = await planServices(c, await L.cities(), a);
+        await save(c, { action: "save_quote", args: { quoteId, input } });
+        return { ok: true, ...out };
+      }),
     );
     reg(
       "list_items",
