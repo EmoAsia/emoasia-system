@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readChannel } from "@/lib/channel-field";
 import { channelFilterValues, channelOfSource, channelSettings, channelTag, forChannel, tourChannel, type Channel } from "@/lib/domain/channel";
-import { minMarginFor } from "@/lib/domain/finance";
+import { marginFromMarkup, minMarginFor } from "@/lib/domain/finance";
 import { channelGroups, type FigureView } from "@/lib/domain/tour-figures";
 import type { Customer, Settings } from "@/lib/domain/types";
 
@@ -13,10 +13,12 @@ describe("kênh bán", () => {
     const at = (c: Channel | undefined, set = s) => [2, 10, 25].map((n) => minMarginFor(n, channelSettings(set, c)));
     expect(at(undefined)).toEqual([17, 15, 12]);
     expect(at("B2C")).toEqual([17, 15, 12]);
-    expect(at("B2B")).toEqual([10, 10, 10]);
-    expect(at("OTA")).toEqual([32, 32, 32]);
+    expect(at("B2B")).toEqual([11.11, 11.11, 11.11]);
+    expect(at("OTA")).toEqual([47.06, 47.06, 47.06]);
     expect(at("B2B", { ...s, minMarginB2B: 0 })).toEqual([0, 0, 0]);
     expect(s.minMarginB2C).toBe(17);
+    // Mức mặc định = 10% và 32% trên giá bán
+    expect([at("B2B")[0], at("OTA")[0]].map((m) => Math.round(marginFromMarkup(m)))).toEqual([10, 32]);
   });
   it("ô Kênh bán + Đối tác: chưa chọn kênh thì theo nguồn; đối tác phải là Đại lý và chỉ đi với B2B", () => {
     expect([channelOfSource("B2B"), channelOfSource(" b2b "), channelOfSource("OTA"), channelOfSource("Website"), channelOfSource()]).toEqual(["B2B", "B2B", "OTA", "B2C", "B2C"]);

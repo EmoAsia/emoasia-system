@@ -64,6 +64,12 @@ export function cancelMoney(b: Pick<Booking, "cancelFee"> & BookingMoney, paymen
 export const realizedFx = (ar: Pick<CustomerAr, "fxDiff" | "inRate">, owedBack: number, s: Pick<Settings, "profitRate">): number =>
   s.profitRate === "BOOKING" ? 0 : ar.fxDiff + Math.round(owedBack * (1 - ar.inRate));
 
+/** % lãi cao nhất nhập được trên báo giá (trên giá vốn) */
+export const MAX_MARKUP = 300;
+/** % lãi trên giá vốn (báo giá, mức chuẩn ở Thông số) → % trên giá bán (margin của booking, báo cáo). Ví dụ 17% → 14,5% */
+export const marginFromMarkup = (markup: number): number => (markup / (100 + markup)) * 100;
+
+/** Mức lãi chuẩn theo cỡ đoàn, % trên giá vốn */
 export function minMarginFor(pax: number, s: Pick<Settings, "minMarginB2C" | "minMarginGroup10" | "minMarginGroup20">): number {
   if (pax > 20) return s.minMarginGroup20;
   if (pax >= 10) return s.minMarginGroup10;
@@ -145,7 +151,8 @@ export function bookingFinance(
   const profit = revenue - cost;
   const marginPct = revenue > 0 ? (profit / revenue) * 100 : null;
   const pax = b.adults + b.children;
-  const minMargin = minMarginFor(pax, channelSettings(settings, b.channel));
+  // Mức chuẩn đặt trên giá vốn, margin booking tính trên giá bán; bỏ phần lẻ để giá làm tròn không bị báo thấp
+  const minMargin = Math.floor(marginFromMarkup(minMarginFor(pax, channelSettings(settings, b.channel))) * 10) / 10;
   const ended = diffDays(b.endDate, today) >= 0;
   let marginFlag: MarginFlag = null;
   if (marginPct !== null && !off) {

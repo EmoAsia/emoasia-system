@@ -112,7 +112,7 @@ describe("chốt booking từ báo giá", () => {
     expect([c.main.pricePerPaxUsd, c.main.startDate, c.main.adults]).toEqual([250, "2027-03-20", 3]);
     expect(sellingPrice(c.b)).toBe(c.main.totalPrice);
     expect(c.main.totalCost).toBe(1_350_000 * 1.5 * 2 + 5_000_000 * 1.5 + 850_000 * 3 + 500_000 + 80_000 * 3);
-    expect(c.main.marginLand).toBeCloseTo((1 - c.main.totalCost / c.main.totalPrice) * 100, 1);
+    expect(c.main.marginLand).toBeCloseTo((c.main.totalPrice / c.main.totalCost - 1) * 100, 1);
   });
   it("chốt thấp hơn vốn: bản chính giữ giá tính lại để booking cảnh báo lệch giá", async () => {
     const { r, x } = await quote("duoivon");

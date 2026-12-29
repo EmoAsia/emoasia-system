@@ -63,10 +63,10 @@ import {
   priceVnd,
 } from "@/lib/domain/catalog";
 import { addDays, fmtDate, todayISO, vnDay, fmtDateTime } from "@/lib/domain/dates";
-import { minMarginFor } from "@/lib/domain/finance";
+import { MAX_MARKUP, marginFromMarkup, minMarginFor } from "@/lib/domain/finance";
 import { ageInfo, childAgeEn, fillAges, partyShort, partyText } from "@/lib/domain/guests";
 import { DEFAULT_CHILD_PCT, guestSplit, hasChildRate, singleGuestsOf,
-  type ItinerarySource, BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL, dayDate, halfRoomCost, toUsd, markupFromMargin, quoteTotals, MAX_QUOTE_DAYS,
+  type ItinerarySource, BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL, dayDate, halfRoomCost, toUsd, markupPct, quoteTotals, MAX_QUOTE_DAYS,
   type Quote, type QuoteDay, type QuoteLine,
 } from "@/lib/domain/quote";
 import {
@@ -1220,7 +1220,7 @@ export function QuoteEditor({
     `cọc ${depositPct}%`,
   ].join(" · ");
   const pctInput = (v: number, set: (n: number) => void, warn?: boolean, label?: string) => (
-    <span className="flex items-center gap-1"><NumInput aria-label={label} value={v} step={0.5} disabled={!editable} onChange={(x) => set(Math.min(90, x))} className={cn("h-9 w-16", warn && "border-amber-500")} />%</span>
+    <span className="flex items-center gap-1"><NumInput aria-label={label} value={v} step={0.5} disabled={!editable} onChange={(x) => set(Math.min(MAX_MARKUP, x))} className={cn("h-9 w-16", warn && "border-amber-500")} />%</span>
   );
   /** Tour mẫu: ngày đến, khách chỉ để xem thử giá — không lưu vào tour nên không tính là có thay đổi */
   const setPreview = (patch: Partial<Pick<Header, "startDate" | "adults">>) =>
@@ -1283,7 +1283,7 @@ export function QuoteEditor({
                 <option value="VND">VND</option>
               </select>
             </SetFld>
-            <SetFld label="Lãi land (trên giá bán)" hint={`= ${markupOf(h.marginLand)} trên vốn · ${h.marginLand === minMargin ? `mức chuẩn đoàn ${pax} khách` : `sửa tay, mức chuẩn ${minMargin}%`}`}>{pctInput(h.marginLand, (v) => setHeader({ marginLand: v }), h.marginLand < minMargin, "% lãi land")}</SetFld>
+            <SetFld label="Lãi land (trên vốn)" hint={`= ${onPrice(h.marginLand)} giá bán · ${h.marginLand === minMargin ? `mức chuẩn đoàn ${pax} khách` : `sửa tay, mức chuẩn ${minMargin}%`}`}>{pctInput(h.marginLand, (v) => setHeader({ marginLand: v }), h.marginLand < minMargin, "% lãi land")}</SetFld>
             <SetFld label="Lãi vé MB">{pctInput(h.marginFlight, (v) => setHeader({ marginFlight: v }), false, "% lãi vé máy bay")}</SetFld>
             <SetFld label="Lãi tour NN">{pctInput(h.marginOverseas, (v) => setHeader({ marginOverseas: v }), false, "% lãi tour nước ngoài")}</SetFld>
           </>
@@ -1787,7 +1787,7 @@ export function QuoteEditor({
               },
               parts: totals.per.flight || totals.per.overseas
                 ? ([["Land", totals.per.land], ["Tour NN", totals.per.overseas], ["Vé MB", totals.per.flight]] as const).filter(([, v]) => v > 0).map(([k, v]) => `${k} ${v.toLocaleString("en-US")}`).join(" · ") : undefined,
-              profit: totals.profit, marginPct: totals.marginPct, marginLand: h.marginLand, minMargin,
+              profit: totals.profit, markupPct: markupPct(totals), marginLand: h.marginLand, minMargin,
               tiers: tourMode ? [] : tiers.filter((t) => t.pax >= 1 && t.pax !== pax).map((t) => ({ pax: t.pax, usd: t.auto ? tierPrice(tierCalc.get(t.pax)) : t.price, manual: !t.auto })).sort((a, b) => a.pax - b.pax),
               warnings,
               fromPrices: tourMode ? grid.map((g) => ({ pax: g.pax, usd: g.pricePerPaxUsd })) : undefined,
@@ -2206,10 +2206,7 @@ function UseTourButton({ tourId, options, beforeUse }: { tourId: string; options
 
 // ---------------- Thành phần nhỏ ----------------
 
-function markupOf(marginPct: number): string {
-  const k = markupFromMargin(marginPct);
-  return k === null ? "–" : `${k.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`;
-}
+const onPrice = (markup: number): string => `${marginFromMarkup(markup).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`;
 
 /** Ô số ngày: chỉ áp dụng khi Enter / rời ô (gõ "12" không đi qua "1" làm mất ngày); huỷ thì trả về số cũ */
 /** Ô của khối Khách & cài đặt giá (tab Pricing) */

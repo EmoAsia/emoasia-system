@@ -3,7 +3,7 @@ import type { QuoteLine } from "@/lib/domain/quote";
 import { autoQty, manualUnit } from "@/lib/domain/quote-auto";
 import { catalogTier, mainSplit, programPriceTable, type PaxTier } from "@/lib/domain/quote-tiers";
 
-const q = { adults: 4, children: 0, rooms: 2, marginLand: 20, marginFlight: 0, marginOverseas: 10, usdRate: 25_000 };
+const q = { adults: 4, children: 0, rooms: 2, marginLand: 25, marginFlight: 0, marginOverseas: 100 / 9, usdRate: 25_000 };
 const L = (o: Partial<QuoteLine>): QuoteLine => ({ sort: 0, category: "TICKET", name: "x", unit: "PAX", unitCost: 0, quantity: 4, times: 1, ...o });
 const land = L({ category: "TRANSPORT", unit: "VEHICLE_TRIP", unitCost: 16_000_000, quantity: 1 }); // bán 20tr = 200 USD / khách
 const cam = L({ category: "OVERSEAS_TOUR", unitCost: 2_250_000 }); // bán 100 USD / khách

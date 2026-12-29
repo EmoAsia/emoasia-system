@@ -29,7 +29,7 @@ import { copyChildPct, costerFor, draftFromOther, draftFromRev, draftBlank, draf
 import { durationLabel, regionsLabel, tourDayCount } from "@/lib/domain/tour";
 import { foldText } from "@/lib/domain/catalog-grid";
 import { tripLabel, type QuoteSource, type QuoteSources, type SourceItem, type SourcePreview } from "@/lib/domain/quote-source";
-import { pricesInBooking } from "@/lib/domain/finance";
+import { MAX_MARKUP, pricesInBooking } from "@/lib/domain/finance";
 import { saleChange } from "@/lib/booking-money";
 import { PRICE_LINE_CATEGORIES, PRICE_PER, PRICING_MODES, QUOTE_CURRENCIES, manualTotals, type PricingMode } from "@/lib/domain/quote-price";
 import type { Booking, Lead, User } from "@/lib/domain/types";
@@ -247,9 +247,9 @@ const SaveSchema = z.object({
   infants: z.number().int().min(0).max(100).optional(),
   foc: z.number().int().min(0).max(100).optional(),
   childPct: z.number().min(0).max(100).nullable().optional(),
-  marginLand: z.number().min(0).max(90),
-  marginFlight: z.number().min(0).max(90),
-  marginOverseas: z.number().min(0).max(90),
+  marginLand: z.number().min(0).max(MAX_MARKUP),
+  marginFlight: z.number().min(0).max(MAX_MARKUP),
+  marginOverseas: z.number().min(0).max(MAX_MARKUP),
   usdRate: z.number().min(1).max(1_000_000),
   singleSupplement: z.number().min(0).max(1e10).nullable().optional(),
   singleGuests: z.number().int().min(0).max(500).optional(),

@@ -11,7 +11,9 @@ import { headCount, partyEn, partyText } from "@/lib/domain/guests";
 import { programMismatch } from "@/lib/domain/trip-change";
 
 const L = (o: Partial<QuoteLine>): QuoteLine => ({ sort: 0, category: "HOTEL", name: "x", unit: "ROOM_NIGHT", unitCost: 0, quantity: 1, times: 1, ...o });
-const base = { adults: 2, children: 1, childPct: 50, rooms: 1, usdRate: 25_000, marginLand: 17, marginFlight: 8, marginOverseas: 10 };
+/** % trên giá bán → % trên vốn, để giá mong đợi là số tròn */
+const up = (m: number) => (m / (100 - m)) * 100;
+const base = { adults: 2, children: 1, childPct: 50, rooms: 1, usdRate: 25_000, marginLand: up(17), marginFlight: up(8), marginOverseas: up(10) };
 const land = [L({ unitCost: 12_450_000, quantity: 1 })]; // bán 15 triệu = 600 USD
 const money = (s: string) => Number(s.replace(/[^\d]/g, ""));
 

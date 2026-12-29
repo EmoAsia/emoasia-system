@@ -283,7 +283,8 @@ export function suggestedOption(g: ProductGroup, pax: number, rules?: VehicleRul
   const exact = sized.find((x) => x.s === seats);
   if (exact) return exact.o;
   const bigger = sized.filter((x) => x.s > seats).sort((a, b) => a.s - b.s)[0];
-  return (bigger ?? sized.sort((a, b) => b.s - a.s)[0]).o;
+  // Không có xe đủ lớn: xe chở được nhiều nhất, bằng nhau thì xe nhỏ hơn (18 chỗ chở như 16 chỗ theo quy tắc)
+  return (bigger ?? sized.sort((a, b) => capacityOf(b.s, rules) - capacityOf(a.s, rules) || a.s - b.s)[0]).o;
 }
 
 const VARIANT_SEP = " · ";

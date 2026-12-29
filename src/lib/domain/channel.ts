@@ -6,9 +6,9 @@ export type Channel = (typeof CHANNELS)[number];
 
 export const CHANNEL_INFO = "B2C: khách đặt trực tiếp. B2B: đại lý gửi khách. OTA: khách đặt qua sàn bán tour. Quyết định % lãi chuẩn của báo giá mới và cách tách số ở Tổng quan; không đổi hoa hồng.";
 
-/** Mức chuẩn khi Thông số kinh doanh chưa đặt, % trên giá bán */
-export const DEFAULT_MARGIN_B2B = 10;
-export const DEFAULT_MARGIN_OTA = 32;
+/** Mức chuẩn khi Thông số kinh doanh chưa đặt, % trên giá vốn (= 10% và 32% trên giá bán) */
+export const DEFAULT_MARGIN_B2B = 11.11;
+export const DEFAULT_MARGIN_OTA = 47.06;
 
 type Margins = Pick<Settings, "minMarginB2C" | "minMarginGroup10" | "minMarginGroup20" | "minMarginB2B" | "minMarginOTA">;
 
