@@ -2,10 +2,12 @@ import type { NavGroup, NavItem } from "@/components/nav-icons";
 // Module Nhân sự (độc lập)
 import { canManageHR, canPayPayroll, isLeaveApprover } from "@/lib/hr/access";
 import { db, type CoreDB } from "@/lib/data/repo";
+import { catalogPackKey } from "@/lib/data/catalog-pack";
+import { CatalogPreload } from "@/components/catalog-preload";
 import { appBuild, shellCounts } from "@/lib/data/shell-counts";
 import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { User } from "@/lib/domain/types";
-import { can, canManageBusinessSettings, canManageContentBlocks, canManageTemplates, canUseTasks, canViewCatalog, canViewCustomers, canViewOverview, canViewRequests, canViewSuppliers, canViewTours, isAdmin } from "@/lib/rbac";
+import { can, canManageBusinessSettings, canManageContentBlocks, canManageTemplates, canManageTours, canUseTasks, canViewCatalog, canViewCustomers, canViewOverview, canViewRequests, canViewSuppliers, canViewTours, isAdmin } from "@/lib/rbac";
 import { emailSendEnabled, mcpEnabled, quotesEnabled, releaseMenuEnabled, tasksEnabled } from "@/lib/features";
 import { ShellB4, type ShellSection } from "@/components/shell-b4";
 import { impersonation, requireUser } from "@/lib/session";
@@ -119,6 +121,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {children}
         </ShellB4>
       </EmailProvider>
+      {quotesEnabled(d.settings) && canManageTours(user) && <CatalogPreload packKey={await catalogPackKey()} />}
       {imp && <ImpersonationBanner userName={user.name} adminName={imp.admin.name} expiresAt={imp.expiresAt} />}
     </LiveProvider>
   );

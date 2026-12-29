@@ -152,6 +152,10 @@ async function loadCatalog(): Promise<CatalogData> {
   return data;
 }
 
+/** Số phiên bản danh mục; "" = chưa có bảng (migration chưa chạy) → không cache, đọc mỗi lần */
+export const catalogVersion = cache(async (): Promise<string> =>
+  (await sql()).query<{ v: number | string }>("SELECT v FROM app.catalog_version WHERE id = 1").then((r) => String(r[0]?.v ?? ""), () => ""));
+
 /**
  * Danh mục: dịch vụ, giá (chuẩn + riêng NCC), NCC cung cấp dịch vụ.
  * Giữ trong bộ nhớ server, chỉ đọc lại khi `app.catalog_version` đổi (trigger tăng số mỗi lần ghi danh mục — db/0151)
@@ -159,10 +163,8 @@ async function loadCatalog(): Promise<CatalogData> {
  */
 export const catalogData = cache(async (): Promise<CatalogData> => {
   if (process.env.DEMO_SEED === "1") await db(); // dữ liệu mẫu nạp xong trước
-  const s = await sql();
   const g = globalThis as unknown as { __emoCatalog?: { v: string; data: Promise<CatalogData> } };
-  // Chưa có bảng (migration chưa chạy) → không cache, đọc mỗi lần như cũ
-  const v = await s.query<{ v: number | string }>("SELECT v FROM app.catalog_version WHERE id = 1").then((r) => String(r[0]?.v ?? ""), () => "");
+  const v = await catalogVersion();
   const hit = g.__emoCatalog;
   if (v && hit?.v === v) return hit.data;
   const data = loadCatalog();

@@ -5,15 +5,14 @@ import { activeTourCount, tourDetail } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
 import { costerFor } from "@/lib/data/quote-source";
 import { addDays, todayISO } from "@/lib/domain/dates";
-import { slimPrices, slimProduct, supplierStars } from "@/lib/domain/catalog-slim";
-import { packRows } from "@/lib/pack-rows";
+import { catalogPackKey, retiredProducts } from "@/lib/data/catalog-pack";
 import { defaultMargins, type Quote } from "@/lib/domain/quote";
 import { linesFromTour, tourDayCount } from "@/lib/domain/tour";
 import { quotesEnabled } from "@/lib/features";
 import { canEditQuotes, canManageTours, canViewTours } from "@/lib/rbac";
 import { fmtDate } from "@/lib/domain/dates";
 import { requireUser } from "@/lib/session";
-import { QuoteEditor } from "../../quotes/[id]/quote-editor";
+import { QuoteEditorLoader } from "../../quotes/[id]/quote-editor-loader";
 
 export const dynamic = "force-dynamic";
 
@@ -36,8 +35,6 @@ export default async function TourPage({ params }: { params: Promise<{ id: strin
   const groupIndex = productGroupIndex(d.products);
   const nDays = tourDayCount(t.tour.durationDays);
   const usedIds = new Set(t.lines.map((l) => l.productId).filter((x): x is string => !!x));
-  const stars = supplierStars(d.suppliers);
-  const editorProducts = d.products.filter((p) => p.active || usedIds.has(p.id)).map((p) => slimProduct(p, stars));
   // Bản xem thử dựng từ tour (không lưu): số lượng tự tính theo PREVIEW_PAX, giá vốn theo ngày đến
   const lines = linesFromTour(t.lines, nDays, {
     pax: PREVIEW_PAX, rooms: 1,
@@ -70,15 +67,15 @@ export default async function TourPage({ params }: { params: Promise<{ id: strin
     <>
       <PageHeader title={t.tour.name} crumbs={[{ href: "/tours", label: "Tour mẫu" }]} />
       <PageBody>
-        <QuoteEditor
+        <QuoteEditorLoader
           key={t.tour.id}
           quote={quote}
           initialDays={days}
           initialLines={lines}
           initialBlocks={t.blocks}
           library={d.contentBlocks}
-          products={packRows(editorProducts)}
-          prices={packRows(slimPrices(d.productPrices, addDays(todayISO(), -31), new Set(editorProducts.map((p) => p.id))))}
+          packKey={await catalogPackKey()}
+          retired={await retiredProducts(usedIds)}
           editable={editable}
           canRevise={false}
           margins={d.settings}
