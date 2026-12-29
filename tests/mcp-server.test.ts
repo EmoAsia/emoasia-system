@@ -50,7 +50,7 @@ describe("MCP server", () => {
       loaders: { cities: async () => [], tours: async () => [], tour: async () => undefined },
     });
     const ns = await names(client);
-    expect(ns).toEqual(expect.arrayContaining(["list_actions", "run_action", "get_quote_for_edit", "get_tour_for_edit", "search_catalog", "list_items"]));
+    expect(ns).toEqual(expect.arrayContaining(["list_actions", "run_action", "get_quote_for_edit", "get_tour_for_edit", "search_catalog", "price_sheet", "set_quote_services", "list_items"]));
     const la = JSON.parse(((await client.callTool({ name: "list_actions", arguments: { action: "update_request" } })).content as { text: string }[])[0].text);
     expect(la.actions[0].fields.some((f: { name: string }) => f.name === "customerName")).toBe(true);
     const r = await client.callTool({ name: "run_action", arguments: { action: "add_ops_log", args: { bookingId: "b" }, fields: { content: "x" } } });
