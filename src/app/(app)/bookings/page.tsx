@@ -10,6 +10,7 @@ import { can, canSeeBooking, canSeeProfit, isOpsTeam, isSalesTeam } from "@/lib/
 import { requireUser } from "@/lib/session";
 import { BOOKING_COLUMNS, bookingColumn, payPart } from "@/lib/domain/booking-list";
 import { depositState, holdLate, holdText, isHolding } from "@/lib/domain/booking-state";
+import { channelFilterOptions, channelFilterValues } from "@/lib/domain/channel";
 import { visibleCommission } from "@/lib/domain/commission";
 import { bookingToVnd, sellingPriceRaw } from "@/lib/domain/finance";
 import { BookingsTable, type BookingRow } from "./bookings-table";
@@ -26,10 +27,10 @@ export const metadata = { title: "Bookings" };
 
 const VIEWS = ["list", "calendar", "board"] as const;
 
-export default async function BookingsPage({ searchParams }: { searchParams: Promise<{ view?: string; s?: string; o?: string; m?: string }> }) {
+export default async function BookingsPage({ searchParams }: { searchParams: Promise<{ view?: string; s?: string; o?: string; c?: string; m?: string }> }) {
   const user = await requireUser();
   if (!can(user, "booking.view")) notFound();
-  const { s = "", o = "", m, ...sp } = await searchParams;
+  const { s = "", o = "", c = "", m, ...sp } = await searchParams;
   const view = pickView(sp.view, VIEWS);
   const today = todayISO();
   const users = await usersMap();
@@ -120,15 +121,19 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
 
   const showSales = can(user, "booking.view_all");
   const showFinance = can(user, "finance.view_all") || user.role === "SALES";
-  // Calendar / Board: lọc theo người ngay ở server (List có bộ lọc riêng của bảng)
+  // Calendar / Board: lọc theo người, kênh bán ngay ở server (List có bộ lọc riêng của bảng)
   const by = (want: string, ids: (string | undefined)[]) => !want || (want === "none" ? !ids[0] || ids[0] === "none" : ids.includes(want));
-  const picked = view === "list" || !showSales ? rows : rows.filter((r) => by(s, [r.salesId, r.supportSalesId]) && by(o, [r.opsOwnerId]));
-  const filters = showSales ? (
+  const picked = view === "list" ? rows : rows.filter((r) => (!showSales || (by(s, [r.salesId, r.supportSalesId]) && by(o, [r.opsOwnerId]))) && (!c || channelFilterValues(r.channel, r.partnerId).includes(c)));
+  const filters = (
     <>
+      {showSales && <>
       <ParamFilter param="s" label="Lọc theo sales" all="Tất cả sales" none="Chưa có sales" options={salesOptions} value={s} />
       <ParamFilter param="o" label="Lọc theo điều hành" all="Tất cả điều hành" none="Chưa giao" options={opsOwnerOptions.filter((x) => x.value !== "none")} value={o} />
+      </>}
+      <ParamFilter param="c" label="Lọc theo kênh bán" all="Tất cả kênh" options={channelFilterOptions(partners)} value={c} />
     </>
-  ) : null;
+  );
+  const listQuery = [showSales && s && s !== "none" && `&f.salesId=${encodeURIComponent(s)}`, showSales && o && `&f.opsOwnerId=${encodeURIComponent(o)}`, c && `&f.channel=${encodeURIComponent(c)}`].filter(Boolean).join("");
 
   return (
     <>
@@ -136,7 +141,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         title="Bookings"
         actions={
           <>
-          <ViewSwitch path="/bookings" views={VIEWS} value={view} keep={{ s, o }} />
+          <ViewSwitch path="/bookings" views={VIEWS} value={view} keep={{ s, o, c }} />
           {can(user, "request.create") && user.role !== "MARKETING" ? (
             <NewBookingDialog
               usdRate={(await db()).settings.usdRate}
@@ -155,7 +160,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
       />
       <PageBody>
         {view === "calendar" && <BookingsCalendar rows={picked} today={today} month={m} filters={filters} />}
-        {view === "board" && <BoardView rows={picked} today={today} filters={filters} showFinance={showFinance} showSales={showSales} listQuery={showSales ? `${s && s !== "none" ? `&f.salesId=${encodeURIComponent(s)}` : ""}${o ? `&f.opsOwnerId=${encodeURIComponent(o)}` : ""}` : ""} />}
+        {view === "board" && <BoardView rows={picked} today={today} filters={filters} showFinance={showFinance} showSales={showSales} listQuery={listQuery} />}
         {view === "list" && <BookingsTable
           rows={rows}
           partners={partners}
@@ -200,7 +205,7 @@ function BoardView({ rows, today, filters, showFinance, showSales, listQuery }: 
   };
   return (
     <>
-      {filters && <div className="flex flex-wrap items-center gap-2">{filters}</div>}
+      <div className="flex flex-wrap items-center gap-2">{filters}</div>
       <BookingsBoard cols={mapCols(cols, card)} totals={totals} listQuery={listQuery} />
     </>
   );
