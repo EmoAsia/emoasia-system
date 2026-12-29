@@ -10,7 +10,7 @@ import type { TxnKind } from "@/lib/domain/finance/types";
 import { TXN_KIND_LABEL } from "@/lib/domain/labels";
 import type { Booking, User } from "@/lib/domain/types";
 import { money } from "@/lib/format";
-import { canManageFinance, canVoidTxn, canWithdrawRequest } from "@/lib/rbac";
+import { canManageFinance, canOpenGuideSettle, canVoidTxn, canWithdrawRequest } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 import { isOpenRequest, PAY_REQ_KIND_LABEL, PAY_REQ_STATUS_LABEL, type PaymentRequest, type PaymentRequestLine } from "@/lib/domain/payment-request";
 import { bookingUrl } from "@/lib/trip-nav";
@@ -81,7 +81,7 @@ export function SupplierTxnsCard({ d, b, user, canPay, funds, today, className, 
                     </span>
                   </span>
                   {isUnsettled(g) && <span className="text-xs text-amber-700 tabular-nums">{g.outstanding > 0 ? "còn giữ" : "công ty nợ"} {money(Math.abs(g.outstanding))}</span>}
-                  <Button asChild size="sm" variant={isUnsettled(g) && b.endDate <= today ? "default" : "outline"} className="h-7 print:hidden"><Link href={`${bookingUrl(b, "costs")}/guide/${id}`}>Quyết toán</Link></Button>
+                  {canOpenGuideSettle(user, b) && <Button asChild size="sm" variant={isUnsettled(g) && b.endDate <= today ? "default" : "outline"} className="h-7 print:hidden"><Link href={`${bookingUrl(b, "costs")}/guide/${id}`}>Quyết toán</Link></Button>}
                 </li>
               );
             })}
