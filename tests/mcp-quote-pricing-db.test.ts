@@ -190,6 +190,17 @@ it("số khách, dịch vụ ngoài danh mục, ngày trống: ghi vào báo gi�
   expect(ls.find((l) => l.category === "FLIGHT")).toMatchObject({ name: "Vé máy bay Hà Nội – Đà Nẵng", dayNo: 2, quantity: 3, unitCost: 0 });
   expect(s.notes.find((x) => x.startsWith("CHƯA CÓ GIÁ"))).toContain("Vé máy bay");
   expect(s.notes.find((x) => x.includes("chưa có xe / tour / vé"))).toContain("Ngày 3 ");
+  expect(s.guests).toMatchObject({ adults: 2, children: 1, infants: 1 });
+  expect((s as { pricePerChildUsd?: number }).pricePerChildUsd).toBeLessThan(s.pricePerPaxUsd);
+  // Gửi lại cùng tên = sửa dòng đó, không thêm trùng; remove = bỏ
+  const F = { name: "Vé máy bay Hà Nội – Đà Nẵng", category: "FLIGHT" as const };
+  const flights = async () => (await quoteParts([id])).quoteLines.filter((l) => l.category === "FLIGHT");
+  await set({ quoteId: id, custom: [{ ...F, unitCost: 2_000_000 }] });
+  expect(await flights()).toMatchObject([{ dayNo: 2, quantity: 3, unitCost: 2_000_000 }]);
+  await set({ quoteId: id, custom: [{ ...F, quantity: 2 }] });
+  expect(await flights()).toMatchObject([{ quantity: 2, unitCost: 2_000_000 }]);
+  await set({ quoteId: id, custom: [{ ...F, remove: true }, { name: "Xe Vũng Tàu", category: "TRANSPORT", days: [3] }] });
+  expect(await flights()).toEqual([]);
   // Vẫn nhắc ở lần gọi sau; đổi số khách thì vé theo số mới
   const more = await set({ quoteId: id, guests: { adults: 6 } });
   expect(more.notes.some((x) => x.startsWith("CHƯA CÓ GIÁ"))).toBe(true);

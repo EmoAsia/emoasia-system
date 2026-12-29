@@ -29,6 +29,12 @@ function productOf(products: Product[], ref: string): Product {
 
 const isRoom = (p: Pick<Product, "category">) => p.category === "HOTEL" || p.category === "CRUISE";
 
+/** Số khách + mốc tuổi của chính báo giá đó (cấu hình ở Thông số kinh doanh) */
+function guestsOf(c: ToolCtx, quoteId: string, h: { adults: number; children: number; infants: number; childPct: number | null }) {
+  const q = c.d.quotes.find((x) => x.id === quoteId.trim()), from = q?.childFrom ?? c.d.settings.childFrom ?? 4, to = q?.adultFrom ?? c.d.settings.adultFrom ?? 10;
+  return { adults: h.adults, children: h.children, infants: h.infants, note: `adults từ ${to} tuổi; children ${from} đến dưới ${to} tuổi trả ${h.childPct ?? 100}% giá người lớn; infants dưới ${from} tuổi không tính tiền. Khác số khách thật thì gửi guests ở set_quote_services` };
+}
+
 async function draftOf(c: ToolCtx, quoteId: string) {
   if (!canViewCatalog(c.user)) throw new ToolError("Bạn không có quyền xem danh mục");
   const e = await quoteForEdit(c, quoteId);
@@ -49,7 +55,7 @@ function cityOf(cities: City[], code: string): City {
 export interface PriceSheetArgs { quoteId: string; cityCodes?: string[]; rooms?: string }
 const MAX_HOTELS = 3, MAX_ROOMS = 40;
 export interface PriceSheet {
-  url: string; pax: number; days: number; startDate: string | null; cities?: (string | undefined)[]; note?: string; cityCodes?: string[];
+  url: string; pax: number; guests: ReturnType<typeof guestsOf>; missing?: string; days: number; startDate: string | null; cities?: (string | undefined)[]; note?: string; cityCodes?: string[];
   count?: number; columns?: string; sheet?: Record<string, string[]>; rules?: string[]; rooms?: string[];
 }
 
@@ -73,7 +79,7 @@ export function findRooms(groups: ProductGroup[], query: string, skip: string[] 
   const df = (w: string) => sets.filter((n) => n.has(w)).length;
   const weight = new Map(ws.map((w, i) => [w, (1 + 1 / Math.max(1, df(w))) / (1 + i)]));
   const start = (all[0] === "the" ? ["the", ...ws] : ws).slice(0, all[0] === "the" ? 2 : 1).join(" ");
-  const scored = groups.map((g, i) => ({ g, first: sets[i].has(ws[0]), score: ws.reduce((t, w) => t + (sets[i].has(w) ? weight.get(w)! : 0), 0) + (sets[i].has(ws[0]) && names[i].join(" ").startsWith(start) ? 1.5 : 0) }))
+  const scored = groups.map((g, i) => ({ g, first: names[i].find((w) => w !== "the") === ws[0], score: ws.reduce((t, w) => t + (sets[i].has(w) ? weight.get(w)! : 0), 0) + (sets[i].has(ws[0]) && names[i].join(" ").startsWith(start) ? 1.5 : 0) }))
     .filter((x) => x.score > 0).sort((x, y) => y.score - x.score);
   const top = scored.filter((x) => x.score >= scored[0].score * 0.6).slice(0, MAX_HOTELS);
   const fit = (p: Product) => { const t = new Set(wordsOf(`${p.name} ${p.optionLabel ?? ""}`)); return all.filter((w) => t.has(w === "dlx" ? "deluxe" : w === "sup" ? "superior" : w)).length; };
@@ -89,7 +95,7 @@ export async function priceSheet(c: ToolCtx, cities: City[], a: PriceSheetArgs):
   const near = (ids: string[]) => ids.some((id) => at.has(id));
   const q = a.rooms?.trim();
   const at = new Set(placed), regions = new Set(placed.map((id) => byId.get(id)?.region).filter(Boolean));
-  const head = { url, pax, days: input.days.length, startDate: input.startDate || null };
+  const head = { url, pax, guests: guestsOf(c, a.quoteId, input), days: input.days.length, startDate: input.startDate || null };
   // Chưa có nơi nghỉ: bảng 3 miền dài gấp đôi mà giá cũng chưa đúng ngày → đưa mã thành phố để điền trước
   if (!at.size) return { ...head, note: "Chương trình chưa có nơi nghỉ. Điền cityCode từng ngày bằng set_quote_services (kèm title, meals) rồi gọi lại price_sheet; hoặc truyền cityCodes để xem trước, giá khi đó tạm theo ngày đến", cityCodes: cityList(cities) };
 
@@ -174,12 +180,15 @@ export async function priceSheet(c: ToolCtx, cities: City[], a: PriceSheetArgs):
   }
 
   // Hai dòng AI hay thắc mắc: vì sao có sẵn, vì sao số ngày ít hơn số ngày tour
+  const seen = new Set(rows.flatMap(({ g }) => g.options.flatMap((o) => o.product.cityIds ?? [])));
+  const bare = [...at].filter((id) => !seen.has(id)).map((id) => byId.get(id)?.nameEn);
   const auto = [
+    "Tour ghép: giá đã gồm xe, guide, vé, bữa của tour đó — không cộng thêm, trừ khi tên hoặc lưu ý ghi chưa gồm / phụ thu",
     `Nước: tính theo số ngày có guide cả ngày (chưa có guide: số ngày tour), như bảng tính giá của công ty; số ngày tự đổi khi thêm guide`,
     ...c.d.products.filter((p) => p.active && p.quoteDefault).map((p) => `${lineName(p)}: dòng mặc định của mọi báo giá, giữ nguyên trừ khi người dùng yêu cầu bỏ`),
   ];
   return {
-    ...head, cities: [...at].map((id) => byId.get(id)?.code).filter(Boolean), count: rows.length, columns: "mã | dịch vụ | giá vốn VND / đơn vị",
+    ...head, ...(bare.length ? { missing: `Danh mục CHƯA có xe / tour / vé nào ở ${bare.join(", ")}: ghi bằng custom để sales nhập giá` } : {}), cities: [...at].map((id) => byId.get(id)?.code).filter(Boolean), count: rows.length, columns: "mã | dịch vụ | giá vốn VND / đơn vị",
     sheet, rules: [...rules].map(([t, refs]) => `${refs.join(", ")}: ${t}`).concat(auto),
   };
 }
@@ -190,7 +199,7 @@ export interface SetServicesArgs {
   add?: { ref: string; days?: number[]; seats?: number; quantity?: number }[];
   remove?: { ref: string; days?: number[] }[];
   /** Dịch vụ không có trong danh mục: ghi thành dòng tự nhập, chưa biết giá thì để 0 cho sales điền */
-  custom?: { name: string; category: ProductCategory; days?: number[]; unitCost?: number }[];
+  custom?: { name: string; category: ProductCategory; days?: number[]; unitCost?: number; quantity?: number; remove?: boolean }[];
   guests?: { adults: number; children?: number; infants?: number };
   /** Mã chuyến xe local không cần (vd. SAPA:fansipan) */
   skipCars?: string[];
@@ -267,10 +276,14 @@ export async function planServices(c: ToolCtx, cities: City[], a: SetServicesArg
     }
   }
 
+  // Dòng tự nhập: cùng tên = sửa dòng đang có (giá, số lượng, ngày), remove = bỏ
   const own = (a.custom ?? []).flatMap((x) => {
-    const name = x.name.trim(), ds = okDays(x.days, name), unit = manualUnit(x.category);
-    if (kept.some((l) => !l.productId && l.name === name)) { notes.push(`Đã có sẵn, không thêm lại: ${name}`); return []; }
-    return linesForDays({ category: x.category, unit, name }, ds, n).map((y) => ({ dayNo: y.dayNo, sort: 0, category: x.category, name, unit, unitCost: x.unitCost ?? 0, quantity: 1, times: y.times ?? 1 }) as Line);
+    const name = x.name.trim(), old1 = kept.filter((l) => !l.productId && l.name === name);
+    kept = kept.filter((l) => !old1.includes(l));
+    if (x.remove) { if (!old1.length) notes.push(`Không có dòng tự nhập “${name}” để bỏ`); return []; }
+    const ds = okDays(x.days, name), unit = manualUnit(x.category);
+    const at = x.days || !old1.length ? linesForDays({ category: x.category, unit, name }, ds, n) : old1;
+    return at.map((y) => ({ dayNo: y.dayNo, sort: 0, category: x.category, name, unit, unitCost: x.unitCost ?? old1[0]?.unitCost ?? 0, quantity: x.quantity ?? (old1.length ? old1[0].quantity : -1), times: y.times ?? 1 }) as Line);
   });
 
   // Thêm guide / xe → số ngày nước, tips… của dòng đang có tính lại như màn soạn; số sửa tay giữ nguyên
@@ -281,7 +294,7 @@ export async function planServices(c: ToolCtx, cities: City[], a: SetServicesArg
     const cost = costOf({ ...l, times }, pax);
     return { ...l, quantity: quantity ?? q.quantity, times, unitCost: cost ?? 0 };
   });
-  const lines = [...syncAuto(kept, before, after), ...fresh, ...own.map((l) => ({ ...l, quantity: autoQty(l, after).quantity }))].map((l, i) => ({ ...l, sort: i }));
+  const lines = [...syncAuto(kept, before, after), ...fresh, ...own.map((l) => (l.quantity < 0 ? { ...l, quantity: autoQty(l, after).quantity } : l))].map((l, i) => ({ ...l, sort: i }));
   const mornings = freshMornings(old, lines, n);
   if (mornings.length) days = withBreakfast(days, lines, mornings);
 
@@ -320,11 +333,11 @@ export async function planServices(c: ToolCtx, cities: City[], a: SetServicesArg
   const missing = gapSummary(gaps);
   if (missing) notes.push(`Còn thiếu: ${missing}`);
   for (const w of vehicleWarnings(lines, pax, rules)) notes.push(w.text);
-  const ages = { childFrom: q.childFrom ?? c.d.settings.childFrom ?? 4, adultFrom: q.adultFrom ?? c.d.settings.adultFrom ?? 10 };
   return {
     quoteId: e.quoteId, url: e.url, input: { ...next, ...(newSkips.length ? { coverageSkips: skips } : {}) },
     summary: {
-      pax, guests: { adults: input.adults, children: input.children, infants: input.infants, note: `children = ${ages.childFrom} đến dưới ${ages.adultFrom} tuổi, trả ${input.childPct ?? 100}% giá người lớn; infants = dưới ${ages.childFrom} tuổi, không tính tiền; đổi bằng guests` }, totalCostVnd: t.totalCost, marginLandPct: input.marginLand, totalPriceVnd: t.totalPrice, pricePerPaxUsd: t.pricePerPaxUsd,
+      pax, guests: guestsOf(c, e.quoteId, input), totalCostVnd: t.totalCost, marginLandPct: input.marginLand, totalPriceVnd: t.totalPrice, pricePerPaxUsd: t.pricePerPaxUsd,
+      ...(input.children ? { pricePerChildUsd: t.per.currency === "USD" ? t.child.total : Math.round(t.child.total / input.usdRate), priceNote: "pricePerPaxUsd = 1 người lớn, pricePerChildUsd = 1 trẻ em" } : {}),
       columns: "ngày | dịch vụ | số lượng × lần × giá vốn = tiền",
       lines: lines.map((l) => `${l.dayNo ? (isNightly(l) && l.times > 1 ? `${l.dayNo}–${l.dayNo + l.times - 1}` : l.dayNo) : "cả tour"} | ${l.name} | ${l.quantity} × ${l.times} × ${l.unitCost} = ${Math.round(l.quantity * l.times * l.unitCost)}`),
       notes: [...new Set(notes)],
