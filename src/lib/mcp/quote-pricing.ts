@@ -1,10 +1,11 @@
-import { PRODUCT_CATEGORY_LABEL, UNIT_LABEL, type Product } from "../domain/catalog";
-import { cityNorm, type City } from "../domain/city";
+import { PRODUCT_CATEGORY_LABEL, UNIT_LABEL, type Product, type ProductCategory } from "../domain/catalog";
+import { cityNorm, cityTerms, type City } from "../domain/city";
 import { quoteTotals, type QuoteLine } from "../domain/quote";
-import { autoCtx, autoQty, defaultOption, lineName, serviceName, syncAuto, vehicleWarnings, type ProductGroup } from "../domain/quote-auto";
+import { autoCtx, autoQty, defaultOption, lineName, manualUnit, serviceName, syncAuto, vehicleWarnings, type ProductGroup } from "../domain/quote-auto";
+import { retripLines } from "../domain/quote-source";
 import { linesForDays } from "../domain/service-suggest";
 import { singleSupplementCost, singleSupplementSell } from "../domain/tour";
-import { coverage, coverageGaps, freshMornings, gapSummary, hasOnDay, isNightly, lineDays, quoteSortOf, wholeKind, withBreakfast, type CoverageSkip } from "../domain/tick-grid";
+import { coverage, coverageGaps, freshMornings, gapSummary, hasOnDay, isNightly, lineDays, packageDays, quoteSortOf, wholeKind, withBreakfast, type CoverageSkip } from "../domain/tick-grid";
 import { localTripGroup, localTrips } from "../domain/vehicle-zones";
 import { costerFor } from "../data/quote-source";
 import { productGroupIndex } from "../data/repo";
@@ -52,21 +53,32 @@ export interface PriceSheet {
   count?: number; columns?: string; sheet?: Record<string, string[]>; rules?: string[]; rooms?: string[];
 }
 
-const NOISE = new Set(["hotel", "hotels", "khach", "san", "room", "rooms", "phong", "the", "or", "similar", "and", "by"]);
+/** Chữ không giúp nhận ra khách sạn: chữ chung, hạng phòng, viết tắt hạng phòng */
+const NOISE = new Set(["hotel", "hotels", "khach", "san", "room", "rooms", "phong", "or", "similar", "and", "by", "star", "stars", "sao", "cruise", "cruises", "tau", "du", "thuyen", "cabin",
+  "deluxe", "dlx", "superior", "sup", "standard", "std", "suite", "double", "twin", "triple", "dbl", "twn", "window", "balcony"]);
+const wordsOf = (t: string) => cityNorm(t).split(" ").filter(Boolean);
+const starOf = (query: string) => { const m = /(\d)\s*(?:\*|star|sao)/i.exec(query); return m ? Number(m[1]) : undefined; };
+
+export interface RoomSearch { rooms: Product[]; /** Không khớp chữ đầu của tên → chỉ là tên gần giống */ near: boolean; /** Câu tìm không có tên khách sạn (chỉ nơi / sao / hạng phòng) */ noName: boolean; /** Chữ trong câu tìm không có ở tên lẫn hạng phòng của nơi khớp nhất */ unmatched: string[] }
 /**
- * Tìm khách sạn / tàu theo tên trước (từ càng hiếm càng nặng), rồi trả mọi hạng phòng của nơi đó, hạng khớp chữ xếp đầu:
- * "Babylon Grand Deluxe Window" vẫn ra Babylon Grand dù không có hạng Window; "Babeeni Family Deluxe" ra đủ hạng của Babeeni.
+ * Tìm khách sạn / tàu theo tên trước (chữ đầu tên nặng nhất, từ càng hiếm càng nặng), rồi trả mọi hạng phòng của nơi đó, hạng khớp chữ xếp đầu:
+ * "Babylon Grand Deluxe Window" vẫn ra Babylon Grand dù không có hạng Window; "Amanda Pearl" ra Amanda chứ không ra Dragon's Pearl.
+ * `skip`: chữ của tên thành phố, đã dùng để lọc nơi.
  */
-export function findRooms(groups: ProductGroup[], query: string): Product[] {
-  const ws = [...new Set(cityNorm(query).split(" ").filter((w) => w.length > 1 && !NOISE.has(w)))];
-  const names = groups.map((g) => new Set(cityNorm(g.name).split(" ")));
-  const df = new Map(ws.map((w) => [w, names.filter((n) => n.has(w)).length]));
-  const scored = groups.map((g, i) => ({ g, score: ws.reduce((t, w) => t + (names[i].has(w) ? 1 / df.get(w)! : 0), 0) })).filter((x) => x.score > 0).sort((x, y) => y.score - x.score);
+export function findRooms(groups: ProductGroup[], query: string, skip: string[] = []): RoomSearch {
+  const all = wordsOf(query), city = new Set(skip.flatMap(wordsOf));
+  const ws = [...new Set(all.filter((w) => w.length > 1 && !/^\d+$/.test(w) && w !== "the" && !NOISE.has(w) && !city.has(w)))];
+  if (!ws.length) return { rooms: [], near: false, noName: true, unmatched: [] };
+  const names = groups.map((g) => wordsOf(g.name)), sets = names.map((n) => new Set(n));
+  const df = (w: string) => sets.filter((n) => n.has(w)).length;
+  const weight = new Map(ws.map((w, i) => [w, (1 + 1 / Math.max(1, df(w))) / (1 + i)]));
+  const start = (all[0] === "the" ? ["the", ...ws] : ws).slice(0, all[0] === "the" ? 2 : 1).join(" ");
+  const scored = groups.map((g, i) => ({ g, first: sets[i].has(ws[0]), score: ws.reduce((t, w) => t + (sets[i].has(w) ? weight.get(w)! : 0), 0) + (sets[i].has(ws[0]) && names[i].join(" ").startsWith(start) ? 1.5 : 0) }))
+    .filter((x) => x.score > 0).sort((x, y) => y.score - x.score);
   const top = scored.filter((x) => x.score >= scored[0].score * 0.6).slice(0, MAX_HOTELS);
-  return top.flatMap(({ g }) => {
-    const fit = (p: Product) => { const t = new Set(cityNorm(`${p.name} ${p.optionLabel ?? ""}`).split(" ")); return ws.filter((w) => t.has(w)).length; };
-    return g.options.map((o) => o.product).filter((p) => p.active).sort((x, y) => fit(y) - fit(x));
-  });
+  const fit = (p: Product) => { const t = new Set(wordsOf(`${p.name} ${p.optionLabel ?? ""}`)); return all.filter((w) => t.has(w === "dlx" ? "deluxe" : w === "sup" ? "superior" : w)).length; };
+  const known = new Set(top[0] ? [top[0].g.name, ...top[0].g.options.flatMap((o) => [o.product.name, o.product.optionLabel ?? ""])].flatMap(wordsOf) : []);
+  return { rooms: top.flatMap(({ g }) => g.options.map((o) => o.product).filter((p) => p.active).sort((x, y) => fit(y) - fit(x))), near: top.length > 0 && !top[0].first, noName: false, unmatched: top.length ? ws.filter((w) => !known.has(w)) : [] };
 }
 
 /** Bảng tính giá gọn: dịch vụ đang hiện ở bảng tick, đúng nơi của chương trình, giá theo ngày đi. Khách sạn / tàu ngủ đêm chỉ trả khi có `rooms` */
@@ -106,15 +118,38 @@ export async function priceSheet(c: ToolCtx, cities: City[], a: PriceSheetArgs):
     const ds = [...new Set(ls.flatMap((l) => (l.dayNo ? lineDays(l as Parameters<typeof lineDays>[0], n) : [])))].sort((x, y) => x - y);
     return ` | ĐÃ CÓ (${ds.length ? `ngày ${ds.join(", ")}` : "cả tour"})`;
   };
-  const line = (p: Product, name: string) => `${refOf(p)} | ${name} | ${isRoom(p) ? roomText(p) : priceText(p)} / ${UNIT_LABEL[p.unit] ?? p.unit}${p.perPax ? ` (${p.perPax} khách)` : ""}${p.km ? ` | ${p.km} km` : ""}${have(p)}`;
+  const line = (p: Product, name: string) => `${refOf(p)} | ${name} | ${isRoom(p) ? roomText(p) : priceText(p)} / ${p.perPax && p.perPax > 1 ? `${p.category === "CRUISE" ? "cabin" : "chiếc"} ${p.perPax} khách` : UNIT_LABEL[p.unit] ?? p.unit}${p.km ? ` | ${p.km} km` : ""}${have(p)}`;
 
   if (q) {
-    const rooms = [...new Set(groupsById.values())].filter((g) => isRoom(g)).map((g) => ({ ...g, options: g.options.filter((o) => near(o.product.cityIds ?? [])) })).filter((g) => g.options.length);
-    const found = findRooms(rooms, q);
-    // Bảng dịch vụ đã lấy ở lần gọi trước
+    // Chữ chỉ nơi ("Cosmos Danang") lọc theo nơi đó, không để lẫn khách sạn trùng tên ở thành phố khác
+    const hay = ` ${cityNorm(q)} `;
+    const said = [...at].map((id) => byId.get(id)!).filter((x) => x && cityTerms(x).some((t) => hay.includes(` ${t} `) || (t.includes(" ") && hay.split(" ").includes(t.replace(/ /g, "")))));
+    const inCity = (p: Product) => (said.length ? said.some((x) => p.cityIds?.includes(x.id)) : near(p.cityIds ?? []));
+    const groups = [...new Set(groupsById.values())].filter((g) => isRoom(g)).map((g) => ({ ...g, options: g.options.filter((o) => inCity(o.product)) })).filter((g) => g.options.length);
+    const starById = new Map(c.d.suppliers.map((x) => [x.id, x.star]));
+    const star = (p: Product) => (p.supplierId ? starById.get(p.supplierId) : undefined);
+    const where = (p: Product) => ` | ${(p.cityIds ?? []).map((id) => byId.get(id)?.code).filter(Boolean).join(", ")}${star(p) ? ` ${star(p)}*` : " chưa rõ sao"}`;
+    const row = (p: Product) => line(p, serviceName(p)) + where(p);
+    const place = said.map((x) => x.nameEn).join(", ") || "các nơi của chương trình";
+    const found = findRooms(groups, q, said.flatMap((x) => [...cityTerms(x), ...cityTerms(x).map((t) => t.replace(/ /g, ""))]));
+    if (found.noName) {
+      // Chỉ nói nơi / số sao: mỗi khách sạn 1 dòng, hạng rẻ nhất, để đưa người dùng chọn
+      const want = starOf(q);
+      const costAt = (p: Product) => { const d = input.days.find((x) => x.cityId && p.cityIds?.includes(x.cityId))?.dayNo ?? null; return costOf({ productId: p.id, dayNo: d, times: 1, km: null }, pax); };
+      const list = groups.filter((g) => g.category === "HOTEL" && (!want || Math.floor(Number(star(g.options[0].product))) === want)).flatMap((g) => {
+        const best = g.options.map((o) => ({ p: o.product, cost: costAt(o.product) })).filter((x) => x.cost).sort((x, y) => x.cost! - y.cost!)[0];
+        return best ? [best] : [];
+      }).sort((x, y) => x.cost! - y.cost!);
+      return {
+        ...head, rooms: list.slice(0, MAX_ROOMS).map((x) => row(x.p)),
+        note: list.length ? `${list.length} khách sạn${want ? ` ${want} sao` : ""} ở ${place}, mỗi nơi hạng phòng rẻ nhất, giá thấp trước. Đưa vài lựa chọn cho người dùng, không tự chọn thay` : `Danh mục chưa ghi khách sạn${want ? ` ${want} sao` : ""} nào ở ${place}${want ? ". Bỏ số sao để xem mọi khách sạn (nhiều nơi chưa ghi sao)" : ""}`,
+      };
+    }
     return {
-      ...head, rooms: found.slice(0, MAX_ROOMS).map((p) => line(p, serviceName(p))),
-      note: found.length ? "Mọi hạng phòng của khách sạn khớp tên nhất; không có đúng hạng khách cần thì hỏi người dùng" : "Không có khách sạn / tàu tên này ở các nơi của chương trình",
+      ...head, rooms: found.rooms.slice(0, MAX_ROOMS).map(row),
+      note: !found.rooms.length ? `KHÔNG có khách sạn / tàu "${q}" ở ${place}. Báo người dùng, hoặc thêm bằng custom để sales nhập giá`
+        : found.near ? `KHÔNG có đúng "${q}" ở ${place}, dưới đây chỉ là tên gần giống. Hỏi người dùng trước khi dùng`
+        : `${found.unmatched.length ? `Tên không có chữ “${found.unmatched.join(", ")}”: kiểm lại có đúng nơi khách cần không. ` : ""}Mọi hạng phòng của khách sạn khớp tên nhất; không có đúng hạng khách cần thì hỏi người dùng`,
     };
   }
 
@@ -154,6 +189,9 @@ export interface SetServicesArgs {
   days?: { dayNo: number; title?: string; meals?: string; cityCode?: string; visitCodes?: string[] }[];
   add?: { ref: string; days?: number[]; seats?: number; quantity?: number }[];
   remove?: { ref: string; days?: number[] }[];
+  /** Dịch vụ không có trong danh mục: ghi thành dòng tự nhập, chưa biết giá thì để 0 cho sales điền */
+  custom?: { name: string; category: ProductCategory; days?: number[]; unitCost?: number }[];
+  guests?: { adults: number; children?: number; infants?: number };
   /** Mã chuyến xe local không cần (vd. SAPA:fansipan) */
   skipCars?: string[];
 }
@@ -163,6 +201,15 @@ type Line = Omit<QuoteLine, "id" | "quoteId">;
 /** Tính báo giá mới từ báo giá đang có + phần AI gửi; không ghi. Phần khác (điều khoản, ảnh, lời mở đầu…) giữ nguyên */
 export async function planServices(c: ToolCtx, cities: City[], a: SetServicesArgs) {
   const e = await draftOf(c, a.quoteId);
+  // Đổi số khách trước: số lượng, loại xe, giá các dòng đang có tính lại như màn soạn
+  if (a.guests) {
+    const to = { adults: a.guests.adults, children: a.guests.children ?? 0, infants: a.guests.infants ?? 0 };
+    if (to.adults <= e.input.foc) throw new ToolError("Số người lớn phải nhiều hơn khách miễn phí");
+    const from = { ...e.input, childPct: e.input.childPct ?? undefined }, gs = productGroupIndex(c.d.products);
+    const r = retripLines(e.input.lines as unknown as QuoteLine[], e.input.days.length, from, { ...from, ...to }, { costOf: e.costOf, groupOf: (id) => gs.get(id), vehicleRules: c.d.settings.vehicleRules });
+    Object.assign(e.input, to, { lines: r.lines, singleGuests: Math.min(e.input.singleGuests, to.adults + to.children) });
+    e.pax = Math.max(1, to.adults + to.children);
+  }
   const { input, pax, costOf } = e;
   if (!e.editable) throw new ToolError("Bản này đã gửi khách / đã chốt nên đã khoá — tạo bản mới (create_quote) để sửa");
   const n = input.days.length, rules = c.d.settings.vehicleRules, groups = productGroupIndex(c.d.products);
@@ -220,16 +267,21 @@ export async function planServices(c: ToolCtx, cities: City[], a: SetServicesArg
     }
   }
 
+  const own = (a.custom ?? []).flatMap((x) => {
+    const name = x.name.trim(), ds = okDays(x.days, name), unit = manualUnit(x.category);
+    if (kept.some((l) => !l.productId && l.name === name)) { notes.push(`Đã có sẵn, không thêm lại: ${name}`); return []; }
+    return linesForDays({ category: x.category, unit, name }, ds, n).map((y) => ({ dayNo: y.dayNo, sort: 0, category: x.category, name, unit, unitCost: x.unitCost ?? 0, quantity: 1, times: y.times ?? 1 }) as Line);
+  });
+
   // Thêm guide / xe → số ngày nước, tips… của dòng đang có tính lại như màn soạn; số sửa tay giữ nguyên
   const people = { ...input, childPct: input.childPct ?? undefined };
-  const before = autoCtx(people, n, old, rules), after = autoCtx(people, n, [...kept, ...added.map((x) => x.line)], rules);
+  const before = autoCtx(people, n, old, rules), after = autoCtx(people, n, [...kept, ...added.map((x) => x.line), ...own], rules);
   const fresh = added.map(({ line: l, quantity }) => {
     const q = autoQty(l, after), times = l.dayNo ? l.times : q.times ?? 1;
     const cost = costOf({ ...l, times }, pax);
-    if (cost === undefined) notes.push(`Chưa có giá cho ngày đi: ${l.name} — cần sales nhập giá vốn`);
     return { ...l, quantity: quantity ?? q.quantity, times, unitCost: cost ?? 0 };
   });
-  const lines = [...syncAuto(kept, before, after), ...fresh].map((l, i) => ({ ...l, sort: i }));
+  const lines = [...syncAuto(kept, before, after), ...fresh, ...own.map((l) => ({ ...l, quantity: autoQty(l, after).quantity }))].map((l, i) => ({ ...l, sort: i }));
   const mornings = freshMornings(old, lines, n);
   if (mornings.length) days = withBreakfast(days, lines, mornings);
 
@@ -259,13 +311,20 @@ export async function planServices(c: ToolCtx, cities: City[], a: SetServicesArg
     const g = localTripGroup(t, groups.values()), p = g && defaultOption(g, pax, rules).product;
     notes.push(`Cần xe trong ${t.area}: ${t.label} ngày ${t.days.join(", ")} (${t.reason}). ${p ? `Thêm { ref: "${refOf(p)}", days: [${t.days.join(", ")}] }` : "Danh mục chưa có xe này"}, hoặc skipCars: ["${t.id}"] khi người dùng xác nhận không cần`);
   }
+  // Xét mọi dòng, không chỉ dòng vừa thêm: giá 0 làm tổng thấp hơn thật
+  const free0 = [...new Set(lines.filter((l) => !(l.unitCost > 0)).map((l) => l.name))];
+  if (free0.length) notes.push(`CHƯA CÓ GIÁ, tổng đang thấp hơn thật: ${free0.join("; ")} — báo người dùng nhập giá vốn`);
+  if (lines.some((l) => l.unit === "ROOM_NIGHT" && l.quantity % 1)) notes.push(`${pax} khách tính nửa phòng cho người lẻ (giá ghép đôi, như bảng tính giá); khách ở một mình trả phụ thu phòng đơn`);
+  const idle = days.filter((x) => x.dayNo > 1 && x.dayNo < n && x.title && !/\bfree\b|tự do|leisure/i.test(x.title) && !lines.some((l) => l.dayNo && !isNightly(l) && (lineDays(l, n).includes(x.dayNo) || (l.category === "JOIN_TOUR" && x.dayNo > l.dayNo && x.dayNo < l.dayNo + packageDays(l.name))))).map((x) => x.dayNo);
+  if (idle.length) notes.push(`Ngày ${idle.join(", ")} chưa có xe / tour / vé nào — thiếu dịch vụ thì thêm, danh mục không có thì dùng custom`);
   const missing = gapSummary(gaps);
   if (missing) notes.push(`Còn thiếu: ${missing}`);
   for (const w of vehicleWarnings(lines, pax, rules)) notes.push(w.text);
+  const ages = { childFrom: q.childFrom ?? c.d.settings.childFrom ?? 4, adultFrom: q.adultFrom ?? c.d.settings.adultFrom ?? 10 };
   return {
     quoteId: e.quoteId, url: e.url, input: { ...next, ...(newSkips.length ? { coverageSkips: skips } : {}) },
     summary: {
-      pax, totalCostVnd: t.totalCost, marginLandPct: input.marginLand, totalPriceVnd: t.totalPrice, pricePerPaxUsd: t.pricePerPaxUsd,
+      pax, guests: { adults: input.adults, children: input.children, infants: input.infants, note: `children = ${ages.childFrom} đến dưới ${ages.adultFrom} tuổi, trả ${input.childPct ?? 100}% giá người lớn; infants = dưới ${ages.childFrom} tuổi, không tính tiền; đổi bằng guests` }, totalCostVnd: t.totalCost, marginLandPct: input.marginLand, totalPriceVnd: t.totalPrice, pricePerPaxUsd: t.pricePerPaxUsd,
       columns: "ngày | dịch vụ | số lượng × lần × giá vốn = tiền",
       lines: lines.map((l) => `${l.dayNo ? (isNightly(l) && l.times > 1 ? `${l.dayNo}–${l.dayNo + l.times - 1}` : l.dayNo) : "cả tour"} | ${l.name} | ${l.quantity} × ${l.times} × ${l.unitCost} = ${Math.round(l.quantity * l.times * l.unitCost)}`),
       notes: [...new Set(notes)],

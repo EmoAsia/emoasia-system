@@ -167,6 +167,14 @@ export interface CoverageSkip {
   by?: string;
 }
 
+/** Tour ghép nhiều ngày trọn gói ("Sapa 2 days", "2N1Đ", "3 ngày"): số ngày; đã gồm phòng các đêm giữa và bữa trong tour. 1 ngày / không ghi = 1 */
+export function packageDays(name: string): number {
+  const f = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
+  const m = /(?:^|[^\d/.,-])(\d{1,2})\s*(?:n\s*\d{1,2}\s*d\b|days?\b|ngay\b)/.exec(f);
+  const n = m ? Number(m[1]) : 1;
+  return n >= 2 && n <= 10 ? n : 1;
+}
+
 /** Nhóm của lưới (thứ tự hiển thị) */
 export const GRID_SECTIONS: { key: string; title: string; cats: ProductCategory[]; add: ProductCategory; addLabel: string }[] = [
   { key: "transport", title: "Vận chuyển, tour ghép & du thuyền", cats: ["TRANSPORT", "JOIN_TOUR", "CRUISE"], add: "TRANSPORT", addLabel: "Tự nhập xe" },
@@ -201,6 +209,8 @@ export function coverage(days: CovDay[], lines: CovLine[], skips: CoverageSkip[]
   const on = (cats: ProductCategory[], d: number, pred?: (l: CovLine) => boolean) =>
     lines.some((l) => cats.includes(l.category) && (!pred || pred(l)) && lineDays(l, n).includes(d));
   const wholeOf = (cats: ProductCategory[]) => lines.some((l) => cats.includes(l.category) && !l.dayNo);
+  const packs = lines.filter((l) => l.category === "JOIN_TOUR" && l.dayNo).map((l) => ({ from: l.dayNo!, days: packageDays(l.name ?? "") })).filter((x) => x.days > 1);
+  const inPack = (d: number) => packs.some((x) => d >= x.from && d < x.from + x.days), packNight = (d: number) => packs.some((x) => d >= x.from && d < x.from + x.days - 1);
   const out: Record<string, Cover[]> = {};
   const placed = days.some((x) => x.cityId);
   for (const s of GRID_SECTIONS) {
@@ -209,11 +219,11 @@ export function coverage(days: CovDay[], lines: CovLine[], skips: CoverageSkip[]
       const d = day.dayNo;
       let c: Cover = "none";
       const aboard = (x: number) => lines.some((l) => l.category === "CRUISE" && sleepNights(l, n).includes(x));
-      const pkg = on(["JOIN_TOUR", "CRUISE"], d) || aboard(d);
+      const pkg = on(["JOIN_TOUR", "CRUISE"], d) || aboard(d) || inPack(d);
       if (s.key === "hotel") {
         const needNight = d < n && placed;
         if (on(["HOTEL"], d, isNightly)) c = "ok";
-        else if (aboard(d)) c = "inc";
+        else if (aboard(d) || packNight(d)) c = "inc";
         else if (needNight) c = "gap";
       } else if (s.key === "meal") {
         const m = mealSet(day.meals);
@@ -221,7 +231,7 @@ export function coverage(days: CovDay[], lines: CovLine[], skips: CoverageSkip[]
         if (on(["MEAL"], d)) c = "ok";
         else if (main && pkg) c = "inc";
         else if (main) c = "gap";
-        else if (m.has("B")) c = d > 1 && (on(["HOTEL"], d - 1, isNightly) || aboard(d - 1)) ? "inc" : "none";
+        else if (m.has("B")) c = d > 1 && (on(["HOTEL"], d - 1, isNightly) || aboard(d - 1) || packNight(d - 1)) ? "inc" : "none";
       } else if (s.key === "guide") {
         if (on(["GUIDE"], d)) c = "ok";
         else if (pkg) c = "inc";
