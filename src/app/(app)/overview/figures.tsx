@@ -4,7 +4,7 @@ import { Metric, MetricRow, Section } from "@/components/lean";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { fmtMonth } from "@/lib/domain/dates";
 import { monthRange, shiftMonth } from "@/lib/domain/period";
-import { figureSpan, periodRows, tourFigures, type FigureDate, type FigureView } from "@/lib/domain/tour-figures";
+import { channelGroups, figureSpan, periodRows, tourFigures, type FigureDate, type FigureView } from "@/lib/domain/tour-figures";
 import type { User } from "@/lib/domain/types";
 import { money, moneyShort, pct } from "@/lib/format";
 import { listHref } from "@/lib/list-view";
@@ -22,15 +22,18 @@ const avg = (n: number, by: number) => (by ? money(n / by) : "—");
 const signed = (n: number) => (n ? moneyShort(n) : "—");
 
 /** Doanh thu, lợi nhuận, hoa hồng, số trung bình và dự kiến theo tháng — bộ số của dashboard cũ */
-export function FiguresCard({ views, names, today, sp }: { views: FigureView[]; names: Map<User["id"], string>; today: string; sp: FigureParams }) {
+export function FiguresCard({ views, names, partners, today, sp }: { /** Đại lý: id → tên */ partners: Map<string, string>; views: FigureView[]; names: Map<User["id"], string>; today: string; sp: FigureParams }) {
   const by: FigureDate = sp.by === "startDate" || sp.by === "closedAt" ? sp.by : "endDate";
   const span = figureSpan(sp.y, sp.t, today), { months } = span, current = today.slice(0, 7);
   const years = [...new Set([...views.map((v) => v.booking[by].slice(0, 4)), current.slice(0, 4), ...(months ? [span.year] : [])])].sort().reverse();
   const sales = [...new Set(views.map((v) => v.booking.salesId))].filter((id) => names.has(id)).map((id) => ({ value: id, label: names.get(id)! })).sort((a, b) => a.label.localeCompare(b.label, "vi"));
   const salesIds = text(sp.s).split(",").filter((id) => sales.some((x) => x.value === id));
   const est = num(sp.est, 100), cost = num(sp.cost, 1e12), com = sp.com !== "0";
-  const of = (ms?: string[]) => tourFigures(views, { months: ms, by, salesIds, marginPct: est, monthlyCost: cost, deductCommission: com }, today);
+  const of = (ms?: string[], vs = views) => tourFigures(vs, { months: ms, by, salesIds, marginPct: est, monthlyCost: cost, deductCommission: com }, today);
   const f = of(months);
+
+  // Tách theo kênh bán, B2B tách tiếp từng đại lý; toàn B2C thì không cần bảng
+  const byChannel = channelGroups(views, partners).map((g) => ({ ...g, f: of(months, g.views) })).filter((g) => g.f.bookings);
 
   // So kỳ liền trước cùng độ dài; theo ngày chốt thì kỳ đang chạy mới có một phần nên không so
   const before = months?.map((m) => shiftMonth(m, -months.length));
@@ -77,6 +80,39 @@ export function FiguresCard({ views, names, today, sp }: { views: FigureView[]; 
           </MetricRow>
         )}
       </Section>
+
+      {byChannel.some((g) => g.channel !== "B2C") && (
+        <Section title={`Theo kênh bán · ${span.label}`} info="Theo ngày, Sales và Biên ước tính đã chọn ở trên. Biên và lợi nhuận tính trên booking đã có chi phí.">
+          <div className="relative overflow-x-auto rounded-xl border bg-card">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="pl-4">Kênh bán</TableHead>
+                  <TableHead className="text-right">Booking</TableHead>
+                  <TableHead className="hidden text-right sm:table-cell">Khách</TableHead>
+                  <TableHead className="text-right">Doanh thu</TableHead>
+                  <TableHead className="hidden text-right sm:table-cell">Tỷ trọng</TableHead>
+                  <TableHead className="text-right">Lợi nhuận gộp</TableHead>
+                  <TableHead className="pr-4 text-right">Biên</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {byChannel.map((g) => (
+                  <TableRow key={g.key}>
+                    <TableCell className="pl-4">{g.label}</TableCell>
+                    <TableCell className="text-right tabular-nums">{g.f.bookings}</TableCell>
+                    <TableCell className="hidden text-right tabular-nums sm:table-cell">{g.f.pax}</TableCell>
+                    <TableCell className="text-right font-medium tabular-nums">{signed(g.f.revenue)}</TableCell>
+                    <TableCell className="hidden text-right tabular-nums sm:table-cell">{f.revenue ? pct((g.f.revenue / f.revenue) * 100) : "—"}</TableCell>
+                    <TableCell className={cn("text-right tabular-nums", g.f.gross < 0 && "text-rose-700")}>{g.f.marginPct === null ? "—" : moneyShort(g.f.gross)}{g.f.noCost > 0 && <div className="text-xs text-amber-700">{g.f.noCost} chưa có chi phí</div>}</TableCell>
+                    <TableCell className="pr-4 text-right tabular-nums">{pct(g.f.marginPct)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </Section>
+      )}
 
       <Section
         title={!months ? "Theo năm" : periods ? `Theo tháng · ${span.label}` : "Dự kiến theo tháng"}

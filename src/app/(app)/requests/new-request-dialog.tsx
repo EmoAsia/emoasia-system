@@ -1,5 +1,7 @@
 "use client";
 
+import { ChannelFields, useChannel } from "@/components/channel-fields";
+import type { Partner } from "@/lib/domain/channel";
 import { TourPackageField, type TourOption } from "./tour-package-field";
 import { NationalitySelect } from "@/components/nationality-select";
 import { useActionState, useRef, useState, type ReactNode } from "react";
@@ -41,6 +43,7 @@ export function NewRequestDialog({
   sales,
   me,
   sources,
+  partners,
   today,
   hasChat = false,
   tours,
@@ -53,6 +56,8 @@ export function NewRequestDialog({
   sales: SalesOpt[];
   me: Omit<SalesOpt, "name">;
   sources: string[];
+  /** Đại lý chọn được khi kênh B2B */
+  partners: Partner[];
   today: string;
   /** Đã nối Pancake → có ô chọn hội thoại */
   hasChat?: boolean;
@@ -72,7 +77,9 @@ export function NewRequestDialog({
   const [start, setStart] = useState("");
   const [days, setDays] = useState("");
   const [pax, setPax] = useState("");
-  const [source, setSource] = useState("");
+  const [source, setSourceOnly] = useState("");
+  const ch = useChannel();
+  const setSource = (s: string) => { setSourceOnly(s); ch.onSource(s); };
   const [receivedAt, setReceivedAt] = useState(today);
   const [notes, setNotes] = useState("");
   // Hội thoại Pancake gắn vào request khi tạo
@@ -160,6 +167,7 @@ export function NewRequestDialog({
               ))}
             </NativeSelect>
           </Field>
+          <ChannelFields form={ch} partners={partners} errors={e} />
           {/* Ads ID: chỉ hỏi khi nguồn là quảng cáo; gắn chat Pancake thì tự lấy quảng cáo của hội thoại */}
           {/ads/i.test(source) && (
             <Field label="Ads ID" htmlFor="adId" error={e.adId} info="ID quảng cáo Facebook khách bấm để nhắn — để trống nếu gắn chat Pancake (tự lấy)">
@@ -213,7 +221,7 @@ export function NewRequestDialog({
           </Field>
           <TravelDatesFields className="sm:col-span-2" start={start} setStart={setStart} days={days} setDays={setDays} errors={e} />
           {tours ? (
-            <TourPackageField tours={tours} days={Number(days) || undefined} error={e.tourProductId} />
+            <TourPackageField tours={tours} channel={ch.channel} days={Number(days) || undefined} error={e.tourProductId} />
           ) : (
             <Field label="Ref package" htmlFor="refPackage">
               <Input id="refPackage" name="refPackage" placeholder="5D4N" />

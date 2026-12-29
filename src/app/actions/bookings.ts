@@ -1,5 +1,6 @@
 "use server";
 
+import { channelFields, readChannel } from "@/lib/channel-field";
 import { SALE_FIELDS, closedAtError, fxDriftText, isHolding, saleLock } from "@/lib/domain/booking-state";
 import { codeEq } from "@/lib/domain/code";
 import { stripThousands } from "@/lib/domain/money-text";
@@ -110,6 +111,7 @@ const BookingSchema = z
     /** Chuyển sales chính — chỉ người chia sales; không gửi lên = giữ */
     salesId: opt,
     supportSalesId: opt,
+    ...channelFields,
     note: opt,
     /** Hộp thoại hỏi khi đổi ngày đến: 1 = dời dịch vụ, chương trình theo; 0 = giữ ngày. Không gửi = tự suy (shiftDelta) */
     shift: z.enum(["1", "0"]).optional().transform((v) => (v ? v === "1" : undefined)),
@@ -137,9 +139,9 @@ export async function previewBookingChange(id: string, form: FormData): Promise<
 
 type Edit = Omit<z.infer<typeof BookingSchema>, "email" | "phone" | "shift"> & { email?: string; phone?: string };
 const EDIT_KEYS = Object.keys(BookingSchema.omit({ shift: true }).shape) as (keyof Edit)[];
-const EDIT_LABEL: Partial<Record<keyof Edit, string>> = { landTourVN: "Land tour VN", landTourIntl: "Land tour nước ngoài", airfare: "Vé máy bay", currency: "Tiền tệ", fxRate: "Tỷ giá", startDate: "Ngày đến", endDate: "Ngày về", salesId: "Sales chính" };
+const EDIT_LABEL: Partial<Record<keyof Edit, string>> = { landTourVN: "Land tour VN", landTourIntl: "Land tour nước ngoài", airfare: "Vé máy bay", currency: "Tiền tệ", fxRate: "Tỷ giá", startDate: "Ngày đến", endDate: "Ngày về", salesId: "Sales chính", channel: "Kênh bán", partnerId: "Đối tác" };
 /** Các ô phải đi cùng nhau: người khác đổi một ô trong nhóm thì ô mình đang sửa cũng không còn đúng nghĩa (vd. đổi VND → USD) */
-const EDIT_GROUPS: (keyof Edit)[][] = [["currency", "fxRate", "landTourVN", "landTourIntl", "airfare"], ["startDate", "endDate"]];
+const EDIT_GROUPS: (keyof Edit)[][] = [["currency", "fxRate", "landTourVN", "landTourIntl", "airfare"], ["startDate", "endDate"], ["channel", "partnerId"]];
 const sameVal = (x: unknown, y: unknown) => String(x ?? "") === String(y ?? "");
 const editOf = (b: Booking): Edit => ({ ...Object.fromEntries(EDIT_KEYS.map((k) => [k, b[k as keyof Booking]])), infants: b.infants ?? 0, currency: b.currency ?? "VND", fxRate: b.currency === "USD" ? b.fxRate : 1 }) as Edit;
 
@@ -173,6 +175,11 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
   const cur = editOf(b);
   v.salesId ??= b.salesId;
   v.infants ??= b.infants ?? 0;
+  if (form.has("channel")) {
+    const ch = readChannel(v, (await db()).customers);
+    if ("error" in ch) return { fieldErrors: { partnerId: ch.error } };
+    Object.assign(v, { partnerId: undefined, ...ch });
+  } else Object.assign(v, { channel: b.channel ?? "B2C", partnerId: b.partnerId });
   if (form.has("was")) {
     const clash = mergeEdit(v, JSON.parse(String(form.get("was"))) as Partial<Edit>, cur);
     if (Object.keys(clash).length) return { fieldErrors: clash };
@@ -212,7 +219,7 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
     const sp = (await db()).users.find((u) => u.id === v.supportSalesId);
     if (!sp || !isSalesTeam(sp)) return { fieldErrors: { supportSalesId: "Người này không thuộc team Sales" } };
   }
-  const patch = nullify({ ...v, supportSalesId: v.supportSalesId && v.supportSalesId !== mainId ? v.supportSalesId : undefined }, ["phone", "email", "nationality", "supportSalesId", "note"]);
+  const patch = nullify({ ...v, supportSalesId: v.supportSalesId && v.supportSalesId !== mainId ? v.supportSalesId : undefined }, ["phone", "email", "nationality", "supportSalesId", "partnerId", "note"]);
   // Hồ sơ khách (qua request của booking): SĐT / email / quốc tịch như sửa request; tên chỉ điền khi hồ sơ trống
   const d = await dbWithCatalog();
   const customerId = b.requestId ? d.requests.find((x) => x.id === b.requestId)?.customerId : undefined;
@@ -231,7 +238,7 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
     impact = await applyTripChange(tq, b, v, { shift, cat: d });
     await updateRow(tq, "booking", b.id, patch);
     // Giữ chỗ: request còn đang theo nên chuyển sales thì request đi cùng
-    const req = { ...contact, ...(isHolding(now) && mainId !== b.salesId ? { salesId: mainId } : {}) };
+    const req = { ...contact, ...(isHolding(now) && mainId !== b.salesId ? { salesId: mainId } : {}), ...(changedKeys.some((k) => k === "channel" || k === "partnerId") ? { channel: v.channel, partnerId: v.partnerId ?? null } : {}) };
     if (b.requestId && Object.keys(req).length) await updateRow(tq, "request", b.requestId, req);
     if (cus && Object.keys(cusPatch).length) await updateRow(tq, "customer", cus.id, cusPatch);
     if (mainId !== b.salesId) {

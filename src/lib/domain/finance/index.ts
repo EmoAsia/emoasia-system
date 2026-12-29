@@ -1,3 +1,4 @@
+import { channelSettings } from "../channel";
 import { isHolding } from "../booking-state";
 import { diffDays } from "../dates";
 import type { CustomerInvoice } from "../invoice";
@@ -139,7 +140,7 @@ export function bookingFinance(
   const profit = revenue - cost;
   const marginPct = revenue > 0 ? (profit / revenue) * 100 : null;
   const pax = b.adults + b.children;
-  const minMargin = minMarginFor(pax, settings);
+  const minMargin = minMarginFor(pax, channelSettings(settings, b.channel));
   const ended = diffDays(b.endDate, today) >= 0;
   let marginFlag: MarginFlag = null;
   if (marginPct !== null && !off) {

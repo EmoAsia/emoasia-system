@@ -1,5 +1,6 @@
 "use client";
 
+import { forChannel, type Channel } from "@/lib/domain/channel";
 import { InfoTip } from "@/components/info-tip";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
@@ -11,6 +12,7 @@ export interface TourOption {
   code?: string;
   durationDays: number;
   active: boolean;
+  channels?: Channel[];
 }
 
 /**
@@ -19,7 +21,7 @@ export interface TourOption {
  * Tour cùng số ngày với request lên đầu.
  */
 export function TourPackageField({
-  tours, defaultTourId, defaultRef, days, error, idPrefix = "",
+  tours, defaultTourId, defaultRef, days, error, idPrefix = "", channel = "B2C",
 }: {
   tours: TourOption[];
   defaultTourId?: string;
@@ -29,14 +31,16 @@ export function TourPackageField({
   error?: string;
   /** Tiền tố id (khi 1 trang có nhiều form) */
   idPrefix?: string;
+  /** Kênh bán của request: tour đúng kênh đứng trước */
+  channel?: Channel;
 }) {
   const [tourId, setTourId] = useState(defaultTourId ?? "");
   const [ref, setRef] = useState(defaultRef ?? "");
   // Chỉ tour nhiều ngày (tour ½ / 1 ngày dùng để chèn ngày, không làm chương trình chính); giữ tour đang chọn
-  const usable = tours.filter((t) => (t.active && t.durationDays > 1) || t.id === defaultTourId);
+  const usable = forChannel(tours.filter((t) => (t.active && t.durationDays > 1) || t.id === defaultTourId), channel);
   const match = days ? usable.filter((t) => tourDayCount(t.durationDays) === days) : [];
   const rest = usable.filter((t) => !match.includes(t));
-  const label = (t: TourOption) => `${t.code ? `${t.code} · ` : ""}${t.name} (${durationLabel(t.durationDays)})${t.active ? "" : " — ngưng dùng"}`;
+  const label = (t: TourOption) => `${t.code ? `${t.code} · ` : ""}${t.name} (${durationLabel(t.durationDays)})${t.channels && !t.channels.includes(channel) ? ` · ${t.channels.join(" / ")}` : ""}${t.active ? "" : " — ngưng dùng"}`;
   return (
     <div className="grid gap-1.5 sm:col-span-2">
       <div className="flex items-center"><label htmlFor={`${idPrefix}tourProductId`} className="text-sm font-medium">Ref package</label><InfoTip>Chọn tour thì báo giá đầu tiên chép sẵn lịch trình, nội dung và dịch vụ của tour. Ô bên phải là chữ tự do như cũ (vd. 5D4N).</InfoTip></div>

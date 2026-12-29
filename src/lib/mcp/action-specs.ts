@@ -1,3 +1,4 @@
+import { CHANNELS } from "@/lib/domain/channel";
 import { LOST_CODES, LOST_LABEL } from "../domain/lost";
 import { paxText } from "../domain/pax-range";
 import { payeeKey } from "@/lib/domain/suppliers";
@@ -75,7 +76,7 @@ const REQUEST_FIELDS = [
   req("customerName"), f("salesId", "id người dùng (list_items kind=staff)"), f("code", "mã request"), f("email"), f("phone"),
   f("nationality", "vd. Australia"), f("refPackage", "tour / gói khách tham khảo"), f("tourProductId", "id tour mẫu (list_items kind=tours)"),
   f("travelDateText", "thời gian đi dạng chữ"), f("travelStart", DATE), f("pax", 'số khách, hoặc khoảng "4-6"'), f("days", "số ngày"),
-  f("source", "nguồn — trong danh sách nguồn của công ty"), f("customerNotes", "yêu cầu của khách"), f("receivedAt", DATE),
+  f("source", "nguồn — trong danh sách nguồn của công ty"), f("channel", "kênh bán: B2C | B2B | OTA (bỏ trống = giữ)", { values: CHANNELS, auto: true }), f("partnerId", "id hồ sơ đại lý, chỉ khi B2B", { auto: true }), f("customerNotes", "yêu cầu của khách"), f("receivedAt", DATE),
 ];
 const CONVERT_FIELDS = [
   req("code", "mã booking (≥ 5 ký tự)"), req("customerName"), req("startDate", DATE), req("endDate", DATE), req("closedAt", `ngày chốt ${DATE}`),
@@ -85,7 +86,7 @@ const CONVERT_FIELDS = [
 ];
 const BOOKING_FIELDS = [
   req("code"), req("customerName"), f("phone"), f("email"), f("nationality"), req("startDate", DATE), req("endDate", DATE), req("closedAt", DATE),
-  req("adults", "người lớn"), f("children", "trẻ em"), f("infants", "em bé (bỏ trống = giữ)", { auto: true }), f("currency", "USD | VND (bỏ trống = giữ)", { auto: true }), f("fxRate", "VND / 1 USD"), f("landTourVN"), f("landTourIntl"), f("airfare"), f("salesId", "sales chính — chỉ người chia sales đổi được"), f("supportSalesId"), f("note"),
+  req("adults", "người lớn"), f("children", "trẻ em"), f("infants", "em bé (bỏ trống = giữ)", { auto: true }), f("currency", "USD | VND (bỏ trống = giữ)", { auto: true }), f("fxRate", "VND / 1 USD"), f("landTourVN"), f("landTourIntl"), f("airfare"), f("salesId", "sales chính — chỉ người chia sales đổi được"), f("supportSalesId"), f("channel", "kênh bán: B2C | B2B | OTA (bỏ trống = giữ)", { values: CHANNELS, auto: true }), f("partnerId", "id hồ sơ đại lý, chỉ khi B2B", { auto: true }), f("note"),
 ];
 const TRAVELLER_FIELDS = [
   req("name"), f("sex"), f("dob", DATE), f("passportNo"), f("nationality"), f("passportIssued", "ngày cấp hộ chiếu, YYYY-MM-DD"), f("passportExpiry", DATE), f("note"), f("room"),
@@ -167,7 +168,7 @@ export const ACTION_SPECS = {
   convert_to_booking: { group: "Request", desc: "Chốt request thành booking. Lấy giá từ báo giá: quoteId là RV đã gửi khách hoặc khách đã chốt.", args: [requestId], fields: [...CONVERT_FIELDS, f("salesId", "sales phụ trách — chỉ khi request chưa chia sales")] },
   create_direct_booking: {
     group: "Request", desc: "Tạo booking trực tiếp (không qua request).",
-    fields: [...CONVERT_FIELDS, f("phone"), f("email"), req("source"), f("salesId")],
+    fields: [...CONVERT_FIELDS, f("phone"), f("email"), req("source"), f("channel", "kênh bán: B2C | B2B | OTA (bỏ trống = theo nguồn)", { values: CHANNELS, auto: true }), f("partnerId", "id hồ sơ đại lý, chỉ khi B2B", { auto: true }), f("salesId")],
   },
   link_request_booking: { group: "Request", desc: "Nối request với booking có sẵn.", args: [requestId, bookingId] },
 

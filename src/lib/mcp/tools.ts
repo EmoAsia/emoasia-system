@@ -119,6 +119,8 @@ const requestSummary = (c: ToolCtx, r: Lead) => ({
   days: r.days ?? null,
   nationality: (r.customerId ? c.d.customers.find((x) => x.id === r.customerId)?.nationality : undefined) ?? r.nationality ?? null,
   source: r.source ?? null,
+  channel: r.channel ?? "B2C",
+  partner: (r.partnerId && c.d.customers.find((x) => x.id === r.partnerId)?.name) || null,
   sales: nameOf(c.d, r.salesId) ?? null,
   nextFollowUp: r.nextFollowUpAt ?? null,
   bookingCode: r.bookingId ? (c.d.bookings.find((b) => b.id === r.bookingId)?.code ?? null) : null,

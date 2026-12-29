@@ -1,11 +1,12 @@
 "use server";
 
+import { fold } from "@/lib/search-text";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { ActionState } from "@/components/action-dialog";
-import { canSeeCustomer } from "@/lib/data/customers";
+import { canSeeCustomer, tripsOfPartner } from "@/lib/data/customers";
 import { audit, db } from "@/lib/data/repo";
-import { fromRow, updateRow } from "@/lib/data/rows";
+import { fromRow, insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { MERGE_FIELDS, mergeCustomer, phoneKey, withoutContactConflicts } from "@/lib/domain/customer";
 import type { Customer } from "@/lib/domain/types";
@@ -21,11 +22,13 @@ const CustomerSchema = z.object({
   email: opt.refine((v) => !v || /.+@.+\..+/.test(v), "Email không hợp lệ"),
   nationality: nationalityField,
   note: opt.refine((v) => !v || v.length <= 2000, "Ghi chú tối đa 2000 ký tự"),
+  /** Không gửi ô này = giữ */
+  agency: z.enum(["0", "1"]).optional().transform((v) => (v ? v === "1" : undefined)),
 });
 
 const touch = () => revalidatePath("/", "layout");
 /** Nội dung hồ sơ để ghi nhật ký (đủ để dựng lại khi cần hoàn tác) */
-const keep = (c: Customer) => ({ id: c.id, name: c.name, phone: c.phone, email: c.email, nationality: c.nationality, note: c.note });
+const keep = (c: Customer) => ({ id: c.id, name: c.name, phone: c.phone, email: c.email, nationality: c.nationality, note: c.note, agency: !!c.agency });
 
 /**
  * Sửa hồ sơ khách. SĐT / email đã thuộc khách khác thì không lưu (gộp 2 hồ sơ). Request / booking của khách đang ghi đúng SĐT / email cũ
@@ -39,12 +42,15 @@ export async function updateCustomer(id: string, _: ActionState, form: FormData)
   const parsed = CustomerSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0]), i.message])) };
   const v = parsed.data;
-  const clash = keepNewer(form, CustomerSchema, v, pickOf(c, ["name", "phone", "email", "nationality", "note"]));
+  v.agency ??= !!c.agency;
+  const clash = keepNewer(form, CustomerSchema, v, { ...pickOf(c, ["name", "phone", "email", "nationality", "note"]), agency: !!c.agency });
   if (clash) return clash;
   const { conflicts } = withoutContactConflicts({ phone: v.phone, email: v.email }, id, d.customers);
   if (conflicts.length) return { fieldErrors: Object.fromEntries(conflicts.map((x) => [x.field, `Đã thuộc khách ${x.owner}${canMergeCustomers(user) ? " — cùng một người thì gộp hồ sơ" : " — cùng một người thì nhờ Sales Manager gộp hồ sơ"}`])) };
+  const sent = c.agency && !v.agency ? tripsOfPartner(d, id).length : 0;
+  if (sent) return { fieldErrors: { agency: `Còn ${sent} chuyến ghi đối tác này` } };
   await (await sql()).tx(async (q) => {
-    await updateRow(q, "customer", id, { name: v.name, phone: v.phone ?? null, phoneKey: phoneKey(v.phone) ?? null, email: v.email ?? null, nationality: v.nationality ?? null, note: v.note ?? null });
+    await updateRow(q, "customer", id, { agency: v.agency, name: v.name, phone: v.phone ?? null, phoneKey: phoneKey(v.phone) ?? null, email: v.email ?? null, nationality: v.nationality ?? null, note: v.note ?? null });
     for (const f of ["phone", "email"] as const) {
       if (!c[f] || !v[f] || c[f] === v[f]) continue;
       await q(`UPDATE app.booking b SET ${f} = $2 FROM app.request r WHERE r.customer_id = $1::uuid AND b.id = r.booking_id AND b.${f} = $3`, [id, v[f], c[f]]);
@@ -52,6 +58,23 @@ export async function updateCustomer(id: string, _: ActionState, form: FormData)
     }
   });
   await audit(user.id, "customer", id, "update", { before: keep(c) });
+  touch();
+  return { ok: true };
+}
+
+/** Thêm đại lý (đối tác B2B): khách thường tự có hồ sơ khi tạo request, đại lý thì không */
+export async function createAgency(_: ActionState, form: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  if (!canEditCustomer(user)) return { error: "Bạn không có quyền thêm đại lý" };
+  const parsed = CustomerSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { fieldErrors: Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0]), i.message])) };
+  const { agency: _a, ...v } = parsed.data;
+  const d = await db();
+  if (d.customers.some((c) => c.agency && fold(c.name) === fold(v.name))) return { fieldErrors: { name: "Đã có đại lý tên này" } };
+  const { conflicts } = withoutContactConflicts({ phone: v.phone, email: v.email }, "", d.customers);
+  if (conflicts.length) return { fieldErrors: Object.fromEntries(conflicts.map((x) => [x.field, `Đã thuộc hồ sơ ${x.owner} — mở hồ sơ đó, đổi Loại hồ sơ thành Đại lý`])) };
+  const id = await insertRow((await sql()).query, "customer", { ...v, phoneKey: phoneKey(v.phone), agency: true });
+  await audit(user.id, "customer", id, "create", { agency: true, name: v.name });
   touch();
   return { ok: true };
 }
@@ -67,17 +90,19 @@ export async function mergeCustomers(keepId: string, _: ActionState, form: FormD
   if (!/^[0-9a-f-]{36}$/i.test(dropId) || dropId === keepId) return { fieldErrors: { customerId: "Chọn hồ sơ trùng" } };
   const useDrop = MERGE_FIELDS.filter((f) => form.get(`pick.${f}`) === "drop");
   const done = await (await sql()).tx(async (q) => {
-    const rows = (await q("SELECT id, name, phone, email, nationality, note FROM app.customer WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE", [[keepId, dropId]])).map((r) => fromRow<Customer>(r));
+    const rows = (await q("SELECT id, name, phone, email, nationality, note, agency FROM app.customer WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE", [[keepId, dropId]])).map((r) => fromRow<Customer>(r));
     const a = rows.find((x) => x.id === keepId), b = rows.find((x) => x.id === dropId);
     if (!a || !b) return null;
     const merged = mergeCustomer(a, b, useDrop);
     const moved = await q<{ id: string }>("UPDATE app.request SET customer_id = $1::uuid WHERE customer_id = $2::uuid RETURNING id", [a.id, b.id]);
+    // Gộp với hồ sơ Đại lý thì hồ sơ giữ lại là Đại lý, chuyến họ gửi theo sang
+    const partner = { requests: (await q<{ id: string }>("UPDATE app.request SET partner_id = $1::uuid WHERE partner_id = $2::uuid RETURNING id", [a.id, b.id])).map((r) => r.id), bookings: (await q<{ id: string }>("UPDATE app.booking SET partner_id = $1::uuid WHERE partner_id = $2::uuid RETURNING id", [a.id, b.id])).map((r) => r.id) };
     await q("DELETE FROM app.customer WHERE id = $1::uuid", [b.id]);
-    await updateRow(q, "customer", a.id, { name: merged.name, phone: merged.phone ?? null, phoneKey: phoneKey(merged.phone) ?? null, email: merged.email ?? null, nationality: merged.nationality ?? null, note: merged.note ?? null });
-    return { a, b, moved: moved.map((r) => r.id) };
+    await updateRow(q, "customer", a.id, { agency: !!a.agency || !!b.agency, name: merged.name, phone: merged.phone ?? null, phoneKey: phoneKey(merged.phone) ?? null, email: merged.email ?? null, nationality: merged.nationality ?? null, note: merged.note ?? null });
+    return { a, b, moved: moved.map((r) => r.id), partner };
   });
   if (!done) return { error: "Hồ sơ vừa bị xoá hoặc gộp — tải lại trang" };
-  await audit(user.id, "customer", keepId, "merge", { before: keep(done.a), merged: keep(done.b), requests: done.moved });
+  await audit(user.id, "customer", keepId, "merge", { before: keep(done.a), merged: keep(done.b), requests: done.moved, partner: done.partner });
   touch();
   return { ok: true };
 }
@@ -87,7 +112,7 @@ export async function deleteCustomer(id: string): Promise<{ ok?: boolean; error?
   const user = await requireUser();
   if (!canMergeCustomers(user) || !/^[0-9a-f-]{36}$/i.test(id)) return { error: "Bạn không có quyền xoá hồ sơ khách" };
   const [gone] = await (await sql()).query(
-    "DELETE FROM app.customer c WHERE c.id = $1::uuid AND NOT EXISTS (SELECT 1 FROM app.request r WHERE r.customer_id = c.id) RETURNING id, name, phone, email, nationality, note",
+    "DELETE FROM app.customer c WHERE c.id = $1::uuid AND NOT EXISTS (SELECT 1 FROM app.request r WHERE r.customer_id = c.id OR r.partner_id = c.id) AND NOT EXISTS (SELECT 1 FROM app.booking b WHERE b.partner_id = c.id) RETURNING id, name, phone, email, nationality, note, agency",
     [id],
   );
   if (!gone) return { error: "Khách còn chuyến — gộp hồ sơ thay vì xoá" };

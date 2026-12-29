@@ -1,3 +1,4 @@
+import { partnerOptions } from "@/lib/data/customers";
 import { notFound } from "next/navigation";
 import { agesOf } from "@/lib/domain/guests";
 import { PageBody, PageHeader } from "@/components/page-header";
@@ -33,6 +34,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
   const today = todayISO();
   const users = await usersMap();
   const d0 = await db();
+  const partners = partnerOptions(d0), partnerName = new Map(partners.map((p) => [p.id, p.name]));
   // Dịch vụ của phiếu điều tour (không tính dòng huỷ) — cột Giai đoạn "Đang điều · đã xác nhận / tổng"
   const svcTotal = new Map<string, number>();
   for (const sv of d0.services) if (sv.status !== "CANCELLED") svcTotal.set(sv.bookingId, (svcTotal.get(sv.bookingId) ?? 0) + 1);
@@ -52,6 +54,9 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         code: b.code,
         customerName: b.customerName,
         find: [...rowsOf(d0.customerInvoices, "bookingId", b.id).map((x) => x.invoiceNo), b.phone, b.email].filter(Boolean).join(" "),
+        channel: b.channel ?? "B2C",
+        partnerId: b.partnerId ?? "",
+        partner: partnerName.get(b.partnerId ?? "") ?? "",
         salesId: b.salesId,
         salesName: users.get(b.salesId)?.name ?? "",
         supportSalesId: b.supportSalesId ?? "",
@@ -137,6 +142,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
               usdRate={(await db()).settings.usdRate}
               ages={agesOf((await db()).settings)}
               sources={(await db()).settings.requestSources}
+              partners={partners}
               sales={(await db()).users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }))}
               me={user.id}
               meTag={{ tag: user.codeTag, salesCode: user.salesCode }}
@@ -152,6 +158,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         {view === "board" && <BoardView rows={picked} today={today} filters={filters} showFinance={showFinance} showSales={showSales} listQuery={showSales ? `${s && s !== "none" ? `&f.salesId=${encodeURIComponent(s)}` : ""}${o ? `&f.opsOwnerId=${encodeURIComponent(o)}` : ""}` : ""} />}
         {view === "list" && <BookingsTable
           rows={rows}
+          partners={partners}
           meId={user.id}
           salesOptions={salesOptions}
           months={months}

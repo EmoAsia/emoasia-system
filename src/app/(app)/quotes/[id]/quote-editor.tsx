@@ -1,5 +1,6 @@
 "use client";
 
+import { CHANNELS, type Channel } from "@/lib/domain/channel";
 import { confirmDialog, promptDialog } from "@/components/confirm-dialog";
 import { InfoTip } from "@/components/info-tip";
 import { zoneVehicleWarnings } from "@/lib/domain/vehicle-zones";
@@ -659,7 +660,7 @@ export function QuoteEditor({
   // --- Chế độ tour mẫu ---
   const [tm, setTm] = useState(() => ({
     code: tourMode?.tour.code ?? "", regions: tourMode?.tour.regions ?? ([] as Region[]), active: tourMode?.tour.active ?? true, half: (tourMode?.tour.durationDays ?? 1) < 1,
-    seasonNote: tourMode?.tour.seasonNote ?? "", tags: tourMode?.tour.tags ?? "",
+    seasonNote: tourMode?.tour.seasonNote ?? "", tags: tourMode?.tour.tags ?? "", channels: tourMode?.tour.channels ?? (["B2C"] as Channel[]),
   }));
   const setTour = (patch: Partial<typeof tm>) => {
     setTm((x) => ({ ...x, ...patch }));
@@ -670,7 +671,7 @@ export function QuoteEditor({
     return {
       updatedAt: updatedAt.current, code: tm.code, name: h.title?.trim() || "", durationDays: days.length === 1 && tm.half ? 0.5 : days.length,
       regions: tm.regions, introEn: p.introEn, note: h.note ?? "", active: tm.active,
-      seasonNote: tm.seasonNote, tags: tm.tags, pricesChecked: pricesChecked.current,
+      seasonNote: tm.seasonNote, tags: tm.tags, channels: tm.channels, pricesChecked: pricesChecked.current,
       days: p.days, blocks: p.blocks,
       lines: tourLinesFromQuote(savable(lines).map(({ key: _k, ...l }) => l), ctx).map((l, i) => ({ ...l, sort: i, dayNo: l.dayNo ?? null, productId: l.productId ?? null, note: l.note ?? "" })),
     };
@@ -1447,6 +1448,19 @@ export function QuoteEditor({
       <div className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 sm:p-5">
         <SetFld label="Gợi ý thời điểm"><Input aria-label="Gợi ý thời điểm" value={tm.seasonNote} disabled={!editable} onChange={(e) => setTour({ seasonNote: e.target.value })} placeholder="vd. Tháng 10–4 · tránh Tết" /></SetFld>
         <SetFld label="Nhãn tìm kiếm"><Input aria-label="Nhãn tìm kiếm" value={tm.tags} disabled={!editable} onChange={(e) => setTour({ tags: e.target.value })} placeholder="vd. Bắc → Nam, văn hoá, biển" /></SetFld>
+        <SetFld label="Kênh bán">
+          <div role="group" aria-label="Kênh bán" className="flex h-9 flex-wrap items-center gap-x-4">
+            {CHANNELS.map((c) => (
+              <label key={c} className="flex items-center gap-1.5 text-sm">
+                {/* Ít nhất 1 kênh: kênh cuối cùng không bỏ được */}
+                <input type="checkbox" checked={tm.channels.includes(c)} disabled={!editable || (tm.channels.length === 1 && tm.channels[0] === c)}
+                  onChange={(e) => setTour({ channels: CHANNELS.filter((x) => (x === c ? e.target.checked : tm.channels.includes(x))) })} />
+                {c}
+              </label>
+            ))}
+            <InfoTip>Request / báo giá thuộc kênh nào thì tour của kênh đó đứng trước khi chọn. Giá tham khảo tính theo lãi chuẩn của kênh; tour bán cả B2C thì theo B2C.</InfoTip>
+          </div>
+        </SetFld>
       </div>
       {programCard}
     </div>
@@ -2695,7 +2709,7 @@ function RegionChips({ regions, value, onChange, className }: { regions: readonl
 
 // ---------------- Tour mẫu ----------------
 
-type TourMeta = { code: string; regions: Region[]; active: boolean; half: boolean; seasonNote: string; tags: string };
+type TourMeta = { code: string; regions: Region[]; active: boolean; half: boolean; seasonNote: string; tags: string; channels: Channel[] };
 
 function TourHeaderCard({
   h, setHeader, tm, setTour, lineRegions, editable,
