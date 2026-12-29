@@ -8,6 +8,8 @@ Thiết kế & quyết định (D1–D23…): [`docs/DESIGN.md`](docs/DESIGN.md)
 
 ## Cách làm việc (bắt buộc)
 
+- **App chưa release** (người dùng nhắc lại 29/12/2026): sales, điều hành, kế toán vẫn làm trên Google Sheets / Drive và Pancake. Không coi việc chưa ai đăng nhập hay dữ liệu trống trong app là bằng chứng họ không dùng / không cần. Câu hỏi về số liệu kinh doanh (doanh thu, lãi, booking, request) lấy từ Drive, không tính từ app. Khi release, người dùng sẽ báo để bỏ dòng này.
+
 - **Tư duy tới gốc, ở mọi việc** (người dùng yêu cầu 12/2026). Trước khi đề xuất hoặc làm, tự trả lời:
   1. Ai dùng, để quyết định việc gì? Chưa trả lời được thì chưa làm.
   2. Bằng chứng ở đâu, có thật không? Dữ liệu trong app là dữ liệu thử — không suy ra thói quen người dùng từ đó; bằng chứng thật là file sales / điều hành đang làm trên Drive. Nói rõ điều nào đã kiểm, điều nào suy đoán.
