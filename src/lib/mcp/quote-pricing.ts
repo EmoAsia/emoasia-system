@@ -360,9 +360,10 @@ export async function planServices(c: ToolCtx, cities: City[], a: SetServicesArg
   // Thêm guide / xe → số ngày nước, tips… của dòng đang có tính lại như màn soạn; số sửa tay giữ nguyên
   const people = { ...input, childPct: input.childPct ?? undefined };
   const before = autoCtx(people, n, old, rules), after = autoCtx(people, n, [...kept, ...added.map((x) => x.line), ...own], rules);
-  // Ngày ghi trưa + tối = 2 bữa như màn soạn; trừ bữa đã có dòng khác hoặc nằm trong tour ghép / tàu của ngày đó
+  // Ngày ghi trưa + tối = 2 bữa như màn soạn; trừ bữa đã có dòng khác hoặc nằm trong tour ghép / tàu / vé kèm ăn (dinner cruise) của ngày đó
+  const mealTicket = (name: string) => /dinner|lunch|buffet|ăn (trưa|tối)/i.test(name) && !/ngắm cảnh|(không|k)( gồm)? (buffet|ăn)/i.test(name);
   const mealsLeft = (l: Line) => {
-    const others = [...kept, ...added.map((x) => x.line)].filter((o) => o !== l && o.dayNo && ["MEAL", "JOIN_TOUR", "CRUISE"].includes(o.category) && lineDays(o, n).includes(l.dayNo!));
+    const others = [...kept, ...added.map((x) => x.line)].filter((o) => o !== l && o.dayNo && (["MEAL", "JOIN_TOUR", "CRUISE"].includes(o.category) || (o.category === "TICKET" && mealTicket(o.name))) && lineDays(o, n).includes(l.dayNo!));
     return /sáng|breakfast/i.test(l.name) ? 1 : Math.max(1, mainMeals(days.find((x) => x.dayNo === l.dayNo) as Parameters<typeof mainMeals>[0]) - others.length);
   };
   const fresh = added.map(({ line: l, quantity }) => {

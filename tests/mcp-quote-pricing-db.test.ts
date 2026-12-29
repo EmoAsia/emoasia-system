@@ -194,6 +194,13 @@ describe("set_quote_services", () => {
     expect(await meals()).toEqual([[1, 2, 1], [2, 3, 1], [3, 2, 1]]);
     await set({ quoteId: id, remove: [{ ref: m1.id }], add: [{ ref: m1.id, days: [2] }, { ref: m2.id, days: [2] }] });
     expect(await meals()).toEqual([[2, 2, 1], [2, 2, 1]]);
+    // Vé dinner cruise đã gồm bữa tối; vé chỉ ngắm cảnh thì không
+    const ticket = async (name: string) => insertRow((await sql()).query, "product", { name, category: "TICKET", unit: "TICKET", region: m1.region, active: true });
+    const eat = await ticket("Dinner cruise thử"), see = await ticket("Thuyền thử (ăn tối là thuyền premium) · Chỉ ngắm cảnh");
+    await set({ quoteId: id, remove: [{ ref: m1.id }, { ref: m2.id }], add: [{ ref: m1.id, days: [2] }, { ref: eat, days: [2] }] });
+    expect(await meals()).toEqual([[2, 2, 1]]);
+    await set({ quoteId: id, remove: [{ ref: m1.id }, { ref: eat }], add: [{ ref: m1.id, days: [2] }, { ref: see, days: [2] }] });
+    expect(await meals()).toEqual([[2, 2, 2]]);
   });
   it("điều khoản hợp đồng: tách câu, bỏ link và ghi chú lúc nhập", () => {
     expect(contractTerms("Extra bed 300.000 (Lễ 500.000). Gồm ăn sáng\nGhi chú khi đọc file: abc\nxem https://a.b")).toEqual(["Extra bed 300.000 (Lễ 500.000)", "Gồm ăn sáng"]);
