@@ -651,20 +651,23 @@ export function TickGrid({
     const wide = !col.type || !many; // loại xe tự chọn khi tick, không cần ghi trước
     return (
       <tr key={g.key} className={cn("text-muted-foreground", M_ROW)}>
-        <td className="border-b py-[3px] pl-3 text-center align-top max-sm:text-left"><input type="checkbox" checked={false} disabled={!editable} onChange={(e) => {
+        <td className="border-b py-1 pl-3 text-center align-top max-sm:text-left"><input type="checkbox" checked={false} disabled={!editable} onChange={(e) => {
           if (!many) return addGroup(g, "auto");
           // Nhiều loại: tick = mở ô chọn loại
           const box = e.currentTarget.closest("tr")?.querySelector("select");
           box?.focus();
           try { box?.showPicker(); } catch { /* trình duyệt cũ: đã đưa con trỏ vào ô */ }
-        }} aria-label={`Chọn ${only ? o.product.name : g.name}`} className="mt-0.5 block size-4 sm:mx-auto" /></td>
-        <td colSpan={wide ? 2 : 1} className="border-b py-[3px] pr-3 pl-1 align-top text-[13px] text-foreground/80 max-sm:col-span-2">
-          {many && !col.type ? <div className="flex items-center gap-3 max-sm:block"><span className="min-w-0 flex-1">{g.name}<NoteTip p={o.product} /></span><div className="w-56 shrink-0 max-sm:mt-1 max-sm:w-full">{choose}</div></div> : <>{only ? o.product.name : g.name}<NoteTip p={o.product} /></>}{cap && <span className="ml-1.5 text-[11px] text-muted-foreground max-sm:ml-0 max-sm:block">{cap}</span>}</td>
-        {!wide && <td className="border-b py-[3px] pr-3 align-top text-xs max-sm:order-1 max-sm:col-span-3 max-sm:col-start-2 max-sm:!pt-0">{choose}</td>}
+        }} aria-label={`Chọn ${only ? o.product.name : g.name}`} className="mt-1.5 block size-4 sm:mx-auto" /></td>
+        <td colSpan={wide ? 2 : 1} className="border-b py-1 pr-3 pl-1 align-top text-foreground/80 max-sm:col-span-2">
+          <div className="flex min-h-7 items-center gap-3 max-sm:flex-wrap max-sm:gap-y-1">
+            <span className="min-w-0 flex-1 leading-tight">{only ? o.product.name : g.name}<NoteTip p={o.product} />{cap && <span className="ml-1.5 text-[11px] text-muted-foreground max-sm:ml-0 max-sm:block">{cap}</span>}</span>
+            {many && !col.type && <div className="w-56 shrink-0 max-sm:w-full">{choose}</div>}
+          </div></td>
+        {!wide && <td className="border-b py-1 pr-3 align-top text-xs max-sm:order-1 max-sm:col-span-3 max-sm:col-start-2 max-sm:!pt-0">{choose}</td>}
         <td className="border-b max-sm:hidden" />
-        <td className="border-b pr-2 text-right text-xs tabular-nums max-sm:hidden">{col.mid && o.product.km ? o.product.km.toLocaleString("vi-VN") : ""}</td>
+        <td className="border-b pr-2 text-right tabular-nums max-sm:hidden">{col.mid && o.product.km ? o.product.km.toLocaleString("vi-VN") : ""}</td>
         <td className="border-b max-sm:hidden" />
-        <td className="border-b pr-1 text-right text-xs tabular-nums">{c === undefined ? "chưa có giá" : `${many ? "từ " : ""}${money(c)}`}</td>
+        <td className="border-b pr-1 text-right tabular-nums">{c === undefined ? "chưa có giá" : `${many ? "từ " : ""}${money(c)}`}</td>
         <td className="border-b max-sm:hidden" />
       </tr>
     );
@@ -673,7 +676,7 @@ export function TickGrid({
   const cruiseSlot = (r: Region) => (
     <tr key={`cruise-${r}`} className={cn("text-muted-foreground", M_BLOCK)}>
       <td className="border-b max-sm:!hidden" />
-      <td colSpan={2} className="border-b py-2 pr-3 pl-1 align-top max-sm:px-3">
+      <td colSpan={2} className="border-b py-1 pr-3 pl-1 align-top max-sm:px-3 max-sm:py-2">
         <OptionCombo ariaLabel={`Chọn tàu ngủ đêm ${REGION_LABEL[r]}`} noun="loại" disabled={!editable} options={cruises.filter((g) => g.region === r)} elsewhere={cruises.filter((g) => g.region !== r)}
           placeholder={`${REGION_LABEL[r]}: gõ tìm tàu (${cruises.filter((g) => g.region === r).length})…`} priceOf={(p) => priceOf(p, null)}
           onPick={(p) => { const g = groupByProduct.get(p.id); if (g) addGroup(g, "auto", p); }} onPickGroup={addCruiseGroup} />
@@ -818,13 +821,13 @@ export function TickGrid({
                 return (
                   <tr key={`slot-${c}`} className={cn("bg-amber-50/40 dark:bg-amber-500/5", M_BLOCK)}>
                     <td className="border-b max-sm:!hidden" />
-                    <td colSpan={2} className="border-b py-2 pr-3 pl-1 align-top max-sm:border-0 max-sm:px-3 max-sm:pb-1">
+                    <td colSpan={2} className="border-b py-1 pr-3 pl-1 align-top max-sm:border-0 max-sm:px-3 max-sm:pt-2">
                       <div className="flex items-center gap-2 max-sm:block"><span className="w-16 shrink-0 truncate text-xs text-muted-foreground max-sm:block" title={cityName(c)}>{cityName(c)}</span><div className="min-w-0 flex-1">
                       <OptionCombo ariaLabel={`Chọn khách sạn ở ${cityName(c)}`} missing disabled={!editable} options={options} elsewhere={other}
                         placeholder={options.length ? `Gõ tìm khách sạn (${options.length})…` : "Danh mục chưa có KS ở đây, gõ tìm…"}
                         priceOf={(p) => priceOf(p, need[0] ?? null, need.length)} onPick={(p) => addHotel(p, c)} onPickGroup={(g) => addManualHotel(c, g.name)} onManual={() => addManualHotel(c)} /></div></div>
                     </td>
-                    <td className="border-b py-2 pr-2 text-xs font-medium text-amber-800 max-sm:px-3 max-sm:pt-0 dark:text-amber-200">{open.length} đêm <span className="font-normal">{datesOf(open) || `Ngày ${rangeText(open)}`}</span></td>
+                    <td className="border-b py-1 pr-2 text-xs font-medium text-amber-800 max-sm:px-3 max-sm:pt-0 dark:text-amber-200">{open.length} đêm <span className="font-normal">{datesOf(open) || `Ngày ${rangeText(open)}`}</span></td>
                     <td colSpan={3} className="border-b max-sm:!hidden" />
                     <td className="border-b pr-3 text-right text-xs text-amber-800 max-sm:!hidden dark:text-amber-200">chưa có</td>
                   </tr>
@@ -1292,20 +1295,27 @@ const M_LABEL = "max-sm:text-left max-sm:before:block max-sm:before:text-[10px] 
 
 type Patch = (p: RowPatch) => void;
 
+/** Giá phòng / cabin đôi: phần của 1 khách, để thấy thành tiền tính theo đầu người */
+function shareText(l: Line, ctx: AutoCtx): string {
+  const share = guestsPerUnit(l, ctx);
+  return share > 1 && l.unitCost > 0 ? `÷ ${share} = ${money(l.unitCost / share)} / khách` : "";
+}
+
 /**
  * Ô đơn giá của 1 hay nhiều dòng đang cùng giá. Viền vàng = sales sửa tay (không đổi theo ngày / số khách);
  * khác giá danh mục thì hiện giá danh mục kèm nút lấy lại. Tour mẫu luôn tính theo danh mục nên dịch vụ có giá danh mục chỉ xem.
  */
-function PriceCell({ lines, ctx, label, editable, tourMode, catalogOf, onPatch, children }: {
+function PriceCell({ lines, ctx, label, editable, tourMode, catalogOf, onPatch, shareAside, children }: {
+  /** Phần của 1 khách đã ghi ở cột bên cạnh (máy tính) để hàng không cao hơn hàng khác */
+  shareAside?: boolean;
   lines: Line[]; ctx: AutoCtx; label: string; editable: boolean; tourMode?: boolean; catalogOf: CostOf; onPatch: Patch; children?: React.ReactNode;
 }) {
   const l = lines[0];
   const cats = lines.map((x) => catalogOf(x));
   const off = lines.some((x, i) => cats[i] !== undefined && cats[i] !== x.unitCost);
   const manual = lines.some((x) => x.costManual);
-  /** Giá phòng / cabin đôi: phần của 1 khách, để thấy thành tiền tính theo đầu người */
-  const share = guestsPerUnit(l, ctx);
-  const perGuest = share > 1 && l.unitCost > 0 && <span className="block text-[10px] text-muted-foreground">÷ {share} = {money(l.unitCost / share)} / khách</span>;
+  const share = shareText(l, ctx);
+  const perGuest = share && <span className={cn("block text-[10px] text-muted-foreground", shareAside && "sm:hidden")}>{share}</span>;
   if (!editable || (tourMode && cats.every((c) => c !== undefined))) return <>{l.unitCost ? money(l.unitCost) : "–"}{perGuest}</>;
   const set = (v: number | null) => onPatch((x) => { const c = catalogOf(x); return v === null || v === c ? { unitCost: c ?? 0, costManual: false } : { unitCost: v, costManual: !!x.productId }; });
   return (
@@ -1494,6 +1504,7 @@ function ChosenRow({
           <span className="min-w-0 truncate text-[11px] text-muted-foreground" title={dates || undefined}>
             {dates}
           </span>
+          {same("unitCost") && <span className="ml-auto shrink-0 text-[11px] whitespace-nowrap text-muted-foreground max-sm:hidden">{shareText(l, ctx)}</span>}
         </div>
         {trip > 0 && row.lines.length * (l.times || 1) > 1 && (
           <span className="block text-[11px] font-medium text-amber-700 dark:text-amber-300">tính {row.lines.length * (l.times || 1)} chuyến{editable && <> · <button type="button" className="underline underline-offset-2" onClick={onOneTrip}>1 chuyến</button></>}</span>
@@ -1514,7 +1525,7 @@ function ChosenRow({
       </td>
       <td data-label="Đơn giá" className={cn("border-b py-1 pr-1 text-right align-top tabular-nums max-sm:order-5 max-sm:col-start-4", M_LABEL)}>
         {same("unitCost") ? (
-          <PriceCell lines={row.lines} ctx={ctx} label={`Giá vốn ${l.name}`} editable={editable} tourMode={tourMode} catalogOf={catalogOf} onPatch={onPatch}>
+          <PriceCell shareAside lines={row.lines} ctx={ctx} label={`Giá vốn ${l.name}`} editable={editable} tourMode={tourMode} catalogOf={catalogOf} onPatch={onPatch}>
             {catalogCost && p && !p.transportRouteId && !mixed && catalogCost.canEdit(p) && (
               <CatalogCostButton
                 product={p}
