@@ -1,3 +1,4 @@
+import { MAX_MARKUP } from "./finance";
 import { defaultRooms, guideDays, swapVehicles, syncAuto, type ProductGroup, type VehicleRule } from "./quote-auto";
 import { bedGuests, focFor, guestSplit, hasChildRate, quoteTotals, singleGuestsOf, toUsd, type PricedQuote, type Quote, type QuoteLine } from "./quote";
 import { PRICE_LINE_CATEGORY_EN, childLabel, fmtMoney, lineQtyText, manualRate, manualTotals, payersEn, programPriceRows, singleRow, singleUnit, type ManualPriceLine, type PriceRow, type QuoteCurrency } from "./quote-price";
@@ -39,8 +40,7 @@ export interface CatalogTierResult {
   overseasPerPaxUsd: number;
   /** Vé máy bay / khách, USD */
   flightPerPaxUsd: number;
-  /** % lợi nhuận trên giá bán (để sales thấy cỡ nhóm nào lãi thấp) */
-  marginPct: number | null;
+  /** % lãi land trên giá vốn */
   marginLand: number;
   /** Tổng giá vốn cả đoàn (VND) — để tính % lợi nhuận khi sales sửa tay giá */
   totalCost: number;
@@ -90,7 +90,6 @@ export function catalogTier(
     landPerPaxUsd: t.per.land + t.per.overseas,
     overseasPerPaxUsd: t.per.overseas,
     flightPerPaxUsd: t.per.flight,
-    marginPct: t.marginPct,
     marginLand,
     totalCost: t.totalCost,
     missing,
@@ -99,12 +98,12 @@ export function catalogTier(
 
 /** % lãi land khi đổi số khách: mức tối thiểu theo cỡ đoàn + phần sales cộng thêm (hoặc bớt) so với mức đó */
 export const shiftMargin = (marginLand: number, from: number, to: number, minMargin: (pax: number) => number): number =>
-  Math.min(90, Math.max(0, Math.round((marginLand - minMargin(from) + minMargin(to)) * 100) / 100));
+  Math.min(MAX_MARKUP, Math.max(0, Math.round((marginLand - minMargin(from) + minMargin(to)) * 100) / 100));
 
-/** % lợi nhuận trên giá bán khi sales sửa tay giá land / khách (USD) của 1 cỡ nhóm từ danh mục */
+/** % lãi trên giá vốn khi sales sửa tay giá land / khách (USD) của 1 cỡ nhóm từ danh mục */
 export function overrideMargin(r: CatalogTierResult, landPerPaxUsd: number, usdRate: number): number | null {
   const sell = (landPerPaxUsd + r.flightPerPaxUsd) * r.payers * usdRate;
-  return sell > 0 ? ((sell - r.totalCost) / sell) * 100 : null;
+  return sell > 0 && r.totalCost > 0 ? (sell / r.totalCost - 1) * 100 : null;
 }
 
 /**

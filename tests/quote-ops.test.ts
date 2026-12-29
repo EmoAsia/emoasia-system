@@ -8,7 +8,9 @@ import { compareCosts, opsServicesFromQuote, quotedCostByService } from "@/lib/d
 import type { OpsService } from "@/lib/domain/types";
 
 const L = (p: Partial<QuoteLine>): QuoteLine => ({ id: "l", sort: 0, category: "TRANSPORT", name: "x", unit: "VEHICLE_TRIP", unitCost: 0, quantity: 1, times: 1, ...p });
-const q = { adults: 4, children: 0, marginLand: 17, marginFlight: 8, marginOverseas: 10, usdRate: 25_000 };
+/** % trên giá bán → % trên vốn */
+const up = (m: number) => (m / (100 - m)) * 100;
+const q = { adults: 4, children: 0, marginLand: up(17), marginFlight: up(8), marginOverseas: up(10), usdRate: 25_000 };
 
 describe("báo giá → booking", () => {
   it("chia giá bán đúng các dòng khách thấy × số khách", () => {

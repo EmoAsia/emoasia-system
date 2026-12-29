@@ -18,7 +18,8 @@ import { NUM_ERROR, parseNumText, readNum, selectAllProps, showNum } from "@/lib
 import { cn } from "@/lib/utils";
 import { money } from "@/lib/format";
 import { productInCity, type City } from "@/lib/domain/city";
-import { dayDate, lineAmount, markupFromMargin, type QuoteDay, type QuoteLine } from "@/lib/domain/quote";
+import { marginFromMarkup } from "@/lib/domain/finance";
+import { dayDate, lineAmount, type QuoteDay, type QuoteLine } from "@/lib/domain/quote";
 import { isVariantGroup, variantGroups, autoQty, byGuest, defaultOption, guestsPerUnit, lineName, manualUnit, suggestedOption, withKm, guideDayWeight, type AutoCtx, type ProductGroup } from "@/lib/domain/quote-auto";
 import { autoDaysFor, mainMeals, suggestDays, offPlaceDays, sameAutoDays, type AutoDays, type AutoProduct } from "@/lib/domain/auto-days";
 import {
@@ -64,7 +65,8 @@ export interface GridSummary {
   /** Giá / khách tách theo phần khi có vé máy bay / tour nước ngoài: "Land 263 · Vé MB 31" */
   parts?: string;
   profit: number;
-  marginPct: number | null;
+  /** % lãi cả đoàn trên giá vốn */
+  markupPct: number | null;
   /** % lãi land đang đặt và mức tối thiểu của cỡ đoàn */
   marginLand: number;
   minMargin: number;
@@ -1144,7 +1146,7 @@ export function TickGrid({
   const usd = (v: number) => `USD ${v.toLocaleString("en-US")}`;
   /** Lãi: đỏ khi lỗ, vàng khi % lãi land dưới mức tối thiểu của cỡ đoàn */
   const profitCls = !sum ? undefined : sum.profit < 0 ? "rounded bg-destructive px-1 text-white" : sum.marginLand < sum.minMargin ? "text-amber-300" : undefined;
-  const pctText = sum?.marginPct == null ? "–" : `${sum.marginPct.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`;
+  const pctText = sum?.markupPct == null ? "–" : `${sum.markupPct.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`;
   const footerBar = sum && (
     <div className={cn("flex flex-wrap items-center gap-x-6 gap-y-1 bg-primary px-4 py-2 text-primary-foreground max-sm:gap-x-4 max-sm:px-3", !full && "sticky bottom-0 z-20 rounded-b-xl")}>
       {!sum.fromPrices && (
@@ -1174,7 +1176,7 @@ export function TickGrid({
         <>
           {stat(`Tổng vốn · ${sum.pax} khách`, money(sum.cost), !!bk?.costDelta && `(${bk.costDelta > 0 ? "+" : "−"}${money(Math.abs(bk.costDelta))} so bản chính)`, { cls: fold })}
           {stat("Tổng bán", sum.price.total, sum.price.totalVnd, { cls: fold })}
-          {stat("Lãi", <span className={profitCls}>{money(sum.profit)} · {pctText}</span>, undefined, { cls: fold, title: `Lãi trên giá bán. Lãi land đặt ${sum.marginLand}%${markupText(sum.marginLand) ? ` (= ${markupText(sum.marginLand)} vốn)` : ""}, mức chuẩn đoàn ${sum.pax} khách ${sum.minMargin}%` })}
+          {stat("Lãi", <span className={profitCls}>{money(sum.profit)} · {pctText}</span>, undefined, { cls: fold, title: `Lãi trên vốn. Lãi land đặt ${sum.marginLand}% (= ${onPrice(sum.marginLand)} giá bán), mức chuẩn đoàn ${sum.pax} khách ${sum.minMargin}%` })}
           {!bk?.soldUsd && stat(sum.price.child ? "Giá người lớn" : "Giá / khách", sum.price.perPax, sum.parts ?? sum.price.perPaxVnd, { cls: "max-sm:hidden", title: sum.price.perPaxVnd })}
           {sum.price.child && stat("Giá trẻ em", sum.price.child, undefined, { cls: fold })}
         </>
@@ -1241,11 +1243,8 @@ export function TickGrid({
   );
 }
 
-/** "20,5%": % cộng trên vốn (cách tính của sheet) ứng với % lãi trên giá bán */
-function markupText(marginPct: number): string | null {
-  const k = markupFromMargin(marginPct);
-  return k === null ? null : `${k.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`;
-}
+/** "14,5%": % trên giá bán ứng với % lãi trên vốn */
+const onPrice = (markup: number): string => `${marginFromMarkup(markup).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`;
 
 function SectionRows({ children }: { children: React.ReactNode }) {
   return <>{children}</>;

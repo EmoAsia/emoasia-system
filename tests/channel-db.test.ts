@@ -47,7 +47,7 @@ describe("kênh bán", () => {
   });
   it("báo giá mới lấy % lãi chuẩn của kênh", async () => {
     await settle(createQuote({ requestId: rid }) as Promise<unknown>);
-    expect((await db()).quotes.find((x) => x.requestId === rid)).toMatchObject({ marginLand: 10 });
+    expect((await db()).quotes.find((x) => x.requestId === rid)).toMatchObject({ marginLand: 11.11 });
     const b2c = idOf(await settle(createRequest({}, fd({ customerName: "Ms. Khách Lẻ", salesId: sales.id, pax: 2, days: 4 }))));
     await settle(createQuote({ requestId: b2c }) as Promise<unknown>);
     expect((await db()).quotes.find((x) => x.requestId === b2c)).toMatchObject({ marginLand: 17 });
@@ -55,7 +55,7 @@ describe("kênh bán", () => {
   it("chốt booking mang theo kênh; ngưỡng margin thấp theo kênh; sửa bên nào hai bên cùng đổi", async () => {
     bid = idOf(await settle(convertToBooking(rid, {}, fd({ ...PRICE, code: "KENH-01", customerName: "Ms. Kênh Một" }))));
     expect(await book(bid)).toMatchObject({ channel: "B2B", partnerId: bamboo });
-    expect(computeView(await db(), await book(bid), today).finance.minMargin).toBe(10);
+    expect(computeView(await db(), await book(bid), today).finance.minMargin).toBe(9.9);
     const form = { ...PRICE, code: "KENH-01", customerName: "Ms. Kênh Một" };
     // Không gửi ô kênh (kết nối AI) → giữ
     expect(await updateBooking(bid, {}, fd(form))).toMatchObject({ ok: true });

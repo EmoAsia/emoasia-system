@@ -102,14 +102,14 @@ describe("tour: 1 đơn vị / N khách", () => {
 });
 
 describe("giá từ & phụ thu phòng đơn", () => {
-  it("phụ thu phòng đơn = giá phòng ÷ 2 × số đêm, cộng % LN trên giá bán", () => {
+  it("phụ thu phòng đơn = giá phòng ÷ 2 × số đêm, cộng % lãi trên vốn", () => {
     const hotels = [
       { category: "HOTEL" as const, unit: "ROOM_NIGHT" as const, unitCost: 1_000_000, times: 2 },
       { category: "HOTEL" as const, unit: "ROOM_NIGHT" as const, unitCost: 800_000, times: 1 },
       { category: "TICKET" as const, unit: "TICKET" as const, unitCost: 999, times: 1 },
     ];
     expect(singleSupplementCost(hotels)).toBe(1_400_000);
-    expect(singleSupplementSell(1_400_000, 17)).toBe(1_686_747); // làm tròn như sheet
+    expect(singleSupplementSell(1_400_000, 17)).toBe(1_638_000);
     expect(singleSupplementSell(0, 17)).toBe(0);
   });
   it("bảng giá theo cỡ đoàn: xe chia đều, giá / khách giảm khi đoàn lớn", () => {
@@ -118,7 +118,7 @@ describe("giá từ & phụ thu phòng đơn", () => {
       T({ category: "HOTEL", unit: "ROOM_NIGHT", name: "KS", unitCost: 1_000_000, times: 1, dayNo: 1 }),
       T({ name: "Vé", dayNo: 1 }), // chưa có giá
     ];
-    const g = tourPriceGrid(lines, 2, { paxList: [2, 4], margins: () => ({ marginLand: 20, marginFlight: 8, marginOverseas: 10 }), usdRate: 25_000 });
+    const g = tourPriceGrid(lines, 2, { paxList: [2, 4], margins: () => ({ marginLand: 25, marginFlight: 8, marginOverseas: 10 }), usdRate: 25_000 });
     // 2 khách: (1.2tr + 1 phòng × 1tr) / 0.8 / 2 = 1.375.000; 4 khách: (1.2tr + 2tr) / 0.8 / 4 = 1.000.000
     expect(g.map((r) => [r.pax, r.pricePerPax, r.pricePerPaxUsd, r.missing])).toEqual([[2, 1_375_000, 55, 1], [4, 1_000_000, 40, 1]]);
     expect(g[0].singleSupplement).toBe(625_000);

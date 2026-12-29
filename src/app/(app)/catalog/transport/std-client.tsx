@@ -94,7 +94,7 @@ export function StdRates({ vehicles, rates, routes, edit, cities, segments, othe
       <section className="rounded-xl border bg-card">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3 pb-2">
           <h2 className="font-semibold">Đơn giá mỗi km</h2>
-          <button type="button" aria-pressed={extra} onClick={() => setExtra(!extra)} className={cn("rounded-full border px-3 py-1 text-xs font-medium", extra ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted")}>Hiện limousine, 4 chỗ</button>
+          <button type="button" aria-pressed={extra} onClick={() => setExtra(!extra)} className={cn("rounded-full border px-3 py-1 text-xs font-medium", extra ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted")}>Hiện loại xe khác</button>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[40rem] text-sm">

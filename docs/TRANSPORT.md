@@ -26,6 +26,7 @@ Sales báo giá theo định mức như sheet tính giá, tách khỏi giá nhà
 - Định mức ghi vào giá chuẩn của dịch vụ xe (`product_price.std_auto`). Loại xe chưa có định mức vẫn lấy theo nhà xe ưu tiên / rẻ nhất, trên màn có dấu *, dòng báo giá ghi *giá nhà xe*. Riêng tuyến đã có giá trọn chỉ nhận giá trọn của nhà xe, không lấp bằng km × đơn giá (db/0171: tuyến đón sân bay từng ra xe 29 chỗ rẻ hơn xe 16 chỗ). Tab Xe tô vàng ô xe lớn rẻ hơn xe nhỏ cùng tuyến.
 - Đón / tiễn sân bay hiện sẵn ở bảng tính giá: mỗi chiều 1 tuyến (`HN-APT` = đón, `HN-APT-OUT` = tiễn…, db/0209) — đổi giá phải sửa cả 2 tuyến, kể cả ở biểu giá nhà xe.
 - **Release gọn (12/2026, db/0210)**: mọi biểu giá nhà xe đang ngưng (không xoá, id ở `audit_log` action `pause_all`), báo giá và phiếu điều tour chỉ dùng định mức. Điều hành cần thì bật *Đang dùng* / thêm biểu giá ở hồ sơ nhà xe › Biểu giá xe; phần Giá nhà xe ở Nhà cung cấp chỉ hiện khi có biểu giá đang bật.
+- Xe 18 chỗ (`V18`, db/0213): sales chọn tay, quy tắc chọn xe theo số khách không tự gợi ý; mới có định mức ở miền Bắc.
 - `transport_route.max_seats`: xe lớn hơn không chạy được (nội thị Sapa = 16), báo giá dùng xe lớn nhất được phép và tăng số xe.
 - Sửa ở Dịch vụ & giá › Xe (`saveTransportStd`). Tuyến chưa tính được giá nào (miền chưa có đơn giá/km) thì gõ thẳng giá trọn vào cột loại xe. Đổi tuyến từ giá trọn sang tính theo km xoá giá trọn đang có, màn hỏi lại kèm giá trước → sau từng loại xe. Số liệu định mức chỉ nằm trong DB, không ghi vào repo.
 

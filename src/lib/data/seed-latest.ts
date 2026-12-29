@@ -62,6 +62,8 @@ async function seedTransport(q: Query) {
   for (const [region, rates] of Object.entries(STD)) for (const [i, per] of rates.entries()) {
     await q("INSERT INTO app.transport_std_rate (region, vehicle_type_id, per_km) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", [region, veh.get(VEHICLES[i]), per]);
   }
+  // Xe 18 chỗ chỉ chọn tay, mới có định mức ở miền Bắc
+  await q("INSERT INTO app.transport_std_rate (region, vehicle_type_id, per_km) VALUES ('NORTH', $1, 11000) ON CONFLICT DO NOTHING", [veh.get("V18")]);
   const sup = async (code: string) => (await q<{ id: string }>("SELECT id FROM app.supplier WHERE code = $1", [code]))[0].id;
   const tariff = async (supplierId: string, region: string, name: string, years: [number, number], perKm: number[], o: Record<string, unknown>, share?: number) => {
     const id = await insertRow(q, "transport_tariff", { supplierId, name, region, validFrom: `${y + years[0]}-01-01`, validTo: `${y + years[1]}-12-31`, importTag: "demo", ...o });

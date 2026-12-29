@@ -6,7 +6,7 @@ import { singleSupplementCost, singleSupplementSell } from "@/lib/domain/tour";
 
 // Số liệu giả — chỉ để kiểm tra công thức giống Bảng tính giá trên sheet
 const L = (p: Partial<QuoteLine>): QuoteLine => ({ sort: 0, category: "TRANSPORT", name: "x", unit: "VEHICLE_TRIP", unitCost: 0, quantity: 1, times: 1, ...p });
-const q = { adults: 6, children: 0, marginLand: 20, marginFlight: 8, marginOverseas: 10, usdRate: 25_000 };
+const q = { adults: 6, children: 0, marginLand: 25, marginFlight: 8, marginOverseas: 10, usdRate: 25_000 };
 const land = [L({ unitCost: 10_000_000 })]; // bán 12.500.000 → 2.083.333,33 / khách
 
 describe("làm tròn giá", () => {
@@ -85,5 +85,5 @@ describe("phụ thu phòng đơn gồm du thuyền", () => {
   it("giá vốn = phòng ÷ 2 × đêm; du thuyền theo khách = 1 suất", () => {
     expect(singleSupplementCost(lines)).toBe(4_500_000);
   });
-  it("giá bán cộng % lãi land", () => expect(singleSupplementSell(4_500_000, 20)).toBe(5_625_000));
+  it("giá bán cộng % lãi land", () => expect(singleSupplementSell(4_500_000, 25)).toBe(5_625_000));
 });

@@ -64,6 +64,7 @@
 
 ## Báo giá, chương trình, tour mẫu
 
+- **% lãi báo giá = % trên giá vốn** (như sheet): `marginLand`…, mức chuẩn `minMargin*` và `minMarginFor` đều trên vốn, tối đa `MAX_MARKUP`. `BookingFinance.marginPct` / `minMargin` là % trên giá bán — so hai bên phải qua `marginFromMarkup`.
 - **Giá vốn dòng báo giá** qua `lineCoster` (`src/lib/domain/quote-reprice.ts`; server `costerFor`). Tính lại một bản cho chuyến khác chỉ qua `retrip` (`src/lib/data/quote-source.ts`). Giá sales sửa tay = `quote_line.cost_manual`, không bao giờ tự đổi.
 - **Tổng gửi khách** = giá / khách đã làm tròn × số khách trả tiền + phụ thu phòng đơn: `clientTotal` / `totalPrice` của `quoteTotals`, dùng chung cho trang khách, booking, invoice. Không tự nhân `price_per_pax`.
 - **Trẻ em, em bé, khách miễn phí** (db/0186, 0194): mốc tuổi và % vé máy bay trẻ em là cấu hình ở Thông số kinh doanh (`childFrom` / `adultFrom` / `childAirPct`, ban đầu 4 / 10 / 100), không viết số cứng ở nhãn, ⓘ, trang khách. Báo giá, booking chụp mốc lúc tạo (trigger; báo giá trong booking theo mốc booking) — hiện chữ theo mốc của chính bản đó (`ageInfo`, `childAgeEn`, `paxNote`, `fillAges` cho đoạn chính sách có `{{child_from}}` `{{child_to}}` `{{adult_from}}`). `quote.child_pct` = % giá land người lớn (bản cũ trống = 100), `quote.child_air_pct` = % vé máy bay; em bé (`infants`) không tính tiền. `quote.foc` nằm trong số người lớn: tính vốn, không trả tiền. Ai trả bao nhiêu chỉ quyết ở `guestSplit`; đếm và viết số khách dùng `src/lib/domain/guests.ts`.

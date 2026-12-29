@@ -6,7 +6,7 @@ import { defaultInvoiceLines, invoiceTotals, linesFromBooking } from "@/lib/doma
 
 // Mốc khác giá trị ban đầu: trẻ em 3–11, vé máy bay trẻ em 75%
 const ages = { childFrom: 3, adultFrom: 12 };
-const q = { ...ages, adults: 2, children: 1, childPct: 50, childAirPct: 75, rooms: 1, usdRate: 25_000, marginLand: 20, marginFlight: 0, marginOverseas: 0, currency: "VND" as const };
+const q = { ...ages, adults: 2, children: 1, childPct: 50, childAirPct: 75, rooms: 1, usdRate: 25_000, marginLand: 25, marginFlight: 0, marginOverseas: 0, currency: "VND" as const };
 // Vốn land 8tr → bán 10tr; vé 3 × 2tr = 6tr. Người lớn: 10/2,5 + 6/2,75; trẻ: 50% land + 75% vé
 const lines = [
   { category: "OTHER", unit: "GROUP", unitCost: 8_000_000, quantity: 1, times: 1 },
@@ -30,7 +30,7 @@ describe("mốc tuổi cấu hình", () => {
     expect(t.clientTotal).toBe(16_000_000);
     expect(t.guests.airShares).toBe(2.75);
     expect(bookingPricesFromQuote(q, lines)).toEqual({ landTourVN: 10_000_000, landTourIntl: 0, airfare: 6_000_000, total: 16_000_000 });
-    expect(marginForPrice(q, lines, t.per.total)).toBeCloseTo(20, 1);
+    expect(marginForPrice(q, lines, t.per.total)).toBeCloseTo(25, 1);
     expect(adultPriceFor(q, lines, t.clientTotal)).toBe(t.per.total);
     const labels = programPriceRows(q, lines).map((r) => r.label);
     expect(labels).toEqual(["Land tour package – adult × 2", "Land tour package – child (3–11 years) × 1", "Airfares – adult × 2", "Airfares – child (3–11 years) × 1", "Total package"]);
