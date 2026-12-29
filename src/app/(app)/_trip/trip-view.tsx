@@ -37,7 +37,7 @@ import { money, pct } from "@/lib/format";
 import {
   canMessageCustomer, canSeeBooking, can, canLinkChat, canViewChat, canEditBookingQuotes, canEditBookingSales, canEditQuotes, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip, canViewQuotes,
   isSalesTeam,
-  canViewCustomers,
+  canViewCustomers, canViewRequests,
 } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { cn, FLAT_CARDS } from "@/lib/utils";
@@ -487,7 +487,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
   ];
   return (
     <SidePanelFrame sections={panel} initial={parsePanelPref((await cookies()).get(PANEL_COOKIE)?.value)} requestTab={activeTab}>
-      <PageHeader title={r.customerName} crumbs={[{ href: "/requests", label: "Requests" }]} bodyTitle />
+      <PageHeader title={r.customerName} crumbs={[canViewRequests(user) ? { href: "/requests", label: "Requests" } : { href: "/bookings", label: "Bookings" }]} bodyTitle />
       <PageBody>
         <AutoRefresh watch={`trip:${r.id}${r.bookingId ? `,${r.bookingId}` : ""}`} />
         <div className="space-y-4 print:hidden">
