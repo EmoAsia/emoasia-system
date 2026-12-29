@@ -243,7 +243,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
             ref: z.string().min(8).max(100).describe("Mã dịch vụ"),
             days: z.array(z.number().int().min(1).max(60)).max(60).optional().describe("Các ngày dùng; khách sạn = các đêm; xe, tour, tàu nhiều ngày = chỉ ngày khởi hành. Bỏ trống chỉ với khoản cả tour (nước, tips, bảo hiểm, visa, phụ thu)"),
             seats: z.number().int().min(1).max(60).optional().describe("Số chỗ xe, chỉ khi người dùng yêu cầu khác loại app tự chọn"),
-            quantity: z.number().min(0).max(10_000).optional().describe("Số lượng, chỉ khi khác số app tự tính; dịch vụ đã có trong báo giá thì đổi số lượng dòng đó"),
+            quantity: z.number().min(0).max(10_000).optional().describe("Số lượng, chỉ khi khác số app tự tính (bữa ăn: tổng số suất trong ngày); dịch vụ đã có trong báo giá thì đổi số lượng dòng đó"),
           })).max(200).optional(),
           remove: z.array(z.object({ ref: z.string().min(8).max(100), days: z.array(z.number().int().min(1).max(60)).max(60).optional() })).max(200).optional().describe("Bỏ dịch vụ; bỏ trống days = bỏ mọi ngày"),
           custom: z.array(z.object({
