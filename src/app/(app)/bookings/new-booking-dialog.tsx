@@ -1,5 +1,7 @@
 "use client";
 
+import { ChannelFields, useChannel } from "@/components/channel-fields";
+import type { Partner } from "@/lib/domain/channel";
 import { ClosedAtField } from "@/components/closed-at-field";
 import { MoneyInput } from "@/components/money-input";
 import { NationalitySelect } from "@/components/nationality-select";
@@ -25,9 +27,11 @@ type SalesOpt = { id: string; name: string } & CodeSales;
 
 /** Tạo booking không qua request (khách quen, B2B, giới thiệu…) — app tự tạo request kèm nguồn rồi chốt */
 export function NewBookingDialog({
-  sources, sales, me, meTag, canAssign, today, customer, trigger, usdRate, ages,
+  sources, partners, sales, me, meTag, canAssign, today, customer, trigger, usdRate, ages,
 }: {
   sources: string[];
+  /** Đại lý chọn được khi kênh B2B */
+  partners: Partner[];
   sales: SalesOpt[];
   me: string;
   /** Tag của người đang tạo (khi không được chọn sales: booking giao cho chính mình) */
@@ -52,17 +56,18 @@ export function NewBookingDialog({
       className="sm:max-w-2xl"
       formClassName="sm:grid-cols-2"
     >
-      {(e) => <NewBookingFields e={e} sources={sources} sales={sales} me={me} meTag={meTag} canAssign={canAssign} today={today} customer={customer} usdRate={usdRate} ages={ages} />}
+      {(e) => <NewBookingFields e={e} sources={sources} partners={partners} sales={sales} me={me} meTag={meTag} canAssign={canAssign} today={today} customer={customer} usdRate={usdRate} ages={ages} />}
     </ActionDialog>
   );
 }
 
-function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today, customer, usdRate, ages }: { ages: Ages; e: Record<string, string | undefined>; sources: string[]; sales: SalesOpt[]; me: string; meTag: CodeSales; canAssign: boolean; today: string; customer?: CustomerOption; usdRate: number }) {
+function NewBookingFields({ e, sources, partners, sales, me, meTag, canAssign, today, customer, usdRate, ages }: { ages: Ages; e: Record<string, string | undefined>; sources: string[]; partners: Partner[]; sales: SalesOpt[]; me: string; meTag: CodeSales; canAssign: boolean; today: string; customer?: CustomerOption; usdRate: number }) {
   const cus = useCustomerForm({ customer });
   const { name, setName, phone, setPhone, email, setEmail, nat } = cus;
   const [salesId, setSalesId] = useState(sales.some((s) => s.id === me) ? me : "");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
+  const ch = useChannel();
   const guests = useGuests({ adults: 2 });
   const code = useTourCode({
     name,
@@ -88,11 +93,12 @@ function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today, cust
           <CustomerField id="nb-customer" form={cus} what="booking" error={e.customerId} className="sm:col-span-2" />
           <Field label="Tên khách *" htmlFor="nb-name" error={e.customerName}><Input id="nb-name" name="customerName" value={name} onChange={(ev) => setName(ev.target.value)} /></Field>
           <Field label="Nguồn *" htmlFor="nb-source" error={e.source}>
-            <NativeSelect id="nb-source" name="source" defaultValue="">
+            <NativeSelect id="nb-source" name="source" defaultValue="" onChange={(ev) => ch.onSource(ev.target.value)}>
               <option value="">— Chọn —</option>
               {sources.map((s) => <option key={s} value={s}>{s}</option>)}
             </NativeSelect>
           </Field>
+          <ChannelFields form={ch} partners={partners} idPrefix="nb-" errors={e} />
           <Field label="Phone / WhatsApp" htmlFor="nb-phone"><Input id="nb-phone" name="phone" value={phone} onChange={(ev) => setPhone(ev.target.value)} onBlur={() => cus.check()} /></Field>
           <Field label="Email" htmlFor="nb-email" error={e.email}><Input id="nb-email" name="email" type="email" value={email} onChange={(ev) => setEmail(ev.target.value)} onBlur={() => cus.check()} /></Field>
           <Field label="Quốc tịch" htmlFor="nb-nat" error={e.nationality}><NationalitySelect key={nat.key} id="nb-nat" defaultValue={nat.value} /></Field>

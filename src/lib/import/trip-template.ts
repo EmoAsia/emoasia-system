@@ -3,6 +3,7 @@
  * Phần thuần: định nghĩa mẫu, đọc các tab đã chuyển thành chữ, kiểm tra, so với dữ liệu hiện có và lập kế hoạch ghi.
  * Không đụng DB (writer ở trip-write.ts). Nguyên tắc: tạo mới hoặc sửa theo mã, KHÔNG xoá gì.
  */
+import { CHANNELS } from "@/lib/domain/channel";
 import { SALE_FIELDS, saleLock } from "../domain/booking-state";
 import { LOST_CODES, LOST_LABEL } from "../domain/lost";
 import { foldText } from "../domain/catalog-grid";
@@ -35,6 +36,7 @@ export const TRIP_REF_LISTS = {
   follow_up_channel: FOLLOW_UP_CHANNELS,
   payment_kind: PAYMENT_KINDS,
   currency: ["VND", "USD"],
+  channel: CHANNELS,
   service_category: SERVICE_CATEGORIES,
   service_status: SERVICE_STATUSES,
   bool: ["TRUE", "FALSE"],
@@ -75,6 +77,7 @@ export const TRIP_COLUMNS: Record<TripTab, TripColumn[]> = {
     C("email", "text", { field: "email" }),
     C("nationality", "special", { help: "Lưu vào hồ sơ khách" }),
     C("source", "text", { field: "source", ref: "source" }),
+    E("channel", "channel", "channel", { keep: true, def: "B2C", help: "Kênh bán: B2C / B2B / OTA. Trống = B2C (tạo) / giữ nguyên (sửa). Đối tác chọn trong app" }),
     C("ref_package", "text", { field: "refPackage" }),
     C("travel_start", "date", { field: "travelStart" }),
     C("travel_date_text", "text", { field: "travelDateText", help: "Thời gian đi ghi tự do khi chưa có ngày cụ thể" }),
@@ -112,6 +115,7 @@ export const TRIP_COLUMNS: Record<TripTab, TripColumn[]> = {
     C("phone", "text", { field: "phone" }),
     C("email", "text", { field: "email" }),
     C("nationality", "text", { field: "nationality" }),
+    E("channel", "channel", "channel", { keep: true, def: "B2C", help: "Kênh bán: B2C / B2B / OTA. Trống = B2C (tạo) / giữ nguyên (sửa). Đối tác chọn trong app" }),
     C("adults", "int", { field: "adults", required: true, keep: true }),
     C("children", "int", { field: "children", keep: true, def: 0, help: "Trẻ em theo mốc tuổi ở Thông số kinh doanh; lớn hơn ghi ở adults" }),
     C("infants", "int", { field: "infants", keep: true, def: 0, help: "Em bé (nhỏ hơn mốc trẻ em), không tính vào số khách" }),

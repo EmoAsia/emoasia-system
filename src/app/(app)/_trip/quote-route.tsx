@@ -1,3 +1,4 @@
+import { channelSettings } from "@/lib/domain/channel";
 import Link from "next/link";
 import { headCount } from "@/lib/domain/guests";
 import { pricesInBooking, sellingPrice, sellingPriceRaw } from "@/lib/domain/finance";
@@ -154,7 +155,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
           retired={await retiredProducts(usedIds)}
           editable={editable}
           canRevise={canEdit}
-          margins={d.settings}
+          margins={channelSettings(d.settings, (b ?? r)?.channel)}
           customerName={customerName}
           messaging={messaging}
           validUntilDefault={quoteValidUntil(undefined, q.sentAt ?? today, d.settings.quoteValidDays ?? 14)}

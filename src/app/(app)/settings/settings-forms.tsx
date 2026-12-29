@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_MARGIN_B2B, DEFAULT_MARGIN_OTA } from "@/lib/domain/channel";
 import { CUTOFF_DAYS } from "@/lib/domain/booking-state";
 import { saveSettings } from "@/app/actions/settings";
 import { InlineActionForm } from "@/components/action-dialog";
@@ -29,6 +30,8 @@ export function PricingSettingsForm({ s }: { s: Settings }) {
           <Field label="Margin tối thiểu B2C (%)" htmlFor="minMarginB2C" error={e.minMarginB2C}><Input id="minMarginB2C" name="minMarginB2C" inputMode="decimal" defaultValue={s.minMarginB2C} /></Field>
           <Field label="Margin tối thiểu đoàn ≥ 10 khách (%)" htmlFor="minMarginGroup10" error={e.minMarginGroup10}><Input id="minMarginGroup10" name="minMarginGroup10" inputMode="decimal" defaultValue={s.minMarginGroup10} /></Field>
           <Field label="Margin tối thiểu đoàn > 20 khách (%)" htmlFor="minMarginGroup20" error={e.minMarginGroup20}><Input id="minMarginGroup20" name="minMarginGroup20" inputMode="decimal" defaultValue={s.minMarginGroup20} /></Field>
+          <Field label="Margin tối thiểu B2B (%)" htmlFor="minMarginB2B" error={e.minMarginB2B} info="Trên giá bán, mọi cỡ đoàn. Dùng cho báo giá mới của request / booking kênh B2B và cảnh báo margin thấp."><Input id="minMarginB2B" name="minMarginB2B" inputMode="decimal" defaultValue={s.minMarginB2B ?? DEFAULT_MARGIN_B2B} /></Field>
+          <Field label="Margin tối thiểu OTA (%)" htmlFor="minMarginOTA" error={e.minMarginOTA} info="Trên giá bán, đã gồm phần sàn thu. Dùng cho báo giá mới của request / booking kênh OTA và cảnh báo margin thấp."><Input id="minMarginOTA" name="minMarginOTA" inputMode="decimal" defaultValue={s.minMarginOTA ?? DEFAULT_MARGIN_OTA} /></Field>
           <Field label="Cộng thêm cho giá cũ (% mỗi năm)" htmlFor="oldPricePct" error={e.oldPricePct} info="Dịch vụ chưa có giá cho ngày sử dụng thì báo giá tự lấy giá cùng ngày năm trước, cộng thêm % này cho mỗi năm. 0 = giữ nguyên giá cũ."><Input id="oldPricePct" name="oldPricePct" inputMode="decimal" defaultValue={s.oldPricePct ?? 0} /></Field>
           <Field label="% cọc" info="Gợi ý cho báo giá mới, tính trên land tour" htmlFor="depositPercent" error={e.depositPercent}><Input id="depositPercent" name="depositPercent" inputMode="decimal" defaultValue={s.depositPercent ?? 30} /></Field>
           <Field label="Tuổi trẻ em từ" htmlFor="childFrom" error={e.childFrom} info="Nhỏ hơn là em bé: miễn phí, không tính vào số khách. Báo giá, booking đã tạo giữ mốc cũ."><Input id="childFrom" name="childFrom" inputMode="numeric" defaultValue={agesOf(s).childFrom} /></Field>

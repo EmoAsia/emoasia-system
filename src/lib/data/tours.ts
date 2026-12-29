@@ -47,7 +47,7 @@ export async function tourDetail(id: string) {
 /** Danh sách tour cho ô Ref package; undefined khi báo giá đang tắt (form giữ ô chữ như cũ) */
 export async function tourOptions() {
   if (!(await quotesOn())) return undefined;
-  return (await toursData()).tours.map((t) => ({ id: t.id, name: t.name, code: t.code, durationDays: t.durationDays, active: t.active }));
+  return (await toursData()).tours.map((t) => ({ id: t.id, name: t.name, code: t.code, durationDays: t.durationDays, active: t.active, channels: t.channels }));
 }
 
 /** Tour mẫu đang dùng (kèm ngày + dịch vụ) — để chèn ngày vào báo giá / tour khác */

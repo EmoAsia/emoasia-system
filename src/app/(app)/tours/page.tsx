@@ -1,3 +1,4 @@
+import { channelSettings, tourChannel } from "@/lib/domain/channel";
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { dbWithCatalog, productGroupIndex } from "@/lib/data/repo";
@@ -42,7 +43,7 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
       paxList: [2, 10],
       costOf,
       groupOf: (pid) => groupIndex.get(pid),
-      margins: (n) => defaultMargins(n, d.settings),
+      margins: (n) => defaultMargins(n, channelSettings(d.settings, tourChannel(x.channels))),
       usdRate: d.settings.usdRate,
       vehicleRules: d.settings.vehicleRules,
     });
@@ -66,6 +67,7 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
     code: x.code ?? "",
     tags: x.tags ?? "",
     active: x.active,
+    channels: x.channels ?? ["B2C"],
     cities: citiesOf(x),
     duration: durationLabel(x.durationDays),
     isDay: isDayTour(x),
@@ -94,7 +96,7 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
           initialRegion={mien}
           initialLen={loai}
           summary={`${activeCount} tour đang dùng · ${reqCount} request chọn tour`}
-          priceInfo={`Giá / khách đoàn 10 → 2 khách, phòng đôi, ngày đến ${fmtDate(start)}, % lợi nhuận tối thiểu theo cỡ đoàn. * = có dịch vụ chưa có giá vốn.`}
+          priceInfo={`Giá / khách đoàn 10 → 2 khách, phòng đôi, ngày đến ${fmtDate(start)}, % lợi nhuận tối thiểu theo cỡ đoàn và kênh bán (tour bán cả B2C thì theo B2C). * = có dịch vụ chưa có giá vốn.`}
         />
       </PageBody>
     </>

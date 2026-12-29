@@ -132,6 +132,8 @@ const SettingsSchema = z.object({
   minMarginB2C: pct,
   minMarginGroup10: pct,
   minMarginGroup20: pct,
+  minMarginB2B: pct.optional(),
+  minMarginOTA: pct.optional(),
   oldPricePct: pct.optional(),
   requestSources: z.string(),
   paymentMethods: z.string(),

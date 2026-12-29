@@ -9,7 +9,7 @@ import { HOLD_REQUEST_LABEL, depositState, holdText, isHolding, isSale, saleLabe
 import { OPS_STATUS_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { money } from "@/lib/format";
 import { can, canEditOps, canEditRequest, canMessageCustomer, canSeeBooking, canSeeTrip, canViewCustomers, canViewSuppliers, chatLeadScope, isSalesTeam } from "@/lib/rbac";
-import { canSeeCustomer, customerOption, tripsOfCustomer } from "@/lib/data/customers";
+import { canSeeCustomer, customerOption, partnerOptions, tripsOfCustomer } from "@/lib/data/customers";
 import { supplierLines, isOutstanding } from "@/lib/domain/supplier-ledger";
 import { SUPPLIER_TYPE_LABEL, supplierTypes } from "@/lib/domain/suppliers";
 import { tripStage, TRIP_STAGE_LABEL } from "@/lib/domain/trip";
@@ -37,6 +37,7 @@ export async function quickRequestContext() {
     sales: d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode })),
     me: { id: user.id, tag: user.codeTag, salesCode: user.salesCode },
     sources: d.settings.requestSources,
+    partners: partnerOptions(d),
     today: todayISO(),
     tours: await tourOptions(),
   };

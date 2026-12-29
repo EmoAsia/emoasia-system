@@ -1,3 +1,4 @@
+import { channelSettings, tourChannel } from "@/lib/domain/channel";
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { dbWithCatalog, productGroupIndex } from "@/lib/data/repo";
@@ -32,6 +33,7 @@ export default async function TourPage({ params }: { params: Promise<{ id: strin
   const t = await tourDetail(id);
   if (!t) notFound();
   const start = addDays(todayISO(), 30);
+  const settings = channelSettings(d.settings, tourChannel(t.tour.channels));
   const groupIndex = productGroupIndex(d.products);
   const nDays = tourDayCount(t.tour.durationDays);
   const usedIds = new Set(t.lines.map((l) => l.productId).filter((x): x is string => !!x));
@@ -44,7 +46,7 @@ export default async function TourPage({ params }: { params: Promise<{ id: strin
   });
   const quote: Quote = {
     id: t.tour.id, requestId: "", revision: 0, status: "DRAFT", title: t.tour.name, startDate: start, adults: PREVIEW_PAX, children: 0, rooms: 1,
-    ...defaultMargins(PREVIEW_PAX, d.settings), usdRate: d.settings.usdRate, note: t.tour.note,
+    ...defaultMargins(PREVIEW_PAX, settings), usdRate: d.settings.usdRate, note: t.tour.note,
     totalCost: 0, totalPrice: 0, pricePerPax: 0, pricePerPaxUsd: 0, createdAt: t.tour.createdAt ?? "", updatedAt: t.tour.updatedAt ?? "",
     introEn: t.tour.introEn, pricingMode: "CATALOG", currency: "USD",
   };
@@ -78,7 +80,7 @@ export default async function TourPage({ params }: { params: Promise<{ id: strin
           retired={await retiredProducts(usedIds)}
           editable={editable}
           canRevise={false}
-          margins={d.settings}
+          margins={settings}
           tourMode={{ tour: t.tour, usage, requestOptions }}
           dayTourCount={editable ? Math.max(0, (await activeTourCount()) - (t.tour.active ? 1 : 0)) : 0}
           dayToursExclude={t.tour.id}

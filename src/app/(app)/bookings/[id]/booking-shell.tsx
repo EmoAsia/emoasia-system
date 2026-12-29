@@ -1,3 +1,5 @@
+import { partnerOptions } from "@/lib/data/customers";
+import { ChannelTag } from "@/components/channel-tag";
 import { cancelFeeOf } from "@/lib/domain/cancel-policy";
 import { Lock } from "lucide-react";
 import { cookies } from "next/headers";
@@ -109,7 +111,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
           actions={
             <>
               <PanelSheetButton count={noteCount} />
-              {editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} closedAtLocked={!canEditClosedAt(user, b)} canReassign={canReassignBookingSales(user) && b.opsStatus !== "COMPLETED" && !b.commissionSnapshot} usdRate={d.settings.usdRate} />}
+              {editBk && <EditBookingDialog b={b} partners={partnerOptions(d)} sales={salesList} codeLocked={!canChangeCode(user, b)} closedAtLocked={!canEditClosedAt(user, b)} canReassign={canReassignBookingSales(user) && b.opsStatus !== "COMPLETED" && !b.commissionSnapshot} usdRate={d.settings.usdRate} />}
               {holding && editBk && <ConfirmHoldButton id={b.id} today={today} sent={b.opsStatus !== "NOT_SENT"} variant={sendOk ? "outline" : undefined} />}
               {sendOk && <SendToOpsButton id={b.id} opsTeam={d.users.filter(isOpsTeam).map((u) => ({ id: u.id, name: u.name }))} defaultOwnerId={b.opsOwnerId} checks={handoffChecks(d, b, f)} />}
               {canMessage && templates.length > 0 && (
@@ -128,6 +130,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
           badges={
             <>
               <Pill tone={pill.tone} title={pillTitle}>{pill.label}</Pill>
+              <ChannelTag channel={b.channel} partner={d.customers.find((c) => c.id === b.partnerId)?.name} />
               {b.status === "CANCELLED" && b.cancelReason && <span className="text-xs text-muted-foreground">{b.cancelledAt && `${fmtDate(b.cancelledAt)} · `}{CANCEL_REASON_LABEL[b.cancelReason]}</span>}
               {b.opsStatus !== "NOT_SENT" && <span className="text-muted-foreground" title="Đã gửi điều hành: code tour đã khoá"><Lock className="size-3.5" /><span className="sr-only">code tour đã khoá</span></span>}
               {issues.length > 0 && <span className="text-xs text-amber-700">⚠ {issues.map((i) => CODE_ISSUE_LABEL[i]).join(" · ")}</span>}

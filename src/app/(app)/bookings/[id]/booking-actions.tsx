@@ -1,5 +1,7 @@
 "use client";
 
+import { ChannelFields, useChannel } from "@/components/channel-fields";
+import type { Partner } from "@/lib/domain/channel";
 import { MethodSelect } from "@/components/method-select";
 import { MoneyInput } from "@/components/money-input";
 import { NationalitySelect } from "@/components/nationality-select";
@@ -27,14 +29,14 @@ import { useRun } from "@/components/use-run";
 import type { CheckItem } from "@/lib/domain/ops";
 import { money, moneyCur } from "@/lib/format";
 
-export function EditBookingDialog({ b, sales, codeLocked, closedAtLocked, usdRate, canReassign }: { /** Được chuyển sales chính */ canReassign?: boolean; b: Booking; sales: ({ id: string; name: string } & CodeSales)[]; codeLocked: boolean; /** Sales, đã gửi điều hành */ closedAtLocked?: boolean; usdRate: number }) {
+export function EditBookingDialog({ b, sales, codeLocked, closedAtLocked, usdRate, canReassign, partners }: { partners: Partner[]; /** Được chuyển sales chính */ canReassign?: boolean; b: Booking; sales: ({ id: string; name: string } & CodeSales)[]; codeLocked: boolean; /** Sales, đã gửi điều hành */ closedAtLocked?: boolean; usdRate: number }) {
   // Tour đã hoàn tất / booking đã huỷ: khoá ngày, số khách, giá với mọi vai trò
   const lock = saleLock(b);
   // Giá trị lúc mở form: server chỉ ghi ô vừa đổi, không đè phần người khác sửa trong lúc form đang mở
   const was = {
     code: b.code, customerName: b.customerName, phone: b.phone, email: b.email, nationality: b.nationality, startDate: b.startDate, endDate: b.endDate, closedAt: b.closedAt,
     adults: b.adults, children: b.children, infants: b.infants ?? 0, landTourVN: b.landTourVN, landTourIntl: b.landTourIntl, airfare: b.airfare, currency: b.currency ?? "VND", fxRate: b.currency === "USD" ? b.fxRate : 1,
-    salesId: b.salesId, supportSalesId: b.supportSalesId, note: b.note,
+    salesId: b.salesId, supportSalesId: b.supportSalesId, note: b.note, channel: b.channel ?? "B2C", partnerId: b.partnerId,
   };
   return (
     <ActionDialog
@@ -65,6 +67,7 @@ export function EditBookingDialog({ b, sales, codeLocked, closedAtLocked, usdRat
               ))}
             </NativeSelect>
           </Field>
+          <BookingChannel b={b} partners={partners} errors={e} />
           <Field label="Ghi chú" htmlFor="note" className="sm:col-span-2"><Textarea id="note" name="note" rows={2} defaultValue={b.note} /></Field>
           <ChangeImpact load={previewBookingChange.bind(null, b.id)} />
         </>
@@ -72,6 +75,8 @@ export function EditBookingDialog({ b, sales, codeLocked, closedAtLocked, usdRat
     </ActionDialog>
   );
 }
+
+const BookingChannel = ({ b, partners, errors }: { b: Booking; partners: Partner[]; errors: Record<string, string> }) => <ChannelFields form={useChannel(b)} partners={partners} errors={errors} />;
 
 /** Gửi điều hành: bắt buộc chọn 1 người team Ops phụ trách (người đó nhận thông báo) */
 export function SendToOpsButton({ id, opsTeam, defaultOwnerId, checks = [] }: { id: string; opsTeam: { id: string; name: string }[]; defaultOwnerId?: string; checks?: CheckItem[] }) {

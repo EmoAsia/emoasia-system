@@ -1,3 +1,4 @@
+import { partnerOptions } from "@/lib/data/customers";
 import { holdLate, holdText, isHolding } from "@/lib/domain/booking-state";
 import { quotesEnabled } from "@/lib/features";
 import { tourOptions } from "@/lib/data/tours";
@@ -43,6 +44,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
   // Marketing không xem báo giá: ẩn hẳn cột + bộ lọc thay vì để trống / báo "chưa có báo giá"
   const showQuotes = quotesEnabled(d.settings) && user.role !== "MARKETING";
 
+  const partners = partnerOptions(d), partnerName = new Map(partners.map((p) => [p.id, p.name]));
   const bookingById = new Map(d.bookings.map((b) => [b.id, b]));
   const rows: Omit<RequestRow, "href">[] = d.requests
     .filter((r) => canSeeRequest(user, r))
@@ -71,6 +73,9 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
       days: r.days ?? null,
       route: r.customerNotes ?? "",
       source: r.source ?? "",
+      channel: r.channel ?? "B2C",
+      partnerId: r.partnerId ?? "",
+      partner: partnerName.get(r.partnerId ?? "") ?? "",
       adId: r.adId ?? "",
       status: r.status,
       nextFollowUpAt: r.nextFollowUpAt ?? "",
@@ -121,6 +126,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
               sales={d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }))}
               me={{ id: user.id, tag: user.codeTag, salesCode: user.salesCode }}
               sources={d.settings.requestSources}
+              partners={partners}
               today={today}
               tours={await tourOptions()}
             />
@@ -130,7 +136,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
       />
       <PageBody>
         {view === "board" ? <BoardView user={user} rows={rows} today={today} s={sp.s ?? ""} salesOptions={salesOptions} /> : (
-        <RequestsTable packed={packRows(rows)} today={today} meId={user.id} salesOptions={salesOptions} sources={d.settings.requestSources} showSales={can(user, "request.view_all")} showAds={user.role === "MARKETING"} showQuotes={showQuotes} canMessage={canMessageCustomer(user)} assignSales={can(user, "request.assign") ? salesOptions : undefined} />
+        <RequestsTable packed={packRows(rows)} today={today} meId={user.id} salesOptions={salesOptions} sources={d.settings.requestSources} partners={partners} showSales={can(user, "request.view_all")} showAds={user.role === "MARKETING"} showQuotes={showQuotes} canMessage={canMessageCustomer(user)} assignSales={can(user, "request.assign") ? salesOptions : undefined} />
         )}
       </PageBody>
     </>
