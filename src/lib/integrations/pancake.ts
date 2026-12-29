@@ -227,7 +227,7 @@ export function parseChatMessage(raw: unknown, pageId: string): ParsedMessage {
   return {
     externalId: str(msg.id),
     fromCustomer,
-    auto: !fromCustomer && (mFrom.is_automated === true || mFrom.ai_generated === true || !(str(mFrom.admin_id) || str(mFrom.uid))),
+    auto: !fromCustomer && (mFrom.is_automated === true || mFrom.ai_generated === true || !(str(mFrom.admin_id) || str(mFrom.uid) || str(mFrom.admin_name))),
     senderName: str(mFrom.name) || str(mFrom.admin_name) || undefined,
     body: text ? stripHtml(text) : undefined,
     attachments: Array.isArray(msg.attachments) && msg.attachments.length ? msg.attachments : undefined,

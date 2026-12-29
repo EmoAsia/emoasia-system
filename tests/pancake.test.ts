@@ -92,8 +92,8 @@ describe("SĐT trong tin: không nhầm ngày đi / ngân sách", () => {
   });
   it("tin trang không có nhân viên gửi = tin tự động", () => {
     const from = (f: Record<string, unknown>) => parseChatMessage({ id: "m", message: "x", from: f }, "P1").auto;
-    expect([from({ id: "P1", name: "Trang" }), from({ id: "P1", admin_id: "a1", admin_name: "Sales" }), from({ id: "P1", uid: "u1" }), from({ id: "P1", uid: "u1", is_automated: true }), from({ id: "U1" })])
-      .toEqual([true, false, false, true, false]);
+    expect([from({ id: "P1", name: "Trang" }), from({ id: "P1", admin_id: "a1", admin_name: "Sales" }), from({ id: "P1", uid: "u1" }), from({ id: "P1", uid: "u1", is_automated: true }), from({ id: "U1" }), from({ id: "P1", uid: null, admin_name: "Sales" })])
+      .toEqual([true, false, false, true, false, false]);
   });
 });
 
