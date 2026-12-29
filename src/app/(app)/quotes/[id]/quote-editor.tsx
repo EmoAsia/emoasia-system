@@ -3,7 +3,7 @@
 import { CHANNELS, type Channel } from "@/lib/domain/channel";
 import { confirmDialog, promptDialog } from "@/components/confirm-dialog";
 import { InfoTip } from "@/components/info-tip";
-import { zoneVehicleWarnings } from "@/lib/domain/vehicle-zones";
+import { localTrips, localTripWarnings } from "@/lib/domain/vehicle-zones";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadDayTours } from "@/app/actions/day-tours";
 import { aiPlanQuote, aiSuggestServices } from "@/app/actions/quote-ai";
@@ -534,7 +534,11 @@ export function QuoteEditor({
     });
   }, [tourMode, lines, ctx, days.length, costOf, groupOf, margins, h.marginFlight, h.marginOverseas, h.usdRate]);
   const cityById = useMemo(() => new Map((cities ?? []).map((c) => [c.id, c])), [cities]);
-  const dayCities = days.map((d) => ({ dayNo: d.dayNo, cityCode: d.cityId ? cityById.get(d.cityId)?.code : undefined }));
+/** Xe trong khu vực hạn chế xe (Sapa): từng chuyến cần xe local — vehicle-zones.ts */
+  const carTrips = useMemo(() => (manual ? [] : localTrips(lines, {
+    startDate: tourMode ? undefined : h.startDate || undefined, skips,
+    days: days.map((d) => ({ dayNo: d.dayNo, cityCode: d.cityId ? cityById.get(d.cityId)?.code : undefined, title: d.title, text: d.descriptionEn, meals: d.meals })),
+  })), [manual, tourMode, lines, h.startDate, skips, days, cityById]);
   const noted = useMemo(() => (manual ? [] : lines.flatMap((l) => { const c = priceNote(l); return c ? [{ name: l.name, ...c }] : []; })), [manual, lines, priceNote]);
   const olds = noted.filter((x) => x.oldYear);
   const noTets = tourMode ? [] : noted.filter((x) => x.noTet), holidays = noted.filter((x) => x.holiday), noVats = noted.filter((x) => x.noVat);
@@ -563,7 +567,7 @@ export function QuoteEditor({
     ...(unknownPct.length ? [`Xe đi dịp ${[...new Set(unknownPct.map((x) => x.holiday!.name))].join(", ")}, nhà xe chưa ghi % lễ tết: ${names(unknownPct)}. Hỏi giá rồi sửa tay`] : []),
     ...(noVats.length ? [`Giá danh mục chưa gồm VAT: ${names(noVats)}`] : []),
     ...(olds.length ? [`${olds.length} dòng đang tính theo giá cũ (${[...new Set(olds.map((x) => `giá ${x.oldYear}`))].sort().join(", ")}), chưa có giá mới`] : []),
-    ...(manual ? [] : zoneVehicleWarnings(lines, { startDate: h.startDate || undefined, dayCities })),
+    ...(manual ? [] : localTripWarnings(carTrips)),
     ...(nightsWarning ? [nightsWarning] : []),
     ...(!singles && halfRooms > 0
       ? [`Đoàn lẻ khách, giá phòng đang tính ở ghép đôi: đặt đủ phòng thì vốn thêm ${money(halfRooms)}đ, lãi còn ${pct(((totals.totalPrice - totals.totalCost - halfRooms) / totals.totalPrice) * 100)}. Có khách ở một mình thì điền ô Khách ở phòng đơn; ở phòng triple thì bỏ qua`] : []),
@@ -1759,6 +1763,7 @@ export function QuoteEditor({
             skips={tourMode ? undefined : skips}
             onSkips={tourMode ? undefined : (x) => edit<CoverageSkip[]>(() => x, setSkips)}
             tourMode={!!tourMode}
+            carTrips={carTrips}
             opsTag={opsTag}
             booking={bookingCtx && opsChanges ? {
               title: [customerName, bookingCtx.bookingNo, bookingCtx.isMain ? `Bản chính RV${quote.revision}` : `RV${quote.revision}${bookingCtx.mainRevision ? ` · bản chính RV${bookingCtx.mainRevision}` : ""}`].filter(Boolean).join(" · "),

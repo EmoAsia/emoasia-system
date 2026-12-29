@@ -4,7 +4,8 @@ import { quoteTotals, type QuoteLine } from "../domain/quote";
 import { autoCtx, autoQty, defaultOption, lineName, serviceName, syncAuto, vehicleWarnings, type ProductGroup } from "../domain/quote-auto";
 import { linesForDays } from "../domain/service-suggest";
 import { singleSupplementCost, singleSupplementSell } from "../domain/tour";
-import { coverage, coverageGaps, freshMornings, gapSummary, hasOnDay, isNightly, lineDays, quoteSortOf, wholeKind, withBreakfast } from "../domain/tick-grid";
+import { coverage, coverageGaps, freshMornings, gapSummary, hasOnDay, isNightly, lineDays, quoteSortOf, wholeKind, withBreakfast, type CoverageSkip } from "../domain/tick-grid";
+import { localTripGroup, localTrips } from "../domain/vehicle-zones";
 import { costerFor } from "../data/quote-source";
 import { productGroupIndex } from "../data/repo";
 import { canViewCatalog } from "../rbac";
@@ -45,7 +46,7 @@ function cityOf(cities: City[], code: string): City {
 
 export interface PriceSheetArgs { quoteId: string; cityCodes?: string[]; rooms?: string }
 const MAX_ROOMS = 40;
-export interface PriceSheet { url: string; pax: number; days: number; startDate: string | null; cities?: (string | undefined)[]; note?: string; count?: number; columns?: string; sheet?: Record<string, string[]>; rooms?: string[]; more?: string }
+export interface PriceSheet { url: string; pax: number; days: number; startDate: string | null; cities?: (string | undefined)[]; note?: string; count?: number; columns?: string; rules?: string[]; sheet?: Record<string, string[]>; rooms?: string[]; more?: string }
 
 /** Bảng tính giá gọn: dịch vụ đang hiện ở bảng tick, đúng nơi của chương trình, giá theo ngày đi. Khách sạn / tàu ngủ đêm chỉ trả khi có `rooms` */
 export async function priceSheet(c: ToolCtx, cities: City[], a: PriceSheetArgs): Promise<PriceSheet> {
@@ -72,9 +73,13 @@ export async function priceSheet(c: ToolCtx, cities: City[], a: PriceSheetArgs):
   }
   rows.sort((x, y) => x.sort - y.sort);
   const sheet: Record<string, string[]> = {};
+  // Lưu ý ở danh mục (điều kiện đặt xe, cỡ xe được chạy…): nhiều dòng chung 1 câu → gom lại, ghi mã các dòng
+  const rules = new Map<string, string[]>();
   for (const { g } of rows) {
     const p = defaultOption(g, pax, c.d.settings.vehicleRules).product;
     const label = g.options.length > 1 ? `${g.name} · ${g.options.find((o) => o.product.id === p.id)?.label ?? ""}` : serviceName(p);
+    const rule = p.ruleNote?.trim();
+    if (rule) rules.set(rule, [...(rules.get(rule) ?? []), refOf(p)]);
     (sheet[PRODUCT_CATEGORY_LABEL[g.category] ?? g.category] ??= []).push(line(p, label));
   }
 
@@ -85,7 +90,7 @@ export async function priceSheet(c: ToolCtx, cities: City[], a: PriceSheetArgs):
     url, pax, days: input.days.length, startDate: input.startDate || null,
     ...(at.size ? { cities: [...at].map((id) => byId.get(id)?.code).filter(Boolean) } : { note: "Chương trình chưa có nơi nghỉ từng ngày nên trả cả 3 miền — ghi cityCode từng ngày bằng set_quote_services hoặc truyền cityCodes để gọn hơn" }),
     // Tìm phòng thì chỉ trả phòng: bảng dịch vụ đã lấy ở lần gọi trước
-    ...(q ? { rooms: found.slice(0, MAX_ROOMS).map((p) => line(p, serviceName(p))), ...(found.length > MAX_ROOMS ? { more: `Còn ${found.length - MAX_ROOMS} phòng, gõ tên rõ hơn` } : {}) } : { count, columns: "mã | dịch vụ | giá vốn VND / đơn vị", sheet }),
+    ...(q ? { rooms: found.slice(0, MAX_ROOMS).map((p) => line(p, serviceName(p))), ...(found.length > MAX_ROOMS ? { more: `Còn ${found.length - MAX_ROOMS} phòng, gõ tên rõ hơn` } : {}) } : { count, columns: "mã | dịch vụ | giá vốn VND / đơn vị", sheet, rules: [...rules].map(([t, refs]) => `${refs.join(", ")}: ${t}`) }),
   };
 }
 
@@ -94,6 +99,8 @@ export interface SetServicesArgs {
   days?: { dayNo: number; title?: string; meals?: string; cityCode?: string; visitCodes?: string[] }[];
   add?: { ref: string; days?: number[]; seats?: number; quantity?: number }[];
   remove?: { ref: string; days?: number[] }[];
+  /** Mã chuyến xe local không cần (vd. SAPA:fansipan) */
+  skipCars?: string[];
 }
 
 type Line = Omit<QuoteLine, "id" | "quoteId">;
@@ -181,11 +188,27 @@ export async function planServices(c: ToolCtx, cities: City[], a: SetServicesArg
   const q = c.d.quotes.find((x) => x.id === e.quoteId)!;
   const t = quoteTotals({ ...q, ...next, childPct: next.childPct ?? undefined, singleSupplement: singleSupplement ?? undefined, startDate: undefined, currency: next.currency } as Parameters<typeof quoteTotals>[0], lines);
   const gaps = coverageGaps(coverage(days as Parameters<typeof coverage>[0], lines as Parameters<typeof coverage>[1], q.coverageSkips ?? []), days.map((x) => ({ dayNo: x.dayNo, cityId: x.cityId ?? undefined })));
+  // Xe local trong khu vực hạn chế xe (Sapa): từng chuyến phải có xe hoặc đánh dấu không cần
+  const codeOf = new Map(cities.map((x) => [x.id, x.code]));
+  const zoneDays = days.map((x) => ({ dayNo: x.dayNo, cityCode: x.cityId ? codeOf.get(x.cityId) : undefined, title: x.title, text: x.descriptionEn, meals: x.meals }));
+  const tripsOf = (skips: CoverageSkip[]) => localTrips(lines, { startDate: input.startDate || undefined, days: zoneDays, skips });
+  const oldSkips = q.coverageSkips ?? [], asked = tripsOf(oldSkips);
+  const newSkips = (a.skipCars ?? []).flatMap((id) => {
+    const t = asked.find((x) => x.id === id);
+    if (!t) throw new ToolError(`Không có chuyến xe "${id}" cần bỏ qua — mã lấy từ notes`);
+    return oldSkips.some((x) => x.s === id) ? [] : [{ s: id, d: t.days[0], by: c.user.name }];
+  });
+  const skips = [...oldSkips, ...newSkips];
+  for (const t of tripsOf(skips)) {
+    if (t.status !== "open") continue;
+    const g = localTripGroup(t, groups.values()), p = g && defaultOption(g, pax, rules).product;
+    notes.push(`Cần xe trong ${t.area}: ${t.label} ngày ${t.days.join(", ")} (${t.reason}). ${p ? `Thêm { ref: "${refOf(p)}", days: [${t.days.join(", ")}] }` : "Danh mục chưa có xe này"}, hoặc skipCars: ["${t.id}"] khi người dùng xác nhận không cần`);
+  }
   const missing = gapSummary(gaps);
   if (missing) notes.push(`Còn thiếu: ${missing}`);
   for (const w of vehicleWarnings(lines, pax, rules)) notes.push(w.text);
   return {
-    quoteId: e.quoteId, url: e.url, input: next,
+    quoteId: e.quoteId, url: e.url, input: { ...next, ...(newSkips.length ? { coverageSkips: skips } : {}) },
     summary: {
       pax, totalCostVnd: t.totalCost, marginLandPct: input.marginLand, totalPriceVnd: t.totalPrice, pricePerPaxUsd: t.pricePerPaxUsd,
       columns: "ngày | dịch vụ | số lượng × lần × giá vốn = tiền",

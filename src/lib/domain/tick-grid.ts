@@ -159,7 +159,7 @@ export function setRowDays<L extends GridLine>(row: GridRow<L>, days: number[], 
 
 export type Cover = "ok" | "inc" | "gap" | "skip" | "none";
 
-/** Ô thiếu đã quyết "không cần" (lưu trên báo giá, quote.coverage_skips): nhóm + ngày + ghi chú + người ghi */
+/** Ô thiếu đã quyết "không cần" (lưu trên báo giá, quote.coverage_skips): nhóm (hoặc chuyến xe local "SAPA:catcat" — vehicle-zones.ts) + ngày + ghi chú + người ghi */
 export interface CoverageSkip {
   s: string;
   d: number;
@@ -262,7 +262,7 @@ export function freshMornings(before: Parameters<typeof sleepNights>[0][], after
 export const skipsAfterInsert = (skips: CoverageSkip[], after: number, n = 1) => skips.map((x) => (x.d > after ? { ...x, d: x.d + n } : x));
 export const skipsAfterRemove = (skips: CoverageSkip[], dayNo: number) => skips.filter((x) => x.d !== dayNo).map((x) => (x.d > dayNo ? { ...x, d: x.d - 1 } : x));
 /** Bỏ ô "không cần" không còn ứng với ngày nào (đổi số ngày) */
-export const cleanSkips = (skips: CoverageSkip[], nDays: number) => skips.filter((x) => x.d >= 1 && x.d <= nDays && GRID_SECTIONS.some((s) => s.key === x.s));
+export const cleanSkips = (skips: CoverageSkip[], nDays: number) => skips.filter((x) => x.d >= 1 && x.d <= nDays && (GRID_SECTIONS.some((s) => s.key === x.s) || /^[A-Z_]+:[a-z]+$/.test(x.s)));
 
 export const SECTION_SHORT: Record<string, string> = { transport: "xe", hotel: "khách sạn", guide: "guide", meal: "bữa", ticket: "vé", misc: "khoản khác", flight: "vé máy bay", overseas: "tour nước ngoài" };
 

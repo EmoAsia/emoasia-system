@@ -100,6 +100,26 @@ describe("set_quote_services", () => {
     expect(ls[1].productId).toBe(car.id);
     expect(ls[1].quantity).toBeGreaterThan(1);
   });
+  it("xe Sapa: đoàn 14 khách đi xe lớn → nhắc xe từng điểm kèm mã; thêm hoặc bỏ qua thì hết nhắc", async () => {
+    const id = await newQuote(14, 4);
+    const car = await find((p) => p.name === "Hà Nội - Sapa - Hà Nội (2 ngày)" && p.vehicle === "16 chỗ");
+    const s = await set({
+      quoteId: id, add: [{ ref: refOf(car), days: [2] }],
+      days: [{ dayNo: 1, cityCode: "HANOI" }, { dayNo: 2, cityCode: "SAPA", title: "Hanoi - Sapa - Cat Cat Village" }, { dayNo: 3, cityCode: "HANOI", title: "Fansipan - Hanoi" }],
+    });
+    const asks = s.notes.filter((x) => x.startsWith("Cần xe trong thị trấn Sapa"));
+    expect(asks).toHaveLength(2);
+    const ref = /ref: "([0-9a-f]{8})", days: \[2\]/.exec(asks.find((x) => x.includes("Cát Cát"))!)![1];
+    const next = await set({ quoteId: id, add: [{ ref, days: [2] }], skipCars: ["SAPA:fansipan"] });
+    expect(next.notes.some((x) => x.startsWith("Cần xe trong"))).toBe(false);
+    // Lưu lại, lần sau không hỏi nữa
+    const q = (await dbWithCatalog()).quotes.find((x) => x.id === id)!;
+    expect(q.coverageSkips).toMatchObject([{ s: "SAPA:fansipan", d: 3 }]);
+    expect((await planServices(await ctx(), await citiesData(), { quoteId: id })).summary.notes.some((x) => x.startsWith("Cần xe trong"))).toBe(false);
+    const sheet = await priceSheet(await ctx(), await citiesData(), { quoteId: id });
+    expect(sheet.rules!.some((x) => x.includes("không vào thị trấn"))).toBe(true);
+    await expect(planServices(await ctx(), await citiesData(), { quoteId: id, skipCars: ["SAPA:abc"] })).rejects.toThrow(/SAPA:abc/);
+  });
   it("mã sai, thiếu ngày, ngày ngoài tour, bản đã khoá → báo lỗi, không ghi", async () => {
     const id = await newQuote(2), ticket = await find((p) => p.category === "TICKET");
     const plan = async (a: Omit<SetServicesArgs, "quoteId">) => planServices(await ctx(), await citiesData(), { quoteId: id, ...a });
