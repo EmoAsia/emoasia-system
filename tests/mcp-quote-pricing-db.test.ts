@@ -148,10 +148,52 @@ describe("set_quote_services", () => {
 
 it("tìm khách sạn: từ hiếm trong tên quyết định, trả đủ hạng phòng, hạng khớp xếp đầu", () => {
   const g = (name: string, ...rooms: string[]) => ({ key: name, category: "HOTEL" as const, name, options: rooms.map((r) => ({ label: r, product: { id: `${name}|${r}`, name: `${name} — ${r}`, category: "HOTEL" as const, unit: "ROOM_NIGHT" as const, active: true } })) });
-  const gs = [g("Babeeni", "Family", "Deluxe Double"), g("Sapa Family Hotel", "Deluxe"), g("Family House", "Deluxe"), g("Babylon Grand Hotel (3* +)", "Suite", "Deluxe Double"), g("Grand Sapa", "Deluxe")];
-  expect(findRooms(gs, "Babeeni Family Deluxe").map((p) => p.id).slice(0, 2).sort()).toEqual(["Babeeni|Deluxe Double", "Babeeni|Family"]);
-  expect(findRooms(gs, "Babylon Grand Deluxe Window").map((p) => p.id)[0]).toBe("Babylon Grand Hotel (3* +)|Deluxe Double");
-  expect(findRooms(gs, "Khách sạn Zzz")).toEqual([]);
+  const gs = [g("Babeeni", "Family", "Deluxe Double"), g("Sapa Family Hotel", "Deluxe"), g("Family House", "Deluxe"), g("Babylon Grand Hotel (3* +)", "Suite", "Deluxe Double"), g("Grand Sapa", "Deluxe"),
+    g("The View Sapa", "Deluxe view núi"), g("Mountain Lodge View", "Deluxe"), g("The Sail - 3* +", "Deluxe"), g("Hanoi Sail Hotel", "Deluxe"), g("Amanda Cruise Halong", "Junior Suite"), g("Dragon's Pearl Cruise", "Deluxe")];
+  const ids = (q: string, skip?: string[]) => findRooms(gs, q, skip).rooms.map((p) => p.id);
+  expect(ids("Babeeni Family Deluxe").slice(0, 2).sort()).toEqual(["Babeeni|Deluxe Double", "Babeeni|Family"]);
+  expect(ids("Babylon Grand Deluxe Window")[0]).toBe("Babylon Grand Hotel (3* +)|Deluxe Double");
+  expect(ids("The View deluxe mountain view")[0]).toBe("The View Sapa|Deluxe view núi");
+  expect(ids("The Sail Hotel")).toEqual(["The Sail - 3* +|Deluxe"]);
+  expect(ids("Amanda Pearl")[0]).toBe("Amanda Cruise Halong|Junior Suite");
+  expect(findRooms(gs, "Khách sạn Zzz")).toEqual({ rooms: [], near: false, noName: false, unmatched: [] });
+  expect(findRooms(gs, "Amanda Pearl").unmatched).toEqual(["pearl"]);
+  expect(findRooms(gs, "Babeeni Family Deluxe").unmatched).toEqual([]);
+  // Chữ đầu của tên không khớp → chỉ là tên gần giống
+  expect(findRooms(gs, "Cosmos Family")).toMatchObject({ near: true });
+  expect(findRooms(gs, "Hue hotel 4 star", ["Hue"]).noName).toBe(true);
+});
+
+it("tìm khách sạn theo nơi + số sao: mỗi nơi 1 dòng, không lẫn thành phố khác", async () => {
+  const id = await newQuote(2, 3), cities = await citiesData(), d = await dbWithCatalog();
+  const hotel = await find((p) => p.category === "HOTEL" && !!p.cityIds?.length && !!p.supplierId && !!d.suppliers.find((x) => x.id === p.supplierId)?.star);
+  const star = Math.floor(Number(d.suppliers.find((x) => x.id === hotel.supplierId)!.star)), city = cities.find((x) => x.id === hotel.cityIds![0])!;
+  await set({ quoteId: id, days: [{ dayNo: 1, cityCode: city.code }, { dayNo: 2, cityCode: city.code }] });
+  const r = await priceSheet(await ctx(), cities, { quoteId: id, rooms: `${star} sao ${city.nameEn}` });
+  expect(r.rooms!.length).toBeGreaterThan(0);
+  expect(r.rooms!.every((x) => x.includes(`${city.code} ${star}*`))).toBe(true);
+  expect((await priceSheet(await ctx(), cities, { quoteId: id, rooms: "Zzzqq Hotel" })).note).toContain("KHÔNG có");
+});
+
+it("số khách, dịch vụ ngoài danh mục, ngày trống: ghi vào báo giá và nhắc", async () => {
+  const id = await newQuote(3, 5);
+  const ticket = await find((p) => p.category === "TICKET" && p.quoteSort !== undefined && !p.perPax);
+  await set({ quoteId: id, add: [{ ref: refOf(ticket), days: [2] }] });
+  const s = await set({
+    quoteId: id, guests: { adults: 2, children: 1, infants: 1 }, days: [{ dayNo: 3, title: "Vung Tau by private car" }, { dayNo: 4, title: "Free day" }],
+    custom: [{ name: "Vé máy bay Hà Nội – Đà Nẵng", category: "FLIGHT", days: [2] }],
+  });
+  const q = (await dbWithCatalog()).quotes.find((x) => x.id === id)!;
+  expect(q).toMatchObject({ adults: 2, children: 1, infants: 1 });
+  const ls = (await quoteParts([id])).quoteLines;
+  expect(ls.find((l) => l.productId === ticket.id)?.quantity).toBe(3);
+  expect(ls.find((l) => l.category === "FLIGHT")).toMatchObject({ name: "Vé máy bay Hà Nội – Đà Nẵng", dayNo: 2, quantity: 3, unitCost: 0 });
+  expect(s.notes.find((x) => x.startsWith("CHƯA CÓ GIÁ"))).toContain("Vé máy bay");
+  expect(s.notes.find((x) => x.includes("chưa có xe / tour / vé"))).toContain("Ngày 3 ");
+  // Vẫn nhắc ở lần gọi sau; đổi số khách thì vé theo số mới
+  const more = await set({ quoteId: id, guests: { adults: 6 } });
+  expect(more.notes.some((x) => x.startsWith("CHƯA CÓ GIÁ"))).toBe(true);
+  expect((await quoteParts([id])).quoteLines.find((l) => l.productId === ticket.id)?.quantity).toBe(6);
 });
 
 it("search_catalog: đủ từ là ra, không cần đúng thứ tự / dấu", async () => {
