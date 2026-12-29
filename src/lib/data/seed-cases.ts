@@ -609,7 +609,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   }
 
   // Kênh bán: 1 đại lý gửi khách (1 request đang báo giá, 1 tour đã đi), 1 đại lý chưa gửi ai, 1 booking từ sàn
-  const agency: DB["customers"][number] = { id: id("cus"), name: "Lotus Partners Travel (mẫu)", email: "b2b@lotus-partners.example.com", agency: true };
+  const agency: DB["customers"][number] = { id: id("cus"), name: "Lotus Partners Travel (mẫu)", email: "b2b@lotus-partners.example.com", agency: true, sharePct: 40 };
   db.customers.push(agency, { id: id("cus"), name: "Bamboo Trips Agency (mẫu)", agency: true });
   const sell = (name: string, channel: Channel, partnerId?: string) => {
     for (const x of [...db.requests, ...db.bookings]) if (x.customerName === name) Object.assign(x, { channel, partnerId });

@@ -1,3 +1,4 @@
+import { stripThousands } from "./domain/money-text";
 import { z } from "zod";
 import { CHANNELS, channelOfSource, type Channel } from "./domain/channel";
 import type { Customer } from "./domain/types";
@@ -17,3 +18,6 @@ export function readChannel(
   if (channel !== "B2B" || !v.partnerId) return { channel };
   return customers.some((c) => c.id === v.partnerId && c.agency) ? { channel, partnerId: v.partnerId } : { error: "Hồ sơ này không phải Đại lý" };
 }
+
+/** Giá đại lý bán cho khách (đại lý ăn chia) — trống = nhập giá booking bằng tay */
+export const partnerSellField = z.preprocess((x) => (x === "" || x == null ? undefined : stripThousands(x)), z.coerce.number({ invalid_type_error: "Nhập số" }).positive("Phải lớn hơn 0").optional());

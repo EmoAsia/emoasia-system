@@ -45,7 +45,7 @@ export function tripsOfProfile(d: Trips, c: Pick<Customer, "id" | "agency">): { 
 }
 
 /** Đại lý chọn được ở ô Đối tác */
-export const partnerOptions = (d: { customers: Customer[] }): Partner[] => d.customers.filter((c) => c.agency).map((c) => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name, "vi"));
+export const partnerOptions = (d: { customers: Customer[] }): Partner[] => d.customers.filter((c) => c.agency).map((c) => ({ id: c.id, name: c.name, sharePct: c.sharePct })).sort((a, b) => a.name.localeCompare(b.name, "vi"));
 
 export interface CustomerOption {
   id: string;

@@ -53,7 +53,7 @@ export const vndPerUnit = (b: BookingMoney, inv: Pick<CustomerInvoice, "currency
 
 const signed = (p: Payment) => (p.kind === "REFUND" ? -p.amount : p.amount);
 
-export function customerAr(b: ArBooking, invoices: CustomerInvoice[], payments: Payment[], today: ISODate, waiting: Payment[] = [], soonDays = 7): CustomerAr {
+export function customerAr(b: ArBooking, invoices: CustomerInvoice[], payments: Payment[], today: ISODate, waiting: Payment[] = [], soonDays = 7, /** VND đại lý đã trả thẳng NCC: giảm nợ, không phải tiền vào quỹ */ offset = 0): CustomerAr {
   const cash = payments.reduce((t, p) => t + signed(p), 0);
   const price = sellingPrice(b);
   const cur: InvoiceCurrency = b.currency ?? "VND";
@@ -77,7 +77,7 @@ export function customerAr(b: ArBooking, invoices: CustomerInvoice[], payments: 
   const views = bookingInvoiceCalcs(b, invoices, payments, today).filter((v) => v.inv.status !== "VOID").sort((x, y) => Number(y.inv.status === "SENT") - Number(x.inv.status === "SENT"));
   const dues: (Omit<ArDue, "state" | "waiting" | "owed"> & { rate: number })[] = [];
   let room = price; // phần giá bán chưa có trong invoice nào
-  let spare = 0; // tiền chưa trả cho đợt nào
+  let spare = offset; // tiền chưa trả cho đợt nào
   for (const { inv, calc, payments: mine } of views) {
     const vnd = (n: number) => Math.round(n * vndPerUnit(b, inv));
     for (const p of mine) credits.set(p, credit(p, inv));

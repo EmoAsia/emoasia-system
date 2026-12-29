@@ -25,7 +25,8 @@ export function channelSettings<S extends Margins>(s: S, channel?: Channel): S {
 /** Kênh suy từ ô Nguồn (người dùng chưa chọn kênh) */
 export const channelOfSource = (source?: string): Channel => (/^\s*b2b\s*$/i.test(source ?? "") ? "B2B" : /^\s*ota\s*$/i.test(source ?? "") ? "OTA" : "B2C");
 
-export interface Partner { id: ID; name: string }
+/** `sharePct`: đại lý ăn chia, % công ty hưởng */
+export interface Partner { id: ID; name: string; sharePct?: number }
 
 /** Nhãn hiện cạnh chuyến: B2C là mặc định nên không hiện */
 export const channelTag = (channel?: Channel, partner?: string): string => (!channel || channel === "B2C" ? "" : partner ? `${channel} · ${partner}` : channel);
