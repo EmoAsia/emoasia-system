@@ -164,6 +164,7 @@
 }
 /* Chương trình gửi khách: in ra PDF khổ A4 từ cùng trang web */
 /* Chương trình gửi khách: navy của file chương trình (logo) thay navy của app */
+.program { font-family: var(--font-program), var(--font-sans), sans-serif; }
 .program-doc { --primary: #113c5a; --inverse: #113c5a; --inverse-accent: #1d5075; --inverse-border: #3b6685; --foreground: #113c5a; }
 
 @media print {

@@ -8,16 +8,16 @@ Trạng thái: **đã làm và lên production** (12/2026, PR #329 — theme Ind
 |---|---|
 | U1 | Hướng UX: bớt khung / số trùng lặp, **mỗi thông tin một cách hiển thị**, làm việc ngay trên dòng (không phải mở trang), chọn nhiều dòng → thanh nổi 1 hành động. |
 | U2 | Gom component về **7 primitive** (bảng dưới). |
-| U3 | Trang chương trình gửi khách `/p/<token>`: **bố cục như file chương trình sales gửi trên Drive** ("N-DAY … ADVENTURE AWAITS"; đổi 12/2026, thay bố cục A có cột giá bên phải). Một cột, nền trắng, theo thứ tự: logo · tiêu đề · bảng thông tin đoàn · Brief itinerary · Detailed itinerary (thanh navy "Day 1 \| …" + bữa, ảnh 3 cột, Notes) · Tour prices · Selected accommodations · Inclusion & exclusion · xác nhận (chỉ web) · chính sách · chuẩn bị · chân trang công ty. Màu navy / đỏ của file (`.program-doc`), font vẫn Be Vietnam Pro, chữ tiếng Anh. |
+| U3 | Trang chương trình gửi khách `/p/<token>`: **bố cục như file chương trình sales gửi trên Drive** ("N-DAY … ADVENTURE AWAITS"; đổi 12/2026, thay bố cục A có cột giá bên phải). Một cột, nền trắng, theo thứ tự: logo · tiêu đề · bảng thông tin đoàn · Brief itinerary · Detailed itinerary (thanh navy "Day 1 \| …" + bữa, ảnh 3 cột, Notes) · Tour prices · Selected accommodations · Inclusion & exclusion · xác nhận (chỉ web) · chính sách · chuẩn bị · chân trang công ty. Màu navy / đỏ của file (`.program-doc`), font **Poppins** như file Drive và bản Word (chữ tiếng Việt có dấu mà Poppins không có thì lấy Be Vietnam Pro), chữ tiếng Anh. |
 | U4 | Bảng Tour prices hiện đủ **mọi cỡ nhóm** (`pax_tiers`, dòng "Your group" màu đỏ), vé máy bay, tổng, phụ thu phòng đơn (không cộng vào tổng); dưới bảng là hạn giữ giá, cọc. |
-| U6 | Font toàn bộ app + trang khách: **Be Vietnam Pro** (bỏ Inter và Playfair Display). |
+| U6 | Font toàn bộ app + trang khách: **Be Vietnam Pro** (bỏ Inter và Playfair Display); riêng chương trình gửi khách dùng **Poppins** (U3). |
 | U5 | Giữ quyết định cũ: booking **không** có dải gợi ý bước tiếp theo. Request: thẻ "Việc tiếp" đã bỏ (12/2026, người dùng yêu cầu) — trang báo giá RVn của request dùng cùng cụm đầu trang + hàng mục như các mục khác (`TripView` prop `content`). |
 
 ## Đã chốt sau (12/2026)
 
 - **Sidebar cùng tông nền + có icon** (12/2026): giữ màu Indochine; sidebar không còn khối navy tối mà cùng nền xám xanh với nội dung, icon luôn hiện, mục đang chọn kiểu mặc định của shadcn, khối người dùng có avatar + mũi tên. Token `--inverse*` (navy) cho nền tối của SelectionBar và đầu trang `/p`. Đã thử Than chì cho cả app — người dùng không chọn. Các phương án màu so sánh giữ ở canvas mockup.
 
-- Theme **Indochine**, font **Be Vietnam Pro** cho cả app và trang khách.
+- Theme **Indochine**, font **Be Vietnam Pro** cho cả app và trang khách (chương trình gửi khách: Poppins).
 - Giao trong 1 PR lớn.
 
 ## Còn lại (chưa làm — cần dữ liệu / tính năng mới, hỏi người dùng trước)
