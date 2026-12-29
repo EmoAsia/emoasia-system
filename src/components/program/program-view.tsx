@@ -1,3 +1,4 @@
+import { Poppins } from "next/font/google";
 import { FileText, Mail, MessageCircle } from "lucide-react";
 import type { CoreDB as DB } from "@/lib/data/repo";
 import { dFull, dLong, dateRange, mealsOf, plural, programData } from "@/lib/data/program-doc";
@@ -9,6 +10,12 @@ import { whatsappLink } from "@/lib/domain/message";
 import { greetingName } from "@/lib/domain/user-name";
 import { cn } from "@/lib/utils";
 import { ConfirmBox, PrintButton } from "./program-client";
+
+/**
+ * Font của file chương trình (như bản Word). Poppins không có chữ tiếng Việt có dấu (ạ, ế, ộ…): chữ thiếu lấy từ Be Vietnam Pro
+ * (`.program` ở globals.css), nên tắt font dự phòng tự sinh (Arial) để nó không chen vào trước.
+ */
+const poppins = Poppins({ subsets: ["latin", "latin-ext"], weight: ["400", "500", "600", "700"], variable: "--font-program", adjustFontFallback: false });
 
 /**
  * Chương trình gửi khách (link web + PDF in từ cùng trang) — bố cục như file chương trình sales vẫn gửi (Google Docs):
@@ -41,7 +48,7 @@ export async function ProgramView({ d, q, today, preview, names, url }: {
   const btnOutline = "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border bg-card px-3 text-sm font-medium hover:bg-muted";
 
   return (
-    <div lang="en" className="program program-doc min-h-svh break-words bg-background text-foreground print:bg-white">
+    <div lang="en" className={cn(poppins.variable, "program program-doc min-h-svh break-words bg-background text-foreground print:bg-white")}>
       <div className="no-print sticky top-0 z-30">
         {preview && (
           <div className="bg-amber-100 px-4 py-1.5 text-center text-sm text-amber-900">
