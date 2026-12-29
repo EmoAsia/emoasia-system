@@ -1,5 +1,7 @@
 "use client";
 
+import { ChannelFields, useChannel } from "@/components/channel-fields";
+import type { Partner } from "@/lib/domain/channel";
 import { ClosedAtField } from "@/components/closed-at-field";
 import { cn } from "@/lib/utils";
 import { MoneyInput } from "@/components/money-input";
@@ -78,6 +80,7 @@ export function EditRequestDialog({
   canAssign,
   sales,
   sources,
+  partners,
   tours,
 }: {
   r: Lead;
@@ -85,6 +88,8 @@ export function EditRequestDialog({
   /** Danh sách sales (kèm tag để gợi ý code) */
   sales: SalesWithTag[];
   sources: string[];
+  /** Đại lý chọn được khi kênh B2B */
+  partners: Partner[];
   /** Tour / chương trình mẫu (khi bật báo giá) */
   tours?: TourOption[];
 }) {
@@ -96,19 +101,20 @@ export function EditRequestDialog({
       className="sm:max-w-2xl"
       formClassName="sm:grid-cols-2"
     >
-      {(e) => <EditRequestFields e={e} r={r} canAssign={canAssign} sales={sales} sources={sources} tours={tours} />}
+      {(e) => <EditRequestFields e={e} r={r} canAssign={canAssign} sales={sales} sources={sources} partners={partners} tours={tours} />}
     </ActionDialog>
   );
 }
 
 /** Ô nhập của form sửa request: code tour chạy theo tên / sales / ngày đến / số ngày / số khách nếu code hiện tại chưa sửa tay */
-function EditRequestFields({ e, r, canAssign, sales, sources, tours }: { e: Record<string, string | undefined>; r: Lead; canAssign: boolean; sales: SalesWithTag[]; sources: string[]; tours?: TourOption[] }) {
+function EditRequestFields({ e, r, canAssign, sales, sources, partners, tours }: { partners: Partner[]; e: Record<string, string | undefined>; r: Lead; canAssign: boolean; sales: SalesWithTag[]; sources: string[]; tours?: TourOption[] }) {
   const [name, setName] = useState(r.customerName);
   const [salesId, setSalesId] = useState(r.salesId ?? "");
   const [start, setStart] = useState(r.travelStart ?? "");
   const [pax, setPax] = useState(paxText(r));
   const [days, setDays] = useState(r.days ? String(r.days) : "");
   const [source, setSource] = useState(r.source ?? "");
+  const ch = useChannel(r);
   const s = sales.find((x) => x.id === salesId);
   // Code đang có giữ nguyên (đổi ô khác chỉ hiện gợi ý + nút "Theo gợi ý"); request chưa có code thì chạy theo các ô
   const code = useTourCode({ name, sales: s, start, days: Number(days) || 0, pax: paxOf(pax) }, r.code);
@@ -120,7 +126,7 @@ function EditRequestFields({ e, r, canAssign, sales, sources, tours }: { e: Reco
   };
   // Giá trị lúc mở form: server chỉ ghi ô người dùng đổi, không đè lên phần người khác vừa sửa
   const [was] = useState(() => JSON.stringify({
-    customerName: r.customerName, salesId: r.salesId ?? "", source: r.source ?? "", adId: r.adId ?? "", phone: r.phone ?? "", email: r.email ?? "", nationality: r.nationality ?? "",
+    customerName: r.customerName, salesId: r.salesId ?? "", source: r.source ?? "", channel: r.channel ?? "B2C", partnerId: r.partnerId ?? "", adId: r.adId ?? "", phone: r.phone ?? "", email: r.email ?? "", nationality: r.nationality ?? "",
     receivedAt: r.receivedAt, pax: paxText(r), travelDateText: r.travelDateText ?? "", travelStart: r.travelStart ?? "", days: r.days ? String(r.days) : "",
     tourProductId: r.tourProductId ?? "", refPackage: r.refPackage ?? "", code: r.code ?? "", customerNotes: r.customerNotes ?? "",
   }));
@@ -143,7 +149,7 @@ function EditRequestFields({ e, r, canAssign, sales, sources, tours }: { e: Reco
             <input type="hidden" name="salesId" value={r.salesId ?? ""} />
           )}
           <Field label="Nguồn" htmlFor="source">
-            <NativeSelect id="source" name="source" value={source} onChange={(ev) => setSource(ev.target.value)}>
+            <NativeSelect id="source" name="source" value={source} onChange={(ev) => { setSource(ev.target.value); ch.onSource(ev.target.value); }}>
               <option value="">—</option>
               {/* Nguồn đã đổi tên / bỏ khỏi danh mục: vẫn giữ, không thì lưu form sẽ xoá mất */}
               {(r.source && !sources.includes(r.source) ? [r.source, ...sources] : sources).map((x) => (
@@ -151,6 +157,7 @@ function EditRequestFields({ e, r, canAssign, sales, sources, tours }: { e: Reco
               ))}
             </NativeSelect>
           </Field>
+          <ChannelFields form={ch} partners={partners} errors={e} />
           {/* Ads ID: chỉ khi nguồn là quảng cáo (hoặc đã có); ẩn ô thì giữ nguyên giá trị cũ */}
           {(/ads/i.test(source) || r.adId) && (
             <Field label="Ads ID" htmlFor="adId" error={e.adId}><Input id="adId" name="adId" defaultValue={r.adId} className="font-mono" inputMode="numeric" /></Field>
@@ -162,7 +169,7 @@ function EditRequestFields({ e, r, canAssign, sales, sources, tours }: { e: Reco
           <Field label="Số khách" htmlFor="pax" error={e.pax}><Input id="pax" name="pax" value={pax} placeholder="2 hoặc 4-6" onChange={(ev) => setPax(ev.target.value)} /></Field>
           <TravelDatesFields className="sm:col-span-2" start={start} setStart={setStart} days={days} setDays={setDays} defaultText={r.travelDateText} errors={e} />
           {tours ? (
-            <TourPackageField tours={tours} defaultTourId={r.tourProductId} defaultRef={r.refPackage} days={Number(days) || undefined} error={e.tourProductId} />
+            <TourPackageField tours={tours} defaultTourId={r.tourProductId} defaultRef={r.refPackage} channel={ch.channel} days={Number(days) || undefined} error={e.tourProductId} />
           ) : (
             <Field label="Ref package" htmlFor="refPackage"><Input id="refPackage" name="refPackage" defaultValue={r.refPackage} /></Field>
           )}

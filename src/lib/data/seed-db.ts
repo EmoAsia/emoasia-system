@@ -1,3 +1,4 @@
+import { channelOfSource } from "../domain/channel";
 import { FORM_BACKFILL_SQL } from "./booking-form-backfill";
 import { randomUUID } from "node:crypto";
 import { fromRow, insertMany } from "./rows";
@@ -96,7 +97,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     for (const t of ["hr_payslip", "hr_payroll", "hr_leave_adjustment", "hr_leave", "hr_employee"]) await q(`DELETE FROM app.${t}`);
 
     await insertMany(q, "app_user", seed.users.filter((u) => !byEmail.has(u.email.toLowerCase())).map((u) => ({ ...remap(u), rateHistory: JSON.stringify(u.rateHistory ?? []) })));
-    await insertMany(q, "customer", seed.customers.map(remap));
+    await insertMany(q, "customer", seed.customers.map((c) => ({ ...remap(c), agency: !!c.agency })));
     await insertMany(q, "supplier", seed.suppliers.map((s) => ({ ...remap(s), cancelPolicy: s.cancelPolicy ? JSON.stringify(s.cancelPolicy) : undefined })));
     // NCC mẫu: liên hệ cũ → người liên hệ chính (như migration 0121) + 1 hợp đồng giả
     await q(`INSERT INTO app.supplier_contact (supplier_id, name, role, phone, email, is_primary)
@@ -111,8 +112,8 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await insertMany(q, "product", seed.products.map(remap));
     await insertMany(q, "product_price", seed.productPrices.map(remap));
     await insertMany(q, "supplier_product", seed.supplierProducts.map(remap));
-    await insertMany(q, "request", seed.requests.map((r) => ({ ...remap(r), priority: !!r.priority, bookingId: undefined })));
-    await insertMany(q, "booking", seed.bookings.map((b) => ({ ...remap(b), infants: b.infants ?? 0, currency: b.currency ?? "VND", fxRate: b.fxRate ?? 1, acceptedQuoteId: undefined, cancelUndo: b.cancelUndo?.map((x) => ({ ...x, id: uuid(x.id)! })), closeSnapshot: b.closeSnapshot ? JSON.stringify(b.closeSnapshot) : undefined })));
+    await insertMany(q, "request", seed.requests.map((r) => ({ ...remap(r), priority: !!r.priority, channel: r.channel ?? channelOfSource(r.source), bookingId: undefined })));
+    await insertMany(q, "booking", seed.bookings.map((b) => ({ ...remap(b), channel: b.channel ?? "B2C", infants: b.infants ?? 0, currency: b.currency ?? "VND", fxRate: b.fxRate ?? 1, acceptedQuoteId: undefined, cancelUndo: b.cancelUndo?.map((x) => ({ ...x, id: uuid(x.id)! })), closeSnapshot: b.closeSnapshot ? JSON.stringify(b.closeSnapshot) : undefined })));
     await insertMany(q, "supplier_request", seed.supplierRequests.map(remap));
     for (const r of seed.requests.filter((x) => x.bookingId)) {
       await q("UPDATE app.request SET booking_id = $1 WHERE id = $2", [uuid(r.bookingId), uuid(r.id)]);

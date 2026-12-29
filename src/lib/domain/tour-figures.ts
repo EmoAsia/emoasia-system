@@ -1,3 +1,4 @@
+import { CHANNELS, type Channel } from "./channel";
 import { isSale } from "./booking-state";
 import type { BookingCommission } from "./commission";
 import type { BookingFinance } from "./finance";
@@ -147,4 +148,17 @@ export function periodRows(views: readonly FigureView[], today: ISODate, o: Figu
     else r.profit = (r.profit ?? 0) + p.profit;
   }
   return [...rows.values()];
+}
+
+/** Chia booking theo kênh bán (B2C → B2B từng đại lý → B2B chưa ghi đối tác → OTA); cộng các nhóm bằng tổng */
+export function channelGroups(views: readonly FigureView[], partners: ReadonlyMap<string, string>): { key: string; channel: Channel; label: string; views: FigureView[] }[] {
+  const by = new Map<string, { key: string; channel: Channel; label: string; views: FigureView[] }>();
+  for (const v of views) {
+    const channel = v.booking.channel ?? "B2C", partner = v.booking.partnerId, key = partner ? `${channel}:${partner}` : channel;
+    const g = by.get(key) ?? { key, channel, label: channel === "B2B" ? `B2B · ${partner ? partners.get(partner) ?? "đại lý đã xoá" : "chưa ghi đối tác"}` : channel, views: [] };
+    g.views.push(v);
+    by.set(key, g);
+  }
+  const rank = (g: { channel: Channel; key: string }) => CHANNELS.indexOf(g.channel) * 2 + (g.key === "B2B" ? 1 : 0);
+  return [...by.values()].sort((a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label, "vi"));
 }

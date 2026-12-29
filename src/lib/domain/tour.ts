@@ -1,3 +1,4 @@
+import type { Channel } from "./channel";
 import { REGIONS, REGION_LABEL, type ProductCategory, type Region, type Unit } from "./catalog";
 import { blockRow, type QuoteBlock } from "./program";
 import { quoteTotals, singleSupplementCost, singleSupplementSell, type QuoteDay, type QuoteLine } from "./quote";
@@ -25,6 +26,8 @@ export interface TourProduct {
   seasonNote?: string;
   /** Nhãn tìm kiếm, cách nhau bằng dấu phẩy */
   tags?: string;
+  /** Bán qua kênh nào (channel.ts) */
+  channels?: Channel[];
   createdById?: string;
   createdAt?: string;
   updatedAt?: string;

@@ -1,5 +1,6 @@
 "use server";
 
+import { channelSettings } from "@/lib/domain/channel";
 import { revalidatePath } from "next/cache";
 import { bookingUrl, leadUrl, quoteHref } from "@/lib/trip-nav";
 import { QUOTES_DISABLED, quotesOn } from "@/lib/data/features";
@@ -91,9 +92,11 @@ const auditOwner = (userId: string, q: QuoteOwnerRef, action: string, detail: Re
 export async function createQuote(owner: { requestId: string } | { bookingId: string }, fromId?: string, mode?: PricingMode, tourId?: string, start?: "blank" | { otherId: string }, revName?: string, keepTrip?: boolean) {
   if (!(await quotesOn())) return { error: QUOTES_DISABLED };
   const user = await requireUser();
-  const d0 = await dbWithCatalog();
+  const all = await dbWithCatalog();
   const own: QuoteOwnerRef = owner;
-  const { r, b } = quoteTrip(d0, own);
+  const { r, b } = quoteTrip(all, own);
+  // % lãi chuẩn theo kênh bán của chuyến
+  const d0 = { ...all, settings: channelSettings(all.settings, (b ?? r)?.channel) };
   const err = ownerError(user, own, r, b);
   if (err) return { error: err };
   // Request: chỉ báo giá từ danh mục + chương trình trong app (giá tay / link ngoài chỉ ở booking)
@@ -308,7 +311,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
   const tierIn = v.paxTiers ?? q.paxTiers ?? [];
   const paxTiers = mode === "MANUAL"
     ? cleanTiers(tierIn, pax).map((x) => ({ pax: x.pax, price: x.price }))
-    : tiersOf(d, { ...head, startDate: v.startDate || undefined }, lines, tierIn);
+    : tiersOf({ ...d, settings: channelSettings(d.settings, (b ?? r)?.channel) }, { ...head, startDate: v.startDate || undefined }, lines, tierIn);
   const cityById = new Map((await citiesData()).map((c) => [c.id, c]));
   const s = await sql();
   const now = new Date().toISOString();
@@ -653,9 +656,10 @@ const findOther = async (d: CoreDB, user: User, own: QuoteOwnerRef, id: string) 
 async function sourceContext(owner: Owner) {
   if (!(await quotesOn())) return { error: QUOTES_DISABLED };
   const user = await requireUser();
-  const d = await dbWithCatalog();
+  const all = await dbWithCatalog();
   const own: QuoteOwnerRef = owner;
-  const { r, b } = quoteTrip(d, own);
+  const { r, b } = quoteTrip(all, own);
+  const d = { ...all, settings: channelSettings(all.settings, (b ?? r)?.channel) };
   const error = ownerError(user, own, r, b);
   return error ? { error } : { user, d, own, r, b, info: newQuoteInfo(own, d.settings, r, b) };
 }
@@ -682,14 +686,16 @@ export async function loadQuoteSources(owner: Owner): Promise<{ error: string } 
   const { tours } = await toursData();
   // Tour gần số ngày của chuyến đứng trước (bỏ lọc số ngày thì không chọn sẵn tour 1 ngày cho chuyến 6 ngày)
   const gap = (n: number) => (info.days ? Math.abs(n - info.days) : 0);
+  const channel = (b ?? r)?.channel ?? "B2C";
   return {
     customer: b?.customerName ?? r?.customerName ?? "", pax: info.pax, days: info.days, start: info.start, tourId: info.tourId,
     nextRevision: Math.max(0, ...revs.map((x) => x.revision)) + 1,
     revs: [...[...revs].reverse().map((x) => revItem(x)), ...fromRequest.map((x) => revItem(x, true))],
     tours: tours
       .filter((t) => t.active || t.id === info.tourId)
-      .map((t) => ({ id: t.id, name: t.name, sub: [durationLabel(t.durationDays), t.regions?.length ? regionsLabel(t.regions) : "", t.id === info.tourId ? "tour ghi ở request" : ""].filter(Boolean).join(" · "), days: tourDayCount(t.durationDays), search: `${t.code ?? ""} ${t.tags ?? ""}` }))
-      .sort((x, y) => Number(y.id === info.tourId) - Number(x.id === info.tourId) || gap(x.days) - gap(y.days) || x.name.localeCompare(y.name, "vi")),
+      .map((t) => ({ id: t.id, name: t.name, sub: [durationLabel(t.durationDays), t.regions?.length ? regionsLabel(t.regions) : "", t.id === info.tourId ? "tour ghi ở request" : "", t.channels?.includes(channel) === false ? t.channels.join(" / ") : ""].filter(Boolean).join(" · "), days: tourDayCount(t.durationDays), search: `${t.code ?? ""} ${t.tags ?? ""}`, off: t.channels?.includes(channel) === false }))
+      .sort((x, y) => Number(y.id === info.tourId) - Number(x.id === info.tourId) || gap(x.days) - gap(y.days) || Number(x.off) - Number(y.off) || x.name.localeCompare(y.name, "vi"))
+      .map(({ off: _off, ...t }) => t),
   };
 }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { CHANNELS, type Channel } from "@/lib/domain/channel";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -18,6 +19,7 @@ export interface TourRow {
   /** Nhãn tìm kiếm */
   tags: string;
   active: boolean;
+  channels: Channel[];
   cities: string[];
   duration: string;
   isDay: boolean;
@@ -46,6 +48,8 @@ export function ToursList({ rows, regions, initialRegion, initialLen, summary, p
   const [region, setRegion] = useState(initialRegion);
   const [len, setLen] = useState<Len>(initialLen);
   const [q, setQ] = useState("");
+  const [channel, setChannel] = useState<Channel | "">("");
+  const many = CHANNELS.filter((c) => rows.some((x) => x.channels.includes(c)));
 
   // Giữ bộ lọc trên địa chỉ (link dán lại mở đúng bộ lọc)
   const sync = (r: string, l: Len) => {
@@ -59,11 +63,12 @@ export function ToursList({ rows, regions, initialRegion, initialLen, summary, p
   const shown = useMemo(() => {
     const terms = fold(q).split(/\s+/).filter(Boolean);
     return rows.filter((x) =>
+      (!channel || x.channels.includes(channel)) &&
       (!region || x.regions.includes(region)) &&
       (len === "multi" ? !x.isDay : len === "day" ? x.isDay : true) &&
       terms.every((t) => fold([x.name, x.code, x.tags, ...x.cities].join(" ")).includes(t)),
     );
-  }, [rows, region, len, q]);
+  }, [rows, region, len, q, channel]);
 
   return (
     <div className="space-y-3">
@@ -77,6 +82,7 @@ export function ToursList({ rows, regions, initialRegion, initialLen, summary, p
           <Seg label="Lọc theo miền" value={region} onChange={(v) => { setRegion(v); sync(v, len); }} options={[{ id: "", label: "Tất cả" }, ...regions]} className="max-w-full overflow-x-auto" />
         )}
         <Seg label="Lọc theo độ dài" value={len} onChange={(v) => { setLen(v); sync(region, v); }} options={LENS} className="max-w-full overflow-x-auto" />
+        {many.length > 1 && <Seg label="Lọc theo kênh bán" value={channel} onChange={setChannel} options={[{ id: "", label: "Mọi kênh" }, ...many.map((c) => ({ id: c, label: c }))]} className="max-w-full overflow-x-auto" />}
       </div>
 
       <ListBox>
@@ -102,6 +108,7 @@ export function ToursList({ rows, regions, initialRegion, initialLen, summary, p
                         <Link href={`/tours/${x.id}`} className="font-medium after:absolute after:inset-0 hover:underline">{x.name}</Link>
                         {x.code && <span className="font-mono text-xs text-muted-foreground">{x.code}</span>}
                         {x.services > 0 && <span className="text-xs text-muted-foreground">{x.services} dịch vụ</span>}
+                        {x.channels.join() !== "B2C" && <span className="rounded bg-muted px-1.5 text-[11px] leading-[18px] text-muted-foreground">{x.channels.join(" · ")}</span>}
                         {!x.active && <Pill tone="gray">{x.requests + x.quotes > 0 ? "Ngưng dùng" : "Chưa dùng"}</Pill>}
                       </div>
                       {x.cities.length > 0 && (

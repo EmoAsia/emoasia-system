@@ -221,7 +221,7 @@ const ALSO_OPS_LOG = new Set(["update", "send_to_ops", "ops_completed", "ops_reo
 
 /** Ô của request / booking trong nhật ký "Sửa: …" */
 const FIELD_LABEL: Record<string, string> = {
-  customerName: "Tên khách", code: "Code", phone: "SĐT", email: "Email", nationality: "Quốc tịch", source: "Nguồn", adId: "Ads ID", receivedAt: "Ngày nhận",
+  customerName: "Tên khách", code: "Code", phone: "SĐT", email: "Email", nationality: "Quốc tịch", source: "Nguồn", channel: "Kênh bán", partnerId: "Đối tác", adId: "Ads ID", receivedAt: "Ngày nhận",
   travelStart: "Ngày đến", travelDateText: "Khoảng thời gian", days: "Số ngày", pax: "Số khách", paxMax: "Số khách nhiều nhất", refPackage: "Ref package", tourProductId: "Tour mẫu", customerNotes: "Notes của khách",
   salesId: "Sales", supportSalesId: "Sales hỗ trợ", startDate: "Ngày đến", endDate: "Ngày về", closedAt: "Ngày chốt", adults: "Người lớn", children: "Trẻ em",
   landTourVN: "Land tour VN", landTourIntl: "Land tour nước ngoài", airfare: "Vé máy bay", currency: "Tiền tệ", fxRate: "Tỷ giá", note: "Hành trình", dietary: "Ăn uống", otherNotes: "Lưu ý",

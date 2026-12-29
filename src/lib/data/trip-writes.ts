@@ -1,3 +1,4 @@
+import { channelOfSource, type Channel } from "../domain/channel";
 import { phoneKey } from "../domain/customer";
 import { mentionedIds } from "../domain/mention";
 import type { Booking, ISODate, Lead, User } from "../domain/types";
@@ -39,6 +40,9 @@ export interface NewRequestInput {
   paxMax?: number;
   days?: number;
   source?: string;
+  /** Trống = suy theo nguồn */
+  channel?: Channel;
+  partnerId?: string;
   customerNotes?: string;
   receivedAt?: ISODate;
   /** Ads ID quảng cáo Facebook khách bấm để nhắn */
@@ -59,6 +63,7 @@ export async function writeNewRequest(
   // Quốc tịch lưu ở hồ sơ khách (không ghi vào request)
   const { nationality: _n, ...fields } = v;
   return insertRow(q, "request", {
+    channel: channelOfSource(v.source),
     ...fields,
     customerId,
     salesId: o.salesId,

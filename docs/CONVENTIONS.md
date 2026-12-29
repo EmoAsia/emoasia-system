@@ -86,6 +86,8 @@
 - **Link tới chuyến** theo quyền người xem: `tripUrl(r, b, seesBooking)`; `requestUrl` luôn ra booking khi đã chốt nên người không xem được booking sẽ gặp 404.
 - **Tên nhân viên khách thấy** (chương trình, voucher, `{{sales}}` trong tin mẫu, email gửi khách) đọc qua `clientName` / `greetingName` (`src/lib/domain/user-name.ts`): `app_user.nickname`, trống thì họ tên. Màn nội bộ, tin cho NCC / guide dùng `name`.
 
+- **Kênh bán + đối tác**: form dùng `useChannel` + `ChannelFields`, server `readChannel` (`src/lib/channel-field.ts`; form không gửi ô kênh thì giữ). Ghi kênh ở request hoặc booking thì ghi luôn bên kia. Khách đi tour của đại lý vẫn là hồ sơ khách riêng, không đánh dấu Đại lý. Chuyến ở hồ sơ lấy qua `tripsOfProfile` (đại lý gồm cả chuyến họ gửi, nên cộng doanh thu nhiều hồ sơ phải bỏ đại lý ra). Mức lãi chuẩn luôn tính trên `channelSettings(settings, kênh)`.
+
 ## Nhân sự, lương
 
 - **Lịch làm việc và phép** không tính lại ở màn: ngày phải làm `dayWork`, công định mức `normDays`, số ngày nghỉ `leaveDays` / `leaveDaysBetween` (`src/lib/hr/calendar.ts`), số phép `leaveLeft` / `leaveUsable`, tách đơn `planLeave` (`leave.ts`). Đổi lịch lễ hoặc thứ 7 thì gọi `recountLeaves` trong cùng transaction.

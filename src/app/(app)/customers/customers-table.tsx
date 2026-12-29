@@ -21,6 +21,8 @@ export interface CustomerRow {
   requests: number;
   /** Booking không huỷ */
   bookings: number;
+  /** Đại lý gửi khách: số request, booking gồm cả chuyến họ gửi */
+  agency: boolean;
   kind: CustomerKind;
   revenue: number;
   /** Nhận request, follow-up, tin nhắn, chat — cái nào sau cùng */
@@ -36,17 +38,20 @@ export interface CustomerRow {
 /** Khách quay lại = đã đặt từ 2 chuyến; hỏi nhiều lần mà chưa mua thì vẫn là lead */
 const isRepeat = (r: CustomerRow) => r.bookings > 1;
 
-function quickFilters(today: string, hasDup: boolean): QuickFilter<CustomerRow>[] {
+function quickFilters(today: string, hasDup: boolean, hasAgency = false): QuickFilter<CustomerRow>[] {
   const month = periodRange("month", today);
   return [
     { key: "new", label: "Khách mới tháng này", test: (r) => inPeriod(r.firstAt, month) },
-    { key: "repeat", label: "Khách quay lại", test: isRepeat },
+    { key: "repeat", label: "Khách quay lại", test: (r) => !r.agency && isRepeat(r) },
+    ...(hasAgency ? [{ key: "agency", label: "Đại lý", test: (r: CustomerRow) => r.agency }] : []),
     { key: "customer", label: "Đã chốt booking", test: (r) => r.kind === "CUSTOMER" },
     ...(hasDup ? [{ key: "dup", label: "Trùng liên hệ", test: (r: CustomerRow) => r.duplicate }] : []),
   ];
 }
 
-function Summary({ rows, today, ctl }: { rows: CustomerRow[]; today: string; ctl: SummaryCtl }) {
+function Summary({ rows: all, today, ctl }: { rows: CustomerRow[]; today: string; ctl: SummaryCtl }) {
+  // Chuyến đại lý gửi đã tính ở hồ sơ của khách đi tour
+  const rows = all.filter((r) => !r.agency);
   const q = Object.fromEntries(quickFilters(today, false).map((f) => [f.key, rows.filter(f.test).length]));
   return (
     <SumGrid className="lg:grid-cols-5">
@@ -68,7 +73,7 @@ function CustomerCard({ r }: { r: CustomerRow }) {
           <Link href={`/customers/${r.id}`} className="block truncate font-medium hover:underline">{r.name}</Link>
           <div className="truncate text-xs text-muted-foreground">{[r.phone, r.email].filter(Boolean).join(" · ") || "Chưa có liên hệ"}</div>
         </div>
-        <span className="flex shrink-0 flex-col items-end gap-1"><CustomerKindBadge kind={r.kind} />{r.duplicate && <ToneBadge t="amber">Trùng liên hệ</ToneBadge>}</span>
+        <span className="flex shrink-0 flex-col items-end gap-1">{r.agency ? <ToneBadge t="violet">Đại lý</ToneBadge> : <CustomerKindBadge kind={r.kind} />}{r.duplicate && <ToneBadge t="amber">Trùng liên hệ</ToneBadge>}</span>
       </div>
       <div className="flex items-center justify-between gap-3 border-t pt-2 text-xs text-muted-foreground">
         <span className="truncate">{[customerHistory(r), r.nationality].filter(Boolean).join(" · ")}</span>
@@ -90,6 +95,7 @@ export function CustomersTable({ packed, today }: { packed: PackedRows<CustomerR
         <div className="min-w-48">
           <span className="flex items-center gap-2">
             <Link href={`/customers/${row.original.id}`} className="font-medium hover:underline">{row.original.name}</Link>
+            {row.original.agency && <ToneBadge t="violet">Đại lý</ToneBadge>}
             {row.original.duplicate && <ToneBadge t="amber">Trùng liên hệ</ToneBadge>}
           </span>
           <div className="text-xs text-muted-foreground">{[row.original.phone, row.original.email].filter(Boolean).join(" · ")}</div>
@@ -100,7 +106,7 @@ export function CustomersTable({ packed, today }: { packed: PackedRows<CustomerR
       accessorKey: "kind",
       header: "Loại",
       meta: { label: "Lead / Khách hàng" },
-      cell: ({ row }) => <CustomerKindBadge kind={row.original.kind} />,
+      cell: ({ row }) => (row.original.agency ? null : <CustomerKindBadge kind={row.original.kind} />),
     },
     { accessorKey: "nationality", header: "Quốc tịch", meta: { label: "Quốc tịch" } },
     { accessorKey: "requests", header: "Request", meta: { label: "Request", align: "right" }, cell: ({ getValue }) => (getValue() as number) || <span className="text-muted-foreground">Chưa có</span> },
@@ -110,7 +116,7 @@ export function CustomersTable({ packed, today }: { packed: PackedRows<CustomerR
       meta: { label: "Booking", align: "right" },
       cell: ({ row }) => (isRepeat(row.original) ? <ToneBadge t="violet">{row.original.bookings}</ToneBadge> : row.original.bookings),
     },
-    { accessorKey: "revenue", header: "Doanh thu", meta: { label: "Doanh thu", align: "right", total: (r) => money(r.reduce((t, x) => t + x.revenue, 0)) }, cell: ({ getValue }) => money(getValue() as number) },
+    { accessorKey: "revenue", header: "Doanh thu", meta: { label: "Doanh thu", align: "right", total: (r) => money(r.reduce((t, x) => t + (x.agency ? 0 : x.revenue), 0)) }, cell: ({ getValue }) => money(getValue() as number) },
     { accessorKey: "lastTrip", header: "Chuyến gần nhất", meta: { label: "Chuyến gần nhất" }, cell: ({ getValue }) => (getValue() ? <>về {fmtDate(getValue() as string)}</> : "—") },
     { accessorKey: "lastAt", header: "Liên hệ gần nhất", meta: { label: "Liên hệ gần nhất" }, cell: ({ getValue }) => fmtDate(getValue() as string) || "—" },
   ];
@@ -121,7 +127,7 @@ export function CustomersTable({ packed, today }: { packed: PackedRows<CustomerR
       data={rows}
       showTotals
       summary={(r, ctl) => <Summary rows={r} today={today} ctl={ctl} />}
-      quickFilters={quickFilters(today, rows.some((r) => r.duplicate))}
+      quickFilters={quickFilters(today, rows.some((r) => r.duplicate), rows.some((r) => r.agency))}
       mobileCard={(r) => <CustomerCard r={r} />}
       period={{
         today,

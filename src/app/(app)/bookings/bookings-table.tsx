@@ -1,5 +1,7 @@
 "use client";
 
+import { channelFilterOptions, channelFilterValues, channelTag, type Channel, type Partner } from "@/lib/domain/channel";
+import { ChannelTag } from "@/components/channel-tag";
 import { nationalityOptions } from "@/lib/domain/countries";
 import { Cake } from "lucide-react";
 import { birthdayText, type TripBirthday } from "@/lib/domain/birthday";
@@ -32,6 +34,10 @@ export interface BookingRow {
   customerName: string;
   /** Tìm thêm theo: số invoice, SĐT, email khách */
   find: string;
+  channel: Channel;
+  partnerId: string;
+  /** Tên đại lý */
+  partner: string;
   salesId: string;
   salesName: string;
   supportSalesId: string;
@@ -201,7 +207,7 @@ function StagePill({ r, today }: { r: BookingRow; today: string }) {
   return <Pill tone={st.tone}>{st.label}</Pill>;
 }
 
-const searchText = (r: BookingRow) => `${r.bookingNo} ${r.code} ${r.customerName} ${r.find} ${r.salesName} ${r.nationality} ${r.otherNotes} ${r.note} ${r.birthdays.map((x) => x.name).join(" ")}`;
+const searchText = (r: BookingRow) => `${r.bookingNo} ${r.code} ${r.customerName} ${r.partner} ${r.find} ${r.salesName} ${r.nationality} ${r.otherNotes} ${r.note} ${r.birthdays.map((x) => x.name).join(" ")}`;
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
 /** Cut-off: "quá N ngày" (đỏ) / "dd/mm · còn N ngày" (cam, ≤ 7 ngày) / dd/mm */
@@ -295,6 +301,7 @@ function BookingCard({ r, today, showFinance }: { r: BookingRow; today: string; 
         <div className="min-w-0">
           <Link href={r.href} className="block truncate font-medium hover:underline">{r.customerName}</Link>
           <div className="truncate font-mono text-xs text-muted-foreground">{r.bookingNo} · {r.code}</div>
+          <ChannelTag channel={r.channel} partner={r.partner} />
         </div>
         <span className="shrink-0"><Pill tone={st.tone}>{st.label}</Pill></span>
       </div>
@@ -334,6 +341,7 @@ const GROUP_KEYS: GroupKey[] = ["time", "sales", "none"];
 
 export function BookingsTable({
   rows,
+  partners,
   meId,
   salesOptions,
   months,
@@ -348,6 +356,8 @@ export function BookingsTable({
   /** Giao điều hành hàng loạt (Ops Manager / Quản lý / Quản trị) — danh sách team Ops */
   assignOps?: { value: string; label: string }[];
   rows: BookingRow[];
+  /** Đại lý, cho ô lọc Kênh bán */
+  partners: Partner[];
   meId: string;
   salesOptions: { value: string; label: string }[];
   months: string[];
@@ -409,7 +419,7 @@ export function BookingsTable({
             {row.original.customerName}
           </Link>
           <div className="truncate font-mono text-xs text-muted-foreground" title={`${row.original.bookingNo} · ${row.original.code}`}>{row.original.bookingNo} · {row.original.code}</div>
-          <div className="mt-1 flex text-xs"><StagePill r={row.original} today={today} /></div>
+          <div className="mt-1 flex text-xs"><StagePill r={row.original} today={today} /><ChannelTag channel={row.original.channel} partner={row.original.partner} className="ml-1.5" /></div>
         </div>
       ),
     },
@@ -467,6 +477,13 @@ export function BookingsTable({
     },
     // ── Ẩn mặc định ──
     { accessorKey: "closedAt", header: "Ngày chốt", filterFn: monthFilter, meta: { label: "Ngày chốt" }, cell: ({ getValue }) => fmtDate(getValue() as string) || <span className="text-muted-foreground">—</span> },
+    {
+      accessorKey: "channel",
+      header: "Kênh bán",
+      meta: { label: "Kênh bán" },
+      filterFn: (row, _id, v) => channelFilterValues(row.original.channel, row.original.partnerId).includes(v as string),
+      cell: ({ row }) => channelTag(row.original.channel, row.original.partner) || "B2C",
+    },
     { accessorKey: "nationality", header: "Quốc tịch", meta: { label: "Quốc tịch" } },
     {
       id: "stage",
@@ -645,6 +662,8 @@ export function BookingsTable({
         initialHidden={{
           closedAt: false,
           nationality: false,
+          // Đã có nhãn ở ô Khách hàng
+          channel: false,
           status: false,
           owners: false,
           opsOwnerId: false,
@@ -672,6 +691,7 @@ export function BookingsTable({
             })),
           },
           ...(showSales ? [{ columnId: "salesId", label: "Sales", options: salesOptions }] : []),
+          { columnId: "channel", label: "Kênh bán", options: channelFilterOptions(partners) },
           { columnId: "nationality", label: "Quốc tịch", options: nationalityOptions(rows.map((r) => r.nationality)) },
           {
             columnId: "opsOwnerId",

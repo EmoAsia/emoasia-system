@@ -8,6 +8,7 @@ import type { AiModels } from "./ai-models";
 import type { HrSettings } from "../hr/calendar";
 import type { ContractSettings } from "../hr/contract";
 import type { LostCode } from "./lost";
+import type { Channel } from "./channel";
 
 export type ISODate = string;
 export type ID = string;
@@ -72,6 +73,10 @@ export interface Lead {
   travelDateText?: string;
   travelStart?: ISODate;
   customerType?: string;
+  /** Kênh bán (channel.ts); DB mặc định B2C. Booking của request luôn cùng kênh, cùng đối tác */
+  channel?: Channel;
+  /** Đại lý gửi khách (hồ sơ khách có `agency`), chỉ khi B2B */
+  partnerId?: ID;
   receivedAt: ISODate;
   /** Số khách; khách nói một khoảng "4–6" thì đây là số ít nhất, `paxMax` là số nhiều nhất */
   pax?: number;
@@ -159,6 +164,9 @@ export interface Booking {
   /** Code tour — nhãn nhận biết nhanh cho điều hành, đổi được */
   code: string;
   requestId?: ID;
+  /** Kênh bán + đại lý gửi khách, như `Lead` */
+  channel?: Channel;
+  partnerId?: ID;
   salesId: ID;
   supportSalesId?: ID;
   customerName: string;
@@ -405,6 +413,8 @@ export interface Customer {
   phoneKey?: string;
   nationality?: string;
   note?: string;
+  /** Đại lý gửi khách (B2B) — chọn được ở ô Đối tác; khách đi tour không đánh dấu */
+  agency?: boolean;
   createdAt?: string;
 }
 
@@ -448,6 +458,9 @@ export interface Settings {
   minMarginB2C: number;
   minMarginGroup10: number;
   minMarginGroup20: number;
+  /** Mức lãi chuẩn của B2B, OTA (một mức cho mọi cỡ đoàn) — đọc qua `channelSettings` */
+  minMarginB2B?: number;
+  minMarginOTA?: number;
   /** % cộng thêm mỗi năm khi báo giá phải dùng giá cũ (mặc định 0) */
   oldPricePct?: number;
   requestSources: string[];

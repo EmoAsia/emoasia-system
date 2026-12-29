@@ -4,6 +4,7 @@
  * thanh toán USD / VND, trả NCC (một phần / đủ / trả gộp), sổ guide, thu chi công ty, khoá sổ — rải nhiều tháng
  * để báo cáo, hoa hồng & KPI có số. Booking mẫu Emma (seed.ts) giữ nguyên, đứng đầu danh sách.
  */
+import type { Channel } from "../domain/channel";
 import { PRODUCT_TO_SERVICE, catalogCost, type Product, type Region } from "../domain/catalog";
 import { buildTourCode, nextBookingNo, salesTag } from "../domain/code";
 import { phoneKey } from "../domain/customer";
@@ -606,6 +607,16 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     b.acceptedQuoteId = q.id;
     db.documents.push({ id: id("doc"), bookingId: b.id, kind: "PROGRAM", label: "Program (Google Docs)", url, createdAt: b.closedAt });
   }
+
+  // Kênh bán: 1 đại lý gửi khách (1 request đang báo giá, 1 tour đã đi), 1 đại lý chưa gửi ai, 1 booking từ sàn
+  const agency: DB["customers"][number] = { id: id("cus"), name: "Lotus Partners Travel (mẫu)", email: "b2b@lotus-partners.example.com", agency: true };
+  db.customers.push(agency, { id: id("cus"), name: "Bamboo Trips Agency (mẫu)", agency: true });
+  const sell = (name: string, channel: Channel, partnerId?: string) => {
+    for (const x of [...db.requests, ...db.bookings]) if (x.customerName === name) Object.assign(x, { channel, partnerId });
+  };
+  sell("Mr. Kenji Tanaka", "B2B", agency.id);
+  sell("Mr. William Clark", "B2B", agency.id);
+  sell("Ms. Hannah Fischer", "OTA");
 
   // Thông báo cho các vai trò
   const firstOpen = db.bookings.find((b) => b.opsOwnerId === U.ops1.id && b.opsStatus === "IN_PROGRESS");

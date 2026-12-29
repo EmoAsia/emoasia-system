@@ -1,5 +1,7 @@
 "use client";
 
+import { channelFilterOptions, channelFilterValues, channelTag, type Channel, type Partner } from "@/lib/domain/channel";
+import { ChannelTag } from "@/components/channel-tag";
 import { ContactButtons } from "@/components/contact";
 import { FollowUpDialog } from "@/components/follow-up-form";
 import { FollowedUpButton, PriorityStar, ReschedulePopover } from "@/components/follow-up-quick";
@@ -50,6 +52,10 @@ export interface RequestRow {
   days: number | null;
   route: string;
   source: string;
+  channel: Channel;
+  partnerId: string;
+  /** Tên đại lý */
+  partner: string;
   /** Ads ID quảng cáo Facebook (từ Pancake) */
   adId: string;
   status: RequestStatus;
@@ -89,7 +95,7 @@ export interface RequestRow {
   noReplyStreak: number;
 }
 
-const searchText = (r: RequestRow) => `${r.customerName} ${r.code} ${r.phone} ${r.email} ${r.route} ${r.bookingNo} ${r.bookingCode} ${r.adId}`;
+const searchText = (r: RequestRow) => `${r.customerName} ${r.code} ${r.phone} ${r.email} ${r.route} ${r.bookingNo} ${r.bookingCode} ${r.adId} ${r.partner}`;
 const dm = (d: string) => fmtDate(d).slice(0, 5);
 
 const TABS = [
@@ -280,6 +286,7 @@ function RequestCard({ r, today, showSales, showQuotes, canMessage, salesOptions
       {quote && <Link href={`/quotes/${r.quoteId}`} className="block truncate text-primary hover:underline">{quote}</Link>}
       <div className="flex min-h-7 items-center justify-between gap-3 border-t pt-2 text-xs text-muted-foreground">
         {showSales ? <SalesCell r={r} options={salesOptions} /> : <span>{r.source}</span>}
+        <ChannelTag channel={r.channel} partner={r.partner} />
         <span className="shrink-0">nhận {dm(r.receivedAt)}</span>
       </div>
     </div>
@@ -292,6 +299,7 @@ export function RequestsTable({
   meId,
   salesOptions,
   sources,
+  partners,
   showSales,
   showQuotes = true,
   canMessage,
@@ -308,6 +316,7 @@ export function RequestsTable({
   meId: string;
   salesOptions: { value: string; label: string }[];
   sources: string[];
+  partners: Partner[];
   showSales: boolean;
   showQuotes?: boolean;
   /** Được nhắn khách → có nút WhatsApp / gọi / email */
@@ -361,6 +370,7 @@ export function RequestsTable({
               {r.code && <div className="truncate font-mono text-[11px] text-muted-foreground">{r.code}</div>}
               <Link href={r.href} className="block truncate font-medium hover:underline">{r.customerName}</Link>
               {r.route && <div className="truncate text-xs text-muted-foreground" title={r.route}>{r.route}</div>}
+              <ChannelTag channel={r.channel} partner={r.partner} />
             </div>
           </div>
         );
@@ -452,6 +462,13 @@ export function RequestsTable({
       cell: ({ getValue }) => (getValue() ? <span className="rounded bg-muted px-1.5 text-[11px] leading-[18px] whitespace-nowrap text-muted-foreground">{getValue() as string}</span> : null),
     },
     {
+      accessorKey: "channel",
+      header: "Kênh bán",
+      meta: { label: "Kênh bán" },
+      filterFn: (row, _id, v) => channelFilterValues(row.original.channel, row.original.partnerId).includes(v as string),
+      cell: ({ row }) => channelTag(row.original.channel, row.original.partner) || "B2C",
+    },
+    {
       accessorKey: "adId",
       header: "Ads ID",
       meta: { label: "Ads ID" },
@@ -485,7 +502,7 @@ export function RequestsTable({
     ...(tab === "lost" ? ["status", "nextFollowUpAt", "bookingNo"] : tab === "won" ? ["status", "nextFollowUpAt", "lostCode"] : tab === "all" ? ["lostCode"] : ["lostCode", "bookingNo"]),
   ]);
   // Việc tiếp và báo giá đứng ngay sau sales: màn 1280px vẫn thấy mà không phải kéo ngang
-  const ORDER = ["customerName", "salesId", "nextFollowUpAt", "lostCode", "quoteState", "travel", "pax", "status", "followUps", "receivedAt", "source", "bookingNo", "contact", "adId"];
+  const ORDER = ["customerName", "salesId", "nextFollowUpAt", "lostCode", "quoteState", "travel", "pax", "status", "followUps", "receivedAt", "source", "channel", "bookingNo", "contact", "adId"];
   const colId = (c: ColumnDef<RequestRow, unknown>) => (c as { accessorKey?: string }).accessorKey ?? c.id ?? "";
   const cols = columns.filter((c) => !hide.has(colId(c))).sort((a, b) => ORDER.indexOf(colId(a)) - ORDER.indexOf(colId(b)));
   const has = (id: string) => !hide.has(id);
@@ -539,6 +556,7 @@ export function RequestsTable({
           ...(showSales ? [{ columnId: "salesId", label: "Sales", options: [...mineFirst, { value: "none", label: "Chưa chia sales" }] }] : []),
           ...(tab === "lost" ? [{ columnId: "lostCode", label: "Lý do", options: LOST_CODES.map((c) => ({ value: c, label: LOST_LABEL[c] })) }] : []),
           { columnId: "source", label: "Nguồn", options: [...sources.map((s) => ({ value: s, label: s })), { value: "none", label: "Không rõ" }] },
+          { columnId: "channel", label: "Kênh bán", options: channelFilterOptions(partners) },
           ...(tab === "won" || tab === "lost" ? [] : [{ columnId: "status", label: "Trạng thái", options: REQUEST_STATUSES.filter((s) => tab === "all" || OPEN({ status: s })).map((s) => ({ value: s, label: REQUEST_STATUS_LABEL[s] })) }]),
           ...(showQuotes ? [{ columnId: "quoteState", label: "Báo giá", options: (Object.keys(QUOTE_STATE_LABEL) as QuoteState[]).map((s) => ({ value: s, label: QUOTE_STATE_LABEL[s] })) }] : []),
           ...(has("nextFollowUpAt") ? [{ columnId: "nextFollowUpAt", label: "Follow-up", options: Object.entries(FOLLOW_UP_STATE_LABEL).map(([value, label]) => ({ value, label })) }] : []),

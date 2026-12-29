@@ -1,5 +1,6 @@
 "use server";
 
+import { channelOfSource } from "@/lib/domain/channel";
 import { nationalityField } from "@/lib/nationality-field";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -98,6 +99,7 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
     clash = conflictNotice(user, d, cus.conflicts);
     const id = await insertRow(q, "request", {
       ...rest,
+      channel: channelOfSource(v.source),
       customerId: cus.id,
       salesId: sales.id,
       code,

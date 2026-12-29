@@ -1,5 +1,6 @@
 "use server";
 
+import { CHANNELS } from "@/lib/domain/channel";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -59,6 +60,7 @@ const SaveSchema = z.object({
   active: z.boolean(),
   seasonNote: z.string().trim().max(300).optional(),
   tags: z.string().trim().max(500).optional(),
+  channels: z.array(z.enum(CHANNELS)).min(1, "Chọn ít nhất 1 kênh bán").optional(),
   /** Vừa bấm "Cập nhật giá" → ghi ngày kiểm giá */
   pricesChecked: z.boolean().optional(),
   days: z.array(DaySchema).min(1).max(60),
@@ -122,7 +124,7 @@ export async function saveTour(id: string, input: SaveTourInput, opts?: { quiet?
     await updateRow(q, "tour_product", id, {
       code, name: v.name, durationDays: v.durationDays, regions: normRegions(v.regions), introEn: v.introEn || null,
       note: v.note || null, active: v.active, updatedAt: now,
-      seasonNote: v.seasonNote === undefined ? undefined : v.seasonNote || null, tags: v.tags === undefined ? undefined : v.tags || null,
+      seasonNote: v.seasonNote === undefined ? undefined : v.seasonNote || null, tags: v.tags === undefined ? undefined : v.tags || null, channels: v.channels && CHANNELS.filter((c) => v.channels!.includes(c)),
       ...(v.pricesChecked ? { priceCheckedAt: now } : {}),
     });
     await q("DELETE FROM app.tour_product_day WHERE tour_product_id = $1", [id]);
@@ -214,7 +216,7 @@ export async function saveQuoteAsTour(quoteId: string, name: string) {
     const n = await insertRow(q, "tour_product", {
       name: title, durationDays: Math.max(1, days.length), regions, introEn: clean(stripGreeting(qt.introEn)) || null,
       note: named.length ? `Còn nhắc tên khách cũ ở ${named.join(", ")} — sửa trước khi đưa vào dùng` : undefined,
-      active: false, createdById: g.user.id,
+      channels: [(b ?? r)?.channel ?? "B2C"], active: false, createdById: g.user.id,
     });
     // Bản itinerary link ngoài có thể chưa có ngày nào
     if (days.length) await insertMany(q, "tour_product_day", days.map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, tourProductId: n })));
