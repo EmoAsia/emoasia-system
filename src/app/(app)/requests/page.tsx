@@ -25,6 +25,7 @@ import { boardCols, mapCols, pickView } from "@/lib/list-view";
 import type { User } from "@/lib/domain/types";
 import { InfoTip } from "@/components/info-tip";
 import { DUE_GROUPS, dueGroup, dueOrder, isOpenRequest as OPEN, nextAction, REQUEST_BOARD_COLUMNS } from "@/lib/domain/request-list";
+import { channelFilterOptions, channelFilterValues, type Partner } from "@/lib/domain/channel";
 import { paxText } from "@/lib/domain/pax-range";
 import { rowsOf } from "@/lib/data/core-cache";
 import { packRows } from "@/lib/pack-rows";
@@ -33,7 +34,7 @@ export const metadata = { title: "Requests" };
 
 const VIEWS = ["list", "board"] as const;
 
-export default async function RequestsPage({ searchParams }: { searchParams: Promise<{ view?: string; s?: string }> }) {
+export default async function RequestsPage({ searchParams }: { searchParams: Promise<{ view?: string; s?: string; c?: string }> }) {
   const user = await requireUser();
   if (!canViewRequests(user)) notFound();
   const sp = await searchParams;
@@ -135,7 +136,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
         }
       />
       <PageBody>
-        {view === "board" ? <BoardView user={user} rows={rows} today={today} s={sp.s ?? ""} salesOptions={salesOptions} /> : (
+        {view === "board" ? <BoardView user={user} rows={rows} today={today} s={sp.s ?? ""} c={sp.c ?? ""} partners={partners} salesOptions={salesOptions} /> : (
         <RequestsTable packed={packRows(rows)} today={today} meId={user.id} salesOptions={salesOptions} sources={d.settings.requestSources} partners={partners} showSales={can(user, "request.view_all")} showAds={user.role === "MARKETING"} showQuotes={showQuotes} canMessage={canMessageCustomer(user)} assignSales={can(user, "request.assign") ? salesOptions : undefined} />
         )}
       </PageBody>
@@ -144,10 +145,10 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
 }
 
 /** View Board: chỉ gửi các thẻ đầu mỗi cột + số đếm cả cột (cột Mới có thể vài nghìn thẻ) */
-async function BoardView({ user, rows, today, s, salesOptions }: { user: User; rows: Omit<RequestRow, "href">[]; today: string; s: string; salesOptions: { value: string; label: string }[] }) {
+async function BoardView({ user, rows, today, s, c, partners, salesOptions }: { user: User; rows: Omit<RequestRow, "href">[]; today: string; s: string; c: string; partners: Partner[]; salesOptions: { value: string; label: string }[] }) {
   const d = await db();
   const showSales = can(user, "request.view_all");
-  const mine = showSales && s ? rows.filter((r) => (s === "none" ? !r.salesId : r.salesId === s)) : rows;
+  const mine = rows.filter((r) => (!showSales || !s || (s === "none" ? !r.salesId : r.salesId === s)) && (!c || channelFilterValues(r.channel, r.partnerId).includes(c)));
   // Cùng cách xếp + cảnh báo với List: quá hạn → hôm nay → chưa hẹn → sắp tới
   const rank = (r: (typeof rows)[number]) => { const g = dueGroup(r, today); return `${g ? DUE_GROUPS.indexOf(g) : 9}${dueOrder(r)}`; };
   const { cols, totals } = boardCols(
@@ -186,10 +187,11 @@ async function BoardView({ user, rows, today, s, salesOptions }: { user: User; r
     <>
       <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
         {showSales && <ParamFilter param="s" label="Lọc theo sales" all="Tất cả sales" none="Chưa chia" options={salesOptions} value={s} />}
+        <ParamFilter param="c" label="Lọc theo kênh bán" all="Tất cả kênh" options={channelFilterOptions(partners)} value={c} />
         {lost > 0 && <Link href="/requests?tab=lost" className="hover:underline">{lost} request không chốt</Link>}
         <InfoTip>Kéo thẻ sang cột khác để đổi trạng thái; thả vào Đã chốt để tạo booking.</InfoTip>
       </div>
-      <RequestsBoard cols={mapCols(cols, card)} totals={totals} listQuery={!showSales || !s ? "" : s === "none" ? "&quick=unassigned" : `&f.salesId=${encodeURIComponent(s)}`} />
+      <RequestsBoard cols={mapCols(cols, card)} totals={totals} listQuery={`${!showSales || !s ? "" : s === "none" ? "&quick=unassigned" : `&f.salesId=${encodeURIComponent(s)}`}${c ? `&f.channel=${encodeURIComponent(c)}` : ""}`} />
     </>
   );
 }
