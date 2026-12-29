@@ -213,11 +213,11 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
       "price_sheet",
       {
         title: "Bảng tính giá",
-        description: "Bảng tính giá gọn của một báo giá: mọi dịch vụ sales đang dùng ở các nơi trong chương trình (xe, guide, vé, bữa ăn, tour ghép…), một lần gọi, giá vốn đúng ngày đi, loại xe đúng số khách. Dùng thay search_catalog khi tính giá. Đọc rules: điều kiện của từng dịch vụ. Khách sạn / tàu ngủ đêm không nằm trong bảng: gọi lại với rooms = tên khách sạn; chương trình không ghi tên khách sạn thì hỏi người dùng, không tự chọn.",
+        description: "Bảng tính giá gọn của một báo giá: mọi dịch vụ sales đang dùng ở các nơi trong chương trình (xe, guide, vé, bữa ăn, tour ghép…), giá vốn đúng ngày đi, loại xe đúng số khách. Dùng thay search_catalog khi tính giá. Báo giá chưa có nơi nghỉ thì trả mã thành phố để điền trước bằng set_quote_services. Đọc rules: điều kiện của từng dịch vụ. Khách sạn / tàu ngủ đêm không nằm trong bảng: gọi lại với rooms = tên khách sạn; chương trình không ghi tên khách sạn thì hỏi người dùng, không tự chọn.",
         inputSchema: {
           quoteId: z.string().min(1).max(100),
           cityCodes: z.array(z.string().max(50)).max(20).optional().describe("Thêm nơi ngoài nơi nghỉ của chương trình (mã thành phố)"),
-          rooms: z.string().min(2).max(100).optional().describe("Tìm phòng khách sạn / cabin tàu theo tên, vd. bonne nuit deluxe"),
+          rooms: z.string().min(2).max(100).optional().describe("Tên khách sạn / tàu (+ hạng phòng nếu có), mỗi lần 1 nơi, vd. bonne nuit deluxe"),
         },
         annotations: READ,
       },

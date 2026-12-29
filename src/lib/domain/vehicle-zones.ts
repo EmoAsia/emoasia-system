@@ -17,7 +17,7 @@ export interface ZoneTrip {
   car: RegExp;
   /** Chương trình / vé nhắc tới điểm này (không có = không suy ra được từ chữ) */
   place?: RegExp;
-  /** Đón / tiễn bến: luôn cần khi đi xe ghép, tính ở ngày tới và ngày rời đi */
+  /** Đưa khách + hành lý về khách sạn / ra bến: luôn cần khi đi xe ghép hoặc xe lớn không vào được, tính ở ngày tới và ngày rời đi */
   station?: boolean;
   /** Bữa tối ở khu vực cũng cần chuyến này */
   dinner?: boolean;
@@ -65,7 +65,7 @@ export const VEHICLE_ZONES: VehicleZoneRule[] = [
     trips: [
       { key: "catcat", label: "Cát Cát / Bản Mòng", car: /cat cat|ban mong/, place: /cat cat|ban mong/ },
       { key: "fansipan", label: "Fansipan", car: /fansipan/, place: /fansipan|fanxipan/ },
-      { key: "town", label: "Trong thị trấn (bến xe, ăn tối, Moana)", car: /thi tran|tt sa ?pa|moana/, place: /moana/, station: true, dinner: true },
+      { key: "town", label: "Trong thị trấn (bến ↔ khách sạn, ăn tối, Moana)", car: /thi tran|tt sa ?pa|moana/, place: /moana/, station: true, dinner: true },
       { key: "laochai", label: "Lao Chải - Tả Van", car: /lao chai|ta van/, place: /lao chai|ta van/ },
       { key: "thacbac", label: "Thác Bạc - Cầu Kính", car: /thac bac|cau kinh/, place: /thac bac|cau kinh|silver waterfall|love waterfall|glass bridge|rong may/, rare: true },
       { key: "laocai", label: "Ga Lào Cai", car: /ga lao cai/, train: true },
@@ -173,7 +173,7 @@ export function localTrips(
     return z.trips.flatMap((t): LocalTrip[] => {
       if (t.train && !train) return [];
       const mentioned = found(t);
-      const station = !!shared.length && (t.station && !train || t.train);
+      const station = (t.station && (tooBig || (shared.length > 0 && !train))) || !!t.train;
       const dinner = t.dinner ? here.filter((d) => stay.includes(d.dayNo) && /D/.test(d.meals ?? "")).map((d) => d.dayNo) : [];
       const all = [...new Set([...(station ? [zoneDays[0], zoneDays.at(-1)] : []), ...mentioned, ...dinner].filter((d): d is number => !!d))].sort((a, b) => a - b);
       // Chương trình chưa viết gì về khu vực: hỏi hết như sheet
