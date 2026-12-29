@@ -64,6 +64,7 @@
 
 ## Báo giá, chương trình, tour mẫu
 
+- **% lãi báo giá = % trên giá vốn** (như sheet): `marginLand`…, mức chuẩn `minMargin*` và `minMarginFor` đều trên vốn, tối đa `MAX_MARKUP`. `BookingFinance.marginPct` / `minMargin` là % trên giá bán — so hai bên phải qua `marginFromMarkup`.
 - **Giá vốn dòng báo giá** qua `lineCoster` (`src/lib/domain/quote-reprice.ts`; server `costerFor`). Tính lại một bản cho chuyến khác chỉ qua `retrip` (`src/lib/data/quote-source.ts`). Giá sales sửa tay = `quote_line.cost_manual`, không bao giờ tự đổi.
 - **Tổng gửi khách** = giá / khách đã làm tròn × số khách trả tiền + phụ thu phòng đơn: `clientTotal` / `totalPrice` của `quoteTotals`, dùng chung cho trang khách, booking, invoice. Không tự nhân `price_per_pax`.
 - **Trẻ em, em bé, khách miễn phí** (db/0186, 0194): mốc tuổi và % vé máy bay trẻ em là cấu hình ở Thông số kinh doanh (`childFrom` / `adultFrom` / `childAirPct`, ban đầu 4 / 10 / 100), không viết số cứng ở nhãn, ⓘ, trang khách. Báo giá, booking chụp mốc lúc tạo (trigger; báo giá trong booking theo mốc booking) — hiện chữ theo mốc của chính bản đó (`ageInfo`, `childAgeEn`, `paxNote`, `fillAges` cho đoạn chính sách có `{{child_from}}` `{{child_to}}` `{{adult_from}}`). `quote.child_pct` = % giá land người lớn (bản cũ trống = 100), `quote.child_air_pct` = % vé máy bay; em bé (`infants`) không tính tiền. `quote.foc` nằm trong số người lớn: tính vốn, không trả tiền. Ai trả bao nhiêu chỉ quyết ở `guestSplit`; đếm và viết số khách dùng `src/lib/domain/guests.ts`.
@@ -85,6 +86,10 @@
 - **Gắn chat vào request** ở mọi nơi qua `attachChat` (`chat-writes.ts`, gọi `lockPersonChats` trước); quyền xử lý hội thoại chỉ kiểm bằng `mayHandleChat`.
 - **Link tới chuyến** theo quyền người xem: `tripUrl(r, b, seesBooking)`; `requestUrl` luôn ra booking khi đã chốt nên người không xem được booking sẽ gặp 404.
 - **Tên nhân viên khách thấy** (chương trình, voucher, `{{sales}}` trong tin mẫu, email gửi khách) đọc qua `clientName` / `greetingName` (`src/lib/domain/user-name.ts`): `app_user.nickname`, trống thì họ tên. Màn nội bộ, tin cho NCC / guide dùng `name`.
+
+- **Kênh bán + đối tác**: form dùng `useChannel` + `ChannelFields`, server `readChannel` (`src/lib/channel-field.ts`; form không gửi ô kênh thì giữ). Ghi kênh ở request hoặc booking thì ghi luôn bên kia. Khách đi tour của đại lý vẫn là hồ sơ khách riêng, không đánh dấu Đại lý. Chuyến ở hồ sơ lấy qua `tripsOfProfile` (đại lý gồm cả chuyến họ gửi, nên cộng doanh thu nhiều hồ sơ phải bỏ đại lý ra). Mức lãi chuẩn luôn tính trên `channelSettings(settings, kênh)`.
+
+- **Đại lý ăn chia** (db/0212): `customer.share_pct` = % công ty, chụp sang `booking.share_pct` lúc gắn đại lý. Có `booking.partner_sell` (giá đại lý bán cho khách) thì trigger `partner_price` tự ghi `land_tour_vn` = chi phí + % × (giá bán − chi phí), theo mọi thay đổi ở `ops_service`, dừng khi Hoàn tất / huỷ — không tự tính lại ở app, không ghi `land_tour_vn` cho booking này. Trống `partner_sell` = giá nhập tay là số đã chia. `ops_service.partner_paid` = đại lý trả thẳng NCC: vẫn là chi phí, không phải nợ NCC (`owesSupplier`), không trả / đề nghị được (`assertPayable`), trừ vào còn phải thu (`partnerPaidTotal`). Booking có `share_pct` không báo margin thấp.
 
 ## Nhân sự, lương
 

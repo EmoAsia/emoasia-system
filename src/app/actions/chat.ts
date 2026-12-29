@@ -5,13 +5,26 @@ import { revalidatePath } from "next/cache";
 import { audit, db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
 import { buildReplyBody, pancakeMessagesUrl, redactToken } from "@/lib/integrations/pancake";
-import { fetchPancakeMessages, storeMessages } from "@/lib/integrations/fetch-history";
+import { ensureHistory, fetchPancakeMessages, storeMessages } from "@/lib/integrations/fetch-history";
 import { upsertMessage } from "@/lib/integrations/process";
 import { channelToken } from "@/lib/integrations/store";
 import { canManageChatLeads, canReplyChat, canViewChat, chatLeadScope } from "@/lib/rbac";
-import { isMyChat } from "@/lib/integrations/leads";
+import { chatConversations } from "@/lib/integrations/chat";
+import { isMyChat, listChatLeads } from "@/lib/integrations/leads";
 import { requireUser } from "@/lib/session";
-import { chatReplyEnabled } from "@/lib/features";
+import { aiAssistEnabled, chatReplyEnabled } from "@/lib/features";
+import { draftReply, replyKey } from "@/lib/ai/chat-reply";
+import { ScanError, hasClaudeKey } from "@/lib/ai/scan";
+import { toursData } from "@/lib/data/tours";
+import { aiModelFor } from "@/lib/domain/ai-models";
+import { cleanDraft, contactInChat, draftWarnings, replyAiInput, replyFacts, type ReplyFacts } from "@/lib/domain/chat-reply";
+import { diffDays } from "@/lib/domain/dates";
+import { headCount } from "@/lib/domain/guests";
+import { leadTranscript } from "@/lib/domain/lead-fill";
+import { paxText } from "@/lib/domain/pax-range";
+import { greetingName } from "@/lib/domain/user-name";
+import { currentThread } from "@/lib/inbox";
+import { maskContacts } from "@/lib/mcp/mask";
 import type { User } from "@/lib/domain/types";
 
 type Result = { ok?: boolean; error?: string; added?: number };
@@ -151,6 +164,77 @@ export async function sendChatReply(conversationId: string, text: string, templa
   await audit(user.id, "chat_conversation", c.id, "reply", { chars: body.length, templateId: templateId || undefined, requestId: c.request_id ?? undefined });
   touch();
   return { ok: true };
+}
+
+/** Số lần gọi AI thật mỗi người trong 24 giờ */
+const DRAFT_LIMIT = 200;
+
+export type DraftResult = { error?: string; draft?: string; note?: string; warnings?: string[]; /** Không có khi đã chốt booking */ facts?: ReplyFacts };
+
+/**
+ * Nút "AI soạn tin" ở ô trả lời: AI viết nháp tin kế tiếp từ đoạn chat (đã che liên hệ), thông tin chuyến và tên tour mẫu.
+ * Chỉ trả chữ cho ô trả lời — không gửi gì; sales sửa rồi tự bấm Gửi. `again`: bấm lại khi nháp chưa sửa = muốn cách viết khác.
+ */
+export async function draftChatReply(conversationId: string, again = false): Promise<DraftResult> {
+  const user = await requireUser();
+  if (!/^[0-9a-f-]{36}$/i.test(conversationId)) return { error: "Hội thoại không hợp lệ" };
+  const d = await db();
+  if (!aiAssistEnabled(d.settings)) return { error: "Dùng AI đang tắt (Quản trị › Tính năng)" };
+  if (!hasClaudeKey()) return { error: "Chưa có khoá Claude API (Quản trị › Tích hợp)" };
+  const c = await loadConv(conversationId);
+  if (!c || !(await mayReply(user, c))) return { error: "Bạn không có quyền trả lời khách" };
+
+  let [conv] = await chatConversations({ ids: [c.id] });
+  if (conv && (await ensureHistory(conv))) [conv] = await chatConversations({ ids: [c.id] });
+  const thread = conv ? currentThread(conv.messages) : [];
+  if (!conv || !thread.some((m) => m.fromCustomer && (m.body?.trim() || m.attachments.length))) return { error: "Chưa có tin nhắn của khách để trả lời" };
+  const { r, b } = await tripOf(c);
+  const tours = await toursData();
+  const [lead] = await listChatLeads({ id: c.id, status: "ALL" });
+  const s = await sql();
+  const [last] = again
+    ? await s.query<{ draft: string | null }>("SELECT detail->>'draft' AS draft FROM app.audit_log WHERE entity = 'chat' AND entity_id = $1::uuid AND action = 'chat_ai_reply' ORDER BY created_at DESC LIMIT 1", [c.id])
+    : [];
+  const transcript = leadTranscript(thread);
+  const hasContact = !!(r?.phone || r?.email || b?.phone || b?.email || conv.phone || conv.email) || contactInChat(transcript);
+  const trip = r || b ? { pax: (b ? String(headCount(b)) : paxText(r!)) || undefined, days: b ? diffDays(b.startDate, b.endDate) + 1 : r?.days, dates: b?.startDate ?? r?.travelStart ?? r?.travelDateText, booked: !!b } : undefined;
+  const text = replyAiInput({
+    transcript,
+    hasContact,
+    comment: conv.type === "COMMENT",
+    customerName: b?.customerName ?? r?.customerName ?? conv.customerName,
+    sales: greetingName(user),
+    postText: maskContacts(conv.postText),
+    adName: lead?.adName,
+    quietDays: Math.max(0, Math.floor((Date.now() - Date.parse(thread[thread.length - 1].sentAt)) / 86_400_000)),
+    trip,
+    tours: tours.tours,
+    chosen: r?.tourProductId ? { id: r.tourProductId, days: tours.days.filter((x) => x.tourProductId === r.tourProductId).sort((x, y) => x.dayNo - y.dayNo) } : undefined,
+    templates: d.messageTemplates,
+    previous: last?.draft ?? undefined,
+  });
+  const model = aiModelFor(d.settings, "reply");
+  const hash = replyKey(text, model);
+  type Found = Parameters<typeof replyFacts>[0];
+  const done = (draft: string, note: string | undefined, found: Found): DraftResult => ({ draft, note, warnings: draftWarnings(draft, text), facts: b ? undefined : replyFacts(found, hasContact, trip) });
+  const [prev] = await s.query<{ draft: string | null; note: string | null; found: Found | null }>(
+    "SELECT detail->>'draft' AS draft, detail->>'note' AS note, detail->'found' AS found FROM app.audit_log WHERE entity = 'chat' AND entity_id = $1::uuid AND action = 'chat_ai_reply' AND detail->>'hash' = $2 ORDER BY created_at DESC LIMIT 1",
+    [c.id, hash],
+  );
+  if (prev?.draft) return done(prev.draft, prev.note ?? undefined, prev.found ?? {});
+  const [{ n }] = await s.query<{ n: number }>("SELECT count(*)::int AS n FROM app.audit_log WHERE user_id = $1::uuid AND action = 'chat_ai_reply' AND created_at > now() - interval '1 day'", [user.id]);
+  if (n >= DRAFT_LIMIT) return { error: `Đã dùng hết ${DRAFT_LIMIT} lượt AI soạn tin trong 24 giờ` };
+  try {
+    const { raw, usage } = await draftReply(text, model);
+    const draft = cleanDraft(raw.reply), note = raw.note?.trim().slice(0, 200) || undefined;
+    const found: Found = { dates: raw.dates, pax: raw.pax, flights: raw.flights };
+    if (!draft) return { error: "AI chưa soạn được tin, thử lại hoặc viết tay" };
+    await audit(user.id, "chat", c.id, "chat_ai_reply", { model, ...usage, hash, draft, note, found });
+    return done(draft, note, found);
+  } catch (e) {
+    if (e instanceof ScanError) return { error: e.message };
+    throw e;
+  }
 }
 
 /** Khách nhắn cuối nhưng không cần trả lời ("Ok, thanks!") hoặc đã trả lời ngoài Pancake (WhatsApp, gọi điện) → bỏ dấu chờ trả lời */

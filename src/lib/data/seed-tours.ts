@@ -20,10 +20,10 @@ export async function seedTours(q: Query, prod: Prod) {
         { dayNo: 4, title: "Hanoi Departure", meals: "B", descriptionEn: "Free time until your transfer to the airport." },
       ],
       lines: [
-        line("Đón/tiễn sân bay Nội Bài", 1, 0),
+        line("Đón sân bay Nội Bài", 1, 0),
         line("Tour ghép Ninh Bình 1 ngày", 2, 1),
         line("Tour ghép Hạ Long 1 ngày (tàu)", 3, 2),
-        line("Đón/tiễn sân bay Nội Bài", 4, 3),
+        line("Tiễn sân bay Nội Bài", 4, 3),
         line("Nước uống trên xe", null, 4),
       ],
       blocks: [
@@ -32,13 +32,13 @@ export async function seedTours(q: Query, prod: Prod) {
       ],
     },
     {
-      tour: { code: "DEMO-HN-CITY", name: "Hanoi City Tour (full day)", durationDays: 1, regions: ["NORTH"], active: true },
+      tour: { code: "DEMO-HN-CITY", name: "Hanoi City Tour (full day)", durationDays: 1, regions: ["NORTH"], channels: ["B2C", "OTA"], active: true },
       days: [{ dayNo: 1, title: "Hanoi City Tour", meals: "L", descriptionEn: "Ho Chi Minh Mausoleum, Temple of Literature and the Old Quarter with a local guide." }],
       lines: [line("Hà Nội city tour cả ngày", 1, 0), line("Guide tiếng Anh cả ngày", 1, 1), line("Bữa trưa nhà hàng địa phương", 1, 2)],
       blocks: [],
     },
     {
-      tour: { code: "DEMO-HOIAN-WALK", name: "Hoi An walking tour (half day)", durationDays: 0.5, regions: ["CENTRAL"], active: true },
+      tour: { code: "DEMO-HOIAN-WALK", name: "Hoi An walking tour (half day)", durationDays: 0.5, regions: ["CENTRAL"], channels: ["OTA"], active: true },
       days: [{ dayNo: 1, title: "Hoi An Ancient Town", descriptionEn: "Stroll the lantern-lit streets, Japanese Covered Bridge and old merchant houses." }],
       lines: [line("Vé tham quan phố cổ Hội An", 1, 0)],
       blocks: [],

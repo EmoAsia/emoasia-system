@@ -6,7 +6,7 @@ import { opsServicesFromQuote } from "@/lib/domain/quote-ops";
 import { bookingPricesFromManual, manualTotals, programPriceRows, type ManualPriceLine } from "@/lib/domain/quote-price";
 import { catalogTier, mainSplit, programPriceTable, tierBookingPrices } from "@/lib/domain/quote-tiers";
 
-const q = { adults: 5, children: 0, rooms: 3, marginLand: 20, marginFlight: 8, marginOverseas: 10, usdRate: 25_000, singleSupplement: 2_500_000 };
+const q = { adults: 5, children: 0, rooms: 3, marginLand: 25, marginFlight: 8, marginOverseas: 10, usdRate: 25_000, singleSupplement: 2_500_000 };
 const hotel: QuoteLine = { id: "h", sort: 0, dayNo: 1, category: "HOTEL", name: "KS", unit: "ROOM_NIGHT", unitCost: 1_000_000, quantity: 2.5, times: 4 };
 const bus: QuoteLine = { id: "x", sort: 1, dayNo: 1, category: "TRANSPORT", name: "Xe", unit: "VEHICLE_TRIP", unitCost: 10_000_000, quantity: 1, times: 1 };
 const lines = [hotel, bus]; // vốn 20tr → bán 25tr → 5tr / khách = 200 USD; phòng đơn vốn 2tr
@@ -65,7 +65,7 @@ describe("số phòng", () => {
     expect(costRooms(7, 3, 1)).toBe(2.5); // 2 triple + 1 đơn
     expect(costRooms(3, 2, 1)).toBe(1.5);
     expect(costRooms(6, 4)).toBe(4);
-    expect(autoQty(hotel, autoCtx({ adults: 6, children: 0, rooms: 4, singleGuests: 2 }, 5, lines)).quantity).toBe(3);
+    expect(autoQty(hotel, autoCtx({ adults: 6, children: 0, singleGuests: 2 }, 5, lines)).quantity).toBe(3);
   });
   it("phiếu điều tour đặt đủ phòng thật; số sửa tay giữ nguyên", () => {
     const ops = (quantity: number, stay?: { beds: number; rooms: number; singles: number }) => opsServicesFromQuote([{ ...hotel, quantity, times: 1 }], "2027-01-01", new Map(), new Map(), undefined, undefined, stay)[0].quantity;

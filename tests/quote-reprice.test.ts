@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Product, ProductPrice } from "@/lib/domain/catalog";
 import { quoteTotals, type QuoteLine } from "@/lib/domain/quote";
-import { autoCtx, autoQty, costCabins, groupProducts, shiftRooms, swapVehicles, syncAuto } from "@/lib/domain/quote-auto";
+import { autoCtx, autoQty, costCabins, groupProducts, swapVehicles, syncAuto } from "@/lib/domain/quote-auto";
 import { opsServicesFromQuote } from "@/lib/domain/quote-ops";
 import { costDiffs, holidayPatch, lineCoster, repriceMoved, repriceTrip } from "@/lib/domain/quote-reprice";
 import { catalogTier, programPriceTable, shiftMargin, tierBookingPrices, tierWarnings } from "@/lib/domain/quote-tiers";
@@ -151,26 +151,16 @@ describe("giá cỡ nhóm cùng mặt bằng với đoàn đang báo", () => {
 });
 
 describe("số phòng, cabin, % lãi theo số khách", () => {
-  it("cabin đôi theo số phòng của đoàn, đủ cabin cho số khách", () => {
-    const qty = (adults: number, rooms: number, singleGuests = 0) => {
-      const c = autoCtx({ adults, children: 0, rooms, singleGuests }, 3, []);
+  it("cabin đôi, khách sạn tính theo đầu người", () => {
+    const qty = (adults: number, singleGuests = 0) => {
+      const c = autoCtx({ adults, children: 0, singleGuests }, 3, []);
       return [autoQty({ category: "CRUISE", unit: "PAX", perPax: 2 }, c).quantity, autoQty({ category: "HOTEL", unit: "ROOM_NIGHT" }, c).quantity];
     };
-    expect(qty(2, 2)).toEqual([2, 2]);
-    expect(qty(6, 4)).toEqual([4, 4]);
-    expect(qty(5, 4, 2)).toEqual([3, 3]); // + 2 nửa cabin của khách phòng đơn = 4
-    expect(qty(6, 2)).toEqual([3, 2]); // phòng gia đình 3 người, cabin vẫn 2 người
+    expect([qty(1), qty(2), qty(5), qty(6)]).toEqual([[1, 1], [1, 1], [2.5, 2.5], [3, 3]]);
+    expect(qty(5, 3)).toEqual([2.5, 2.5]); // nửa phòng của khách phòng đơn nằm ở phụ thu
     expect(costCabins(3, 2)).toBe(1.5);
-    const ops = opsServicesFromQuote([L({ category: "CRUISE", unit: "PAX", perPax: 2, quantity: 3, unitCost: 1 })], "2027-01-01", new Map(), new Map(), undefined, undefined, { beds: 5, rooms: 4, singles: 2 });
+    const ops = opsServicesFromQuote([L({ category: "CRUISE", unit: "PAX", perPax: 2, quantity: 2.5, unitCost: 1 })], "2027-01-01", new Map(), new Map(), undefined, undefined, { beds: 5, rooms: 3, singles: 3 });
     expect(ops[0].quantity).toBe(4);
-  });
-  it("mọi cỡ đoàn 1–12: vốn tàu không thấp hơn số cabin thật", () => {
-    for (let pax = 1; pax <= 12; pax++) for (let rooms = Math.ceil(pax / 2); rooms <= pax; rooms++) for (let singles = 0; singles <= Math.min(pax, 2 * rooms - pax); singles++) {
-      const c = autoCtx({ adults: pax, children: 0, rooms, singleGuests: singles }, 3, []);
-      const total = autoQty({ category: "CRUISE", unit: "PAX", perPax: 2 }, c).quantity + (c.singles ?? 0) / 2;
-      const twin = rooms === Math.ceil(pax / 2);
-      expect(total, `${pax} khách ${rooms} phòng ${singles} đơn`).toBeGreaterThanOrEqual(twin ? pax / 2 : rooms);
-    }
   });
   it("đi 1 khách: không có phụ thu phòng đơn, không trừ nửa phòng", () => {
     const one = { adults: 1, children: 0, marginLand: 17, marginFlight: 8, marginOverseas: 10, usdRate: 25_000, singleSupplement: 1_000_000, singleGuests: 1 };
@@ -184,8 +174,6 @@ describe("số phòng, cabin, % lãi theo số khách", () => {
   it("đổi số khách giữ phần sales thêm so với mức chuẩn", () => {
     const min = (n: number) => (n >= 10 ? 15 : 17);
     expect([shiftMargin(17, 2, 12, min), shiftMargin(20, 2, 12, min), shiftMargin(15, 12, 2, min)]).toEqual([15, 18, 17]);
-    const of = (n: number) => ({ adults: n, children: 0 });
-    expect([shiftRooms(1, of(2), of(5)), shiftRooms(3, of(4), of(6)), shiftRooms(2, of(6), of(9)), shiftRooms(0, of(2), of(4))]).toEqual([3, 4, 4, 0]);
   });
 });
 

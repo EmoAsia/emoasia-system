@@ -1,5 +1,7 @@
 "use client";
 
+import { ChannelFields, PartnerSellField, sharePartner, useChannel } from "@/components/channel-fields";
+import type { Partner } from "@/lib/domain/channel";
 import { MethodSelect } from "@/components/method-select";
 import { MoneyInput } from "@/components/money-input";
 import { NationalitySelect } from "@/components/nationality-select";
@@ -27,14 +29,14 @@ import { useRun } from "@/components/use-run";
 import type { CheckItem } from "@/lib/domain/ops";
 import { money, moneyCur } from "@/lib/format";
 
-export function EditBookingDialog({ b, sales, codeLocked, closedAtLocked, usdRate, canReassign }: { /** Được chuyển sales chính */ canReassign?: boolean; b: Booking; sales: ({ id: string; name: string } & CodeSales)[]; codeLocked: boolean; /** Sales, đã gửi điều hành */ closedAtLocked?: boolean; usdRate: number }) {
+export function EditBookingDialog({ b, sales, codeLocked, closedAtLocked, usdRate, canReassign, partners }: { partners: Partner[]; /** Được chuyển sales chính */ canReassign?: boolean; b: Booking; sales: ({ id: string; name: string } & CodeSales)[]; codeLocked: boolean; /** Sales, đã gửi điều hành */ closedAtLocked?: boolean; usdRate: number }) {
   // Tour đã hoàn tất / booking đã huỷ: khoá ngày, số khách, giá với mọi vai trò
   const lock = saleLock(b);
   // Giá trị lúc mở form: server chỉ ghi ô vừa đổi, không đè phần người khác sửa trong lúc form đang mở
   const was = {
     code: b.code, customerName: b.customerName, phone: b.phone, email: b.email, nationality: b.nationality, startDate: b.startDate, endDate: b.endDate, closedAt: b.closedAt,
     adults: b.adults, children: b.children, infants: b.infants ?? 0, landTourVN: b.landTourVN, landTourIntl: b.landTourIntl, airfare: b.airfare, currency: b.currency ?? "VND", fxRate: b.currency === "USD" ? b.fxRate : 1,
-    salesId: b.salesId, supportSalesId: b.supportSalesId, note: b.note,
+    salesId: b.salesId, supportSalesId: b.supportSalesId, note: b.note, channel: b.channel ?? "B2C", partnerId: b.partnerId, partnerSell: b.partnerSell,
   };
   return (
     <ActionDialog
@@ -49,7 +51,7 @@ export function EditBookingDialog({ b, sales, codeLocked, closedAtLocked, usdRat
         <>
           <input type="hidden" name="was" value={JSON.stringify(was)} />
           <EditBookingCore b={b} e={e} dateLocked={!!lock} owner={sales.find((s) => s.id === b.salesId)} codeLocked={codeLocked} closedAtHint={lock ?? (closedAtLocked ? "Đã khoá sau khi gửi điều hành — nhờ Quản lý sửa" : undefined)} />
-          <BookingPriceFields b={b} e={e} usdRate={usdRate} locked={!!lock} lockHint={lock} />
+          <BookingPriceFields b={b} partners={partners} e={e} usdRate={usdRate} locked={!!lock} lockHint={lock} />
           {canReassign && (
             <Field label="Sales chính" htmlFor="salesId" error={e.salesId} info="Chuyển booking cho người khác phụ trách: hoa hồng và doanh thu KPI của booking tính cho người mới. Cả hai người được báo. Tour đã hoàn tất thì không chuyển được.">
               <NativeSelect id="salesId" name="salesId" defaultValue={b.salesId}>
@@ -241,25 +243,32 @@ function PaymentFields({ e, methods, usdRate, today, invoices, preset, funds, gu
 }
 
 /** Tiền tệ + 3 ô giá bán của form sửa booking (state riêng: mỗi lần mở form lấy lại giá đang lưu) */
-function BookingPriceFields({ b, e, usdRate, locked, lockHint }: { b: Booking; e: Record<string, string>; usdRate: number; locked?: boolean; lockHint?: React.ReactNode }) {
+/** Kênh bán + giá: chọn đại lý ăn chia thì có ô giá bán cho khách */
+function BookingPriceFields({ b, partners, e, usdRate, locked, lockHint }: { b: Booking; partners: Partner[]; e: Record<string, string>; usdRate: number; locked?: boolean; lockHint?: React.ReactNode }) {
   const [currency, setCurrency] = useState<BookingCurrency>(b.currency ?? "VND");
   const [fx, setFx] = useState(String(b.currency === "USD" ? b.fxRate ?? usdRate : usdRate));
   const [vn, setVn] = useState(String(b.landTourVN || 0));
   const [intl, setIntl] = useState(String(b.landTourIntl || 0));
   const [air, setAir] = useState(String(b.airfare || 0));
+  const [sell, setSell] = useState(b.partnerSell ? String(b.partnerSell) : "");
+  const ch = useChannel(b), share = sharePartner(ch, partners), auto = !!share && Number(sell) > 0;
   const convert = usePriceConvert();
   const onCurrency = (c: BookingCurrency) => {
     setCurrency(c);
-    setVn(convert(vn, c, fx)); setIntl(convert(intl, c, fx)); setAir(convert(air, c, fx));
+    setVn(convert(vn, c, fx)); setIntl(convert(intl, c, fx)); setAir(convert(air, c, fx)); setSell(convert(sell, c, fx));
   };
   const total = (Number(vn) || 0) + (Number(intl) || 0) + (Number(air) || 0);
   return (
     <>
+      <ChannelFields form={ch} partners={partners} errors={e} />
       <BookingCurrencyFields currency={currency} onCurrency={onCurrency} fxRate={fx} onFxRate={setFx} companyRate={usdRate} errors={e} readOnly={locked}
         hint={currency !== (b.currency ?? "VND") ? `Đã quy theo tỷ giá: tổng ${moneyCur(total, currency)}` : undefined} />
+      {share && <PartnerSellField partner={share} currency={currency} value={sell} onChange={setSell} error={e.partnerSell} readOnly={locked} />}
+      {auto ? <><input type="hidden" name="landTourVN" value={vn} /><input type="hidden" name="landTourIntl" value={intl} /><input type="hidden" name="airfare" value={air} /></> : <>
       <Field label={`Land tour VN (${currency})`} htmlFor="landTourVN" error={e.landTourVN} hint={lockHint}><MoneyInput id="landTourVN" name="landTourVN" currency={currency} value={vn} onChange={setVn} readOnly={locked} /></Field>
       <Field label={`Land tour nước ngoài (${currency})`} htmlFor="landTourIntl" error={e.landTourIntl}><MoneyInput id="landTourIntl" name="landTourIntl" currency={currency} value={intl} onChange={setIntl} readOnly={locked} /></Field>
       <Field label={`Vé máy bay — giá bán (${currency})`} htmlFor="airfare" error={e.airfare}><MoneyInput id="airfare" name="airfare" currency={currency} value={air} onChange={setAir} readOnly={locked} /></Field>
+      </>}
     </>
   );
 }

@@ -153,6 +153,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         today: todayISO(),
         customerNotes: thread.customerNotes,
         aiFill: open && aiAssistEnabled(d.settings) && hasClaudeKey(),
+        aiReply: aiAssistEnabled(d.settings) && hasClaudeKey(),
         // Chuyến trước của chính hội thoại này đã có khung riêng
         match: match && { ...match, trips: match.trips.filter((t) => t.requestId !== linked?.id) },
         samePerson: people.length

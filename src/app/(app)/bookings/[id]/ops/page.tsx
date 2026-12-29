@@ -39,6 +39,8 @@ import { flightLabel, flightsOnDay } from "@/lib/domain/flights";
 import { loadBookingForm } from "@/lib/data/booking-form";
 import { programStart } from "@/lib/domain/trip-change";
 import { FlightsCard } from "../travellers/flights-card";
+import { BirthdayList } from "@/components/birthday-list";
+import { tripBirthdays } from "@/lib/domain/birthday";
 import { VISA_STATUS_LABEL } from "@/lib/domain/types";
 import { BookingLinkRow, GuideSheetButton } from "./docs-client";
 import { Button } from "@/components/ui/button";
@@ -182,7 +184,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const payPicks: PayPick[] = canPick
     ? liveServices
         // Đang Cần huỷ: chưa biết phí, đợi huỷ xong rồi đề nghị trả dòng Phí huỷ
-        .filter((s) => payeeKey(s) && s.pendingAction !== "CANCEL")
+        .filter((s) => payeeKey(s) && !s.partnerPaid && s.pendingAction !== "CANCEL")
         .map((s) => ({ s, left: serviceAmount(s) - (paidBySvc.get(s.id) ?? 0) - (cover.get(s.id) ?? 0) - (requested.get(s.id) ?? 0) }))
         .filter((x) => x.left > 0.5)
         .map(({ s, left }) => ({
@@ -292,9 +294,10 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           {s.supplierNote && <div className="max-w-40 text-xs whitespace-normal italic text-muted-foreground">“{s.supplierNote}”</div>}
         </>
       ),
-      hasPay: paid > 0 || covered > 0.5 || (!!st && st.status !== "PAID"),
+      hasPay: !!s.partnerPaid || paid > 0 || covered > 0.5 || (!!st && st.status !== "PAID"),
       pay: (
         <>
+          {s.partnerPaid && s.status !== "CANCELLED" && <div className="text-violet-700">Đại lý trả</div>}
           {over > 0 ? <div className="text-amber-700">NCC phải hoàn {money(over)}</div> : paid > 0 && (paid >= amt ? <div className="text-emerald-700" title={`Đã chi ${money(paid)}`}>✓ Đã chi</div> : <div>Đã chi <span className="whitespace-nowrap">{money(paid)}</span></div>)}
           {st && st.status !== "PAID" && <div className={cn("text-xs", st.status === "REJECTED" ? "text-rose-700" : "text-amber-700")} title={st.reason}>{PAY_REQ_STATUS_LABEL[st.status]}{st.status !== "REJECTED" && <> · <span className="whitespace-nowrap">{money(st.amount)}</span></>}</div>}
           {covered > 0.5 && <div className="text-xs text-sky-700" title="Guide đang giữ tiền cho khoản này, chờ quyết toán guide">Guide giữ {money(covered)}</div>}
@@ -391,6 +394,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             <p className="whitespace-pre-line">{formNote}</p>
           </div>
         )}
+
+        {b.status !== "CANCELLED" && <BirthdayList bookingId={b.id} items={tripBirthdays(travellers, b)} editable={editable} />}
 
         {/* Thanh chi phí: tổng chi phí NCC (+ lãi) · đã chi / chờ kế toán / còn phải trả */}
         <div className="grid gap-x-10 gap-y-3 rounded-xl border bg-card px-4 py-3.5 sm:px-5 md:grid-cols-[auto_minmax(0,1fr)] md:items-center print:hidden">
@@ -558,7 +563,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
               </div>
               </>
             )}
-            <PaySelectBar bookingId={b.id} canStatus={editable} canRequest={canPick} bookingNo={b.bookingNo} today={today} />
+            <PaySelectBar hasPartner={!!b.partnerId} bookingId={b.id} canStatus={editable} canRequest={canPick} bookingNo={b.bookingNo} today={today} />
           </section>
         </PaySelectProvider>
 

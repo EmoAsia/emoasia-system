@@ -4,6 +4,8 @@ import { stripThousands } from "@/lib/domain/money-text";
 import { toursData } from "@/lib/data/tours";
 
 import { nationalityField } from "@/lib/nationality-field";
+import { channelFields, partnerSellField, readChannel } from "@/lib/channel-field";
+import { channelSettings } from "@/lib/domain/channel";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -73,6 +75,7 @@ const RequestSchema = z.object({
   pax: paxField,
   days: optInt,
   source: opt,
+  ...channelFields,
   customerNotes: opt,
   receivedAt: optDate,
   adId: opt.refine((v) => !v || /^[A-Za-z0-9_-]{3,40}$/.test(v), "Ads ID không hợp lệ"),
@@ -93,7 +96,7 @@ function touch(_id?: string) {
   revalidatePath("/", "layout");
 }
 
-const OPTIONAL_FIELDS = ["salesId", "code", "email", "phone", "nationality", "refPackage", "tourProductId", "travelDateText", "travelStart", "pax", "paxMax", "days", "source", "customerNotes", "adId"] as const;
+const OPTIONAL_FIELDS = ["salesId", "code", "email", "phone", "nationality", "refPackage", "tourProductId", "travelDateText", "travelStart", "pax", "paxMax", "days", "source", "partnerId", "customerNotes", "adId"] as const;
 
 export async function createRequest(_: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
@@ -109,6 +112,8 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
   const s = await sql();
   // Gắn khách hàng: chọn khách có sẵn → dùng khách đó (cập nhật hồ sơ); không chọn → trùng SĐT/email dùng khách cũ, ngược lại tạo mới
   const d = await db();
+  const ch = readChannel(v, d.customers);
+  if ("error" in ch) return { fieldErrors: { partnerId: ch.error } };
   const choice = customerChoice(form);
   if (choice.customerId && !canSeeCustomer(user, choice.customerId, d)) return { error: "Không tìm thấy khách hàng đã chọn" };
   let match = false;
@@ -121,7 +126,7 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
     if (chatId) await lockPersonChats(q, chatId);
     const cus = await resolveCustomer(q, d.customers, { name: v.customerName, phone: v.phone, email: v.email, nationality }, choice);
     match = cus.matched;
-    const id = await writeNewRequest(q, input, { customerId: cus.id, salesId: sales?.id, code, today: todayISO() });
+    const id = await writeNewRequest(q, { ...input, ...ch }, { customerId: cus.id, salesId: sales?.id, code, today: todayISO() });
     await notifyRequestAssigned(q, user, sales?.id, { id, customerName: v.customerName, code }, " mới");
     await notifySharedCustomer(q, user, sales?.id, { id, customerName: v.customerName }, openTripSales(d, cus.id, todayISO()));
     if (chatId) {
@@ -157,9 +162,18 @@ export async function updateRequest(id: string, _: FormState, form: FormData): P
   const parsed = RequestSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const v = requestInput(parsed.data);
+  const d = await db();
+  // Kênh bán + đối tác đi cùng nhau; không gửi ô kênh (kết nối AI) thì giữ
+  const sentChannel = form.has("channel");
+  if (sentChannel) {
+    const ch = readChannel(v, d.customers);
+    if ("error" in ch) return { fieldErrors: { partnerId: ch.error } };
+    Object.assign(v, { partnerId: undefined, ...ch });
+  }
   type Key = keyof typeof v;
   const was = openedWith(form);
-  const changed = (k: Key) => !was || (v[k] ?? null) !== (was[k] ?? null);
+  const differs = (k: Key) => !was || (v[k] ?? null) !== (was[k] ?? null);
+  const changed = (k: Key) => (k === "channel" || k === "partnerId" ? sentChannel && (differs("channel") || differs("partnerId")) : differs(k));
 
   let salesId = r.salesId;
   if (can(user, "request.assign") && changed("salesId") && v.salesId !== r.salesId) {
@@ -189,11 +203,11 @@ export async function updateRequest(id: string, _: FormState, form: FormData): P
     const old = (r as unknown as Record<string, unknown>)[k] ?? null;
     if ((val ?? null) === old) continue;
     patch[k] = val;
-    const name = (x: unknown) => (k === "tourProductId" && x ? tours.find((t) => t.id === x)?.name ?? null : x);
+    const name = (x: unknown) => (k === "tourProductId" && x ? tours.find((t) => t.id === x)?.name ?? null : k === "partnerId" && x ? d.customers.find((c) => c.id === x)?.name ?? null : x);
     diff[k] = [name(old), name(val ?? null)];
   }
   // SĐT / email sửa ở request → cập nhật hồ sơ khách (ô trống không xoá; trùng khách khác thì bỏ + báo); tên chỉ điền khi hồ sơ trống
-  const d = await db(), all = d.customers;
+  const all = d.customers;
   const cus = r.customerId ? all.find((c) => c.id === r.customerId) : undefined;
   const { patch: cusPatch, conflicts } = cus
     ? tripProfilePatch(cus, { name: v.customerName, phone: changed("phone") ? v.phone : undefined, email: changed("email") ? v.email : undefined }, all)
@@ -206,6 +220,8 @@ export async function updateRequest(id: string, _: FormState, form: FormData): P
     if (cus && (Object.keys(cusPatch).length || nat)) await updateRow(q, "customer", cus.id, { ...cusPatch, ...(nat ? { nationality: v.nationality ?? null } : {}) });
     // SĐT / email là của cùng một khách: booking đã chốt theo request (ô xoá trắng thì không xoá ở booking)
     const contact = Object.fromEntries((["phone", "email"] as const).filter((k) => patch[k] && patch[k] !== bk?.[k]).map((k) => [k, patch[k]]));
+    // Kênh bán của booking luôn theo request
+    if (bk && ("channel" in patch || "partnerId" in patch)) await updateRow(q, "booking", bk.id, { channel: v.channel, partnerId: v.partnerId ?? null });
     if (bk && Object.keys(contact).length) {
       await updateRow(q, "booking", bk.id, contact);
       const text = `${user.name} sửa liên hệ khách: ${describeBookingChanges({ phone: bk.phone, email: bk.email }, { phone: bk.phone, email: bk.email, ...contact }).join(" · ")}`;
@@ -403,6 +419,7 @@ const ConvertSchema = z
     currency: z.enum(BOOKING_CURRENCIES).optional(),
     fxRate: z.preprocess((x) => (x === "" || x == null ? undefined : stripThousands(x)), z.coerce.number({ invalid_type_error: "Nhập tỷ giá" }).positive("Tỷ giá phải lớn hơn 0").optional()),
     supportSalesId: opt,
+    partnerSell: partnerSellField,
     /** Request chưa chia sales → sales phụ trách chọn lúc chốt */
     salesId: opt,
     nationality: nationalityField,
@@ -417,7 +434,7 @@ const ConvertSchema = z
     for (const [path, message] of Object.entries(tripDatesError(v, todayISO()) ?? {})) ctx.addIssue({ code: "custom", path: [path], message });
   })
   // Ô giá trống đọc thành 0: không chặn thì booking ra đời "không còn phải thu", invoice tổng 0
-  .refine((v) => v.landTourVN + v.landTourIntl + v.airfare > 0, { message: "Nhập giá bán", path: ["landTourVN"] });
+  .refine((v) => v.landTourVN + v.landTourIntl + v.airfare + (v.partnerSell ?? 0) > 0, { message: "Nhập giá bán", path: ["landTourVN"] });
 
 /** Khoá request trong transaction rồi xem đã nối booking chưa — 2 người chốt / nối cùng lúc thì chỉ 1 người được */
 async function requestTaken(q: Query, requestId: string): Promise<boolean> {
@@ -457,8 +474,8 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
     if (!sp || !isSalesTeam(sp)) return { fieldErrors: { supportSalesId: "Người này không thuộc team Sales" } };
   }
   if ((await db()).bookings.some((b) => codeEq(b.code, v.code) && b.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng cho booking khác" } };
-  const d = await withQuotes(await dbWithCatalog(), [v.quoteId]);
-  const settings = d.settings;
+  const d0 = await withQuotes(await dbWithCatalog(), [v.quoteId]);
+  const settings = channelSettings(d0.settings, r.channel), d = { ...d0, settings };
   // Báo giá trong app tắt → chốt booking nhập tay như cũ, bỏ qua quoteId
   if (v.quoteId && !quotesEnabled(d.settings)) v.quoteId = undefined;
   const quote = v.quoteId ? d.quotes.find((x) => x.id === v.quoteId && x.requestId === r.id) : undefined;
@@ -479,6 +496,8 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
     const id = await insertRow(q, "booking", {
       ...bookingData,
       requestId: r.id,
+      channel: r.channel,
+      partnerId: r.partnerId,
       salesId,
       supportSalesId: v.supportSalesId && v.supportSalesId !== salesId ? v.supportSalesId : undefined,
       phone: r.phone,
@@ -497,7 +516,8 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
     const cus = r.customerId ? d.customers.find((c) => c.id === r.customerId) : undefined;
     if (cus) await updateRow(q, "customer", cus.id, customerPatch(cus, { nationality: v.nationality }, "fill"));
     // Invoice nháp INV1 từ giá booking: lịch thu (cọc + còn lại) để nhắc trên Hôm nay; sales sửa / gửi ở tab Thanh toán
-    await insertDefaultInvoice(q, { ...bookingData, id }, invoiceDefaults(settings, trip?.quote), { existingNos: d.customerInvoices.map((x) => x.invoiceNo), userId: user.id, depositDue: v.holdUntil });
+    // Đại lý ăn chia trả theo số quyết toán, giá còn đổi theo chi phí → không lập sẵn invoice
+    if (!v.partnerSell) await insertDefaultInvoice(q, { ...bookingData, id }, invoiceDefaults(settings, trip?.quote), { existingNos: d.customerInvoices.map((x) => x.invoiceNo), userId: user.id, depositDue: v.holdUntil });
     if (quote && trip) {
       // Báo giá được chốt (lịch sử chào giá của request); các bản đã gửi / từng chốt khác coi như không dùng
       await updateRow(q, "quote", quote.id, { status: "ACCEPTED" });
@@ -545,10 +565,12 @@ export async function linkRequestBooking(requestId: string, bookingId: string): 
     if (await requestTaken(q, r.id)) return false;
     const [free] = await q("SELECT 1 FROM app.booking WHERE id = $1 AND request_id IS NULL FOR UPDATE", [b.id]);
     if (!free) return false;
-    await updateRow(q, "booking", b.id, { requestId: r.id });
+    // Một bên đã ghi kênh thì hai bên theo bên đó
+    const ch = b.channel && b.channel !== "B2C" ? b : r, channel = { channel: ch.channel ?? "B2C", partnerId: ch.partnerId ?? null };
+    await updateRow(q, "booking", b.id, { requestId: r.id, ...channel });
     // Request chưa chia sales → tính cho sales chính của booking (tỷ lệ chốt theo sales)
     const hold = isHolding(b) ? b.holdUntil : undefined;
-    await updateRow(q, "request", r.id, { bookingId: b.id, ...(hold ? {} : { status: "WON", lostCode: null, lostReason: null, lostAt: null, nextFollowUpAt: null }), ...(r.salesId ? {} : { salesId: b.salesId }) });
+    await updateRow(q, "request", r.id, { bookingId: b.id, ...channel, ...(hold ? {} : { status: "WON", lostCode: null, lostReason: null, lostAt: null, nextFollowUpAt: null }), ...(r.salesId ? {} : { salesId: b.salesId }) });
     if (hold) await holdRequest(q, r.id, hold, user.id);
     await q("UPDATE app.document_link SET booking_id = $1 WHERE request_id = $2 AND booking_id IS NULL", [b.id, r.id]);
     return true;
@@ -563,6 +585,7 @@ const DirectSchema = z.object({
   phone: opt,
   email: z.string().trim().toLowerCase().email("Email không hợp lệ").optional().or(z.literal("")).transform((v) => v || undefined),
   source: z.string().trim().min(1, "Chọn nguồn"),
+  ...channelFields,
   salesId: opt,
 });
 
@@ -586,6 +609,8 @@ export async function createDirectBooking(_: FormState, form: FormData): Promise
   const sales = await getUser(salesId);
   if (!sales?.active) return { fieldErrors: { salesId: "Chọn sales" } };
   if (sales.id !== user.id && !isSalesTeam(sales)) return { fieldErrors: { salesId: "Người này không thuộc team Sales" } };
+  const ch = readChannel(v, d.customers);
+  if ("error" in ch) return { fieldErrors: { partnerId: ch.error } };
   const choice = customerChoice(form);
   if (choice.customerId && !canSeeCustomer(user, choice.customerId, d)) return { error: "Không tìm thấy khách hàng đã chọn" };
   const s = await sql();
@@ -596,7 +621,7 @@ export async function createDirectBooking(_: FormState, form: FormData): Promise
     if (cus.created) newCustomerId = cus.id;
     match = cus.matched;
     const id = await insertRow(q, "request", {
-      customerName: v.customerName, phone: v.phone, email: v.email, source: v.source,
+      customerName: v.customerName, phone: v.phone, email: v.email, source: v.source, ...ch,
       customerId: cus.id, salesId: sales.id, code: v.code, receivedAt: v.closedAt, travelStart: v.startDate,
       pax: v.adults + v.children, status: "CONTACTED", legacySource: "2026",
     });
@@ -650,7 +675,7 @@ export async function changeRequestCustomer(requestId: string, _: FormState, for
     await updateRow(q, "request", r.id, { customerId: to.id, ...contact });
     if (b) await updateRow(q, "booking", b.id, { ...contact, nationality: to.nationality ?? b.nationality });
     if (old && form.get("deleteOld") === "1")
-      deleted = (await q("DELETE FROM app.customer c WHERE c.id = $1 AND NOT EXISTS (SELECT 1 FROM app.request x WHERE x.customer_id = c.id) RETURNING c.id", [old.id])).length > 0;
+      deleted = (await q("DELETE FROM app.customer c WHERE c.id = $1 AND NOT c.agency AND NOT EXISTS (SELECT 1 FROM app.request x WHERE x.customer_id = c.id) RETURNING c.id", [old.id])).length > 0;
     // SĐT của chính hồ sơ cũ vừa xoá thì hồ sơ mới nhận được
     const fill = withoutContactConflicts(customerPatch(to, { phone, email, nationality: b?.nationality ?? old?.nationality }, "fill"), to.id, d.customers.filter((c) => !deleted || c.id !== old!.id));
     await updateRow(q, "customer", to.id, fill.patch);

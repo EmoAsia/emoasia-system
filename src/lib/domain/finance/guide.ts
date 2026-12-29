@@ -44,7 +44,7 @@ export function guideAdvances(txns: FinTxn[]): GuideAdvance[] {
 export const isUnsettled = (g: Pick<GuideAdvance, "outstanding">) => Math.abs(g.outstanding) > 0.5;
 
 /** Dòng dịch vụ người nhận tiền là guide (không có hồ sơ NCC) */
-export const isGuideLine = (s: Pick<OpsService, "resourceId" | "supplierId" | "status" | "selfBooked">) => !!s.resourceId && !s.supplierId && s.status !== "CANCELLED" && !s.selfBooked;
+export const isGuideLine = (s: Pick<OpsService, "resourceId" | "supplierId" | "status" | "selfBooked" | "partnerPaid">) => !s.partnerPaid && !!s.resourceId && !s.supplierId && s.status !== "CANCELLED" && !s.selfBooked;
 
 const amountOf = (s: Pick<OpsService, "unitPrice" | "quantity">) => (s.unitPrice || 0) * (s.quantity || 0);
 /** Công guide trả sau tour; vé, ăn, chi hộ trả ngay trên tour nên tính trước */
@@ -112,7 +112,7 @@ export function guideSettle(
   const paid = new Map<ID, number>();
   for (const p of d.supplierPayments) if (ids.has(p.opsServiceId)) paid.set(p.opsServiceId, (paid.get(p.opsServiceId) ?? 0) + p.amount);
   const line = (s: OpsService): SettleLine => ({ service: s, amount: amountOf(s), paid: paid.get(s.id) ?? 0, left: amountOf(s) - (paid.get(s.id) ?? 0) });
-  const open = services.filter((s) => s.status !== "CANCELLED" && !s.selfBooked).map(line).filter((l) => l.left > 0.5).sort((a, b) => byPayOrder(a.service, b.service));
+  const open = services.filter((s) => s.status !== "CANCELLED" && !s.selfBooked && !s.partnerPaid).map(line).filter((l) => l.left > 0.5).sort((a, b) => byPayOrder(a.service, b.service));
   const mine = open.filter((l) => l.service.resourceId === resourceId && isGuideLine(l.service));
   const others = open.filter((l) => !l.service.resourceId && ON_TOUR.includes(l.service.category) && !((requested.get(l.service.id) ?? 0) > 0.5));
   const spent = new Map<ID, number>();

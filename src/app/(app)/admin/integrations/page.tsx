@@ -102,7 +102,7 @@ export default async function AdminIntegrationsPage() {
             <CardTitle>
               AI (Claude API)
               <InfoTip>
-                Model cho từng tác vụ: đọc hộ chiếu, vé máy bay; nút Dùng AI ở Pancake chat và màn soạn báo giá. Mặc định Haiku (rẻ nhất); Sonnet / Opus chính xác hơn, đắt hơn. Đoạn chat được che email, số điện thoại, số hộ chiếu trước khi gửi; bấm lại khi dữ liệu chưa đổi thì dùng kết quả cũ, không tính tiền; tối đa 100 lần gọi / người / 24 giờ cho mỗi nút Dùng AI. Mỗi lần gọi ghi model + số token vào nhật ký. Khoá: biến môi trường Vercel ANTHROPIC_API_KEY. Bật / tắt ở Quản trị › Tính năng.
+                Model cho từng tác vụ: đọc hộ chiếu, vé máy bay; nút AI tạo request, AI soạn tin (Pancake chat), AI lên chương trình, AI tính giá (màn soạn báo giá). Mặc định Haiku (rẻ nhất); Sonnet / Opus chính xác hơn, đắt hơn. Đoạn chat được che email, số điện thoại, số hộ chiếu trước khi gửi; bấm lại khi dữ liệu chưa đổi thì dùng kết quả cũ, không tính tiền; tối đa 100 lần gọi / người / 24 giờ cho mỗi nút (AI soạn tin: 200). Mỗi lần gọi ghi model + số token vào nhật ký. Khoá: biến môi trường Vercel ANTHROPIC_API_KEY. Bật / tắt ở Quản trị › Tính năng.
               </InfoTip>
             </CardTitle>
           </CardHeader>

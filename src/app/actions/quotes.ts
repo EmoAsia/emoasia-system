@@ -1,5 +1,6 @@
 "use server";
 
+import { channelSettings } from "@/lib/domain/channel";
 import { revalidatePath } from "next/cache";
 import { bookingUrl, leadUrl, quoteHref } from "@/lib/trip-nav";
 import { QUOTES_DISABLED, quotesOn } from "@/lib/data/features";
@@ -19,15 +20,16 @@ import { stateAfter } from "@/lib/domain/request-list";
 import { lockRequest, saveState } from "@/lib/data/request-state";
 import { partyBrief } from "@/lib/domain/guests";
 import { ITINERARY_SOURCES, defaultMargins, priceUnit, quoteTotals, QUOTE_STATUS_LABEL, cleanRevName, type PayingQuote, type Quote } from "@/lib/domain/quote";
+import { defaultRooms } from "@/lib/domain/quote-auto";
 import { cleanTiers, MAX_TIERS } from "@/lib/domain/quote-tiers";
 import { validUntilError } from "@/lib/domain/quote-check";
 import { cleanSkips } from "@/lib/domain/tick-grid";
 import { toursData, tourDetail } from "@/lib/data/tours";
-import { copyChildPct, costerFor, draftFromOther, draftFromRev, draftFromTour, newQuoteInfo, tiersOf, tripNow } from "@/lib/data/quote-source";
+import { copyChildPct, costerFor, draftFromOther, draftFromRev, draftBlank, draftFromTour, newQuoteInfo, tiersOf, tripNow } from "@/lib/data/quote-source";
 import { durationLabel, regionsLabel, tourDayCount } from "@/lib/domain/tour";
 import { foldText } from "@/lib/domain/catalog-grid";
 import { tripLabel, type QuoteSource, type QuoteSources, type SourceItem, type SourcePreview } from "@/lib/domain/quote-source";
-import { pricesInBooking } from "@/lib/domain/finance";
+import { MAX_MARKUP, pricesInBooking } from "@/lib/domain/finance";
 import { saleChange } from "@/lib/booking-money";
 import { PRICE_LINE_CATEGORIES, PRICE_PER, PRICING_MODES, QUOTE_CURRENCIES, manualTotals, type PricingMode } from "@/lib/domain/quote-price";
 import type { Booking, Lead, User } from "@/lib/domain/types";
@@ -90,9 +92,11 @@ const auditOwner = (userId: string, q: QuoteOwnerRef, action: string, detail: Re
 export async function createQuote(owner: { requestId: string } | { bookingId: string }, fromId?: string, mode?: PricingMode, tourId?: string, start?: "blank" | { otherId: string }, revName?: string, keepTrip?: boolean) {
   if (!(await quotesOn())) return { error: QUOTES_DISABLED };
   const user = await requireUser();
-  const d0 = await dbWithCatalog();
+  const all = await dbWithCatalog();
   const own: QuoteOwnerRef = owner;
-  const { r, b } = quoteTrip(d0, own);
+  const { r, b } = quoteTrip(all, own);
+  // % lãi chuẩn theo kênh bán của chuyến
+  const d0 = { ...all, settings: channelSettings(all.settings, (b ?? r)?.channel) };
   const err = ownerError(user, own, r, b);
   if (err) return { error: err };
   // Request: chỉ báo giá từ danh mục + chương trình trong app (giá tay / link ngoài chỉ ở booking)
@@ -168,6 +172,7 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
     const tour = tourSrc?.tour;
     const draft = tourSrc ? draftFromTour(d, tourSrc, info) : undefined;
     const days = draft ? draft.days.length : Math.min(60, Math.max(1, info.days ?? 1));
+    const blank = draftBlank(d, info, days);
     const nid = await insertRow(q, "quote", {
       requestId: own.bookingId ? undefined : own.requestId, bookingId: own.bookingId ?? undefined, revision, revName: name, status: "DRAFT", title: tour?.name || info.ref || undefined,
       startDate: info.start, adults: info.adults, children: info.children, infants: info.infants, childPct: info.childPct, rooms,
@@ -177,12 +182,15 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
       introEn: tour?.introEn, sourceTourProductId: tour?.id,
       // Phụ thu phòng đơn gợi ý từ các dòng khách sạn của tour
       singleSupplement: draft?.singleSupplement,
-      ...(draft && mode !== "MANUAL" ? draft.money : {}),
+      ...(mode !== "MANUAL" ? (draft ?? blank).money : {}),
     });
     if (draft) {
       await insertMany(q, "quote_day", draft.days.map((x) => ({ ...x, quoteId: nid })));
       if (mode !== "MANUAL") await insertMany(q, "quote_line", draft.lines.map((x) => ({ ...x, quoteId: nid, dayNo: x.dayNo ?? null, productId: x.productId ?? null, perPax: x.perPax ?? null, km: x.km ?? null, note: x.note || null })));
-    } else await insertMany(q, "quote_day", Array.from({ length: days }, (_, i) => ({ quoteId: nid, dayNo: i + 1 })));
+    } else {
+      await insertMany(q, "quote_day", Array.from({ length: days }, (_, i) => ({ quoteId: nid, dayNo: i + 1 })));
+      if (mode !== "MANUAL") await insertMany(q, "quote_line", blank.lines.map((x) => ({ ...x, quoteId: nid })));
+    }
     // Từng loại: tour có đoạn loại đó thì dùng của tour, không có thì lấy đoạn mặc định của thư viện
     const blocks = blocksForQuote(draft?.blocks ?? [], d.contentBlocks, mode !== "MANUAL");
     await insertMany(q, "quote_block", blocks.map((b) => ({ ...b, quoteId: nid })));
@@ -239,10 +247,9 @@ const SaveSchema = z.object({
   infants: z.number().int().min(0).max(100).optional(),
   foc: z.number().int().min(0).max(100).optional(),
   childPct: z.number().min(0).max(100).nullable().optional(),
-  rooms: z.number().int().min(0).max(500),
-  marginLand: z.number().min(0).max(90),
-  marginFlight: z.number().min(0).max(90),
-  marginOverseas: z.number().min(0).max(90),
+  marginLand: z.number().min(0).max(MAX_MARKUP),
+  marginFlight: z.number().min(0).max(MAX_MARKUP),
+  marginOverseas: z.number().min(0).max(MAX_MARKUP),
   usdRate: z.number().min(1).max(1_000_000),
   singleSupplement: z.number().min(0).max(1e10).nullable().optional(),
   singleGuests: z.number().int().min(0).max(500).optional(),
@@ -304,7 +311,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
   const tierIn = v.paxTiers ?? q.paxTiers ?? [];
   const paxTiers = mode === "MANUAL"
     ? cleanTiers(tierIn, pax).map((x) => ({ pax: x.pax, price: x.price }))
-    : tiersOf(d, { ...head, startDate: v.startDate || undefined }, lines, tierIn);
+    : tiersOf({ ...d, settings: channelSettings(d.settings, (b ?? r)?.channel) }, { ...head, startDate: v.startDate || undefined }, lines, tierIn);
   const cityById = new Map((await citiesData()).map((c) => [c.id, c]));
   const s = await sql();
   const now = new Date().toISOString();
@@ -314,7 +321,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
     const [cur] = await tx<{ u: string; status: string }>(`SELECT status, to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS u FROM app.quote WHERE id = $1 FOR UPDATE`, [id]);
     if (cur?.u !== v.updatedAt || cur.status !== q.status) return false;
     await updateRow(tx, "quote", id, {
-      title: v.title || null, startDate: v.startDate || null, adults: v.adults, children: v.children, infants: v.infants ?? q.infants ?? 0, foc, childPct: childPct ?? null, rooms: v.rooms,
+      title: v.title || null, startDate: v.startDate || null, adults: v.adults, children: v.children, infants: v.infants ?? q.infants ?? 0, foc, childPct: childPct ?? null, rooms: defaultRooms(head),
       marginLand: v.marginLand, marginFlight: v.marginFlight, marginOverseas: v.marginOverseas, usdRate: v.usdRate,
       singleSupplement: v.singleSupplement ?? null, singleGuests, note: v.note || null,
       introEn: v.introEn || null, showPrice: v.showPrice ?? true, validUntil: v.validUntil || null,
@@ -507,6 +514,11 @@ function saleOf(d: DB, b: Booking, q: Quote): SalePrices {
 
 /** Ghi giá bán mới: invoice nháp chưa sửa tay tính lại theo, invoice khác thì nhắc — như Sửa booking. Trong transaction, sau `lockTrip` */
 async function writeSale(tx: Query, b: Booking, p: SalePrices, main: Quote): Promise<string[]> {
+  // Đại lý ăn chia: báo giá là giá bán cho khách, giá booking do DB tính
+  if (b.partnerSell) {
+    await updateRow(tx, "booking", b.id, { partnerSell: p.landTourVN + p.landTourIntl + p.airfare });
+    return [];
+  }
   const lines = impactText(await applyTripChange(tx, b, p, { main }));
   await updateRow(tx, "booking", b.id, p);
   return lines.map((x) => x.text);
@@ -649,9 +661,10 @@ const findOther = async (d: CoreDB, user: User, own: QuoteOwnerRef, id: string) 
 async function sourceContext(owner: Owner) {
   if (!(await quotesOn())) return { error: QUOTES_DISABLED };
   const user = await requireUser();
-  const d = await dbWithCatalog();
+  const all = await dbWithCatalog();
   const own: QuoteOwnerRef = owner;
-  const { r, b } = quoteTrip(d, own);
+  const { r, b } = quoteTrip(all, own);
+  const d = { ...all, settings: channelSettings(all.settings, (b ?? r)?.channel) };
   const error = ownerError(user, own, r, b);
   return error ? { error } : { user, d, own, r, b, info: newQuoteInfo(own, d.settings, r, b) };
 }
@@ -678,14 +691,16 @@ export async function loadQuoteSources(owner: Owner): Promise<{ error: string } 
   const { tours } = await toursData();
   // Tour gần số ngày của chuyến đứng trước (bỏ lọc số ngày thì không chọn sẵn tour 1 ngày cho chuyến 6 ngày)
   const gap = (n: number) => (info.days ? Math.abs(n - info.days) : 0);
+  const channel = (b ?? r)?.channel ?? "B2C";
   return {
     customer: b?.customerName ?? r?.customerName ?? "", pax: info.pax, days: info.days, start: info.start, tourId: info.tourId,
     nextRevision: Math.max(0, ...revs.map((x) => x.revision)) + 1,
     revs: [...[...revs].reverse().map((x) => revItem(x)), ...fromRequest.map((x) => revItem(x, true))],
     tours: tours
       .filter((t) => t.active || t.id === info.tourId)
-      .map((t) => ({ id: t.id, name: t.name, sub: [durationLabel(t.durationDays), t.regions?.length ? regionsLabel(t.regions) : "", t.id === info.tourId ? "tour ghi ở request" : ""].filter(Boolean).join(" · "), days: tourDayCount(t.durationDays), search: `${t.code ?? ""} ${t.tags ?? ""}` }))
-      .sort((x, y) => Number(y.id === info.tourId) - Number(x.id === info.tourId) || gap(x.days) - gap(y.days) || x.name.localeCompare(y.name, "vi")),
+      .map((t) => ({ id: t.id, name: t.name, sub: [durationLabel(t.durationDays), t.regions?.length ? regionsLabel(t.regions) : "", t.id === info.tourId ? "tour ghi ở request" : "", t.channels?.includes(channel) === false ? t.channels.join(" / ") : ""].filter(Boolean).join(" · "), days: tourDayCount(t.durationDays), search: `${t.code ?? ""} ${t.tags ?? ""}`, off: t.channels?.includes(channel) === false }))
+      .sort((x, y) => Number(y.id === info.tourId) - Number(x.id === info.tourId) || gap(x.days) - gap(y.days) || Number(x.off) - Number(y.off) || x.name.localeCompare(y.name, "vi"))
+      .map(({ off: _off, ...t }) => t),
   };
 }
 

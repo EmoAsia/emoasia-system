@@ -1,4 +1,5 @@
-import { guideDays, swapVehicles, syncAuto, type ProductGroup, type VehicleRule } from "./quote-auto";
+import { MAX_MARKUP } from "./finance";
+import { defaultRooms, guideDays, swapVehicles, syncAuto, type ProductGroup, type VehicleRule } from "./quote-auto";
 import { bedGuests, focFor, guestSplit, hasChildRate, quoteTotals, singleGuestsOf, toUsd, type PricedQuote, type Quote, type QuoteLine } from "./quote";
 import { PRICE_LINE_CATEGORY_EN, childLabel, fmtMoney, lineQtyText, manualRate, manualTotals, payersEn, programPriceRows, singleRow, singleUnit, type ManualPriceLine, type PriceRow, type QuoteCurrency } from "./quote-price";
 
@@ -25,7 +26,7 @@ type Repick = (l: QuoteLine, pax: number) => number | undefined;
 
 export const MAX_TIERS = 8;
 
-type CatalogQuote = PricedQuote & Pick<Quote, "rooms">;
+type CatalogQuote = PricedQuote;
 
 export interface CatalogTierResult {
   pax: number;
@@ -39,8 +40,7 @@ export interface CatalogTierResult {
   overseasPerPaxUsd: number;
   /** Vé máy bay / khách, USD */
   flightPerPaxUsd: number;
-  /** % lợi nhuận trên giá bán (để sales thấy cỡ nhóm nào lãi thấp) */
-  marginPct: number | null;
+  /** % lãi land trên giá vốn */
   marginLand: number;
   /** Tổng giá vốn cả đoàn (VND) — để tính % lợi nhuận khi sales sửa tay giá */
   totalCost: number;
@@ -50,7 +50,7 @@ export interface CatalogTierResult {
 
 /**
  * Tính giá báo giá từ danh mục cho `n` khách, cùng cách với đổi số khách ở màn soạn:
- * - số lượng, số phòng, loại xe đang đúng số tự tính → tính lại cho n khách (phòng = ceil(n / 2)); số sửa tay giữ nguyên;
+ * - số lượng, loại xe đang đúng số tự tính → tính lại cho n khách (phòng theo đầu người); số sửa tay giữ nguyên;
  * - giá vốn: dòng đang đúng giá danh mục (`repick`) → giá danh mục cho n khách; giá sales sửa tay, giá chưa cập nhật theo danh mục → giữ,
  *   nên cỡ nhóm luôn cùng mặt bằng giá với đoàn đang báo. Danh mục chưa có giá cho n khách → `missing`;
  * - % lợi nhuận land = % đang báo + chênh lệch mức tối thiểu theo cỡ nhóm (`minMargin`) — giữ phần sales cộng thêm.
@@ -64,7 +64,7 @@ export function catalogTier(
   const { repick = () => undefined, vehicleRules: vehicles } = opts;
   const pax0 = Math.max(1, q.adults + q.children);
   const gd = guideDays(lines);
-  const from = { pax: pax0, beds: bedGuests(q), rooms: Math.max(1, q.rooms), days: 1, guideDays: gd, vehicles, singles: singleGuestsOf(q) };
+  const from = { pax: pax0, beds: bedGuests(q), rooms: defaultRooms(q), days: 1, guideDays: gd, vehicles, singles: singleGuestsOf(q) };
   const synced = syncAuto(lines, from, { pax: n, rooms: n === from.beds ? from.rooms : Math.max(1, Math.ceil(n / 2)), days: 1, guideDays: gd, vehicles });
   // Cỡ nhóm dùng loại xe khác: giá xe mới theo danh mục, giữ tỉ lệ sales đã cộng / bớt (vd. +30% dịp lễ) — không thì nhóm đông thiếu phần đó
   const swapped = opts.groupOf ? swapVehicles(synced, opts.groupOf, pax0, n, (l, p) => repick({ ...l, productId: p.id }, n), vehicles, (l) => repick(l, pax0)) : synced;
@@ -90,7 +90,6 @@ export function catalogTier(
     landPerPaxUsd: t.per.land + t.per.overseas,
     overseasPerPaxUsd: t.per.overseas,
     flightPerPaxUsd: t.per.flight,
-    marginPct: t.marginPct,
     marginLand,
     totalCost: t.totalCost,
     missing,
@@ -99,12 +98,12 @@ export function catalogTier(
 
 /** % lãi land khi đổi số khách: mức tối thiểu theo cỡ đoàn + phần sales cộng thêm (hoặc bớt) so với mức đó */
 export const shiftMargin = (marginLand: number, from: number, to: number, minMargin: (pax: number) => number): number =>
-  Math.min(90, Math.max(0, Math.round((marginLand - minMargin(from) + minMargin(to)) * 100) / 100));
+  Math.min(MAX_MARKUP, Math.max(0, Math.round((marginLand - minMargin(from) + minMargin(to)) * 100) / 100));
 
-/** % lợi nhuận trên giá bán khi sales sửa tay giá land / khách (USD) của 1 cỡ nhóm từ danh mục */
+/** % lãi trên giá vốn khi sales sửa tay giá land / khách (USD) của 1 cỡ nhóm từ danh mục */
 export function overrideMargin(r: CatalogTierResult, landPerPaxUsd: number, usdRate: number): number | null {
   const sell = (landPerPaxUsd + r.flightPerPaxUsd) * r.payers * usdRate;
-  return sell > 0 ? ((sell - r.totalCost) / sell) * 100 : null;
+  return sell > 0 && r.totalCost > 0 ? (sell / r.totalCost - 1) * 100 : null;
 }
 
 /**

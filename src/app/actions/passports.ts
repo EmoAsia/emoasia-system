@@ -1,11 +1,19 @@
 "use server";
 
-import { db, getBooking } from "@/lib/data/repo";
+import { savePassports } from "@/app/actions/bookings";
+import { readPassports } from "@/lib/ai/passport";
+import { ScanError } from "@/lib/ai/scan";
+import { audit, db, getBooking } from "@/lib/data/repo";
+import { toScanFile } from "@/lib/data/scan-route";
+import { aiModelFor } from "@/lib/domain/ai-models";
+import { todayISO } from "@/lib/domain/dates";
+import { headCount } from "@/lib/domain/guests";
+import { passportExpiring } from "@/lib/domain/ops";
 import { sql } from "@/lib/data/sql";
-import { driveFolderId, folderScore, looksPassport, tourParts, tourRefs } from "@/lib/domain/passport";
+import { driveFolderId, folderScore, looksPassport, planFill, reviewPassport, tourParts, tourRefs, type FillReason, type ScannedPassport } from "@/lib/domain/passport";
 import { looksOtherPaper, looksTicket } from "@/lib/domain/ticket";
 import { passportScanEnabled } from "@/lib/features";
-import { DriveError, fileKey, findTourFolders, linkedFolder, searchFolders, tourFiles } from "@/lib/google/drive";
+import { downloadTourFile, DriveError, fileKey, findTourFolders, linkedFolder, searchFolders, tourFiles } from "@/lib/google/drive";
 import { hasServiceAccount } from "@/lib/google/service-account";
 import { canEditTravellers, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -64,4 +72,90 @@ export async function loadDocFolder(bookingId: string, kind: DocKind, by: { link
     console.error("doc folder", (e as Error).message);
     return { error: "Không kết nối được Google Drive, tải ảnh lên thay" };
   }
+}
+
+/** Mỗi lần gọi đọc tối đa chừng này file: đủ nhanh để kết nối AI không hết giờ chờ */
+const FILL_BATCH = 5;
+
+export interface PassportFill {
+  error?: string;
+  /** Không có thư mục đúng code tour: thư mục gần giống để người dùng chọn, gọi lại kèm `folder` */
+  folders?: { id: string; name: string }[];
+  read?: number; saved?: number; added?: number; updated?: number;
+  /** Hộ chiếu chưa lưu, cần người xem lại trong app — theo lý do */
+  review?: Partial<Record<FillReason, number>>;
+  noPassport?: number; failed?: number;
+  /** File chưa đọc: gọi lại để đọc tiếp */
+  remaining?: number;
+  /** File đã đọc ở lần trước, đang chờ người xem lại */
+  waitingReview?: number;
+  /** Tình trạng danh sách đoàn sau khi lưu */
+  guests?: { pax: number; listed: number; withPassport: number; expiringSoon: number };
+}
+
+/**
+ * Tự đọc và lưu hộ chiếu của 1 tour từ Drive, không qua người xem — thao tác MCP `fill_passports` (docs/PASSPORT.md).
+ * Chỉ lưu bản không có ô nào phải xem lại và ghép chắc chắn (`planFill`); còn lại để người xem ở nút Đọc hộ chiếu.
+ * Chỉ trả số lượng: tên, số hộ chiếu, tên file không ra khỏi app.
+ */
+export async function fillPassports(bookingId: string, folder?: string): Promise<PassportFill> {
+  const user = await requireUser();
+  const res = await loadDocFolder(bookingId, "passport", folder ? { link: folder } : {});
+  if (res.error) return { error: res.error };
+  if (res.off) return { error: "App chưa nối Google Drive (Quản trị › Tích hợp)" };
+  const [b, d] = await Promise.all([getBooking(bookingId), db()]);
+  if (!b) return { error: "Không tìm thấy booking" };
+  const guests = async () => {
+    const ts = (await db()).travellers.filter((t) => t.bookingId === b.id);
+    return { pax: headCount(b), listed: ts.length, withPassport: ts.filter((t) => t.passportNo?.trim()).length, expiringSoon: passportExpiring(ts, b.startDate).length };
+  };
+  if (!res.folders?.length) return { folders: res.choice?.list ?? [], read: 0, remaining: 0, guests: await guests() };
+
+  // File lần trước đã đọc mà phải chờ người xem: không trả tiền đọc lại mỗi lần gọi
+  const tried = new Set((await (await sql()).query<{ files: string[] }>("SELECT detail->'tried' AS files FROM app.audit_log WHERE entity = 'traveller' AND entity_id = $1 AND action = 'passport_fill'", [b.id])).flatMap((x) => x.files ?? []));
+  const picks = res.folders.flatMap((f) => f.files.filter((x) => x.pick).map((x) => ({ ...x, folderId: f.id })));
+  const todo = picks.filter((x) => !tried.has(x.key)), batch = todo.slice(0, FILL_BATCH);
+  const tour = tourRefs(b, d.bookings), model = aiModelFor(d.settings, "passport"), today = todayISO();
+
+  let stop: string | undefined;
+  const read = await Promise.all(batch.map(async (x) => {
+    try {
+      const file = await toScanFile(await downloadTourFile(x.id, tour, folder ? x.folderId : undefined));
+      if (!file) return { key: x.key, rows: undefined };
+      const { passports, usage } = await readPassports(file, model);
+      const rows = passports.flatMap((p) => reviewPassport(p, today) ?? []);
+      await audit(user.id, "traveller", b.id, "passport_scan", { found: rows.length, flags: rows.reduce((n, r) => n + Object.keys(r.issues).length, 0), source: "drive", auto: true, model, ...usage });
+      return { key: x.key, rows };
+    } catch (e) {
+      if (e instanceof ScanError) stop ??= e.message;
+      else console.error("passport fill", e instanceof DriveError ? "drive" : (e as Error).name);
+      return { key: x.key, rows: undefined };
+    }
+  }));
+  const ok = read.flatMap((r) => (r.rows ? [{ key: r.key, rows: r.rows }] : []));
+  if (batch.length && !ok.length) return { error: stop ?? "Không đọc được file nào, thử lại sau" };
+
+  const known = (await db()).travellers.filter((t) => t.bookingId === b.id).map(({ id, name, dob, passportNo }) => ({ id, name, dob, passportNo }));
+  const plan = planFill<ScannedPassport & { file: string }>(ok.flatMap((r) => r.rows.map((x) => ({ ...x, file: r.key }))), known, { pax: headCount(b), startDate: b.startDate });
+  const go = plan.flatMap((p) => ("why" in p ? [] : [p]));
+  const review: Partial<Record<FillReason, number>> = {};
+  for (const p of plan) if ("why" in p) review[p.why] = (review[p.why] ?? 0) + 1;
+  const held = new Set(plan.flatMap((p) => ("why" in p ? p.row.file : [])));
+  const done = ok.filter((r) => r.rows.length && !held.has(r.key)).map((r) => r.key);
+
+  let added = 0, updated = 0;
+  if (go.length) {
+    // Hai ảnh của cùng một hộ chiếu: lưu một lần
+    const once = go.filter((p, i) => go.findIndex((x) => x.row.passportNo === p.row.passportNo) === i);
+    const s = await savePassports(b.id, once.map(({ row: { issues: _, ...row }, travellerId }) => ({ ...row, travellerId: travellerId?.startsWith("new-") ? undefined : travellerId })), done);
+    if (s.error) return { error: s.error };
+    added = s.added ?? 0;
+    updated = s.updated ?? 0;
+  }
+  const waiting = ok.filter((r) => !done.includes(r.key)).map((r) => r.key);
+  await audit(user.id, "traveller", b.id, "passport_fill", { tried: waiting, read: ok.length, added, updated, review });
+  return {
+    read: ok.length, saved: added + updated, added, updated, review, noPassport: ok.filter((r) => !r.rows.length).length, failed: read.length - ok.length,
+    remaining: todo.length - batch.length, waitingReview: picks.length - todo.length, guests: await guests(),
+  };
 }

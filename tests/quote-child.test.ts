@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { defaultInvoiceLines, invoiceTotals, linesFromBooking, type InvoiceCurrency } from "@/lib/domain/invoice";
 import { opsServicesFromQuote } from "@/lib/domain/quote-ops";
 import { adultPriceFor, bedGuests, bookingPricesFromQuote, childPctOf, focFor, guestSplit, marginForPrice, priceUnit, quoteTotals, type QuoteLine } from "@/lib/domain/quote";
-import { autoCtx, autoQty, defaultRooms, shiftRooms } from "@/lib/domain/quote-auto";
+import { autoCtx, autoQty, defaultRooms } from "@/lib/domain/quote-auto";
 import { programPriceRows } from "@/lib/domain/quote-price";
 import { catalogTier, mainSplit, programPriceTable, tierBookingPrices } from "@/lib/domain/quote-tiers";
 import { retripLines, tripDiffers, tripPeople } from "@/lib/domain/quote-source";
@@ -11,7 +11,9 @@ import { headCount, partyEn, partyText } from "@/lib/domain/guests";
 import { programMismatch } from "@/lib/domain/trip-change";
 
 const L = (o: Partial<QuoteLine>): QuoteLine => ({ sort: 0, category: "HOTEL", name: "x", unit: "ROOM_NIGHT", unitCost: 0, quantity: 1, times: 1, ...o });
-const base = { adults: 2, children: 1, childPct: 50, rooms: 1, usdRate: 25_000, marginLand: 17, marginFlight: 8, marginOverseas: 10 };
+/** % trên giá bán → % trên vốn, để giá mong đợi là số tròn */
+const up = (m: number) => (m / (100 - m)) * 100;
+const base = { adults: 2, children: 1, childPct: 50, rooms: 1, usdRate: 25_000, marginLand: up(17), marginFlight: up(8), marginOverseas: up(10) };
 const land = [L({ unitCost: 12_450_000, quantity: 1 })]; // bán 15 triệu = 600 USD
 const money = (s: string) => Number(s.replace(/[^\d]/g, ""));
 
@@ -127,18 +129,16 @@ describe("phòng: trẻ em trả giá trẻ em ngủ chung", () => {
     const rooms = (adults: number, children: number, childPct?: number) => defaultRooms({ adults, children, childPct });
     expect([rooms(2, 1, 50), rooms(2, 1), rooms(2, 2, 50), rooms(4, 2, 50), rooms(3, 1, 50), rooms(1, 1, 50)]).toEqual([1, 2, 2, 2, 2, 1]);
     expect([bedGuests({ adults: 2, children: 1, childPct: 85 }), bedGuests({ adults: 2, children: 1, childPct: 100 })]).toEqual([2, 3]);
-    expect(shiftRooms(1, { adults: 2, children: 0, childPct: 50 }, { adults: 2, children: 1, childPct: 50 })).toBe(1);
-    expect(shiftRooms(2, { adults: 2, children: 1, childPct: 100 }, { adults: 2, children: 1, childPct: 50 })).toBe(1);
   });
   it("vốn phòng theo số khách cần giường, vé vẫn đủ người; phiếu điều tour đặt đúng số phòng", () => {
-    const c = autoCtx({ ...base, rooms: 1 }, 3, []);
+    const c = autoCtx(base, 3, []);
     const q = (o: Partial<QuoteLine>) => autoQty(L(o), c).quantity;
     expect([q({}), q({ category: "TICKET", unit: "PAX" }), q({ category: "CRUISE", unit: "PAX", perPax: 2 })]).toEqual([1, 3, 1]);
     const ops = opsServicesFromQuote([L({ unitCost: 1, quantity: 1.5 })], "2027-01-01", new Map(), new Map(), undefined, undefined, { beds: 3, rooms: 2, singles: 1 });
     expect(ops[0].quantity).toBe(2);
   });
   it("3 người lớn → 2 người lớn + 1 trẻ: phòng về 1, vé vẫn 3", () => {
-    const from = { adults: 3, children: 0, childPct: 50, rooms: 2 }, to = { adults: 2, children: 1, childPct: 50, rooms: 1 };
+    const from = { adults: 3, children: 0, childPct: 50 }, to = { adults: 2, children: 1, childPct: 50 };
     const r = retripLines([L({ quantity: 1.5, unitCost: 5 }), L({ category: "TICKET", unit: "PAX", quantity: 3, unitCost: 5 })], 3, from, to, { costOf: () => 5, groupOf: () => undefined });
     expect(r.lines.map((l) => l.quantity)).toEqual([1, 3]);
   });

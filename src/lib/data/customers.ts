@@ -1,4 +1,5 @@
 import { HOLD_REQUEST_LABEL, isHolding, isSale } from "../domain/booking-state";
+import type { Partner } from "../domain/channel";
 import type { Query } from "./sql";
 import { rowsOf } from "./index-by";
 import { fromRow, insertRow, updateRow } from "./rows";
@@ -11,7 +12,7 @@ import type { Booking, Customer, Lead, User } from "../domain/types";
 import { can, canLinkChat, canSeeBooking, canSeeTrip } from "../rbac";
 import { tripUrl } from "../trip-nav";
 
-type Trips = { requests: Lead[]; bookings: Booking[] };
+type Trips = { requests: Lead[]; bookings: Booking[]; customers?: Customer[] };
 export interface CustomerTrip { r: Lead; b?: Booking }
 
 const bookingOf = (d: Trips, r: Lead) => (r.bookingId ? rowsOf(d.bookings, "id", r.bookingId)[0] : undefined);
@@ -24,8 +25,27 @@ export const tripsOfCustomer = (d: Trips, customerId: string): CustomerTrip[] =>
  * hoặc sales chính / hỗ trợ của booking (nhận bàn giao booking thì mở được hồ sơ khách)
  */
 export function canSeeCustomer(user: User, customerId: string, d: Trips): boolean {
-  return can(user, "request.view_all") || tripsOfCustomer(d, customerId).some((t) => canSeeTrip(user, t.r, t.b));
+  // Đại lý là đối tác chung: ai mở được Khách hàng cũng xem hồ sơ, chuyến bên trong vẫn lọc theo quyền
+  return can(user, "request.view_all") || !!(d.customers && rowsOf(d.customers, "id", customerId)[0]?.agency) || tripsOfCustomer(d, customerId).some((t) => canSeeTrip(user, t.r, t.b));
 }
+
+/** Chuyến do đại lý gửi (ô Đối tác); booking không có request vẫn tính */
+export function tripsOfPartner(d: Trips, partnerId: string): { r?: Lead; b?: Booking }[] {
+  const reqs = rowsOf(d.requests, "partnerId", partnerId);
+  const seen = new Set(reqs.map((r) => r.bookingId).filter(Boolean));
+  return [...reqs.map((r) => ({ r, b: bookingOf(d, r) })), ...rowsOf(d.bookings, "partnerId", partnerId).filter((b) => !seen.has(b.id)).map((b) => ({ r: b.requestId ? rowsOf(d.requests, "id", b.requestId)[0] : undefined, b }))];
+}
+
+/** Mọi chuyến hiện ở hồ sơ: khách thường = chuyến của khách; đại lý = thêm chuyến họ gửi */
+export function tripsOfProfile(d: Trips, c: Pick<Customer, "id" | "agency">): { r?: Lead; b?: Booking }[] {
+  const own = tripsOfCustomer(d, c.id);
+  if (!c.agency) return own;
+  const ids = new Set(own.map((t) => t.r.id));
+  return [...own, ...tripsOfPartner(d, c.id).filter((t) => !t.r || !ids.has(t.r.id))];
+}
+
+/** Đại lý chọn được ở ô Đối tác */
+export const partnerOptions = (d: { customers: Customer[] }): Partner[] => d.customers.filter((c) => c.agency).map((c) => ({ id: c.id, name: c.name, sharePct: c.sharePct })).sort((a, b) => a.name.localeCompare(b.name, "vi"));
 
 export interface CustomerOption {
   id: string;
@@ -39,10 +59,10 @@ export interface CustomerOption {
   kind: CustomerKind;
 }
 
-const soldBookings = (trips: CustomerTrip[]) => trips.filter((t) => t.b && isSale(t.b)).map((t) => t.b!);
+const soldBookings = (trips: { b?: Booking }[]) => trips.filter((t) => t.b && isSale(t.b)).map((t) => t.b!);
 
 export function customerOption(c: Customer, d: Trips): CustomerOption {
-  const trips = tripsOfCustomer(d, c.id), booked = soldBookings(trips);
+  const trips = tripsOfProfile(d, c), booked = soldBookings(trips);
   return {
     id: c.id,
     name: c.name,

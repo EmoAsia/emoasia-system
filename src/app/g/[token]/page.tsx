@@ -10,6 +10,7 @@ import { ServiceStatusBadge } from "@/components/status-badge";
 import { bookingDocData, docLinkUntil, emergencyPhone, findGuideSheet } from "@/lib/booking-docs";
 import { db, withQuotes } from "@/lib/data/repo";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
+import { tripBirthdays } from "@/lib/domain/birthday";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
 import type { OpsService } from "@/lib/domain/types";
 
@@ -49,6 +50,7 @@ export default async function GuideSheetPage({ params }: { params: Promise<{ tok
   const showPassport = !mine || mine.r?.kind === "GUIDE";
   const inMine = (day: string) => !mine || (mine.a.dateFrom <= day && day <= mine.a.dateTo);
   const days = all.filter((x) => inMine(x.day)), flights = allFlights.filter((f) => inMine(f.arrDate) || inMine(f.depDate));
+  const birthdays = tripBirthdays(travellers, b).filter((x) => inMine(x.date));
   const formNote = (await loadBookingForm(b.id)).versions.at(-1)?.note;
   const phone = emergencyPhone(d, b);
   const guideName = new Map(d.resources.map((r) => [r.id, r.name]));
@@ -68,9 +70,10 @@ export default async function GuideSheetPage({ params }: { params: Promise<{ tok
         <p>Khách: {b.phone ? tel(b.phone) : "—"}</p>
       </header>
       {formNote && <section className="rounded-xl border border-amber-300 bg-amber-50 p-4 print:break-inside-avoid print:p-3"><b>Ghi chú đoàn</b><p className="whitespace-pre-line">{formNote}</p></section>}
-      {(flights.length > 0 || b.flightsInfo || b.dietary || b.otherNotes || b.visaInfo) && <section className="space-y-1 rounded-xl border bg-card p-4 print:break-inside-avoid print:p-3">
+      {(flights.length > 0 || birthdays.length > 0 || b.flightsInfo || b.dietary || b.otherNotes || b.visaInfo) && <section className="space-y-1 rounded-xl border bg-card p-4 print:break-inside-avoid print:p-3">
         {flights.map((f) => <p key={f.id}>✈ <b>{FLIGHT_DIRECTION_LABEL[f.direction]}:</b> {flightLabel(f)}{f.travellerIds.length > 0 && ` · ${flightTravellers(f, travellers).length} khách`}</p>)}
         {b.flightsInfo && <p>✈ <b>Ghi chú chuyến bay:</b> {b.flightsInfo}</p>}
+        {birthdays.map((x) => <p key={x.travellerId}>🎂 <b>Sinh nhật {fmtDate(x.date).slice(0, 5)} (Ngày {x.day}):</b> {x.name} · {x.age} tuổi</p>)}
         {b.dietary && <p>🍽 <b>Ăn uống:</b> {b.dietary}</p>}
         {b.otherNotes && <p>📌 <b>Lưu ý:</b> {b.otherNotes}</p>}
         {b.visaInfo && <p>🛂 <b>Visa:</b> {b.visaInfo}</p>}

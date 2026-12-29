@@ -98,6 +98,19 @@ export function gridRows<L extends GridLine>(lines: L[], nDays: number): GridRow
   return [...map.values()];
 }
 
+/**
+ * Dòng không gắn ngày nghĩa là gì, theo loại dịch vụ:
+ * - `daily`: nước, tips — tính mỗi ngày, `times` = số ngày;
+ * - `once`: bảo hiểm, eVisa, phụ thu, vé máy bay, tour nước ngoài — thu 1 lần;
+ * - `dated`: còn lại — phải có ngày, chưa gắn là chưa chọn xong.
+ */
+export type WholeKind = "daily" | "once" | "dated";
+const ONCE: ReadonlySet<ProductCategory> = new Set(["INSURANCE", "EVISA", "SURCHARGE", "FLIGHT", "OVERSEAS_TOUR"]);
+export const wholeKind = (c: ProductCategory): WholeKind => (c === "WATER" || c === "TIPS" ? "daily" : ONCE.has(c) ? "once" : "dated");
+
+/** Chia `k` bữa cho `days` ngày: đều nhau, dư thì các ngày đầu thêm 1 */
+export const spreadTimes = (k: number, days: number): number[] => Array.from({ length: days }, (_, i) => Math.floor(k / days) + (i < k % days ? 1 : 0));
+
 /** Dịch vụ danh mục đã có trong ngày đó (hoặc đã tính Cả tour) — thêm nữa là tính tiền 2 lần */
 export function hasOnDay(lines: Pick<QuoteLine, "dayNo" | "productId" | "category" | "unit" | "times">[], productId: string | null | undefined, dayNo: number | null | undefined, nDays: number): "day" | "whole" | false {
   const same = productId ? lines.filter((l) => l.productId === productId) : [];
@@ -271,25 +284,6 @@ export function rowCity(days: number[], dayCity: (d: number) => string | undefin
 /** Các đêm cần chỗ ngủ ở 1 thành phố (ngày có nơi nghỉ = thành phố, trừ ngày cuối) */
 export const cityNights = (days: { dayNo: number; cityId?: string }[], cityId: string) =>
   days.filter((d) => d.cityId === cityId && d.dayNo < days.length).map((d) => d.dayNo);
-
-/**
- * Đọc chuỗi ngày gõ tay ở ô × Ngày: "1-3, 5", "D1–D3 D5" (cả "N1"),, "cả" / "cả tour" / "all" → cả tour.
- * `max` = ngày (đêm) lớn nhất được chọn. Không đọc được / không còn ngày nào → null (giữ nguyên).
- */
-export function parseDayText(text: string, max: number): { whole: true } | { whole: false; days: number[] } | null {
-  const s = text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").trim();
-  if (!s) return null;
-  if (/^(ca|ca tour|toan tour|all|\*)$/.test(s)) return { whole: true };
-  const tokens = s.replace(/[–—]/g, "-").replace(/\s*-\s*/g, "-").replace(/\b(ngay|dem)\b/g, "").split(/[,;\s]+/).filter(Boolean);
-  const out = new Set<number>();
-  for (const t of tokens) {
-    const m = /^[nd]?(\d+)(?:-[nd]?(\d+))?$/.exec(t);
-    if (!m) return null;
-    const a = Number(m[1]), b = m[2] ? Number(m[2]) : a;
-    for (let d = Math.min(a, b); d <= Math.max(a, b); d++) if (d >= 1 && d <= max) out.add(d);
-  }
-  return out.size ? { whole: false, days: [...out].sort((x, y) => x - y) } : null;
-}
 
 // ---------------- Tìm & lọc dịch vụ ở bảng tính giá ----------------
 

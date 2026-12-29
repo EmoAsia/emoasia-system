@@ -1,3 +1,4 @@
+import { partnerOptions } from "@/lib/data/customers";
 import { isSale } from "@/lib/domain/booking-state";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -254,7 +255,7 @@ async function CompanyDashboard({ user, month, today, sp }: { user: User; month:
 
   return (
     <>
-      <FiguresCard views={views} names={names} today={today} sp={sp} />
+      <FiguresCard views={views} names={names} partners={new Map(partnerOptions(d).map((p) => [p.id, p.name]))} today={today} sp={sp} />
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
         <h2 className="text-[15px] font-semibold">Request và sales trong tháng</h2>

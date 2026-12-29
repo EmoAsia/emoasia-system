@@ -2,13 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CheckCheck, Download, ExternalLink, Paperclip, Send, UserRound } from "lucide-react";
-import { markChatAnswered, sendChatReply, syncChatHistory } from "@/app/actions/chat";
+import { AlertTriangle, CheckCheck, Download, ExternalLink, Paperclip, Send, Sparkles, UserRound } from "lucide-react";
+import { toast } from "sonner";
+import { draftChatReply, markChatAnswered, sendChatReply, syncChatHistory } from "@/app/actions/chat";
 import { NativeSelect } from "@/components/form-field";
+import { InfoTip } from "@/components/info-tip";
 import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useRun } from "@/components/use-run";
+import { Pill } from "@/components/lean";
+import { missingFacts, type ReplyFacts } from "@/lib/domain/chat-reply";
 import type { ChatConversationView } from "@/lib/integrations/chat";
 import { cn } from "@/lib/utils";
 
@@ -40,6 +44,7 @@ export function ChatThread({
   headerEnd,
   readOnlyNote,
   sendDisabledReason,
+  aiReply = false,
 }: {
   conv: ChatConversationView;
   canReply: boolean;
@@ -60,6 +65,8 @@ export function ChatThread({
   readOnlyNote?: string;
   /** Có ô trả lời nhưng khoá nút gửi (vd. feature flag chatReply tắt) */
   sendDisabledReason?: string;
+  /** Có nút AI soạn tin (cờ aiAssist + khoá Claude API) */
+  aiReply?: boolean;
 }) {
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
@@ -88,6 +95,9 @@ export function ChatThread({
   const [sending, startSend] = useRun();
   const [syncing, startSync] = useRun();
   const [marking, startMark] = useRun();
+  const [drafting, startDraft] = useRun();
+  /** Bản nháp AI vừa điền + điều cần kiểm — hết khi gửi xong hoặc xoá trắng ô */
+  const [ai, setAi] = useState<{ draft: string; note?: string; warnings: string[]; facts?: ReplyFacts }>();
   /** Chặn gửi trùng: Ctrl + Enter bấm liên tiếp nhanh hơn lúc nút kịp khoá */
   const busy = useRef(false);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -106,6 +116,7 @@ export function ChatThread({
       if (res.error) setError(res.error);
       else {
         setText("");
+        setAi(undefined);
         setTplId("");
         setInfo(undefined);
         router.refresh();
@@ -118,6 +129,19 @@ export function ChatThread({
       const res = await markChatAnswered(conv.id);
       if (res.error) setError(res.error);
       else router.refresh();
+    });
+  /** AI viết nháp vào ô trả lời, không gửi. Ô đang có chữ của sales thì thay nhưng Hoàn tác được; nháp chưa sửa mà bấm lại = viết cách khác */
+  const draft = () =>
+    startDraft(async () => {
+      setError(undefined);
+      const before = text;
+      const res = await draftChatReply(conv.id, !!ai && before.trim() === ai.draft);
+      if (res.error || !res.draft) return setError(res.error ?? "AI chưa soạn được tin, thử lại");
+      setText(res.draft);
+      setTplId("");
+      setAi({ draft: res.draft, note: res.note, warnings: res.warnings ?? [], facts: res.facts });
+      input.current?.focus();
+      if (before.trim()) toast("AI đã thay nội dung trong ô trả lời", { action: { label: "Hoàn tác", onClick: () => { setText(before); setAi(undefined); } } });
     });
   /** Chèn mẫu vào chỗ con trỏ — không ghi đè chữ đang soạn */
   const insertTemplate = (body: string) => {
@@ -232,19 +256,33 @@ export function ChatThread({
             </p>
           )}
           {conv.type === "COMMENT" && <p className="text-xs text-muted-foreground">Trả lời <b>công khai</b> dưới comment gần nhất của khách.</p>}
-          {templates.length > 0 && (
-            <NativeSelect
-              aria-label="Mẫu tin"
-              value={tplId}
-              onChange={(e) => {
-                setTplId(e.target.value);
-                const t = templates.find((x) => x.id === e.target.value);
-                if (t) insertTemplate(t.body);
-              }}
-            >
-              <option value="">— Chọn mẫu tin —</option>
-              {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </NativeSelect>
+          {(templates.length > 0 || aiReply) && (
+            <div className="flex items-center gap-2">
+              {templates.length > 0 && (
+                <div className="min-w-0 flex-1">
+                  <NativeSelect
+                    aria-label="Mẫu tin"
+                    value={tplId}
+                    onChange={(e) => {
+                      setTplId(e.target.value);
+                      const t = templates.find((x) => x.id === e.target.value);
+                      if (t) insertTemplate(t.body);
+                    }}
+                  >
+                    <option value="">— Chọn mẫu tin —</option>
+                    {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                  </NativeSelect>
+                </div>
+              )}
+              {aiReply && (
+                <span className="inline-flex shrink-0 items-center">
+                  <Button type="button" size="sm" variant="outline" onClick={draft} disabled={drafting || sending}>
+                    <Sparkles /> {drafting ? "AI đang soạn…" : "AI soạn tin"}
+                  </Button>
+                  <InfoTip>AI đọc đoạn chat (đã che email, số điện thoại), thông tin chuyến và tên tour mẫu rồi viết nháp vào ô trả lời, bằng ngôn ngữ của khách: trả lời, tư vấn và hỏi tiếp điều còn thiếu (ngày đến, số khách, vé máy bay, email / WhatsApp). AI không gửi tin, không tự báo giá, không hứa còn chỗ. Bấm lại khi chưa sửa để có cách viết khác.</InfoTip>
+                </span>
+              )}
+            </div>
           )}
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
             <Textarea
@@ -262,6 +300,21 @@ export function ChatThread({
               <Send /> {sending ? "Đang gửi…" : "Gửi qua Pancake"}
             </Button>
           </div>
+          {ai && text.trim() && (ai.facts || ai.note || ai.warnings.length > 0) && (
+            <div className="space-y-1 text-xs">
+              {ai.facts && (
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+                  {ai.facts.flights === "booked" && <Pill tone="red">Khách nóng · đã có vé máy bay</Pill>}
+                  {ai.facts.dates && <span>Ngày đến: <b className="font-medium text-foreground">{ai.facts.dates}</b></span>}
+                  {ai.facts.pax && <span>Số khách: <b className="font-medium text-foreground">{ai.facts.pax}</b></span>}
+                  {ai.facts.flights === "not_booked" && <span>Vé máy bay: <b className="font-medium text-foreground">chưa có, báo giá kèm vé</b></span>}
+                  <span>{missingFacts(ai.facts).length ? <>Còn thiếu: <b className="font-medium text-foreground">{missingFacts(ai.facts).join(", ")}</b></> : "Đủ thông tin"}</span>
+                </p>
+              )}
+              {ai.warnings.some((w) => text.includes(w)) && <p className="text-amber-700 dark:text-amber-300">Không có trong chat, kiểm tra lại: {ai.warnings.filter((w) => text.includes(w)).join(", ")}</p>}
+              {ai.note && <p className="text-muted-foreground">Lưu ý: {ai.note}</p>}
+            </div>
+          )}
           {sendDisabledReason && <p className="text-xs text-muted-foreground">{sendDisabledReason}</p>}
           {/\[[a-z_]+\]/.test(text) && <p className="text-xs text-amber-700">Còn chỗ trống chưa điền: {[...text.matchAll(/\[([a-z_]+)\]/g)].map((m) => m[1]).join(", ")}</p>}
         </div>

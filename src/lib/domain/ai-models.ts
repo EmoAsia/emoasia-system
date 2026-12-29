@@ -3,13 +3,14 @@
  * Chỉ nhận model trong danh sách; giá trị lạ (gõ sai, model đã gỡ khỏi danh sách) → dùng mặc định.
  */
 
-export const AI_TASKS = ["passport", "ticket", "lead", "quotePlan", "quoteServices"] as const;
+export const AI_TASKS = ["passport", "ticket", "lead", "reply", "quotePlan", "quoteServices"] as const;
 export type AiTask = (typeof AI_TASKS)[number];
 
 export const AI_TASK_LABEL: Record<AiTask, string> = {
   passport: "Đọc hộ chiếu",
   ticket: "Đọc vé máy bay",
   lead: "Pancake chat · điền request",
+  reply: "Pancake chat · soạn tin",
   quotePlan: "Báo giá · ghép chương trình",
   quoteServices: "Báo giá · gợi ý dịch vụ",
 };

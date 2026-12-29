@@ -67,6 +67,8 @@ export interface InboxItem {
 export interface LeadDetail {
   /** Có nút Điền bằng AI (cờ leadAi + khoá Claude API) */
   aiFill?: boolean;
+  /** Có nút AI soạn tin ở ô trả lời */
+  aiReply?: boolean;
   id: string;
   status: ChatLeadStatus;
   type: string;
@@ -338,6 +340,7 @@ export function LeadsInbox({
             outside24h={detail.outside24h}
             hoursSince={detail.hoursSince}
             templates={detail.templates}
+            aiReply={detail.aiReply}
             pancakeUrl={detail.pancakeUrl}
             sendDisabledReason={detail.replyOff ? "Gửi tin từ app đang tắt (Quản trị › Tính năng) — trả lời khách trên Pancake." : undefined}
             headerStart={
@@ -598,7 +601,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
         defaultName: d.customerName, phone, email, source, defaultSource: d.defaultSource, fromAd: !!d.adId, note,
       };
       const refNow = String(f?.get("refPackage") ?? "");
-      const { patch, filled } = mergeLeadFill(now, { ...res.fill, phone: onlyOne(d.phones), email: onlyOne(d.emails) });
+      const { patch, filled } = mergeLeadFill(now, { ...res.fill, phone: res.fill.phone ?? onlyOne(d.phones), email: res.fill.email ?? onlyOne(d.emails) });
       const pickedTour = patch.tourProductId ? tours?.find((t) => t.id === patch.tourProductId) : undefined;
       // Khách không nói số ngày → theo Ref package: tour AI vừa chọn / tour đang chọn, không có tour thì chữ Ref package (tag "7D6N")
       if (patch.days === undefined && !days.trim()) {
@@ -748,7 +751,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
             {d.aiFill && (
               <div className="flex items-center gap-1">
                 <Button type="button" size="sm" variant="outline" onClick={aiFill} disabled={pending || aiPending}>
-                  <Sparkles /> {aiPending ? "AI đang đọc chat…" : "Dùng AI"}
+                  <Sparkles /> {aiPending ? "AI đang đọc chat…" : "AI tạo request"}
                 </Button>
                 <InfoTip>AI đọc đoạn chat của đợt này (đã che email, số điện thoại) rồi điền các ô còn trống: tên (thay tên Facebook nếu khách tự xưng tên khác), quốc tịch, số khách, ngày đi, số ngày, notes của khách (đủ ý, theo nhóm), tour mẫu (chỉ khi khớp rõ), nguồn (khi khách nói biết công ty từ đâu), ghi chú nội bộ (thông tin còn thiếu để báo giá). SĐT / email lấy thẳng từ chat khi chỉ có đúng một. Xem lại trước khi tạo request.</InfoTip>
               </div>

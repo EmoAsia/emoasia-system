@@ -11,6 +11,16 @@ const L = (p: Partial<QuoteLine>): QuoteLine => ({ sort: 0, category: "TRANSPORT
 const P = (p: Partial<Product>): Product => ({ id: "p", category: "TRANSPORT", name: "Xe", unit: "VEHICLE_TRIP", active: true, ...p });
 const ctx = (p: Partial<AutoCtx> = {}): AutoCtx => ({ pax: 4, rooms: 2, days: 5, guideDays: 0, ...p });
 
+describe("xe chọn tay", () => {
+  it("tuyến không có xe đủ lớn: gợi ý 16 chỗ, không tự nhảy sang 18 chỗ", () => {
+    const g = groupProducts([7, 18, 16].map((n) => P({ id: `s${n}`, name: `Đón sân bay — ${n} chỗ`, serviceCode: "APT", optionLabel: `${n} chỗ`, vehicleSeats: n })));
+    expect(suggestedOption(g[0], 8)?.product.id).toBe("s16");
+    expect(suggestedOption(g[0], 12)?.product.id).toBe("s16");
+    // Đoàn 8 khách tự chọn xe 18 chỗ: 1 xe
+    expect(autoQty({ category: "TRANSPORT", unit: "VEHICLE_TRIP", name: "Đón sân bay — 18 chỗ" }, ctx({ pax: 8 })).quantity).toBe(1);
+  });
+});
+
 describe("xe & guide theo số khách (như sheet)", () => {
   it("loại xe và số xe", () => {
     expect([1, 3, 4, 9, 10, 17, 18, 28, 29, 40].map((n) => vehicleFor(n).seats)).toEqual([7, 7, 16, 16, 29, 29, 35, 35, 45, 45]);
@@ -72,7 +82,7 @@ describe("autoQty", () => {
       L({ category: "GUIDE", unit: "DAY", name: "Phụ thu Guide đưa đi ăn tối", times: 1 }),
     ];
     expect(guideDays(lines)).toBe(4);
-    expect(autoCtx({ adults: 3, children: 1, rooms: 0 }, 0, lines)).toEqual({ pax: 4, beds: 4, rooms: 1, days: 1, guideDays: 4 });
+    expect(autoCtx({ adults: 3, children: 1 }, 0, lines)).toEqual({ pax: 4, beds: 4, rooms: 2, days: 1, guideDays: 4 });
   });
 });
 

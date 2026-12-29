@@ -1,6 +1,6 @@
 import type { CoverageSkip } from "./tick-grid";
 import { addDays } from "./dates";
-import { minMarginFor } from "./finance";
+import { MAX_MARKUP, minMarginFor } from "./finance";
 import { paxOf } from "./guests";
 import type { ProductCategory, Unit } from "./catalog";
 import type { ISODate, Settings } from "./types";
@@ -9,8 +9,8 @@ import type { PaxTier } from "./quote-tiers";
 
 /**
  * Báo giá (D2): RV1, RV2… của 1 request. Giá vốn từng dòng là snapshot lúc báo.
- * Giá bán = giá vốn / (1 − % lợi nhuận) — cùng định nghĩa margin với booking (LN / giá bán),
- * nên báo giá 17% sẽ cho booking margin đúng 17% nếu chi phí thực bằng dự kiến.
+ * Giá bán = giá vốn × (1 + % lãi) như Bảng tính giá trên sheet: % lãi của báo giá tính trên giá vốn. Booking, báo cáo tính margin trên giá bán,
+ * nên báo giá 17% cho booking margin 14,5% (`marginFromMarkup`).
  */
 export const QUOTE_STATUSES = ["DRAFT", "SENT", "ACCEPTED", "DECLINED"] as const;
 export type QuoteStatus = (typeof QUOTE_STATUSES)[number];
@@ -169,7 +169,7 @@ export function defaultQuantity(unit: Unit, q: Pick<Quote, "adults" | "children"
   return 1;
 }
 
-const sell = (cost: number, marginPct: number) => (marginPct >= 100 ? cost : cost / (1 - marginPct / 100));
+const sell = (cost: number, markupPct: number) => cost * (1 + markupPct / 100);
 
 /** % giá trẻ em của báo giá mới khi Thông số kinh doanh chưa đặt */
 export const DEFAULT_CHILD_PCT = 50;
@@ -285,7 +285,7 @@ export function singleSupplementCost(lines: Pick<QuoteLine, "category" | "unit" 
   }, 0);
 }
 
-/** Giá bán phụ thu phòng đơn / khách: cùng % lợi nhuận land (trên giá bán), làm tròn đến đồng như sheet */
+/** Giá bán phụ thu phòng đơn / khách: cùng % lãi land, làm tròn đến đồng như sheet */
 export const singleSupplementSell = (cost: number, marginLand: number): number => (cost > 0 ? Math.round(sell(cost, marginLand)) : 0);
 
 /**
@@ -376,8 +376,8 @@ export function quoteTotals(
 export function marginForPrice(q: PricedQuote, lines: QuoteLine[], perPax: number): number | undefined {
   const t = quoteTotals(q, lines);
   const land = (perPax * t.per.rate - t.price.FLIGHT / t.guests.airShares) * t.guests.shares - t.price.OVERSEAS;
-  const m = land > 0 ? Math.round((1 - t.cost.LAND / land) * 10_000) / 100 : -1;
-  return t.cost.LAND > 0 && m >= 0 && m <= 90 ? m : undefined;
+  const m = t.cost.LAND > 0 ? Math.round((land / t.cost.LAND - 1) * 10_000) / 100 : -1;
+  return m >= 0 && m <= MAX_MARKUP ? m : undefined;
 }
 
 /** Giá người lớn ứng với tổng đoàn đã thoả thuận (tiền tệ báo khách, gồm phụ thu phòng đơn) */
@@ -389,10 +389,8 @@ export function adultPriceFor(q: PricedQuote, lines: QuoteLine[], groupTotal: nu
 /** Số ngày tối đa của 1 báo giá (giống lúc tạo báo giá) */
 export const MAX_QUOTE_DAYS = 60;
 
-/** % lợi nhuận trên giá bán → % cộng lời tương ứng trên giá vốn: k = m / (1 − m). Ví dụ 17% → 20,48% */
-export function markupFromMargin(marginPct: number): number | null {
-  return marginPct < 100 ? (marginPct / (100 - marginPct)) * 100 : null;
-}
+/** % lãi trên giá vốn thực tế của cả đoàn (đã làm tròn giá) */
+export const markupPct = (t: { profit: number; totalCost: number }): number | null => (t.totalCost > 0 ? (t.profit / t.totalCost) * 100 : null);
 
 /** Giá bán (VND) chia theo ô của booking khi chốt: đúng các dòng khách thấy × số khách trả; phụ thu phòng đơn cộng vào land tour VN */
 export function bookingPricesFromQuote(q: PricedQuote, lines: QuoteLine[]): { landTourVN: number; landTourIntl: number; airfare: number; total: number } {

@@ -24,7 +24,8 @@ import { ToolError, type ToolCtx } from "@/lib/mcp/tools";
  */
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-export const maxDuration = 30;
+/** run_action fill_passports đọc vài ảnh bằng AI trong một lần gọi */
+export const maxDuration = 120;
 
 const rpcError = (status: number, message: string, headers: Record<string, string> = {}) =>
   Response.json({ jsonrpc: "2.0", error: { code: -32001, message }, id: null }, { status, headers });

@@ -1,3 +1,4 @@
+import { CHANNELS } from "@/lib/domain/channel";
 import { LOST_CODES, LOST_LABEL } from "../domain/lost";
 import { paxText } from "../domain/pax-range";
 import { payeeKey } from "@/lib/domain/suppliers";
@@ -75,7 +76,7 @@ const REQUEST_FIELDS = [
   req("customerName"), f("salesId", "id người dùng (list_items kind=staff)"), f("code", "mã request"), f("email"), f("phone"),
   f("nationality", "vd. Australia"), f("refPackage", "tour / gói khách tham khảo"), f("tourProductId", "id tour mẫu (list_items kind=tours)"),
   f("travelDateText", "thời gian đi dạng chữ"), f("travelStart", DATE), f("pax", 'số khách, hoặc khoảng "4-6"'), f("days", "số ngày"),
-  f("source", "nguồn — trong danh sách nguồn của công ty"), f("customerNotes", "yêu cầu của khách"), f("receivedAt", DATE),
+  f("source", "nguồn — trong danh sách nguồn của công ty"), f("channel", "kênh bán: B2C | B2B | OTA (bỏ trống = giữ)", { values: CHANNELS, auto: true }), f("partnerId", "id hồ sơ đại lý, chỉ khi B2B", { auto: true }), f("customerNotes", "yêu cầu của khách"), f("receivedAt", DATE),
 ];
 const CONVERT_FIELDS = [
   req("code", "mã booking (≥ 5 ký tự)"), req("customerName"), req("startDate", DATE), req("endDate", DATE), req("closedAt", `ngày chốt ${DATE}`),
@@ -85,7 +86,7 @@ const CONVERT_FIELDS = [
 ];
 const BOOKING_FIELDS = [
   req("code"), req("customerName"), f("phone"), f("email"), f("nationality"), req("startDate", DATE), req("endDate", DATE), req("closedAt", DATE),
-  req("adults", "người lớn"), f("children", "trẻ em"), f("infants", "em bé (bỏ trống = giữ)", { auto: true }), f("currency", "USD | VND (bỏ trống = giữ)", { auto: true }), f("fxRate", "VND / 1 USD"), f("landTourVN"), f("landTourIntl"), f("airfare"), f("salesId", "sales chính — chỉ người chia sales đổi được"), f("supportSalesId"), f("note"),
+  req("adults", "người lớn"), f("children", "trẻ em"), f("infants", "em bé (bỏ trống = giữ)", { auto: true }), f("currency", "USD | VND (bỏ trống = giữ)", { auto: true }), f("fxRate", "VND / 1 USD"), f("landTourVN"), f("landTourIntl"), f("airfare"), f("salesId", "sales chính — chỉ người chia sales đổi được"), f("supportSalesId"), f("channel", "kênh bán: B2C | B2B | OTA (bỏ trống = giữ)", { values: CHANNELS, auto: true }), f("partnerId", "id hồ sơ đại lý, chỉ khi B2B", { auto: true }), f("note"),
 ];
 const TRAVELLER_FIELDS = [
   req("name"), f("sex"), f("dob", DATE), f("passportNo"), f("nationality"), f("passportIssued", "ngày cấp hộ chiếu, YYYY-MM-DD"), f("passportExpiry", DATE), f("note"), f("room"),
@@ -167,7 +168,7 @@ export const ACTION_SPECS = {
   convert_to_booking: { group: "Request", desc: "Chốt request thành booking. Lấy giá từ báo giá: quoteId là RV đã gửi khách hoặc khách đã chốt.", args: [requestId], fields: [...CONVERT_FIELDS, f("salesId", "sales phụ trách — chỉ khi request chưa chia sales")] },
   create_direct_booking: {
     group: "Request", desc: "Tạo booking trực tiếp (không qua request).",
-    fields: [...CONVERT_FIELDS, f("phone"), f("email"), req("source"), f("salesId")],
+    fields: [...CONVERT_FIELDS, f("phone"), f("email"), req("source"), f("channel", "kênh bán: B2C | B2B | OTA (bỏ trống = theo nguồn)", { values: CHANNELS, auto: true }), f("partnerId", "id hồ sơ đại lý, chỉ khi B2B", { auto: true }), f("salesId")],
   },
   link_request_booking: { group: "Request", desc: "Nối request với booking có sẵn.", args: [requestId, bookingId] },
 
@@ -189,6 +190,16 @@ export const ACTION_SPECS = {
   update_traveller: {
     group: "Khách & bay", desc: "Sửa thông tin 1 khách trong đoàn.", args: [bookingId, arg("travellerId", "id khách (get_booking → travellers)")], fields: TRAVELLER_FIELDS,
     prefill: (d, a) => pick(byId(d.travellers, a.travellerId), names(TRAVELLER_FIELDS)),
+  },
+  save_travellers: {
+    group: "Khách & bay",
+    desc: "Lưu nhiều khách của đoàn một lần (tối đa 200): có travellerId = điền vào khách đó, không có = thêm khách. Ô trống không xoá thông tin cũ; ô có giá trị ghi đè. Trùng số hộ chiếu với khách khác trong đoàn thì bỏ qua, tên nằm trong skipped.",
+    args: [bookingId, arg("travellers", "mảng { travellerId?, name, sex: M | F, dob, passportNo, nationality, passportIssued, passportExpiry }, ngày YYYY-MM-DD", { type: "json" })],
+  },
+  fill_passports: {
+    group: "Khách & bay",
+    desc: "App tự đọc hộ chiếu trong thư mục Drive của tour rồi lưu vào danh sách đoàn. Chỉ lưu bản khớp mã MRZ và chắc chắn là ai; chỉ trả số lượng, không trả tên / số hộ chiếu. Tốn tiền Claude API theo số file. Mỗi lần đọc tối đa 5 file: remaining > 0 thì gọi lại, và dừng khi remaining = 0 hoặc read = 0. review = cần người xem ở nút Đọc hộ chiếu (unclear: ô chưa chắc; expired: hết hạn trước ngày đi; maybeSame: có thể trùng khách có sẵn; otherPassport: khách đã có số hộ chiếu khác; full: đoàn đã đủ người). Có folders = không thấy thư mục đúng code tour: hỏi người dùng chọn, không tự chọn. Lưu xong nhắc người dùng soát ngày cấp và middle name trước khi đặt vé.",
+    args: [bookingId, opt("folder", "id thư mục trong folders của lần gọi trước, người dùng đã chọn")],
   },
   save_rooms: {
     group: "Khách & bay", desc: "Xếp phòng: { travellerId: \"số / tên phòng\" }.", args: [bookingId, arg("rooms", "đối tượng travellerId → phòng", { type: "json" })],

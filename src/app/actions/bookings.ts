@@ -1,5 +1,6 @@
 "use server";
 
+import { channelFields, partnerSellField, readChannel } from "@/lib/channel-field";
 import { SALE_FIELDS, closedAtError, fxDriftText, isHolding, saleLock } from "@/lib/domain/booking-state";
 import { codeEq } from "@/lib/domain/code";
 import { stripThousands } from "@/lib/domain/money-text";
@@ -47,6 +48,7 @@ import { notifyAllBooked, notifyFinance, notifyManagers, notifyOps, notifySales,
 import { allServicesBooked, describeGuestInfoChanges, hotelNights, hotelRooms, reconfirmReset, timeText } from "@/lib/domain/ops";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import { samePerson } from "@/lib/domain/traveller-paste";
+import { birthdayNotice, tripBirthdays } from "@/lib/domain/birthday";
 import { citiesData } from "@/lib/data/cities";
 import { keepNewer, pickOf } from "@/lib/form-merge";
 import { requireUser } from "@/lib/session";
@@ -109,6 +111,8 @@ const BookingSchema = z
     /** Chuyển sales chính — chỉ người chia sales; không gửi lên = giữ */
     salesId: opt,
     supportSalesId: opt,
+    ...channelFields,
+    partnerSell: partnerSellField,
     note: opt,
     /** Hộp thoại hỏi khi đổi ngày đến: 1 = dời dịch vụ, chương trình theo; 0 = giữ ngày. Không gửi = tự suy (shiftDelta) */
     shift: z.enum(["1", "0"]).optional().transform((v) => (v ? v === "1" : undefined)),
@@ -136,9 +140,9 @@ export async function previewBookingChange(id: string, form: FormData): Promise<
 
 type Edit = Omit<z.infer<typeof BookingSchema>, "email" | "phone" | "shift"> & { email?: string; phone?: string };
 const EDIT_KEYS = Object.keys(BookingSchema.omit({ shift: true }).shape) as (keyof Edit)[];
-const EDIT_LABEL: Partial<Record<keyof Edit, string>> = { landTourVN: "Land tour VN", landTourIntl: "Land tour nước ngoài", airfare: "Vé máy bay", currency: "Tiền tệ", fxRate: "Tỷ giá", startDate: "Ngày đến", endDate: "Ngày về", salesId: "Sales chính" };
+const EDIT_LABEL: Partial<Record<keyof Edit, string>> = { landTourVN: "Land tour VN", landTourIntl: "Land tour nước ngoài", airfare: "Vé máy bay", currency: "Tiền tệ", fxRate: "Tỷ giá", startDate: "Ngày đến", endDate: "Ngày về", salesId: "Sales chính", channel: "Kênh bán", partnerId: "Đối tác", partnerSell: "Giá bán cho khách" };
 /** Các ô phải đi cùng nhau: người khác đổi một ô trong nhóm thì ô mình đang sửa cũng không còn đúng nghĩa (vd. đổi VND → USD) */
-const EDIT_GROUPS: (keyof Edit)[][] = [["currency", "fxRate", "landTourVN", "landTourIntl", "airfare"], ["startDate", "endDate"]];
+const EDIT_GROUPS: (keyof Edit)[][] = [["currency", "fxRate", "landTourVN", "landTourIntl", "airfare"], ["startDate", "endDate"], ["channel", "partnerId"]];
 const sameVal = (x: unknown, y: unknown) => String(x ?? "") === String(y ?? "");
 const editOf = (b: Booking): Edit => ({ ...Object.fromEntries(EDIT_KEYS.map((k) => [k, b[k as keyof Booking]])), infants: b.infants ?? 0, currency: b.currency ?? "VND", fxRate: b.currency === "USD" ? b.fxRate : 1 }) as Edit;
 
@@ -172,6 +176,13 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
   const cur = editOf(b);
   v.salesId ??= b.salesId;
   v.infants ??= b.infants ?? 0;
+  if (form.has("channel")) {
+    const ch = readChannel(v, (await db()).customers);
+    if ("error" in ch) return { fieldErrors: { partnerId: ch.error } };
+    Object.assign(v, { partnerId: undefined, ...ch });
+  } else Object.assign(v, { channel: b.channel ?? "B2C", partnerId: b.partnerId });
+  // Giá bán cho khách của đại lý ăn chia: DB tính lại giá booking; form không có ô này thì giữ
+  if (!form.has("partnerSell")) v.partnerSell = b.partnerSell;
   if (form.has("was")) {
     const clash = mergeEdit(v, JSON.parse(String(form.get("was"))) as Partial<Edit>, cur);
     if (Object.keys(clash).length) return { fieldErrors: clash };
@@ -211,7 +222,7 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
     const sp = (await db()).users.find((u) => u.id === v.supportSalesId);
     if (!sp || !isSalesTeam(sp)) return { fieldErrors: { supportSalesId: "Người này không thuộc team Sales" } };
   }
-  const patch = nullify({ ...v, supportSalesId: v.supportSalesId && v.supportSalesId !== mainId ? v.supportSalesId : undefined }, ["phone", "email", "nationality", "supportSalesId", "note"]);
+  const patch = nullify({ ...v, supportSalesId: v.supportSalesId && v.supportSalesId !== mainId ? v.supportSalesId : undefined }, ["phone", "email", "nationality", "supportSalesId", "partnerId", "partnerSell", "note"]);
   // Hồ sơ khách (qua request của booking): SĐT / email / quốc tịch như sửa request; tên chỉ điền khi hồ sơ trống
   const d = await dbWithCatalog();
   const customerId = b.requestId ? d.requests.find((x) => x.id === b.requestId)?.customerId : undefined;
@@ -230,7 +241,7 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
     impact = await applyTripChange(tq, b, v, { shift, cat: d });
     await updateRow(tq, "booking", b.id, patch);
     // Giữ chỗ: request còn đang theo nên chuyển sales thì request đi cùng
-    const req = { ...contact, ...(isHolding(now) && mainId !== b.salesId ? { salesId: mainId } : {}) };
+    const req = { ...contact, ...(isHolding(now) && mainId !== b.salesId ? { salesId: mainId } : {}), ...(changedKeys.some((k) => k === "channel" || k === "partnerId") ? { channel: v.channel, partnerId: v.partnerId ?? null } : {}) };
     if (b.requestId && Object.keys(req).length) await updateRow(tq, "request", b.requestId, req);
     if (cus && Object.keys(cusPatch).length) await updateRow(tq, "customer", cus.id, cusPatch);
     if (mainId !== b.salesId) {
@@ -283,7 +294,7 @@ export async function sendToOps(id: string, ownerId: string): Promise<FormState>
     if (owner.id !== user.id) {
       await insertRow(t, "notification", {
         userId: owner.id, actorId: user.id, kind: "OPS_ASSIGNED", bookingId: b.id, requestId: b.requestId,
-        text: `Booking mới gửi điều hành: ${b.code} — ${b.customerName}, đến ${b.startDate.split("-").reverse().join("/")}${isHolding(b) ? `, giữ chỗ tới ${fmtDate(b.holdUntil)}` : ""} (từ ${user.name})`,
+        text: `Booking mới gửi điều hành: ${b.code} — ${b.customerName}, đến ${b.startDate.split("-").reverse().join("/")}${isHolding(b) ? `, giữ chỗ tới ${fmtDate(b.holdUntil)}` : ""} (từ ${user.name})${birthdayNotice(d.travellers.filter((x) => x.bookingId === b.id), b)}`,
       });
     }
   });
@@ -417,10 +428,10 @@ function opsGuard(user: User, b?: Booking): string | null {
   return null;
 }
 
-/** Dòng đã trả / đang đề nghị trả tiền thì không chuyển sang khách tự đặt được */
-async function selfBookedBlock(serviceId: string): Promise<string | null> {
+/** Dòng đã trả / đang đề nghị trả tiền thì không chuyển sang khách tự đặt (đại lý trả) được */
+async function selfBookedBlock(serviceId: string, to = "khách tự đặt"): Promise<string | null> {
   const paid = (await db()).supplierPayments.filter((p) => p.opsServiceId === serviceId).reduce((t, p) => t + p.amount, 0);
-  if (paid > 0.5) return "Đã trả tiền NCC cho dịch vụ này — không chuyển sang khách tự đặt được";
+  if (paid > 0.5) return `Đã trả tiền NCC cho dịch vụ này — không chuyển sang ${to} được`;
   const pr = await payRequestsData();
   return (requestedByService(pr.requests, pr.lines).get(serviceId) ?? 0) > 0 ? "Đang đề nghị thanh toán dịch vụ này — rút đề nghị trước" : null;
 }
@@ -549,6 +560,8 @@ const PatchSchema = z.object({
   depositDue: z.union([z.literal("").transform(() => null), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]),
   /** Kèm tình trạng Huỷ của 1 dòng: phí NCC giữ lại (0 = không mất phí) */
   cancelFee: z.number().min(0, "Phí huỷ không hợp lệ").max(1e12),
+  /** Đại lý trả thẳng NCC (chỉ booking B2B có đại lý), đổi được nhiều dòng một lúc */
+  partnerPaid: z.boolean(),
 }).partial().strict();
 
 /** Lý do không đổi tình trạng được khi đổi nhiều dòng một lúc (dòng đã huỷ / NCC từ chối không tự sống lại theo cả bảng) */
@@ -575,7 +588,7 @@ export async function patchServices(bookingId: string, ids: string[], input: z.i
   const { rooms, payee, statusWas, reconfirmed, cancelFee, ...patch } = p.data;
   if (rooms === undefined && !payee && reconfirmed === undefined && Object.keys(patch).length === 0) return { count: 0 };
   // Nhiều dòng một lúc chỉ đổi tình trạng / chốt lại — số tiền, ghi chú là của từng dòng
-  if (ids.length > 1 && (rooms !== undefined || payee || Object.keys(patch).some((k) => k !== "status"))) return { error: "Chỉ đổi tình trạng được cho nhiều dòng" };
+  if (ids.length > 1 && (rooms !== undefined || payee || Object.keys(patch).some((k) => k !== "status" && k !== "partnerPaid"))) return { error: "Chỉ đổi tình trạng được cho nhiều dòng" };
   const all = (await db()).services.filter((x) => x.bookingId === bookingId);
   const rows = all.filter((x) => ids.includes(x.id));
   if (!rows.length) return { error: "Không tìm thấy dịch vụ" };
@@ -600,7 +613,12 @@ export async function patchServices(bookingId: string, ids: string[], input: z.i
     const n = rooms ?? hotelRooms(one)?.rooms ?? (one.date && one.checkOut ? undefined : one.quantity);
     if (n && next.date && next.checkOut) patch.quantity = n * hotelNights(next.date, next.checkOut);
   }
+  if (patch.partnerPaid && !b!.partnerId) return { error: "Booking không có đại lý" };
   const why = new Map<string, string>();
+  if (patch.partnerPaid) for (const x of rows) {
+    const block = x.selfBooked ? "khách tự đặt" : x.status === "CANCELLED" ? "đã huỷ" : await selfBookedBlock(x.id, "đại lý trả");
+    if (block) why.set(x.id, block);
+  }
   for (const x of rows) {
     const st = patch.status;
     const skip = reconfirmed
@@ -792,7 +810,7 @@ export async function addTraveller(bookingId: string, _: FormState, form: FormDa
   const query = await q();
   await insertRow(query, "traveller", { bookingId, ...parsed.data, name });
   await audit(user.id, "traveller", b.id, "create", { name });
-  await notifyOps(query, b, user, `${user.name} thêm ${name}`, { group: TRAVELLER_GROUP, log: false });
+  await notifyOps(query, b, user, `${user.name} thêm ${name}${birthdayNotice([{ id: "", name, dob: parsed.data.dob }], b)}`, { group: TRAVELLER_GROUP, log: false });
   touch(b.id);
   return { ok: true };
 }
@@ -823,7 +841,7 @@ export async function addTravellers(bookingId: string, input: unknown): Promise<
     });
     const query = await q();
     await audit(user.id, "traveller", b.id, "create", { count: add.length, pasted: true });
-    await notifyOps(query, b, user, `${user.name} thêm ${add.length} khách`, { group: TRAVELLER_GROUP, log: false });
+    await notifyOps(query, b, user, `${user.name} thêm ${add.length} khách${birthdayNotice(add.map((v) => ({ id: "", name: v.name, dob: v.dob })), b)}`, { group: TRAVELLER_GROUP, log: false });
     touch(b.id);
   }
   return { added: add.length, skipped };
@@ -868,6 +886,8 @@ export async function savePassports(bookingId: string, input: unknown, doneFiles
     const have = (await t<Record<string, unknown>>("SELECT id, name, sex, dob, passport_no, nationality, passport_issued, passport_expiry FROM app.traveller WHERE booking_id = $1", [bookingId])).map((x) => fromRow<Traveller>(x));
     let added = 0, updated = 0;
     const skipped: string[] = [];
+    /** Khách vừa có ngày sinh: báo điều hành nếu sinh nhật rơi vào tour */
+    const born: { id: string; name: string; dob?: string }[] = [];
     for (const { travellerId, file, ...row } of p.data) {
       const v = { ...row, name: row.name.toUpperCase(), passportNo: no(row.passportNo) };
       const cur = travellerId ? have.find((x) => x.id === travellerId) : undefined;
@@ -878,24 +898,26 @@ export async function savePassports(bookingId: string, input: unknown, doneFiles
         if (!Object.keys(patch).length) continue;
         await updateRow(t, "traveller", cur.id, patch);
         Object.assign(cur, patch);
+        if (patch.dob) born.push(cur);
         updated++;
       } else {
         const id = await insertRow(t, "traveller", { bookingId, ...v });
         have.push({ id, bookingId, ...v } as Traveller);
+        born.push({ id, name: v.name, dob: v.dob });
         added++;
       }
     }
-    return { added, updated, skipped };
+    return { added, updated, skipped, born };
   });
   const saved = [...new Set(files.data)].filter((f) => !lost.has(f));
   if (saved.length) await audit(user.id, "traveller", b.id, "passport_saved", { files: saved });
   if (r.added || r.updated) {
     await audit(user.id, "traveller", b.id, r.added ? "create" : "update", { count: r.added + r.updated, added: r.added, updated: r.updated, passport: true });
     const text = [r.added && `thêm ${r.added} khách`, r.updated && `điền hộ chiếu ${r.updated} khách`].filter(Boolean).join(", ");
-    await notifyOps(await q(), b, user, `${user.name} ${text}`, { group: TRAVELLER_GROUP, log: false });
+    await notifyOps(await q(), b, user, `${user.name} ${text}${birthdayNotice(r.born, b)}`, { group: TRAVELLER_GROUP, log: false });
     touch(b.id);
   }
-  return r;
+  return { added: r.added, updated: r.updated, skipped: r.skipped };
 }
 
 export async function updateTraveller(bookingId: string, travellerId: string, _: FormState, form: FormData): Promise<FormState> {
@@ -916,7 +938,20 @@ export async function updateTraveller(bookingId: string, travellerId: string, _:
   await updateRow(query, "traveller", travellerId, patch);
   await audit(user.id, "traveller", b.id, "update", { name: v.name, fields: changed });
   const LABEL: Record<string, string> = { name: "họ tên", sex: "giới tính", dob: "ngày sinh", passportNo: "hộ chiếu", nationality: "quốc tịch", passportIssued: "ngày cấp hộ chiếu", passportExpiry: "hạn hộ chiếu", note: "ghi chú", room: "phòng", visaStatus: "visa" };
-  await notifyOps(query, b, user, `${user.name} sửa ${v.name} (${changed.map((k) => LABEL[k]).join(", ")})`, { group: TRAVELLER_GROUP, log: false });
+  await notifyOps(query, b, user, `${user.name} sửa ${v.name} (${changed.map((k) => LABEL[k]).join(", ")})${changed.includes("dob") ? birthdayNotice([{ id: "", name: v.name, dob: v.dob }], b) : ""}`, { group: TRAVELLER_GROUP, log: false });
+  touch(b.id);
+  return { ok: true };
+}
+
+/** Điều hành đánh dấu đã chuẩn bị sinh nhật khách (`date` = ngày sinh nhật trong tour), null = bỏ đánh dấu */
+export async function setBirthdayDone(bookingId: string, travellerId: string, date: string | null): Promise<{ error?: string; ok?: boolean }> {
+  const { user, b } = await load(bookingId);
+  if (!b || !canOperateBooking(user, b)) return { error: "Bạn không có quyền" };
+  const t = (await db()).travellers.find((x) => x.id === travellerId && x.bookingId === bookingId);
+  if (!t) return { error: "Không tìm thấy khách" };
+  if (date !== null && !tripBirthdays([t], b).some((x) => x.date === date)) return { error: "Sinh nhật không còn rơi vào ngày tour, tải lại trang" };
+  await updateRow(await q(), "traveller", travellerId, { birthdayDone: date });
+  await audit(user.id, "traveller", b.id, "birthday_done", { name: t.name, date });
   touch(b.id);
   return { ok: true };
 }

@@ -2,6 +2,7 @@ import "server-only";
 import { sql } from "../data/sql";
 import { pancakeMessagesUrl, parseMessagesResponse, redactToken, type ParsedMessage } from "./pancake";
 import { upsertMessage } from "./process";
+import { channelToken } from "./store";
 
 /** Tải tin của 1 hội thoại từ API Pancake (`pages` trang × 30 tin, mới → cũ); lỗi → { error } */
 export async function fetchPancakeMessages(ch: { pageId: string; token: string }, externalId: string, pages = 10): Promise<{ messages: ParsedMessage[] } | { error: string; status?: number }> {
@@ -41,4 +42,22 @@ export async function storeMessages(conversationId: string, messages: ParsedMess
     );
     return n;
   });
+}
+
+/**
+ * Hội thoại chưa tải tin cũ (webhook chỉ có tin từ lúc nối Pancake) → tải như nút "Tải tin cũ từ Pancake", dùng trước khi hỏi AI.
+ * Trả true khi có thêm tin. Không tải được (máy không có khoá giải mã token, Pancake lỗi) thì đọc phần đang có.
+ */
+export async function ensureHistory(c: { id: string; externalId: string; historySyncedAt?: string }): Promise<boolean> {
+  if (c.historySyncedAt) return false;
+  try {
+    const [r] = await (await sql()).query<{ channel_id: string }>("SELECT channel_id FROM app.chat_conversation WHERE id = $1::uuid", [c.id]);
+    const ch = r && (await channelToken(r.channel_id));
+    if (!ch) return false;
+    const got = await fetchPancakeMessages(ch, c.externalId);
+    if ("error" in got) return false;
+    return (await storeMessages(c.id, got.messages)) > 0;
+  } catch {
+    return false;
+  }
 }

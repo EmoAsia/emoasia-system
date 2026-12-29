@@ -86,6 +86,7 @@ export function ProductDialog({ p, suppliers, cities = [] }: { p: Product; suppl
               <Field label="Thứ tự ở bảng tính giá" htmlFor="quoteSort" error={e.quoteSort} info="Số nhỏ đứng trước. Để trống: không hiện sẵn ở bảng tính giá, gõ tìm mới ra.">
                 <Input id="quoteSort" name="quoteSort" inputMode="numeric" defaultValue={p.quoteSort} placeholder="Trống = chỉ hiện khi tìm" />
               </Field>
+              <div className="flex items-center gap-2 self-end pb-2"><input type="hidden" name="quoteDefaultForm" value="1" /><Checkbox id="quoteDefault" name="quoteDefault" defaultChecked={p.quoteDefault} /><Label htmlFor="quoteDefault">Tick sẵn ở báo giá mới</Label></div>
               {cities.length > 0 && (
                 <fieldset className="grid gap-1.5 sm:col-span-2">
                   <input type="hidden" name="cityForm" value="1" />

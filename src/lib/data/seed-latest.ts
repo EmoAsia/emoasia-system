@@ -11,7 +11,8 @@ import type { Query } from "./sql";
 type RouteDef = { code: string; name: string; region: string; km: number; kind: string; days?: number; mountain?: boolean; maxSeats?: number; note?: string; toll?: number; sort: number };
 /** Tuyến trùng tên dịch vụ xe trong seed-catalog → nối vào dịch vụ đó (giá trọn = giá ở seed-catalog); tuyến khác tính theo km */
 const ROUTES: RouteDef[] = [
-  { code: "DEMO-HN-APT", name: "Đón/tiễn sân bay Nội Bài", region: "NORTH", km: 30, kind: "TRANSFER", sort: 10 },
+  { code: "DEMO-HN-APT", name: "Đón sân bay Nội Bài", region: "NORTH", km: 30, kind: "TRANSFER", sort: 10 },
+  { code: "DEMO-HN-APT-OUT", name: "Tiễn sân bay Nội Bài", region: "NORTH", km: 30, kind: "TRANSFER", sort: 11 },
   { code: "DEMO-HN-HL", name: "Hà Nội – Hạ Long 1 chiều", region: "NORTH", km: 170, kind: "TRANSFER", toll: 1, sort: 20 },
   { code: "DEMO-HN-SP", name: "Hà Nội – Sapa 1 chiều", region: "NORTH", km: 320, kind: "TRANSFER", maxSeats: 16, note: "Sapa chỉ đi xe ≤ 16 chỗ", sort: 30 },
   { code: "DEMO-HN-CITY", name: "Hà Nội city tour cả ngày", region: "NORTH", km: 60, kind: "DAY", sort: 40 },
@@ -61,6 +62,8 @@ async function seedTransport(q: Query) {
   for (const [region, rates] of Object.entries(STD)) for (const [i, per] of rates.entries()) {
     await q("INSERT INTO app.transport_std_rate (region, vehicle_type_id, per_km) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", [region, veh.get(VEHICLES[i]), per]);
   }
+  // Xe 18 chỗ chỉ chọn tay, mới có định mức ở miền Bắc
+  await q("INSERT INTO app.transport_std_rate (region, vehicle_type_id, per_km) VALUES ('NORTH', $1, 11000) ON CONFLICT DO NOTHING", [veh.get("V18")]);
   const sup = async (code: string) => (await q<{ id: string }>("SELECT id FROM app.supplier WHERE code = $1", [code]))[0].id;
   const tariff = async (supplierId: string, region: string, name: string, years: [number, number], perKm: number[], o: Record<string, unknown>, share?: number) => {
     const id = await insertRow(q, "transport_tariff", { supplierId, name, region, validFrom: `${y + years[0]}-01-01`, validTo: `${y + years[1]}-12-31`, importTag: "demo", ...o });

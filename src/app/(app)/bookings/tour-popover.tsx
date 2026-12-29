@@ -1,5 +1,6 @@
 "use client";
 
+import { Cake } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { calendarTour } from "@/app/actions/resources";
@@ -21,12 +22,14 @@ const inDialog = (e: Event) => !!(e.target as HTMLElement | null)?.closest?.("[r
  * Bookings › Calendar (docs/UX-PLAN.md 2.2): bấm thanh tour → popup tóm tắt lưu trú / xe / guide / tình trạng đặt,
  * phân công guide / tài xế ngay tại chỗ. Ctrl / Cmd bấm vẫn mở phiếu điều tour.
  */
-export function TourBar({ bookingId, href, className, style, title, children }: {
+export function TourBar({ bookingId, href, className, style, title, birthdays, children }: {
   bookingId: string;
   href: string;
   className?: string;
   style?: React.CSSProperties;
   title?: string;
+  /** Sinh nhật khách trong tour, đã thành chữ */
+  birthdays?: string[];
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -69,6 +72,7 @@ export function TourBar({ bookingId, href, className, style, title, children }: 
                 <span className={cn("text-xs", data.booked < data.total ? "text-amber-700" : "text-emerald-700")}>{data.total ? `${data.booked}/${data.total} dịch vụ đã đặt` : "Chưa có dịch vụ"}</span>
               </div>
               <div className="text-xs text-muted-foreground">{data.customer} · {data.pax} khách · {dm(data.start)} → {dm(data.end)}</div>
+              {birthdays?.map((x) => <div key={x} className="flex items-center gap-1 text-xs text-rose-700 dark:text-rose-300"><Cake className="size-3.5 shrink-0" aria-label="Sinh nhật" /> {x}</div>)}
             </div>
             <div className="max-h-[50svh] space-y-3 overflow-y-auto px-4 py-3">
               <Block title="Lưu trú" empty="Chưa có khách sạn">

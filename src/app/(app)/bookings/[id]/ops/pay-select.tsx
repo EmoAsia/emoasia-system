@@ -74,7 +74,7 @@ export function PaySelectAll() {
 }
 
 /** Thanh nổi đáy khi đang chọn: Đã chọn N · tổng — Bỏ chọn / Đổi tình trạng / Đề nghị thanh toán */
-export function PaySelectBar({ bookingId, bookingNo, today, canStatus, canRequest }: { bookingId: string; bookingNo: string; today: string; canStatus: boolean; canRequest: boolean }) {
+export function PaySelectBar({ bookingId, bookingNo, today, canStatus, canRequest, hasPartner }: { /** Booking của đại lý: đánh dấu được dòng đại lý trả thẳng NCC */ hasPartner?: boolean; bookingId: string; bookingNo: string; today: string; canStatus: boolean; canRequest: boolean }) {
   const c = useContext(PayCtx);
   const [open, setOpen] = useState(false);
   const [pending, start] = useRun();
@@ -90,11 +90,11 @@ export function PaySelectBar({ bookingId, bookingNo, today, canStatus, canReques
     if (no.length) toast.warning(`Không gồm ${no.length} dòng (chưa gắn NCC, chưa có giá hoặc đã trả / đề nghị đủ): ${names}`, { duration: 8000 });
     setOpen(true);
   };
-  const apply = (patch: { status: ServiceStatus } | { reconfirmed: true }) =>
+  const apply = (patch: { status: ServiceStatus } | { reconfirmed: true } | { partnerPaid: boolean }) =>
     start(async () => {
       const r = await patchServices(bookingId, c.sel, patch);
       if (r.error) return void toast.error(r.error);
-      if (r.count) toast.success("status" in patch ? `Đã chuyển ${r.count} dịch vụ sang “${SERVICE_STATUS_LABEL[patch.status]}”` : `Đã chốt lại ${r.count} dịch vụ`);
+      if (r.count) toast.success("status" in patch ? `Đã chuyển ${r.count} dịch vụ sang “${SERVICE_STATUS_LABEL[patch.status]}”` : "partnerPaid" in patch ? `${patch.partnerPaid ? "Đại lý trả" : "Công ty trả"} ${r.count} dịch vụ` : `Đã chốt lại ${r.count} dịch vụ`);
       if (r.skipped?.length) toast.warning(`${r.skipped.length} dòng không đổi: ${r.skipped.join(", ")}`, { duration: 8000 });
       c.clear();
     });
@@ -108,6 +108,7 @@ export function PaySelectBar({ bookingId, bookingNo, today, canStatus, canReques
               {SERVICE_STATUSES.map((x) => <DropdownMenuItem key={x} onSelect={() => apply({ status: x })}>{SERVICE_STATUS_LABEL[x]}</DropdownMenuItem>)}
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => apply({ reconfirmed: true })}>Đã chốt lại với NCC</DropdownMenuItem>
+              {hasPartner && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => apply({ partnerPaid: true })}>Đại lý trả NCC</DropdownMenuItem><DropdownMenuItem onSelect={() => apply({ partnerPaid: false })}>Công ty trả NCC</DropdownMenuItem></>}
             </DropdownMenuContent>
           </DropdownMenu>
         )}

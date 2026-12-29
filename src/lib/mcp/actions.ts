@@ -9,6 +9,7 @@ import { logMessage, saveTemplate } from "@/app/actions/messages";
 import { markAllNotificationsRead } from "@/app/actions/notifications";
 import { createBookingLink, saveRooms } from "@/app/actions/ops-docs";
 import { createSupplierRequest, setFinalConfirmation, setOpsOwner } from "@/app/actions/ops";
+import { fillPassports } from "@/app/actions/passports";
 import { createQuote, declineQuote, saveQuote, sendQuote, shareQuote, type SaveQuoteInput } from "@/app/actions/quotes";
 import { linkSupplierProduct, setPreferredSupplier, setYearCost } from "@/app/actions/rates";
 import { addDocument, convertToBooking, createDirectBooking, linkRequestBooking, setRequestStatus, updateRequest } from "@/app/actions/requests";
@@ -19,7 +20,7 @@ import { saveFlight } from "@/app/actions/trip-info";
 import { saveFormItem } from "@/app/actions/booking-form";
 import {
   addOpsLog, addTraveller, changeBookingCode, completeOps, reopenOps, saveService, sendToOps, updateBooking, updateGuestInfo,
-  updateOpsInfo, updateTraveller,
+  updateOpsInfo, updateTraveller, savePassports,
 } from "@/app/actions/bookings";
 import type { CatalogDB } from "@/lib/data/repo";
 import type { PricingMode } from "@/lib/domain/quote-price";
@@ -58,6 +59,8 @@ const RUN: Record<ActionName, Run> = {
   update_guest_info: (a, f) => updateGuestInfo(S(a.bookingId), st, f),
   add_traveller: (a, f) => addTraveller(S(a.bookingId), st, f),
   update_traveller: (a, f) => updateTraveller(S(a.bookingId), S(a.travellerId), st, f),
+  save_travellers: (a) => savePassports(S(a.bookingId), a.travellers),
+  fill_passports: (a) => fillPassports(S(a.bookingId), O(a.folder)),
   save_rooms: (a) => saveRooms(S(a.bookingId), (a.rooms ?? {}) as Record<string, string>),
   save_flight: (a, f) => saveFlight(S(a.bookingId), O(a.flightId) ?? null, st, f),
   save_service_request: (a, f) => saveFormItem(S(a.bookingId), O(a.serviceId) ?? null, st, f),

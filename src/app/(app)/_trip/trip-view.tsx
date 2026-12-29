@@ -1,3 +1,5 @@
+import { partnerOptions } from "@/lib/data/customers";
+import { ChannelTag } from "@/components/channel-tag";
 import { quotesEnabled } from "@/lib/features";
 import { quotesForBooking } from "@/lib/quote-booking";
 import { tourOptions, toursData } from "@/lib/data/tours";
@@ -504,6 +506,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
                 ) : (
                   <Pill tone={reqTone} title={pillTitle}>{reqPillText}</Pill>
                 )}
+                <ChannelTag channel={r.channel} partner={d.customers.find((c) => c.id === r.partnerId)?.name} />
               </div>
               <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted-foreground tabular-nums">
                 {sub.map((x, i) => <span key={i}>{x} ·</span>)}
@@ -523,7 +526,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2 lg:pt-1 max-sm:[&_:is(button,a)]:gap-1 max-sm:[&_:is(button,a)]:px-2">
               <PanelSheetButton count={noteCount} />
-              {editReq && <EditRequestDialog r={rCus} canAssign={can(user, "request.assign")} sales={owner && !salesList.some((x) => x.id === owner.id) ? [...salesList, { id: owner.id, name: owner.name, ...ownerTag }] : salesList} sources={d.settings.requestSources} tours={await tourOptions()} />}
+              {editReq && <EditRequestDialog r={rCus} canAssign={can(user, "request.assign")} sales={owner && !salesList.some((x) => x.id === owner.id) ? [...salesList, { id: owner.id, name: owner.name, ...ownerTag }] : salesList} sources={d.settings.requestSources} partners={partnerOptions(d)} tours={await tourOptions()} />}
               {/* Tạo booking: chọn sẵn RV đang xem / khách đồng ý / gửi mới nhất; chưa gửi bản nào → tự nhập giá */}
               {!bk && (stage === "LEAD" || stage === "QUOTE") && editReq && user.role !== "MARKETING" && (
                 <ConvertDialog
@@ -532,6 +535,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
                   // Sửa request / gửi RV mới → hộp thoại điền lại theo số liệu mới
                   key={JSON.stringify([bookable.map((x) => [x.id, x.agreed]), r.customerName, r.travelStart, r.days, r.pax, r.code, r.salesId, rCus.nationality])}
                   r={rCus}
+                  partner={partnerOptions(d).find((p) => p.id === r.partnerId)}
                   label="Tạo booking"
                   variant="outline"
                   quotes={bookable}

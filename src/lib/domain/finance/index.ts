@@ -1,3 +1,4 @@
+import { channelSettings } from "../channel";
 import { isHolding } from "../booking-state";
 import { diffDays } from "../dates";
 import type { CustomerInvoice } from "../invoice";
@@ -18,12 +19,15 @@ export function serviceAmount(s: Pick<OpsService, "unitPrice" | "quantity">): nu
  * từ chối, không phải dòng Chi phí chuẩn import). Dịch vụ chưa được NCC xác nhận vẫn tính (dự trù tiền ra), màn trả tiền không tick sẵn.
  * Huỷ booking không tự huỷ dịch vụ: phần điều hành chưa huỷ với NCC vẫn là nợ.
  */
-export const countsAsSupplierCost = (s: Pick<OpsService, "status" | "description" | "supplierId" | "resourceId">, b: Pick<Booking, "opsStatus"> | undefined): boolean => !!b && b.opsStatus !== "NOT_SENT" && owesSupplier(s);
+export const countsAsSupplierCost = (s: Pick<OpsService, "status" | "description" | "supplierId" | "resourceId" | "partnerPaid">, b: Pick<Booking, "opsStatus"> | undefined): boolean => !!b && b.opsStatus !== "NOT_SENT" && owesSupplier(s);
 
 /** Chi phí = Σ dịch vụ trong Phiếu điều tour (gồm giá vốn vé MB), bỏ dịch vụ Huỷ (D6, D9, D11) */
 export function opsCost(services: OpsService[]): number {
   return services.filter((s) => s.status !== "CANCELLED").reduce((t, s) => t + serviceAmount(s), 0);
 }
+
+/** Tiền đại lý đã trả thẳng NCC, trừ vào số đại lý phải chuyển */
+export const partnerPaidTotal = (services: OpsService[]): number => services.reduce((t, s) => t + (s.partnerPaid && s.status !== "CANCELLED" ? serviceAmount(s) : 0), 0);
 
 /** Phần NCC phải hoàn của 1 dịch vụ: đã trả nhiều hơn số phải trả (dịch vụ huỷ / NCC từ chối = 0, phí huỷ là dòng riêng) */
 export function overpaidOf(s: Pick<OpsService, "status" | "unitPrice" | "quantity">, paid: number): number {
@@ -60,6 +64,12 @@ export function cancelMoney(b: Pick<Booking, "cancelFee"> & BookingMoney, paymen
 export const realizedFx = (ar: Pick<CustomerAr, "fxDiff" | "inRate">, owedBack: number, s: Pick<Settings, "profitRate">): number =>
   s.profitRate === "BOOKING" ? 0 : ar.fxDiff + Math.round(owedBack * (1 - ar.inRate));
 
+/** % lãi cao nhất nhập được trên báo giá (trên giá vốn) */
+export const MAX_MARKUP = 300;
+/** % lãi trên giá vốn (báo giá, mức chuẩn ở Thông số) → % trên giá bán (margin của booking, báo cáo). Ví dụ 17% → 14,5% */
+export const marginFromMarkup = (markup: number): number => (markup / (100 + markup)) * 100;
+
+/** Mức lãi chuẩn theo cỡ đoàn, % trên giá vốn */
 export function minMarginFor(pax: number, s: Pick<Settings, "minMarginB2C" | "minMarginGroup10" | "minMarginGroup20">): number {
   if (pax > 20) return s.minMarginGroup20;
   if (pax >= 10) return s.minMarginGroup10;
@@ -99,6 +109,8 @@ export interface BookingFinance extends CustomerAr {
   /** Còn giữ của khách: đã thu − vé MB, chỉ khi tour chưa kết thúc */
   holding: number;
   supplierPaid: number;
+  /** Đại lý đã trả thẳng NCC: đã trừ vào còn phải thu */
+  partnerPaid?: number;
   /** Còn phải trả NCC (bỏ phần đã nằm trong tiền guide đang giữ) */
   supplierDue: number;
   /** NCC phải hoàn: đã trả nhiều hơn giá trị dịch vụ, tính theo từng dịch vụ */
@@ -125,7 +137,7 @@ export function bookingFinance(
   const servicesCost = opsCost(services);
   // Chi phí tour = dịch vụ điều tour + chi gắn booking ở Thu chi; thu khác gắn booking cộng vào lãi
   const off = b.status === "CANCELLED" ? cancelMoney(b, payments) : undefined;
-  const customer = customerAr(b, ar.invoices ?? [], payments, today, ar.waiting);
+  const customer = customerAr(b, ar.invoices ?? [], payments, today, ar.waiting, undefined, partnerPaidTotal(services));
   const sold = off ? bookingToVnd(b, off.kept) : price;
   const refundDue = off ? bookingToVnd(b, off.refundDue) : 0;
   const live = { fx: realizedFx(customer, refundDue || customer.overpaid, settings), fee: customer.feesIn, cost: servicesCost + extras.cost };
@@ -139,14 +151,16 @@ export function bookingFinance(
   const profit = revenue - cost;
   const marginPct = revenue > 0 ? (profit / revenue) * 100 : null;
   const pax = b.adults + b.children;
-  const minMargin = minMarginFor(pax, settings);
+  // Mức chuẩn đặt trên giá vốn, margin booking tính trên giá bán; bỏ phần lẻ để giá làm tròn không bị báo thấp
+  const minMargin = Math.floor(marginFromMarkup(minMarginFor(pax, channelSettings(settings, b.channel))) * 10) / 10;
   const ended = diffDays(b.endDate, today) >= 0;
   let marginFlag: MarginFlag = null;
   if (marginPct !== null && !off) {
     // Margin cao chỉ là tín hiệu khi điều hành đã nhận (đang điều) hoặc tour đã kết thúc mà chưa điều xong.
     const shouldHaveCost = b.opsStatus === "IN_PROGRESS" || (ended && b.opsStatus !== "COMPLETED");
     if (shouldHaveCost && marginPct > settings.highMarginThreshold) marginFlag = "HIGH";
-    else if (marginPct < minMargin && cost > 0) marginFlag = "LOW";
+    // Đại lý ăn chia: giá booking chỉ gồm phần công ty nên % luôn thấp, không phải bán rẻ
+    else if (marginPct < minMargin && cost > 0 && b.sharePct == null) marginFlag = "LOW";
   }
   const paid = amountPaid(payments);
   const ids = new Set(services.map((s) => s.id));
@@ -171,6 +185,7 @@ export function bookingFinance(
     marginFlag,
     paid,
     awaiting: extras.awaiting ?? 0,
+    partnerPaid: partnerPaidTotal(services),
     ...customer,
     refundDue,
     holding: ended || off ? 0 : paid - bookingToVnd(b, b.airfare),

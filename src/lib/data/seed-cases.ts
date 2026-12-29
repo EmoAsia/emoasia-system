@@ -4,6 +4,7 @@
  * thanh toán USD / VND, trả NCC (một phần / đủ / trả gộp), sổ guide, thu chi công ty, khoá sổ — rải nhiều tháng
  * để báo cáo, hoa hồng & KPI có số. Booking mẫu Emma (seed.ts) giữ nguyên, đứng đầu danh sách.
  */
+import type { Channel } from "../domain/channel";
 import { PRODUCT_TO_SERVICE, catalogCost, type Product, type Region } from "../domain/catalog";
 import { buildTourCode, nextBookingNo, salesTag } from "../domain/code";
 import { phoneKey } from "../domain/customer";
@@ -36,14 +37,14 @@ type Ctx = { id: (p: string) => string; today: ISODate; adminId: ID };
 /** Dịch vụ trong lịch trình mẫu: tên sản phẩm (đầu tên), ngày thứ mấy, số đêm (phòng) */
 type Step = { n: string; day: number; nights?: number; region?: Region };
 const NORTH_4: Step[] = [
-  { n: "Đón/tiễn sân bay Nội Bài", day: 1 }, { n: "Khách sạn Hoa Sen Hà Nội", day: 1, nights: 2 }, { n: "Tour ghép Ninh Bình", day: 2 },
-  { n: "Hà Nội – Hạ Long 1 chiều", day: 3 }, { n: "Du thuyền Ngọc Trai", day: 3, nights: 1 }, { n: "Đón/tiễn sân bay Nội Bài", day: 4 },
+  { n: "Đón sân bay Nội Bài", day: 1 }, { n: "Khách sạn Hoa Sen Hà Nội", day: 1, nights: 2 }, { n: "Tour ghép Ninh Bình", day: 2 },
+  { n: "Hà Nội – Hạ Long 1 chiều", day: 3 }, { n: "Du thuyền Ngọc Trai", day: 3, nights: 1 }, { n: "Tiễn sân bay Nội Bài", day: 4 },
 ];
 const NORTH_7: Step[] = [
-  { n: "Đón/tiễn sân bay Nội Bài", day: 1 }, { n: "Khách sạn Hoa Sen Hà Nội", day: 1, nights: 2 }, { n: "Hà Nội city tour cả ngày", day: 2 },
+  { n: "Đón sân bay Nội Bài", day: 1 }, { n: "Khách sạn Hoa Sen Hà Nội", day: 1, nights: 2 }, { n: "Hà Nội city tour cả ngày", day: 2 },
   { n: "Guide tiếng Anh cả ngày", day: 2, region: "NORTH" }, { n: "Hà Nội – Sapa 1 chiều", day: 3 }, { n: "Mây Núi Sapa Lodge", day: 3, nights: 2 },
   { n: "Vé cáp treo Fansipan", day: 4 }, { n: "Hà Nội – Sapa 1 chiều", day: 5 }, { n: "Hà Nội – Hạ Long 1 chiều", day: 6 },
-  { n: "Du thuyền Ngọc Trai", day: 6, nights: 1 }, { n: "Đón/tiễn sân bay Nội Bài", day: 7 },
+  { n: "Du thuyền Ngọc Trai", day: 6, nights: 1 }, { n: "Tiễn sân bay Nội Bài", day: 7 },
 ];
 const CENTRAL_5: Step[] = [
   { n: "Đà Nẵng – Hội An 1 chiều", day: 1 }, { n: "Hội An Riverside Retreat", day: 1, nights: 4 }, { n: "Guide tiếng Anh cả ngày", day: 2, region: "CENTRAL" },
@@ -549,7 +550,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     const pax = q.adults + q.children;
     const cost = catalogCost(db.productPrices.filter((x) => x.productId === p.id), p.unit, addDays(q.startDate!, Math.max(0, (l.dayNo ?? 1) - 1)), { usdRate: q.usdRate, pax, nights: times ?? l.times }) ?? 0;
     const cabins = p.category === "CRUISE" && p.unit === "PAX" ? 2 : undefined; // giá / cabin đôi
-    Object.assign(l, { productId: p.id, name: p.name, unit: p.unit, unitCost: cost, perPax: cabins, quantity: cabins ? Math.ceil(pax / cabins) : l.quantity, times: times ?? l.times });
+    Object.assign(l, { productId: p.id, name: p.name, unit: p.unit, unitCost: cost, perPax: cabins, quantity: cabins ? costRooms(pax, Math.ceil(pax / cabins)) : l.quantity, times: times ?? l.times });
   };
   const draftQuote = (r: Lead, swaps: [string, string, number?][]) => {
     const q = mkCatalogQuote(r, 1, { status: "DRAFT", sentAt: undefined, viewCount: 0, createdAt: at(T(-1)), updatedAt: at(T(-1)) });
@@ -606,6 +607,16 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     b.acceptedQuoteId = q.id;
     db.documents.push({ id: id("doc"), bookingId: b.id, kind: "PROGRAM", label: "Program (Google Docs)", url, createdAt: b.closedAt });
   }
+
+  // Kênh bán: 1 đại lý gửi khách (1 request đang báo giá, 1 tour đã đi), 1 đại lý chưa gửi ai, 1 booking từ sàn
+  const agency: DB["customers"][number] = { id: id("cus"), name: "Lotus Partners Travel (mẫu)", email: "b2b@lotus-partners.example.com", agency: true, sharePct: 40 };
+  db.customers.push(agency, { id: id("cus"), name: "Bamboo Trips Agency (mẫu)", agency: true });
+  const sell = (name: string, channel: Channel, partnerId?: string) => {
+    for (const x of [...db.requests, ...db.bookings]) if (x.customerName === name) Object.assign(x, { channel, partnerId });
+  };
+  sell("Mr. Kenji Tanaka", "B2B", agency.id);
+  sell("Mr. William Clark", "B2B", agency.id);
+  sell("Ms. Hannah Fischer", "OTA");
 
   // Thông báo cho các vai trò
   const firstOpen = db.bookings.find((b) => b.opsOwnerId === U.ops1.id && b.opsStatus === "IN_PROGRESS");

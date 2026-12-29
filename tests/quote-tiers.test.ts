@@ -41,10 +41,10 @@ describe("giá theo cỡ nhóm — từ danh mục", () => {
     expect(catalogTier({ ...q4, marginLand: 19 }, lines, 12, { minMargin: min }).marginLand).toBe(17);
     expect(catalogTier(q4, lines, 2, { minMargin: min }).marginLand).toBe(17);
   });
-  it("% lợi nhuận khi sửa tay giá", () => {
+  it("% lãi trên vốn khi sửa tay giá (gồm cả vé máy bay lãi 8%)", () => {
     const r = catalogTier(q4, lines, 4);
-    expect(overrideMargin(r, r.landPerPaxUsd, 25_000)!).toBeCloseTo(r.marginPct!, 0);
-    expect(overrideMargin(r, r.landPerPaxUsd - 50, 25_000)!).toBeLessThan(r.marginPct!);
+    expect(overrideMargin(r, r.landPerPaxUsd, 25_000)!).toBeCloseTo(11.25, 1);
+    expect(overrideMargin(r, r.landPerPaxUsd - 50, 25_000)!).toBeLessThan(11);
   });
 });
 

@@ -1,6 +1,10 @@
 "use client";
 
+import { channelFilterOptions, channelFilterValues, channelTag, type Channel, type Partner } from "@/lib/domain/channel";
+import { ChannelTag } from "@/components/channel-tag";
 import { nationalityOptions } from "@/lib/domain/countries";
+import { Cake } from "lucide-react";
+import { birthdayText, type TripBirthday } from "@/lib/domain/birthday";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ColumnDef, FilterFn } from "@tanstack/react-table";
@@ -30,6 +34,10 @@ export interface BookingRow {
   customerName: string;
   /** Tìm thêm theo: số invoice, SĐT, email khách */
   find: string;
+  channel: Channel;
+  partnerId: string;
+  /** Tên đại lý */
+  partner: string;
   salesId: string;
   salesName: string;
   supportSalesId: string;
@@ -64,6 +72,8 @@ export interface BookingRow {
   note: string;
   /** Lưu ý khác của đoàn: có trên phiếu guide và tin gửi NCC */
   otherNotes: string;
+  /** Khách có sinh nhật rơi vào ngày tour */
+  birthdays: TripBirthday[];
   cost: number;
   profit: number | null;
   margin: number | null;
@@ -135,6 +145,7 @@ function quickFilters(today: string, meId: string): QuickFilter<BookingRow>[] {
     { key: "overdue", label: "Quá hạn thu", test: (r) => live(r) && r.overdue > 0 },
     { key: "cutoff", label: "Quá cut-off", test: (r) => live(r) && !!r.cutOffDate && r.cutOffDate < today && r.opsStatus !== "COMPLETED" },
     { key: "noops", label: "Chưa giao điều hành", test: (r) => opsGroup.unassigned(r, today) },
+    { key: "birthday", label: "Có sinh nhật", test: (r) => r.birthdays.some((x) => x.date >= today) },
     { key: "mine", label: "Của tôi", test: (r) => r.salesId === meId || r.opsOwnerId === meId },
     // Link từ Dashboard / Tổng quan (?quick=receivable) — không có chip riêng
     { key: "receivable", label: "Còn phải thu", test: (r) => isSale(r) && r.receivable > 0 },
@@ -165,6 +176,8 @@ function todoItems({ rows, today, showFinance, meId, cancelled }: { rows: Bookin
     if (showFinance) chip("overdue", "Quá hạn thu", "bad", moneyShort(total(q.overdue, "overdue")));
     chip("cutoff", "Quá cut-off", "bad", cutoffPending ? `${cutoffPending} DV chưa xác nhận` : undefined);
     chip("noops", "Chưa giao điều hành", "warn");
+    const born = q.birthday.flatMap((r) => r.birthdays).map((x) => x.date).filter((d) => d >= today).sort()[0];
+    chip("birthday", "Có sinh nhật", undefined, born ? `gần nhất ${ddmm(born)}` : undefined);
   }
   chip("mine", "Của tôi", undefined);
   return out;
@@ -194,7 +207,7 @@ function StagePill({ r, today }: { r: BookingRow; today: string }) {
   return <Pill tone={st.tone}>{st.label}</Pill>;
 }
 
-const searchText = (r: BookingRow) => `${r.bookingNo} ${r.code} ${r.customerName} ${r.find} ${r.salesName} ${r.nationality} ${r.otherNotes} ${r.note}`;
+const searchText = (r: BookingRow) => `${r.bookingNo} ${r.code} ${r.customerName} ${r.partner} ${r.find} ${r.salesName} ${r.nationality} ${r.otherNotes} ${r.note} ${r.birthdays.map((x) => x.name).join(" ")}`;
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
 /** Cut-off: "quá N ngày" (đỏ) / "dd/mm · còn N ngày" (cam, ≤ 7 ngày) / dd/mm */
@@ -269,6 +282,15 @@ function BalanceCell({ r, today }: { r: BookingRow; today: string }) {
 }
 
 /** Thẻ booking trên điện thoại: ai · khi nào · đang ở đâu · còn thiếu gì */
+/** Sinh nhật khách trong ngày tour; đã chuẩn bị xong thì nhạt đi */
+function BirthdayTags({ items }: { items: TripBirthday[] }) {
+  return items.map((x) => (
+    <div key={`${x.travellerId}-${x.date}`} className={cn("flex items-start gap-1", x.done ? "text-muted-foreground" : "text-rose-700 dark:text-rose-300")}>
+      <Cake className="mt-0.5 size-3 shrink-0" aria-label="Sinh nhật" /> <span className="min-w-0">{birthdayText(x)}</span>
+    </div>
+  ));
+}
+
 function BookingCard({ r, today, showFinance }: { r: BookingRow; today: string; showFinance: boolean }) {
   const st = stage(r, today);
   const until = diffDays(today, r.startDate);
@@ -279,6 +301,7 @@ function BookingCard({ r, today, showFinance }: { r: BookingRow; today: string; 
         <div className="min-w-0">
           <Link href={r.href} className="block truncate font-medium hover:underline">{r.customerName}</Link>
           <div className="truncate font-mono text-xs text-muted-foreground">{r.bookingNo} · {r.code}</div>
+          <ChannelTag channel={r.channel} partner={r.partner} />
         </div>
         <span className="shrink-0"><Pill tone={st.tone}>{st.label}</Pill></span>
       </div>
@@ -286,6 +309,7 @@ function BookingCard({ r, today, showFinance }: { r: BookingRow; today: string; 
         <span>{ddmm(r.startDate)} → {fmtDate(r.endDate)} · {r.pax} khách</span>
         {r.status !== "CANCELLED" && until > 0 && <span className="shrink-0 text-muted-foreground">còn {until} ngày</span>}
       </div>
+      {r.birthdays.length > 0 && <div className="text-xs"><BirthdayTags items={r.birthdays} /></div>}
       {!showFinance && <div className="text-muted-foreground tabular-nums">Giá bán {money(r.price)}</div>}
       {r.refundDue > 0 && <div className="font-medium text-rose-700 tabular-nums">{r.status === "CANCELLED" ? "Phải hoàn khách" : "Khách trả thừa"} {money(r.refundDue)}</div>}
       {r.awaiting > 0 && r.status !== "CANCELLED" && <div className="text-amber-700 tabular-nums">Chờ xác nhận {money(r.awaiting)}</div>}
@@ -317,6 +341,7 @@ const GROUP_KEYS: GroupKey[] = ["time", "sales", "none"];
 
 export function BookingsTable({
   rows,
+  partners,
   meId,
   salesOptions,
   months,
@@ -331,6 +356,8 @@ export function BookingsTable({
   /** Giao điều hành hàng loạt (Ops Manager / Quản lý / Quản trị) — danh sách team Ops */
   assignOps?: { value: string; label: string }[];
   rows: BookingRow[];
+  /** Đại lý, cho ô lọc Kênh bán */
+  partners: Partner[];
   meId: string;
   salesOptions: { value: string; label: string }[];
   months: string[];
@@ -392,7 +419,7 @@ export function BookingsTable({
             {row.original.customerName}
           </Link>
           <div className="truncate font-mono text-xs text-muted-foreground" title={`${row.original.bookingNo} · ${row.original.code}`}>{row.original.bookingNo} · {row.original.code}</div>
-          <div className="mt-1 flex text-xs"><StagePill r={row.original} today={today} /></div>
+          <div className="mt-1 flex text-xs"><StagePill r={row.original} today={today} /><ChannelTag channel={row.original.channel} partner={row.original.partner} className="ml-1.5" /></div>
         </div>
       ),
     },
@@ -439,9 +466,10 @@ export function BookingsTable({
       header: "Lưu ý",
       meta: { label: "Lưu ý · ghi chú" },
       enableSorting: false,
-      cell: ({ row: { original: { otherNotes, note } } }) =>
-        otherNotes || note ? (
-          <div className="w-28 text-xs whitespace-pre-line" title={[otherNotes, note].filter(Boolean).join("\n")}>
+      cell: ({ row: { original: { otherNotes, note, birthdays } } }) =>
+        otherNotes || note || birthdays.length ? (
+          <div className="w-28 text-xs whitespace-pre-line" title={[...birthdays.map((x) => `Sinh nhật ${birthdayText(x)}`), otherNotes, note].filter(Boolean).join("\n")}>
+            <BirthdayTags items={birthdays} />
             {otherNotes && <div className="line-clamp-3">{otherNotes}</div>}
             {note && <div className={cn("text-muted-foreground", otherNotes ? "line-clamp-1" : "line-clamp-3")}>{note}</div>}
           </div>
@@ -449,6 +477,13 @@ export function BookingsTable({
     },
     // ── Ẩn mặc định ──
     { accessorKey: "closedAt", header: "Ngày chốt", filterFn: monthFilter, meta: { label: "Ngày chốt" }, cell: ({ getValue }) => fmtDate(getValue() as string) || <span className="text-muted-foreground">—</span> },
+    {
+      accessorKey: "channel",
+      header: "Kênh bán",
+      meta: { label: "Kênh bán" },
+      filterFn: (row, _id, v) => channelFilterValues(row.original.channel, row.original.partnerId).includes(v as string),
+      cell: ({ row }) => channelTag(row.original.channel, row.original.partner) || "B2C",
+    },
     { accessorKey: "nationality", header: "Quốc tịch", meta: { label: "Quốc tịch" } },
     {
       id: "stage",
@@ -627,6 +662,8 @@ export function BookingsTable({
         initialHidden={{
           closedAt: false,
           nationality: false,
+          // Đã có nhãn ở ô Khách hàng
+          channel: false,
           status: false,
           owners: false,
           opsOwnerId: false,
@@ -654,6 +691,7 @@ export function BookingsTable({
             })),
           },
           ...(showSales ? [{ columnId: "salesId", label: "Sales", options: salesOptions }] : []),
+          { columnId: "channel", label: "Kênh bán", options: channelFilterOptions(partners) },
           { columnId: "nationality", label: "Quốc tịch", options: nationalityOptions(rows.map((r) => r.nationality)) },
           {
             columnId: "opsOwnerId",
