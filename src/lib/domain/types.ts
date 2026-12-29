@@ -167,6 +167,10 @@ export interface Booking {
   /** Kênh bán + đại lý gửi khách, như `Lead` */
   channel?: Channel;
   partnerId?: ID;
+  /** Đại lý ăn chia (db/0212): % công ty chụp lúc gắn đại lý */
+  sharePct?: number;
+  /** Giá đại lý bán cho khách, theo tiền tệ booking. Có giá trị thì DB tự tính `landTourVN` = chi phí + phần công ty, tới khi Hoàn tất tour */
+  partnerSell?: number;
   salesId: ID;
   supportSalesId?: ID;
   customerName: string;
@@ -329,6 +333,8 @@ export interface OpsService {
   supplierName?: string;
   /** Khách tự đặt: không cần NCC, không tính tiền, coi như đã xong */
   selfBooked?: boolean;
+  /** Đại lý trả thẳng NCC: vẫn là chi phí tour, không phải nợ NCC, trừ vào số đại lý phải chuyển */
+  partnerPaid?: boolean;
   /** Ngày / check-in */
   date?: ISODate;
   checkOut?: ISODate;
@@ -415,6 +421,8 @@ export interface Customer {
   note?: string;
   /** Đại lý gửi khách (B2B) — chọn được ở ô Đối tác; khách đi tour không đánh dấu */
   agency?: boolean;
+  /** Đại lý ăn chia: % lãi công ty hưởng (vd. 40); trống = đại lý mua theo giá thường */
+  sharePct?: number;
   createdAt?: string;
 }
 

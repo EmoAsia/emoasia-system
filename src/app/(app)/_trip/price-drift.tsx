@@ -17,7 +17,7 @@ import { InfoTip } from "@/components/info-tip";
 export async function PriceDriftBanner({ b }: { b: Booking }) {
   const user = await currentUser();
   const d = await db();
-  if (!user || !quotesEnabled(d.settings) || !b.acceptedQuoteId || b.status === "CANCELLED" || b.opsStatus === "COMPLETED") return null;
+  if (!user || !quotesEnabled(d.settings) || !b.acceptedQuoteId || b.partnerSell || b.status === "CANCELLED" || b.opsStatus === "COMPLETED") return null;
   const q = d.quotes.find((x) => x.id === b.acceptedQuoteId);
   if (!q) return null;
   const { quoteDays, quoteLines } = await quoteParts([q.id]);

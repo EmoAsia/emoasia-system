@@ -4,7 +4,7 @@ import { stripThousands } from "@/lib/domain/money-text";
 import { toursData } from "@/lib/data/tours";
 
 import { nationalityField } from "@/lib/nationality-field";
-import { channelFields, readChannel } from "@/lib/channel-field";
+import { channelFields, partnerSellField, readChannel } from "@/lib/channel-field";
 import { channelSettings } from "@/lib/domain/channel";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -419,6 +419,7 @@ const ConvertSchema = z
     currency: z.enum(BOOKING_CURRENCIES).optional(),
     fxRate: z.preprocess((x) => (x === "" || x == null ? undefined : stripThousands(x)), z.coerce.number({ invalid_type_error: "Nhập tỷ giá" }).positive("Tỷ giá phải lớn hơn 0").optional()),
     supportSalesId: opt,
+    partnerSell: partnerSellField,
     /** Request chưa chia sales → sales phụ trách chọn lúc chốt */
     salesId: opt,
     nationality: nationalityField,
@@ -433,7 +434,7 @@ const ConvertSchema = z
     for (const [path, message] of Object.entries(tripDatesError(v, todayISO()) ?? {})) ctx.addIssue({ code: "custom", path: [path], message });
   })
   // Ô giá trống đọc thành 0: không chặn thì booking ra đời "không còn phải thu", invoice tổng 0
-  .refine((v) => v.landTourVN + v.landTourIntl + v.airfare > 0, { message: "Nhập giá bán", path: ["landTourVN"] });
+  .refine((v) => v.landTourVN + v.landTourIntl + v.airfare + (v.partnerSell ?? 0) > 0, { message: "Nhập giá bán", path: ["landTourVN"] });
 
 /** Khoá request trong transaction rồi xem đã nối booking chưa — 2 người chốt / nối cùng lúc thì chỉ 1 người được */
 async function requestTaken(q: Query, requestId: string): Promise<boolean> {
@@ -515,7 +516,8 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
     const cus = r.customerId ? d.customers.find((c) => c.id === r.customerId) : undefined;
     if (cus) await updateRow(q, "customer", cus.id, customerPatch(cus, { nationality: v.nationality }, "fill"));
     // Invoice nháp INV1 từ giá booking: lịch thu (cọc + còn lại) để nhắc trên Hôm nay; sales sửa / gửi ở tab Thanh toán
-    await insertDefaultInvoice(q, { ...bookingData, id }, invoiceDefaults(settings, trip?.quote), { existingNos: d.customerInvoices.map((x) => x.invoiceNo), userId: user.id, depositDue: v.holdUntil });
+    // Đại lý ăn chia trả theo số quyết toán, giá còn đổi theo chi phí → không lập sẵn invoice
+    if (!v.partnerSell) await insertDefaultInvoice(q, { ...bookingData, id }, invoiceDefaults(settings, trip?.quote), { existingNos: d.customerInvoices.map((x) => x.invoiceNo), userId: user.id, depositDue: v.holdUntil });
     if (quote && trip) {
       // Báo giá được chốt (lịch sử chào giá của request); các bản đã gửi / từng chốt khác coi như không dùng
       await updateRow(q, "quote", quote.id, { status: "ACCEPTED" });

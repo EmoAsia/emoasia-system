@@ -1,6 +1,6 @@
 "use server";
 
-import { channelFields, readChannel } from "@/lib/channel-field";
+import { channelFields, partnerSellField, readChannel } from "@/lib/channel-field";
 import { SALE_FIELDS, closedAtError, fxDriftText, isHolding, saleLock } from "@/lib/domain/booking-state";
 import { codeEq } from "@/lib/domain/code";
 import { stripThousands } from "@/lib/domain/money-text";
@@ -112,6 +112,7 @@ const BookingSchema = z
     salesId: opt,
     supportSalesId: opt,
     ...channelFields,
+    partnerSell: partnerSellField,
     note: opt,
     /** Hộp thoại hỏi khi đổi ngày đến: 1 = dời dịch vụ, chương trình theo; 0 = giữ ngày. Không gửi = tự suy (shiftDelta) */
     shift: z.enum(["1", "0"]).optional().transform((v) => (v ? v === "1" : undefined)),
@@ -139,7 +140,7 @@ export async function previewBookingChange(id: string, form: FormData): Promise<
 
 type Edit = Omit<z.infer<typeof BookingSchema>, "email" | "phone" | "shift"> & { email?: string; phone?: string };
 const EDIT_KEYS = Object.keys(BookingSchema.omit({ shift: true }).shape) as (keyof Edit)[];
-const EDIT_LABEL: Partial<Record<keyof Edit, string>> = { landTourVN: "Land tour VN", landTourIntl: "Land tour nước ngoài", airfare: "Vé máy bay", currency: "Tiền tệ", fxRate: "Tỷ giá", startDate: "Ngày đến", endDate: "Ngày về", salesId: "Sales chính", channel: "Kênh bán", partnerId: "Đối tác" };
+const EDIT_LABEL: Partial<Record<keyof Edit, string>> = { landTourVN: "Land tour VN", landTourIntl: "Land tour nước ngoài", airfare: "Vé máy bay", currency: "Tiền tệ", fxRate: "Tỷ giá", startDate: "Ngày đến", endDate: "Ngày về", salesId: "Sales chính", channel: "Kênh bán", partnerId: "Đối tác", partnerSell: "Giá bán cho khách" };
 /** Các ô phải đi cùng nhau: người khác đổi một ô trong nhóm thì ô mình đang sửa cũng không còn đúng nghĩa (vd. đổi VND → USD) */
 const EDIT_GROUPS: (keyof Edit)[][] = [["currency", "fxRate", "landTourVN", "landTourIntl", "airfare"], ["startDate", "endDate"], ["channel", "partnerId"]];
 const sameVal = (x: unknown, y: unknown) => String(x ?? "") === String(y ?? "");
@@ -180,6 +181,8 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
     if ("error" in ch) return { fieldErrors: { partnerId: ch.error } };
     Object.assign(v, { partnerId: undefined, ...ch });
   } else Object.assign(v, { channel: b.channel ?? "B2C", partnerId: b.partnerId });
+  // Giá bán cho khách của đại lý ăn chia: DB tính lại giá booking; form không có ô này thì giữ
+  if (!form.has("partnerSell")) v.partnerSell = b.partnerSell;
   if (form.has("was")) {
     const clash = mergeEdit(v, JSON.parse(String(form.get("was"))) as Partial<Edit>, cur);
     if (Object.keys(clash).length) return { fieldErrors: clash };
@@ -219,7 +222,7 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
     const sp = (await db()).users.find((u) => u.id === v.supportSalesId);
     if (!sp || !isSalesTeam(sp)) return { fieldErrors: { supportSalesId: "Người này không thuộc team Sales" } };
   }
-  const patch = nullify({ ...v, supportSalesId: v.supportSalesId && v.supportSalesId !== mainId ? v.supportSalesId : undefined }, ["phone", "email", "nationality", "supportSalesId", "partnerId", "note"]);
+  const patch = nullify({ ...v, supportSalesId: v.supportSalesId && v.supportSalesId !== mainId ? v.supportSalesId : undefined }, ["phone", "email", "nationality", "supportSalesId", "partnerId", "partnerSell", "note"]);
   // Hồ sơ khách (qua request của booking): SĐT / email / quốc tịch như sửa request; tên chỉ điền khi hồ sơ trống
   const d = await dbWithCatalog();
   const customerId = b.requestId ? d.requests.find((x) => x.id === b.requestId)?.customerId : undefined;
@@ -425,10 +428,10 @@ function opsGuard(user: User, b?: Booking): string | null {
   return null;
 }
 
-/** Dòng đã trả / đang đề nghị trả tiền thì không chuyển sang khách tự đặt được */
-async function selfBookedBlock(serviceId: string): Promise<string | null> {
+/** Dòng đã trả / đang đề nghị trả tiền thì không chuyển sang khách tự đặt (đại lý trả) được */
+async function selfBookedBlock(serviceId: string, to = "khách tự đặt"): Promise<string | null> {
   const paid = (await db()).supplierPayments.filter((p) => p.opsServiceId === serviceId).reduce((t, p) => t + p.amount, 0);
-  if (paid > 0.5) return "Đã trả tiền NCC cho dịch vụ này — không chuyển sang khách tự đặt được";
+  if (paid > 0.5) return `Đã trả tiền NCC cho dịch vụ này — không chuyển sang ${to} được`;
   const pr = await payRequestsData();
   return (requestedByService(pr.requests, pr.lines).get(serviceId) ?? 0) > 0 ? "Đang đề nghị thanh toán dịch vụ này — rút đề nghị trước" : null;
 }
@@ -557,6 +560,8 @@ const PatchSchema = z.object({
   depositDue: z.union([z.literal("").transform(() => null), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]),
   /** Kèm tình trạng Huỷ của 1 dòng: phí NCC giữ lại (0 = không mất phí) */
   cancelFee: z.number().min(0, "Phí huỷ không hợp lệ").max(1e12),
+  /** Đại lý trả thẳng NCC (chỉ booking B2B có đại lý), đổi được nhiều dòng một lúc */
+  partnerPaid: z.boolean(),
 }).partial().strict();
 
 /** Lý do không đổi tình trạng được khi đổi nhiều dòng một lúc (dòng đã huỷ / NCC từ chối không tự sống lại theo cả bảng) */
@@ -583,7 +588,7 @@ export async function patchServices(bookingId: string, ids: string[], input: z.i
   const { rooms, payee, statusWas, reconfirmed, cancelFee, ...patch } = p.data;
   if (rooms === undefined && !payee && reconfirmed === undefined && Object.keys(patch).length === 0) return { count: 0 };
   // Nhiều dòng một lúc chỉ đổi tình trạng / chốt lại — số tiền, ghi chú là của từng dòng
-  if (ids.length > 1 && (rooms !== undefined || payee || Object.keys(patch).some((k) => k !== "status"))) return { error: "Chỉ đổi tình trạng được cho nhiều dòng" };
+  if (ids.length > 1 && (rooms !== undefined || payee || Object.keys(patch).some((k) => k !== "status" && k !== "partnerPaid"))) return { error: "Chỉ đổi tình trạng được cho nhiều dòng" };
   const all = (await db()).services.filter((x) => x.bookingId === bookingId);
   const rows = all.filter((x) => ids.includes(x.id));
   if (!rows.length) return { error: "Không tìm thấy dịch vụ" };
@@ -608,7 +613,12 @@ export async function patchServices(bookingId: string, ids: string[], input: z.i
     const n = rooms ?? hotelRooms(one)?.rooms ?? (one.date && one.checkOut ? undefined : one.quantity);
     if (n && next.date && next.checkOut) patch.quantity = n * hotelNights(next.date, next.checkOut);
   }
+  if (patch.partnerPaid && !b!.partnerId) return { error: "Booking không có đại lý" };
   const why = new Map<string, string>();
+  if (patch.partnerPaid) for (const x of rows) {
+    const block = x.selfBooked ? "khách tự đặt" : x.status === "CANCELLED" ? "đã huỷ" : await selfBookedBlock(x.id, "đại lý trả");
+    if (block) why.set(x.id, block);
+  }
   for (const x of rows) {
     const st = patch.status;
     const skip = reconfirmed

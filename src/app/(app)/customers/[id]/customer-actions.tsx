@@ -17,9 +17,10 @@ import { useRun } from "@/components/use-run";
 import { MERGE_FIELDS, customerHistory, type MergeField } from "@/lib/domain/customer";
 import { cn } from "@/lib/utils";
 
-type Profile = { id: string; name: string; phone: string; email: string; nationality: string; note: string; agency: boolean };
+type Profile = { id: string; name: string; phone: string; email: string; nationality: string; note: string; agency: boolean; sharePct?: number };
 
 export function EditCustomerDialog({ c }: { c: Profile }) {
+  const [agency, setAgency] = useState(c.agency);
   return (
     <ActionDialog
       trigger={<Button size="sm" variant="outline"><Pencil /> Sửa</Button>}
@@ -35,8 +36,9 @@ export function EditCustomerDialog({ c }: { c: Profile }) {
           <Field label="Phone / WhatsApp" htmlFor="cus-phone" error={e.phone}><Input id="cus-phone" name="phone" defaultValue={c.phone} /></Field>
           <Field label="Email" htmlFor="cus-email" error={e.email}><Input id="cus-email" name="email" type="email" defaultValue={c.email} /></Field>
           <Field label="Loại hồ sơ" htmlFor="cus-agency" error={e.agency} info="Đại lý: chọn được ở ô Đối tác của request / booking B2B, hồ sơ hiện mọi chuyến họ gửi. Khách đi tour của đại lý vẫn là hồ sơ khách riêng.">
-            <NativeSelect id="cus-agency" name="agency" defaultValue={c.agency ? "1" : "0"}><option value="0">Khách</option><option value="1">Đại lý</option></NativeSelect>
+            <NativeSelect id="cus-agency" name="agency" value={agency ? "1" : "0"} onChange={(ev) => setAgency(ev.target.value === "1")}><option value="0">Khách</option><option value="1">Đại lý</option></NativeSelect>
           </Field>
+          {agency && <Field label="Phần công ty (%)" htmlFor="cus-share" error={e.sharePct} info="Đại lý ăn chia lãi: công ty hưởng bấy nhiêu % của (giá bán cho khách − chi phí). Trống = đại lý mua theo giá thường. Đổi % chỉ áp cho booking gắn đại lý sau đó."><Input id="cus-share" name="sharePct" inputMode="decimal" defaultValue={c.sharePct} /></Field>}
           <Field label="Quốc tịch" htmlFor="cus-nat" error={e.nationality}><NationalitySelect id="cus-nat" defaultValue={c.nationality} /></Field>
           <Field label="Ghi chú" htmlFor="cus-note" error={e.note} className="sm:col-span-2" info="Điều cần nhớ cho mọi chuyến của khách: sở thích, dị ứng, dịp kỷ niệm">
             <Textarea id="cus-note" name="note" rows={4} defaultValue={c.note} />
@@ -55,6 +57,7 @@ export function AddAgencyDialog() {
           <Field label="Tên đại lý *" htmlFor="ag-name" error={e.name} className="sm:col-span-2"><Input id="ag-name" name="name" /></Field>
           <Field label="Phone / WhatsApp" htmlFor="ag-phone" error={e.phone}><Input id="ag-phone" name="phone" /></Field>
           <Field label="Email" htmlFor="ag-email" error={e.email}><Input id="ag-email" name="email" type="email" /></Field>
+          <Field label="Phần công ty (%)" htmlFor="ag-share" error={e.sharePct} info="Đại lý ăn chia lãi: công ty hưởng bấy nhiêu % của (giá bán cho khách − chi phí). Trống = đại lý mua theo giá thường. Đổi % chỉ áp cho booking gắn đại lý sau đó."><Input id="ag-share" name="sharePct" inputMode="decimal" /></Field>
           <Field label="Ghi chú" htmlFor="ag-note" error={e.note} className="sm:col-span-2"><Textarea id="ag-note" name="note" rows={3} /></Field>
         </>
       )}

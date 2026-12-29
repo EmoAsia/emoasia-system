@@ -46,7 +46,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const manages = canMergeCustomers(user);
   const salesList = d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }));
   const option = customerOption(c, d);
-  const profile = { id: c.id, name: c.name, phone: c.phone ?? "", email: c.email ?? "", nationality: c.nationality ?? "", note: c.note ?? "", agency: !!c.agency };
+  const profile = { id: c.id, name: c.name, phone: c.phone ?? "", email: c.email ?? "", nationality: c.nationality ?? "", note: c.note ?? "", agency: !!c.agency, sharePct: c.sharePct };
   const twins = manages ? (duplicateContacts(d.customers).get(c.id) ?? []).map((x) => d.customers.find((y) => y.id === x)!) : [];
 
   return (
@@ -113,6 +113,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                 ["Phone", <Contact key="p" kind="phone" value={c.phone} />],
                 ["Email", <Contact key="e" kind="email" value={c.email} />],
                 ["Quốc tịch", c.nationality || "—"],
+                ...(c.sharePct != null ? [["Phần công ty", `${c.sharePct}%`] as const] : []),
                 ["Ghi chú", c.note ? <span className="whitespace-pre-wrap">{c.note}</span> : "—"],
               ] as const).map(([k, v]) => (
                 <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="min-w-0 break-words">{v}</dd></div>

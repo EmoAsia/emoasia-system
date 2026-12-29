@@ -514,6 +514,11 @@ function saleOf(d: DB, b: Booking, q: Quote): SalePrices {
 
 /** Ghi giá bán mới: invoice nháp chưa sửa tay tính lại theo, invoice khác thì nhắc — như Sửa booking. Trong transaction, sau `lockTrip` */
 async function writeSale(tx: Query, b: Booking, p: SalePrices, main: Quote): Promise<string[]> {
+  // Đại lý ăn chia: báo giá là giá bán cho khách, giá booking do DB tính
+  if (b.partnerSell) {
+    await updateRow(tx, "booking", b.id, { partnerSell: p.landTourVN + p.landTourIntl + p.airfare });
+    return [];
+  }
   const lines = impactText(await applyTripChange(tx, b, p, { main }));
   await updateRow(tx, "booking", b.id, p);
   return lines.map((x) => x.text);

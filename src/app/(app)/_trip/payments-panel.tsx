@@ -56,7 +56,7 @@ export async function PaymentsPanel({
   const txns = d.finTxns.filter((t) => t.bookingId === b.id && !t.voidedAt && (t.kind === "CUSTOMER_IN" || t.kind === "CUSTOMER_REFUND"));
   // Phí ngân hàng công ty chịu của từng khoản (ghi lúc xác nhận tiền về): quỹ nhận ít hơn số khách trả
   const feeOf = new Map(d.finTxns.filter((t) => t.kind === "EXPENSE" && t.batchId && !t.voidedAt).map((t) => [t.batchId!, t]));
-  const gap = active.length && !off ? priceGap(active.reduce((t, x) => t + goodsTotal(x.calc) * vndPerUnit(b, x.inv), 0), finance.price) : undefined;
+  const gap = active.length && !off && !b.partnerSell ? priceGap(active.reduce((t, x) => t + goodsTotal(x.calc) * vndPerUnit(b, x.inv), 0), finance.price) : undefined;
   // Booking đổi giá / số khách sau khi lập invoice: 1 invoice thì dựng lại theo booking được, nhiều invoice phải tự chia
   const only = gap !== undefined && canPay && active.length === 1 ? active[0] : undefined;
   const synced = only && { ...only.inv, fxRate: invoiceRate(only.inv, b), lines: linesFromBooking(only.inv, b, invoiceDefaults(d.settings, d.quotes.find((q) => q.id === b.acceptedQuoteId)).split) };

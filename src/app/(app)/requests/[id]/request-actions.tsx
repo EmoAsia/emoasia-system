@@ -1,6 +1,6 @@
 "use client";
 
-import { ChannelFields, useChannel } from "@/components/channel-fields";
+import { ChannelFields, PartnerSellField, useChannel } from "@/components/channel-fields";
 import type { Partner } from "@/lib/domain/channel";
 import { ClosedAtField } from "@/components/closed-at-field";
 import { cn } from "@/lib/utils";
@@ -215,7 +215,9 @@ export function AddDocumentForm({ requestId, bookingId }: { requestId?: string; 
  * Chốt booking. Có báo giá đã gửi → chọn sẵn RV khách đồng ý (không có thì bản gửi mới nhất): giá, ngày, số khách, chương trình,
  * dịch vụ lấy từ RV đó; RV mới ở "Đã gửi" tự thành khách chốt. Hoặc tự nhập giá (vd. số từ Sheet).
  */
-export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, quotes = [], variant, label, usdRate, ages }: {
+export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, quotes = [], variant, label, usdRate, ages, partner }: {
+  /** Đại lý ăn chia của request → nhập giá bán cho khách thay vì giá booking */
+  partner?: Partner;
   r: Lead;
   sales: { id: string; name: string }[];
   /** Sales phụ trách (tag trong code) */
@@ -256,6 +258,9 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
   const [intl, setIntl] = useState(first ? String(first.landTourIntl) : "");
   const [air, setAir] = useState(first ? String(first.airfare) : "");
   const total = (Number(vn) || 0) + (Number(intl) || 0) + (Number(air) || 0);
+  // Đại lý ăn chia: giá báo giá là giá bán cho khách; xoá ô này thì nhập thẳng số đã chia. null = theo báo giá đang chọn
+  const [sellText, setSell] = useState<string | null>(null);
+  const share = partner?.sharePct != null ? partner : undefined, sell = sellText ?? (total > 0 && q ? String(total) : ""), auto = !!share && Number(sell) > 0;
   const guests = useGuests(fromQuote ?? { adults: r.pax ?? 2 }), paxNow = guests.pax;
   const [name, setName] = useState(r.customerName);
   const [start, setStart] = useState<string>(fromQuote?.startDate ?? r.travelStart ?? "");
@@ -384,9 +389,12 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
           )}
           <TourCodeField code={code} label="Code tour *" error={e.code} />
           <BookingCurrencyFields currency={currency} onCurrency={onCurrency} fxRate={fx} onFxRate={onFx} companyRate={usdRate} errors={e} />
+          {share && <PartnerSellField partner={share} currency={currency} value={sell} onChange={setSell} error={e.partnerSell} />}
+          {auto ? <><input type="hidden" name="landTourVN" value="0" /><input type="hidden" name="landTourIntl" value="0" /><input type="hidden" name="airfare" value="0" /></> : <>
           <Field label={`Land tour VN (${currency})`} htmlFor="landTourVN" error={e.landTourVN}><MoneyInput id="landTourVN" name="landTourVN" currency={currency} value={vn} onChange={setVn} /></Field>
           <Field label={`Land tour nước ngoài (${currency})`} htmlFor="landTourIntl"><MoneyInput id="landTourIntl" name="landTourIntl" currency={currency} value={intl} onChange={setIntl} /></Field>
           <Field label={`Vé máy bay — giá bán (${currency})`} htmlFor="airfare"><MoneyInput id="airfare" name="airfare" currency={currency} value={air} onChange={setAir} /></Field>
+          </>}
           <Field label="Sales hỗ trợ" htmlFor="supportSalesId" info="Có sales hỗ trợ → hoa hồng 5% + 3%">
             <NativeSelect id="supportSalesId" name="supportSalesId" defaultValue="">
               <option value="">— Không —</option>
@@ -396,8 +404,8 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
             </NativeSelect>
           </Field>
           <div className="rounded-lg bg-muted px-4 py-3 text-sm sm:col-span-2">
-            Tổng giá bán: <b className={cn("tabular-nums", total === 0 && "text-amber-700")}>{moneyCur(total, currency)}</b>
-            {currency === "USD" && Number(fx) > 0 && <span className="text-muted-foreground"> ≈ {money(Math.round(total * Number(fx)))}đ</span>}
+            {auto ? "Giá bán cho khách" : "Tổng giá bán"}: <b className={cn("tabular-nums", !auto && total === 0 && "text-amber-700")}>{moneyCur(auto ? Number(sell) : total, currency)}</b>
+            {currency === "USD" && Number(fx) > 0 && <span className="text-muted-foreground"> ≈ {money(Math.round((auto ? Number(sell) : total) * Number(fx)))}đ</span>}
           </div>
         </>
       )}

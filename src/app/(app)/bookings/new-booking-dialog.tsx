@@ -1,6 +1,6 @@
 "use client";
 
-import { ChannelFields, useChannel } from "@/components/channel-fields";
+import { ChannelFields, PartnerSellField, sharePartner, useChannel } from "@/components/channel-fields";
 import type { Partner } from "@/lib/domain/channel";
 import { ClosedAtField } from "@/components/closed-at-field";
 import { MoneyInput } from "@/components/money-input";
@@ -67,7 +67,9 @@ function NewBookingFields({ e, sources, partners, sales, me, meTag, canAssign, t
   const [salesId, setSalesId] = useState(sales.some((s) => s.id === me) ? me : "");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
-  const ch = useChannel();
+  const ch = useChannel(), share = sharePartner(ch, partners);
+  const [sell, setSell] = useState("");
+  const auto = !!share && Number(sell) > 0;
   const guests = useGuests({ adults: 2 });
   const code = useTourCode({
     name,
@@ -86,7 +88,7 @@ function NewBookingFields({ e, sources, partners, sales, me, meTag, canAssign, t
   const convert = usePriceConvert();
   const onCurrency = (c: BookingCurrency) => {
     setCurrency(c);
-    setVn(convert(vn, c, fx)); setIntl(convert(intl, c, fx)); setAir(convert(air, c, fx));
+    setVn(convert(vn, c, fx)); setIntl(convert(intl, c, fx)); setAir(convert(air, c, fx)); setSell(convert(sell, c, fx));
   };
   return (
         <>
@@ -115,9 +117,12 @@ function NewBookingFields({ e, sources, partners, sales, me, meTag, canAssign, t
           <GuestFields guests={guests} errors={e} idPrefix="nb-" ages={ages} />
           <TourCodeField code={code} id="nb-code" label="Code tour *" error={e.code} noSalesHint="Chọn sales phụ trách để có tag sales trong code" />
           <BookingCurrencyFields idPrefix="nb-" currency={currency} onCurrency={onCurrency} fxRate={fx} onFxRate={setFx} companyRate={usdRate} errors={e} />
+          {share && <PartnerSellField partner={share} currency={currency} value={sell} onChange={setSell} error={e.partnerSell} idPrefix="nb-" />}
+          {auto ? <><input type="hidden" name="landTourVN" value="0" /><input type="hidden" name="landTourIntl" value="0" /><input type="hidden" name="airfare" value="0" /></> : <>
           <Field label={`Land tour VN (${currency})`} htmlFor="nb-vn" error={e.landTourVN}><MoneyInput id="nb-vn" name="landTourVN" currency={currency} value={vn} onChange={setVn} /></Field>
           <Field label={`Land tour nước ngoài (${currency})`} htmlFor="nb-intl"><MoneyInput id="nb-intl" name="landTourIntl" currency={currency} value={intl} onChange={setIntl} /></Field>
           <Field label={`Vé máy bay — giá bán (${currency})`} htmlFor="nb-air"><MoneyInput id="nb-air" name="airfare" currency={currency} value={air} onChange={setAir} /></Field>
+          </>}
           <Field label="Sales hỗ trợ" htmlFor="nb-support" error={e.supportSalesId} info="Có sales hỗ trợ → hoa hồng 5% + 3%">
             <NativeSelect id="nb-support" name="supportSalesId" defaultValue="">
               <option value="">— Không —</option>
@@ -125,8 +130,8 @@ function NewBookingFields({ e, sources, partners, sales, me, meTag, canAssign, t
             </NativeSelect>
           </Field>
           <div className="rounded-lg bg-muted px-4 py-3 text-sm sm:col-span-2">
-            Tổng giá bán: <b className="tabular-nums">{moneyCur(total, currency)}</b>
-            {currency === "USD" && Number(fx) > 0 && <span className="text-muted-foreground"> ≈ {money(Math.round(total * Number(fx)))}đ</span>}
+            {auto ? "Giá bán cho khách" : "Tổng giá bán"}: <b className="tabular-nums">{moneyCur(auto ? Number(sell) : total, currency)}</b>
+            {currency === "USD" && Number(fx) > 0 && <span className="text-muted-foreground"> ≈ {money(Math.round((auto ? Number(sell) : total) * Number(fx)))}đ</span>}
           </div>
         </>
   );

@@ -1,5 +1,6 @@
 "use server";
 
+import { readNumber } from "@/lib/num-text";
 import { fold } from "@/lib/search-text";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -24,11 +25,18 @@ const CustomerSchema = z.object({
   note: opt.refine((v) => !v || v.length <= 2000, "Ghi chú tối đa 2000 ký tự"),
   /** Không gửi ô này = giữ */
   agency: z.enum(["0", "1"]).optional().transform((v) => (v ? v === "1" : undefined)),
+  /** % công ty của đại lý ăn chia; không gửi = giữ */
+  sharePct: z.string().optional().transform((v, ctx) => {
+    if (v === undefined) return undefined;
+    const n = v.trim() ? readNumber(v) : null;
+    if (n !== null && !(typeof n === "number" && n > 0 && n <= 100)) { ctx.addIssue({ code: "custom", message: "Từ 1 đến 100" }); return undefined; }
+    return n;
+  }),
 });
 
 const touch = () => revalidatePath("/", "layout");
 /** Nội dung hồ sơ để ghi nhật ký (đủ để dựng lại khi cần hoàn tác) */
-const keep = (c: Customer) => ({ id: c.id, name: c.name, phone: c.phone, email: c.email, nationality: c.nationality, note: c.note, agency: !!c.agency });
+const keep = (c: Customer) => ({ id: c.id, name: c.name, phone: c.phone, email: c.email, nationality: c.nationality, note: c.note, agency: !!c.agency, sharePct: c.sharePct });
 
 /**
  * Sửa hồ sơ khách. SĐT / email đã thuộc khách khác thì không lưu (gộp 2 hồ sơ). Request / booking của khách đang ghi đúng SĐT / email cũ
@@ -50,7 +58,7 @@ export async function updateCustomer(id: string, _: ActionState, form: FormData)
   const sent = c.agency && !v.agency ? tripsOfPartner(d, id).length : 0;
   if (sent) return { fieldErrors: { agency: `Còn ${sent} chuyến ghi đối tác này` } };
   await (await sql()).tx(async (q) => {
-    await updateRow(q, "customer", id, { agency: v.agency, name: v.name, phone: v.phone ?? null, phoneKey: phoneKey(v.phone) ?? null, email: v.email ?? null, nationality: v.nationality ?? null, note: v.note ?? null });
+    await updateRow(q, "customer", id, { agency: v.agency, sharePct: v.agency ? v.sharePct : null, name: v.name, phone: v.phone ?? null, phoneKey: phoneKey(v.phone) ?? null, email: v.email ?? null, nationality: v.nationality ?? null, note: v.note ?? null });
     for (const f of ["phone", "email"] as const) {
       if (!c[f] || !v[f] || c[f] === v[f]) continue;
       await q(`UPDATE app.booking b SET ${f} = $2 FROM app.request r WHERE r.customer_id = $1::uuid AND b.id = r.booking_id AND b.${f} = $3`, [id, v[f], c[f]]);
@@ -90,7 +98,7 @@ export async function mergeCustomers(keepId: string, _: ActionState, form: FormD
   if (!/^[0-9a-f-]{36}$/i.test(dropId) || dropId === keepId) return { fieldErrors: { customerId: "Chọn hồ sơ trùng" } };
   const useDrop = MERGE_FIELDS.filter((f) => form.get(`pick.${f}`) === "drop");
   const done = await (await sql()).tx(async (q) => {
-    const rows = (await q("SELECT id, name, phone, email, nationality, note, agency FROM app.customer WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE", [[keepId, dropId]])).map((r) => fromRow<Customer>(r));
+    const rows = (await q("SELECT id, name, phone, email, nationality, note, agency, share_pct FROM app.customer WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE", [[keepId, dropId]])).map((r) => fromRow<Customer>(r));
     const a = rows.find((x) => x.id === keepId), b = rows.find((x) => x.id === dropId);
     if (!a || !b) return null;
     const merged = mergeCustomer(a, b, useDrop);
@@ -98,7 +106,7 @@ export async function mergeCustomers(keepId: string, _: ActionState, form: FormD
     // Gộp với hồ sơ Đại lý thì hồ sơ giữ lại là Đại lý, chuyến họ gửi theo sang
     const partner = { requests: (await q<{ id: string }>("UPDATE app.request SET partner_id = $1::uuid WHERE partner_id = $2::uuid RETURNING id", [a.id, b.id])).map((r) => r.id), bookings: (await q<{ id: string }>("UPDATE app.booking SET partner_id = $1::uuid WHERE partner_id = $2::uuid RETURNING id", [a.id, b.id])).map((r) => r.id) };
     await q("DELETE FROM app.customer WHERE id = $1::uuid", [b.id]);
-    await updateRow(q, "customer", a.id, { agency: !!a.agency || !!b.agency, name: merged.name, phone: merged.phone ?? null, phoneKey: phoneKey(merged.phone) ?? null, email: merged.email ?? null, nationality: merged.nationality ?? null, note: merged.note ?? null });
+    await updateRow(q, "customer", a.id, { agency: !!a.agency || !!b.agency, sharePct: a.sharePct ?? b.sharePct ?? null, name: merged.name, phone: merged.phone ?? null, phoneKey: phoneKey(merged.phone) ?? null, email: merged.email ?? null, nationality: merged.nationality ?? null, note: merged.note ?? null });
     return { a, b, moved: moved.map((r) => r.id), partner };
   });
   if (!done) return { error: "Hồ sơ vừa bị xoá hoặc gộp — tải lại trang" };

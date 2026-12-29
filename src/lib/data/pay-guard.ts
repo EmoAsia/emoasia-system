@@ -35,8 +35,8 @@ export async function lockServices(q: Query, ids: string[]) {
   const sorted = [...new Set(ids)].sort();
   if (!sorted.length) return [];
   await lockBookings(q, (await q<{ b: string }>("SELECT DISTINCT booking_id AS b FROM app.ops_service WHERE id = ANY($1::uuid[])", [sorted])).map((x) => x.b));
-  return q<{ id: string; description: string; status: string; amount: number; no: string }>(
-    "SELECT id, description, status, (unit_price * quantity) AS amount, (SELECT b.booking_no FROM app.booking b WHERE b.id = s.booking_id) AS no FROM app.ops_service s WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE",
+  return q<{ id: string; description: string; status: string; partner_paid: boolean; amount: number; no: string }>(
+    "SELECT id, description, status, partner_paid, (unit_price * quantity) AS amount, (SELECT b.booking_no FROM app.booking b WHERE b.id = s.booking_id) AS no FROM app.ops_service s WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE",
     [sorted],
   );
 }
@@ -80,6 +80,7 @@ export async function assertPayable(q: Query, items: { serviceId: string; amount
     const s = byId.get(id);
     if (!s) throw new PayError("Có dịch vụ đã bị xoá khỏi phiếu điều tour — từ chối đề nghị này hoặc tải lại trang");
     if (s.status === "CANCELLED" && opts.evenCancelled) continue;
+    if (s.partner_paid) throw new PayError(`“${s.description}” (${s.no}) đại lý trả thẳng NCC — bỏ đánh dấu Đại lý trả trước`);
     if (s.status === "CANCELLED") throw new PayError(`“${s.description}” (${s.no}) đã huỷ — không trả được (phí huỷ ghi ở dòng Phí huỷ)`);
     const asked = requested.get(id) ?? 0, left = Number(s.amount) - (paid.get(id) ?? 0) - asked;
     // Đề nghị còn mở: Kế toán có thể đã lập lệnh trên ngân hàng — trả / đề nghị thêm lần nữa là chuyển tiền hai lần

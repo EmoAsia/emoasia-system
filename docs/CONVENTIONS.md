@@ -88,6 +88,8 @@
 
 - **Kênh bán + đối tác**: form dùng `useChannel` + `ChannelFields`, server `readChannel` (`src/lib/channel-field.ts`; form không gửi ô kênh thì giữ). Ghi kênh ở request hoặc booking thì ghi luôn bên kia. Khách đi tour của đại lý vẫn là hồ sơ khách riêng, không đánh dấu Đại lý. Chuyến ở hồ sơ lấy qua `tripsOfProfile` (đại lý gồm cả chuyến họ gửi, nên cộng doanh thu nhiều hồ sơ phải bỏ đại lý ra). Mức lãi chuẩn luôn tính trên `channelSettings(settings, kênh)`.
 
+- **Đại lý ăn chia** (db/0212): `customer.share_pct` = % công ty, chụp sang `booking.share_pct` lúc gắn đại lý. Có `booking.partner_sell` (giá đại lý bán cho khách) thì trigger `partner_price` tự ghi `land_tour_vn` = chi phí + % × (giá bán − chi phí), theo mọi thay đổi ở `ops_service`, dừng khi Hoàn tất / huỷ — không tự tính lại ở app, không ghi `land_tour_vn` cho booking này. Trống `partner_sell` = giá nhập tay là số đã chia. `ops_service.partner_paid` = đại lý trả thẳng NCC: vẫn là chi phí, không phải nợ NCC (`owesSupplier`), không trả / đề nghị được (`assertPayable`), trừ vào còn phải thu (`partnerPaidTotal`). Booking có `share_pct` không báo margin thấp.
+
 ## Nhân sự, lương
 
 - **Lịch làm việc và phép** không tính lại ở màn: ngày phải làm `dayWork`, công định mức `normDays`, số ngày nghỉ `leaveDays` / `leaveDaysBetween` (`src/lib/hr/calendar.ts`), số phép `leaveLeft` / `leaveUsable`, tách đơn `planLeave` (`leave.ts`). Đổi lịch lễ hoặc thứ 7 thì gọi `recountLeaves` trong cùng transaction.

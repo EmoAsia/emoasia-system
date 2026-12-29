@@ -336,8 +336,8 @@ export const missingPayee = (s: PayeeRef & { category: string }) => !payeeKey(s)
  * Dịch vụ là khoản phải trả NCC — một quy tắc cho Trả NCC, công nợ, tiền từng booking: không huỷ, NCC không từ chối, không phải dòng
  * Chi phí chuẩn của booking import (số ước tính cả tour, chưa biết trả ai). Chi phí / lãi tour vẫn tính các dòng đó.
  */
-export const owesSupplier = (s: PayeeRef & { status: string; description?: string | null }) =>
-  s.status !== "CANCELLED" && s.status !== "DECLINED" && (!!payeeKey(s) || !isImportCostLine(s));
+export const owesSupplier = (s: PayeeRef & { status: string; description?: string | null; partnerPaid?: boolean }) =>
+  !s.partnerPaid && s.status !== "CANCELLED" && s.status !== "DECLINED" && (!!payeeKey(s) || !isImportCostLine(s));
 
 /** Dịch vụ này có cần NCC trong danh sách không — bỏ qua phí huỷ, dòng chi phí chuẩn import và dịch vụ đã gắn guide */
 export function needsSupplier(s: { category: string; status: string; description?: string | null; resourceId?: string | null; selfBooked?: boolean }): boolean {

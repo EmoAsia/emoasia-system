@@ -535,6 +535,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
                   // Sửa request / gửi RV mới → hộp thoại điền lại theo số liệu mới
                   key={JSON.stringify([bookable.map((x) => [x.id, x.agreed]), r.customerName, r.travelStart, r.days, r.pax, r.code, r.salesId, rCus.nationality])}
                   r={rCus}
+                  partner={partnerOptions(d).find((p) => p.id === r.partnerId)}
                   label="Tạo booking"
                   variant="outline"
                   quotes={bookable}
