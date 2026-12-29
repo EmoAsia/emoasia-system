@@ -7,7 +7,7 @@ let pg: PGlite, ch: string;
 const q = async <T,>(text: string, params?: unknown[]) => (await pg.query<T>(text, params)).rows;
 const dir = path.join(__dirname, "..", "db");
 const file = (f: string) => fs.readFileSync(path.join(dir, f), "utf8");
-const run = () => pg.transaction((t) => t.exec(file("0211_chat_auto_backfill.sql")));
+const run = () => pg.transaction((t) => t.exec(file("0212_chat_auto_backfill.sql")));
 const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
 
 beforeAll(async () => {
