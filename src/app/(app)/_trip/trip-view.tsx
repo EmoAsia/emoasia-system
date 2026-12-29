@@ -37,7 +37,7 @@ import { money, pct } from "@/lib/format";
 import {
   canMessageCustomer, canSeeBooking, can, canLinkChat, canViewChat, canEditBookingQuotes, canEditBookingSales, canEditQuotes, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip, canViewQuotes,
   isSalesTeam,
-  canViewCustomers, canViewRequests,
+  canViewCustomers, canViewRequests, canViewTours,
 } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { cn, FLAT_CARDS } from "@/lib/utils";
@@ -98,6 +98,8 @@ export async function TripView({ id, section, scope, content, quoteId }: {
   if (!canSeeTrip(user, r, bk)) notFound();
   // Mục của booking (tiền, chat…): thấy request gốc chưa đủ — Marketing, sales của request nhưng không ở booking
   if (scope === "booking" && (!bk || !canSeeBooking(user, bk))) notFound();
+  // Nút / link sang booking, tour mẫu chỉ hiện khi mở được
+  const seesBk = !!bk && canSeeBooking(user, bk), seesTours = canViewTours(user);
   await markTripRead(user.id, scope === "booking" ? { requestId: r.id, bookingId: bk!.id } : { requestId: r.id });
 
   const today = todayISO();
@@ -209,7 +211,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
           <Dl rows={[
             ["Thời gian", [r.travelDateText, r.travelStart ? (r.days ? `${fmtDate(r.travelStart)} → ${fmtDate(addDays(r.travelStart, r.days - 1))}` : `đến ${fmtDate(r.travelStart)}`) : undefined, r.days ? `${r.days} ngày` : undefined].filter(Boolean).join(" · ") || "—"],
             ["Khách", r.pax ? `${paxText(r)} khách` : "—"],
-            ["Ref package", reqTour ? <Link href={`/tours/${reqTour.id}`} className="text-primary hover:underline">{reqTour.name}{r.refPackage ? ` · ${r.refPackage}` : ""}</Link> : r.refPackage ?? "—"],
+            ["Ref package", reqTour ? (seesTours ? <Link href={`/tours/${reqTour.id}`} className="text-primary hover:underline">{reqTour.name}{r.refPackage ? ` · ${r.refPackage}` : ""}</Link> : <>{reqTour.name}{r.refPackage ? ` · ${r.refPackage}` : ""}</>) : r.refPackage ?? "—"],
             ["Nguồn", `${r.source ?? "—"} · nhận ${fmtDate(r.receivedAt)}`],
             ...(r.adId ? [["Quảng cáo", adText] as [string, React.ReactNode]] : []),
             ["Ghi chú", r.customerNotes ?? "—"],
@@ -321,7 +323,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
                       ...(r.travelDateText ? [["Khoảng thời gian", r.travelDateText] as [string, React.ReactNode]] : []),
                       ["Ngày", r.travelStart ? (r.days ? `${fmtDate(r.travelStart)} → ${fmtDate(addDays(r.travelStart, r.days - 1))}` : `Đến ${fmtDate(r.travelStart)}`) : "—"],
                       ["Số khách", `${paxText(r) || "?"} khách · ${r.days ?? "?"} ngày`],
-                      ["Ref package", reqTour ? <Link href={`/tours/${reqTour.id}`} className="text-primary hover:underline">{reqTour.name}{r.refPackage ? ` · ${r.refPackage}` : ""}</Link> : r.refPackage ?? "—"],
+                      ["Ref package", reqTour ? (seesTours ? <Link href={`/tours/${reqTour.id}`} className="text-primary hover:underline">{reqTour.name}{r.refPackage ? ` · ${r.refPackage}` : ""}</Link> : <>{reqTour.name}{r.refPackage ? ` · ${r.refPackage}` : ""}</>) : r.refPackage ?? "—"],
                       ["Sales", !bk && editReq && can(user, "request.assign") ? <AssignSalesSelect requestId={r.id} value={r.salesId} options={owner && !salesList.some((x) => x.id === owner.id) ? [...salesList, { id: owner.id, name: owner.name }] : salesList} /> : users.get(r.salesId ?? "")?.name ?? "Chưa chia"],
                       ["Nguồn", `${r.source ?? "—"} · nhận ${fmtDate(r.receivedAt)}`],
                       ...(r.adId ? [["Quảng cáo", adText] as [string, React.ReactNode]] : []),
@@ -418,7 +420,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
                   info={b ? (
                     <>Chương trình của booking: bản chép từ báo giá đã chốt hoặc soạn ngay trong booking. Revision chính là lịch trình điều hành làm theo; giá bán, dịch vụ, invoice của booking sửa riêng. Lịch sử chào giá xem ở <Link href={leadUrl(r, "quotes")} className="underline">request gốc</Link>.</>
                   ) : bk ? (
-                    <>Lịch sử chào giá. Đã có booking — chương trình sửa ở <Link href={bookingUrl(bk, "quotes")} className="underline">booking {bk.bookingNo}</Link>.</>
+                    <>Lịch sử chào giá. Đã có booking — chương trình sửa ở {seesBk ? <Link href={bookingUrl(bk, "quotes")} className="underline">booking {bk.bookingNo}</Link> : <>booking {bk.bookingNo}</>}.</>
                   ) : (
                     "Mỗi lần sửa sau khi đã gửi khách là một bản RV mới; bản đã gửi được khoá để giữ đúng giá đã báo."
                   )}
@@ -561,7 +563,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
                 </div>
                 <div className="font-semibold">Booking <span className="font-mono">{bk.bookingNo}</span></div>
               </div>
-              <Button asChild size="sm"><Link href={bookingUrl(bk)}>Mở booking <ArrowRight /></Link></Button>
+              {seesBk && <Button asChild size="sm"><Link href={bookingUrl(bk)}>Mở booking <ArrowRight /></Link></Button>}
             </div>
           )}
           {(() => {
