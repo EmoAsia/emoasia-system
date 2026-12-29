@@ -137,7 +137,7 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
           </TabsList>
           <TabsContent value={tab} className="space-y-6">
             <SuppliersTable key={`${tab}-${sp.q ?? ""}`} tab={tab} showDebt={seeDebt} rows={mine} others={others} initialQ={sp.q?.slice(0, 100)} cities={[...new Set(mine.map((r) => r.city).filter(Boolean))].sort()} />
-            {tab === "transport" && canViewTransport(user) && <section id="gia-xe" className="border-t pt-5"><TransportPanel user={user} sub={sp.sub} /></section>}
+            {tab === "transport" && canViewTransport(user) && <section id="gia-xe" className="border-t pt-5 empty:hidden"><TransportPanel user={user} sub={sp.sub} /></section>}
           </TabsContent>
         </UrlTabs>
       </PageBody>
