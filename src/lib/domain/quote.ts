@@ -273,12 +273,30 @@ export interface QuoteTotals {
   warnings: string[];
 }
 
+type SleepLine = Pick<QuoteLine, "category" | "unit"> & { name?: string; dayNo?: number | null; times?: number; quantity?: number };
+/**
+ * Dòng phòng / cabin mà khách ở phòng đơn trả thêm: mỗi đêm một dòng. Cùng đêm có nhiều hạng phòng (1 phòng đôi + 1 phòng gia đình), giường phụ
+ * thì lấy hạng nhiều phòng nhất, không cộng dồn. Dòng chưa xếp ngày thì luôn tính.
+ */
+function singleLines<L extends SleepLine>(lines: L[]): Set<L> {
+  const extra = (l: L) => /giường phụ|extra bed|ăn sáng|phụ thu/i.test(l.name ?? "");
+  const sleeps = lines.filter((l) => ((l.category === "HOTEL" || l.category === "CRUISE") && l.unit === "ROOM_NIGHT") || (l.category === "CRUISE" && l.unit === "PAX"));
+  const out = new Set<L>(), taken = new Set<number>();
+  for (const l of [...sleeps].sort((a, b) => Number(extra(a)) - Number(extra(b)) || (b.quantity ?? 0) - (a.quantity ?? 0))) {
+    const nights = l.dayNo ? Array.from({ length: Math.max(1, Math.round(l.times || 1)) }, (_, i) => l.dayNo! + i) : [];
+    if (nights.some((d) => taken.has(d))) continue;
+    nights.forEach((d) => taken.add(d));
+    out.add(l);
+  }
+  return out;
+}
+
 /**
  * Giá vốn phụ thu phòng đơn / khách (như sheet): khách sạn / du thuyền tính theo phòng/đêm — giá phòng ÷ 2 × số đêm;
  * du thuyền tính theo khách (giá / khách ở cabin đôi) — khách đi 1 mình trả thêm đúng 1 suất: giá / khách × số đêm (giá theo cabin: chia số khách / cabin).
  */
-export function singleSupplementCost(lines: Pick<QuoteLine, "category" | "unit" | "unitCost" | "times" | "perPax">[]): number {
-  return lines.reduce((t, l) => {
+export function singleSupplementCost(lines: (SleepLine & Pick<QuoteLine, "unitCost" | "times" | "perPax">)[]): number {
+  return [...singleLines(lines)].reduce((t, l) => {
     const room = (l.category === "HOTEL" || l.category === "CRUISE") && l.unit === "ROOM_NIGHT";
     const cabin = l.category === "CRUISE" && l.unit === "PAX";
     return room ? t + ((l.unitCost || 0) / 2) * (l.times || 0) : cabin ? t + ((l.unitCost || 0) / Math.max(1, l.perPax || 1)) * (l.times || 0) : t;
@@ -304,7 +322,9 @@ export function singleGuestsOf(q: Pick<Quote, "adults" | "children" | "singleGue
 export function linesWithSingles<L extends QuoteLine>(q: Pick<Quote, "adults" | "children" | "singleGuests">, lines: L[]): L[] {
   const guests = singleGuestsOf(q);
   if (!guests) return lines;
+  const paid = singleLines(lines);
   return lines.map((l) => {
+    if (!paid.has(l)) return l;
     const room = (l.category === "HOTEL" || l.category === "CRUISE") && l.unit === "ROOM_NIGHT";
     const cabin = l.category === "CRUISE" && l.unit === "PAX";
     return room ? { ...l, quantity: l.quantity + guests / 2 } : cabin ? { ...l, quantity: l.quantity + guests / Math.max(1, l.perPax || 1) } : l;
