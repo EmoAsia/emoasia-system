@@ -57,5 +57,7 @@ it("nơi nghỉ theo khách sạn đang tính giá; ngày cuối, khách sạn n
   const r = nightsByHotel(days, [h("danang", 1, 3)], at);
   expect(r.days.map((x) => x.cityId)).toEqual(["danang", "danang", "hoian"]);
   expect(r.moved).toEqual([{ dayNo: 1, from: "hoian", to: "danang" }, { dayNo: 2, from: "hoian", to: "danang" }]);
+  // Ngày chép từ ngày cuối của tour mẫu: chưa có nơi nghỉ thì điền theo khách sạn
+  expect(nightsByHotel([{ dayNo: 1, cityId: null }, { dayNo: 2, cityId: null }], [h("sapa", 1, 1)], at)).toEqual({ days: [{ dayNo: 1, cityId: "sapa" }, { dayNo: 2, cityId: null }], moved: [{ dayNo: 1, from: undefined, to: "sapa" }] });
   for (const l of [[h("two", 1, 1)], [h(null, 1, 1)], [h("danang", 1, 1), h("hoian", 1, 1)]]) expect(nightsByHotel(days, l, at).moved).toEqual([]);
 });
