@@ -17,7 +17,7 @@ const SYSTEM = `You help a sales person at a Vietnam inbound travel agency assem
 
 - {"from": "current", "dayNo": N}: day N of the current program, unchanged.
 - {"from": "tour", "tour": "T3", "dayNo": N}: day N of sample tour T3, with its content and services.
-- {"from": "blank"}: no existing day fits; the sales person writes it.
+- {"from": "blank"}: no existing day fits; someone has to write it. Before using it, look through every tour, one-day tours included, for a day whose title or "also" list (other places that day goes to) covers the wish.
 
 Return the whole program in order.
 - Length: what the customer asked for; otherwise the current length, or that of the tour you build on.

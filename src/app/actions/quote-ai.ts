@@ -10,7 +10,7 @@ import { toursData } from "@/lib/data/tours";
 import { planKey, planQuote } from "@/lib/ai/quote-plan";
 import { aiModelFor } from "@/lib/domain/ai-models";
 import { ScanError, hasClaudeKey } from "@/lib/ai/scan";
-import { planWithoutAi, quoteAiInput, readQuotePlan } from "@/lib/domain/quote-ai";
+import { daySights, planWithoutAi, quoteAiInput, readQuotePlan } from "@/lib/domain/quote-ai";
 import { PRODUCT_CATEGORIES, UNITS } from "@/lib/domain/catalog";
 import { quoteTrip } from "@/lib/domain/quote-owner";
 import type { PlanDay } from "@/lib/domain/tour-compose";
@@ -42,7 +42,7 @@ export async function aiPlanQuote(
     .filter((x) => x.active)
     .map((x) => ({
       id: x.id, code: x.code, name: x.name, durationDays: x.durationDays,
-      days: t.days.filter((y) => y.tourProductId === x.id).sort((a, c) => a.dayNo - c.dayNo).map((y) => ({ dayNo: y.dayNo, title: y.title, city: y.cityId ? cityName.get(y.cityId) : undefined })),
+      days: t.days.filter((y) => y.tourProductId === x.id).sort((a, c) => a.dayNo - c.dayNo).map((y) => ({ dayNo: y.dayNo, title: y.title, city: y.cityId ? cityName.get(y.cityId) : undefined, sights: daySights(y.title, y.descriptionEn) })),
     }));
   const input = {
     adults: Math.max(0, Math.round(input0.adults || 0)),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planWithoutAi, quoteAiInput, readQuotePlan } from "../src/lib/domain/quote-ai";
+import { daySights, planWithoutAi, quoteAiInput, readQuotePlan } from "../src/lib/domain/quote-ai";
 
 const tours = [
   { id: "uuid-north", code: "N4", name: "North 4D", durationDays: 4, days: [{ dayNo: 1, title: "Arrive Hanoi", city: "Hà Nội" }, { dayNo: 2, title: "Hanoi city", city: "Hà Nội" }] },
@@ -66,5 +66,18 @@ describe("readQuotePlan", () => {
   });
   it("tour nền không có → bỏ", () => {
     expect(readQuotePlan({ days: [], baseTour: "T5", note: null }, new Map()).baseTourId).toBeUndefined();
+  });
+});
+
+describe("điểm đi trong nội dung ngày", () => {
+  it("lấy tên riêng tiêu đề chưa nhắc, bỏ chữ mở câu, không lặp", () => {
+    expect(daySights("Ba Na Hills – Golden Bridge", "Visit Linh Ung Pagoda. After lunch, walk to the French Village and Fantasy Park. Golden Bridge again, then Linh Ung Pagoda."))
+      .toEqual(["Linh Ung Pagoda", "French Village and Fantasy Park"]);
+    expect(daySights("Hanoi", "Enjoy your day. Visit the Temple of Literature.")).toEqual(["Temple of Literature"]);
+    expect(daySights("Hanoi", undefined)).toEqual([]);
+  });
+  it("gửi AI kèm từng ngày tour mẫu", () => {
+    const { text } = quoteAiInput({ trip: { days: 2 }, adults: 2, children: 0, current: [], tours: [{ id: "x", name: "Saigon", durationDays: 1, days: [{ dayNo: 1, title: "City Tour", sights: ["War Remnants Museum"] }] }] });
+    expect(text).toContain("1 City Tour | also: War Remnants Museum");
   });
 });
