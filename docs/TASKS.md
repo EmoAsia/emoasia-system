@@ -14,7 +14,7 @@ Cờ `tasks` (Quản trị › Tính năng), mặc định tắt: tắt thì ẩ
 
 - **`/tasks`**, ngay dưới Dashboard (cả ở menu gọn): bảng `DataTable` như Requests / Bookings. Người thấy cả hai team có tab Điều hành · Sales · Đã xong; người khác Còn lại · Đã xong (30 ngày). Việc ở team kia có nhãn team.
 - Cột: Đoàn (tên khách, code tour, ngày đến, link phiếu) · Việc · Hạn · Người phụ trách; Trạng thái ẩn sẵn. Điện thoại: thẻ, đoàn ở dòng đầu.
-- Nhóm theo Hạn (Quá hạn · Hôm nay · Ngày mai · Sắp tới · Không có hạn — `taskGroup`, giờ Việt Nam, theo hạn của việc chứ không theo ngày khách đến) hoặc Đoàn (đoàn có việc gấp nhất trước). Lọc theo người phụ trách, đoàn, trạng thái, khoảng hạn; bấm tiêu đề cột để sắp xếp.
+- Nhóm theo Hạn (Quá hạn · Hôm nay · Ngày mai · 2–3 ngày tới · Không có hạn · Sắp tới — `taskGroup`, giờ Việt Nam, theo hạn của việc chứ không theo ngày khách đến) hoặc Đoàn (đoàn có việc gấp nhất trước). *Sắp tới* = hạn sau 3 ngày: đóng sẵn ở cuối, chỉ hiện số việc, bấm để mở; đang tìm / lọc thì mở (`RowGroup.folded` của `DataTable`). Lọc theo người phụ trách, đoàn, trạng thái, khoảng hạn; bấm tiêu đề cột để sắp xếp.
 - Tick là lưu ngay, *Mở lại* trong thông báo góc màn hoặc bỏ tick ở Đã xong. Menu ⋯: Sửa, Nhận việc / Rời việc, Đang làm, Chuyển sang team kia, Xoá. Không có ô chọn nhiều dòng: hai ô tick trên một dòng dễ bấm nhầm.
 - Số trên menu = việc chưa xong quá hạn + hôm nay người đó thấy (`dueTaskCount`).
 - Booking: việc chưa xong của booking hiện ở panel phải › Việc cần làm, kể cả khi chưa gửi điều hành.

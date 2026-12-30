@@ -37,7 +37,7 @@ describe("nhóm theo hạn", () => {
     // 02:00 sáng 05/01 ở Việt Nam = 19:00 04/01 UTC
     const t = todayISO(new Date("2027-01-04T19:00:00Z"));
     expect(t).toBe("2027-01-05");
-    expect(["2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", undefined].map((x) => taskGroup(x, t))).toEqual(["LATE", "TODAY", "TOMORROW", "LATER", "NONE"]);
+    expect(["2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08", "2027-01-09", undefined].map((x) => taskGroup(x, t))).toEqual(["LATE", "TODAY", "TOMORROW", "SOON", "SOON", "LATER", "NONE"]);
     expect(dueText({ dueDate: "2027-01-03", dueTime: "09:30" }, t)).toBe("03/01 09:30 · quá 2 ngày");
     expect(dueText({ dueDate: "2027-01-10" }, t)).toBe("10/01 · còn 5 ngày");
     expect(dueText({}, t)).toBe("");
