@@ -368,7 +368,6 @@ export function RequestsTable({
             <div className="min-w-0 flex-1">
               {r.code && <div className="truncate font-mono text-[11px] text-muted-foreground">{r.code}</div>}
               <Link href={r.href} className="block truncate font-medium hover:underline">{r.customerName}</Link>
-              {r.route && <div className="truncate text-xs text-muted-foreground" title={r.route}>{r.route}</div>}
               <ChannelTag channel={r.channel} partner={r.partner} />
             </div>
           </div>
