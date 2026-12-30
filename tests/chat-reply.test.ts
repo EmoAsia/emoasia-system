@@ -46,9 +46,9 @@ describe("thông tin lọc khách", () => {
     expect(replyAiInput({ ...base, trip: { booked: true } })).not.toContain("Contact:");
   });
   it("request có sẵn thì hơn bản AI đọc; còn thiếu theo thứ tự ưu tiên", () => {
-    expect(replyFacts({ dates: "April", pax: " 4 people ", flights: null }, false, { dates: "2027-04-02" })).toEqual({ dates: "2027-04-02", pax: "4 people", flights: undefined, contact: false });
-    expect(missingFacts({ contact: false })).toEqual(["Ngày đến", "Số khách", "Vé máy bay", "Email / WhatsApp"]);
-    expect(missingFacts({ dates: "April", pax: "4", flights: "not_booked", contact: true })).toEqual([]);
+    expect(replyFacts({ dates: "April", pax: " 4 people ", flights: null }, false, { dates: "2027-04-02", days: 6 })).toEqual({ dates: "2027-04-02", days: "6 ngày", pax: "4 people", flights: undefined, contact: false });
+    expect(missingFacts({ contact: false })).toEqual(["Ngày đến", "Số ngày", "Số khách", "Vé máy bay", "Email / WhatsApp"]);
+    expect(missingFacts({ dates: "April", days: "5 days", pax: "4", flights: "not_booked", contact: true })).toEqual([]);
   });
 });
 

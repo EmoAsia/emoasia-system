@@ -61,8 +61,8 @@ describe("đổi trạng thái request", () => {
     expect(lost).toMatchObject({ status: "LOST", nextFollowUpAt: null, lostCode: "PRICE", lostReason: "500 USD", lostAt: T });
     expect(stateAfter(lost, "FOLLOW_UP", {}, T)).toEqual(S({ status: "FOLLOW_UP", nextFollowUpAt: T }));
   });
-  it("gửi báo giá: ghi ngày gửi, hẹn 3 ngày", () => {
-    expect(stateAfter(S({ status: "CONTACTED" }), "QUOTED", {}, T)).toMatchObject({ quoteSentAt: T, nextFollowUpAt: "2026-12-20" });
+  it("gửi báo giá: ghi ngày gửi, hẹn hôm sau", () => {
+    expect(stateAfter(S({ status: "CONTACTED" }), "QUOTED", {}, T)).toMatchObject({ quoteSentAt: T, nextFollowUpAt: "2026-12-18" });
   });
   it("ghi follow-up không nhảy qua bước báo giá", () => {
     expect(stateAfterFollowUp(S(), "2026-12-18").status).toBe("CONTACTED");

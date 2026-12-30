@@ -225,7 +225,7 @@ export async function draftChatReply(conversationId: string, again = false): Pro
   try {
     const { raw, usage } = await draftReply(text, model);
     const draft = cleanDraft(raw.reply), note = raw.note?.trim().slice(0, 200) || undefined;
-    const found: Found = { dates: raw.dates, pax: raw.pax, flights: raw.flights };
+    const found: Found = { dates: raw.dates, days: raw.days, pax: raw.pax, flights: raw.flights };
     if (!draft) return { error: "AI chưa soạn được tin, thử lại hoặc viết tay" };
     await audit(user.id, "chat", c.id, "chat_ai_reply", { model, ...usage, hash, draft, note, found });
     return done(draft, note, found);

@@ -37,11 +37,11 @@ describe("request", () => {
     expect(await q("SELECT nationality FROM app.customer WHERE id = $1", [cus])).toEqual([{ nationality: "Australia" }]);
     expect(await q("SELECT pax, ad_id FROM app.request WHERE id = $1", [id])).toEqual([{ pax: 5, ad_id: "123456" }]);
   });
-  it("set_request_status → Đã báo giá: hẹn follow-up đã qua được dời như giao diện (+3 ngày), không giữ ngày quá khứ", async () => {
+  it("set_request_status → Đã báo giá: hẹn follow-up đã qua được dời như giao diện (hôm sau), không giữ ngày quá khứ", async () => {
     const today = todayISO();
     const id = await request({ salesId: sales.id, nextFollowUpAt: addDays(today, -5) });
     await run("set_request_status", { requestId: id }, { status: "QUOTED" });
-    expect(await q("SELECT next_follow_up_at::text AS n FROM app.request WHERE id = $1", [id])).toEqual([{ n: addDays(today, 3) }]);
+    expect(await q("SELECT next_follow_up_at::text AS n FROM app.request WHERE id = $1", [id])).toEqual([{ n: addDays(today, 1) }]);
   });
   it("convert_to_booking: request chưa chia sales → gửi được salesId; bỏ trống tiền tệ = VND", async () => {
     const id = await request();

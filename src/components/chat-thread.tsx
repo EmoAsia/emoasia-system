@@ -404,6 +404,7 @@ export function ChatThread({
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
                   {ai.facts.flights === "booked" && <Pill tone="red">Khách nóng · đã có vé máy bay</Pill>}
                   {ai.facts.dates && <span>Ngày đến: <b className="font-medium text-foreground">{ai.facts.dates}</b></span>}
+                  {ai.facts.days && <span>Số ngày: <b className="font-medium text-foreground">{ai.facts.days}</b></span>}
                   {ai.facts.pax && <span>Số khách: <b className="font-medium text-foreground">{ai.facts.pax}</b></span>}
                   {ai.facts.flights === "not_booked" && <span>Vé máy bay: <b className="font-medium text-foreground">chưa có, báo giá kèm vé</b></span>}
                   <span>{missingFacts(ai.facts).length ? <>Còn thiếu: <b className="font-medium text-foreground">{missingFacts(ai.facts).join(", ")}</b></> : "Đủ thông tin"}</span>
