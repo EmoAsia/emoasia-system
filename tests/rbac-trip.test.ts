@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Booking, User } from "@/lib/domain/types";
 import {
-  canChangeCode, canEditBookingSales, canEditClosedAt, canEditTravellers, canMarkFinalConfirmation, canOperateBooking, canSeeBooking, canWriteOpsLog,
+  canChangeCode, canEditBookingSales, canEditClosedAt, canEditTravellers, canMarkFinalConfirmation, canOpenGuideSettle, canOperateBooking, canSeeBooking, canWriteOpsLog,
 } from "@/lib/rbac";
 
 const user = (p: Partial<User>): User => ({ id: "u", email: "u@x", name: "U", role: "SALES", active: true, loginMethods: [], ...p }) as User;
@@ -30,6 +30,13 @@ describe("phối hợp sales ↔ điều hành (D20)", () => {
     expect(canChangeCode(op, sent)).toBe(true);
     expect(canChangeCode(user({ id: "t", role: "MARKETING", teams: ["OPS"] }), sent)).toBe(false); // team không cấp quyền
     expect(canEditBookingSales(op, sent)).toBe(false);
+  });
+  it("quyết toán guide: sales của booking không mở được (nút cũng ẩn), điều hành phụ trách và kế toán mở được", () => {
+    expect(canOpenGuideSettle(sales, sent)).toBe(false);
+    expect(canOpenGuideSettle(op, sent)).toBe(true);
+    expect(canOpenGuideSettle(user({ id: "op2", role: "OPERATOR" }), sent)).toBe(false);
+    expect(canOpenGuideSettle(user({ id: "acc", role: "ACCOUNTANT" }), sent)).toBe(true);
+    expect(canOpenGuideSettle(sm, sent)).toBe(true);
   });
   it("danh sách khách: sales chính / hỗ trợ, Sales Manager, quản lý, điều hành", () => {
     expect(canEditTravellers(sales, bk({}))).toBe(true);
