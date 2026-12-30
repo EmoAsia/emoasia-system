@@ -77,7 +77,7 @@ export const VEHICLE_ZONES: VehicleZoneRule[] = [
   },
 ];
 
-type ZoneLine = Pick<QuoteLine, "category" | "unit" | "name"> & { km?: number | null };
+type ZoneLine = Pick<QuoteLine, "category" | "unit" | "name"> & { km?: number | null; quantity?: number; times?: number };
 
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase();
 /** Dòng xe riêng (không phải vé theo khách) */
@@ -184,8 +184,12 @@ export function localTrips(
       if (t.rare && !all.length) return [];
       const days = (all.length ? all : zoneDays.slice(0, 1)).filter((d) => every || localDay(d));
       if (!days.length) return [];
-      const id = `${z.cityCode}:${t.key}`;
-      const status = lines.some((l) => isLocalVehicle(l, z) && t.car.test(fold(l.name))) ? "done" : o.skips?.some((x) => x.s === id) ? "skip" : needed ? "open" : "maybe";
+      const id = `${z.cityCode}:${t.key}`, own = lines.filter((l) => isLocalVehicle(l, z) && t.car.test(fold(l.name)));
+      // Ra bến / vào khách sạn cần xe cả ngày tới lẫn ngày đi: mới có một lượt thì còn thiếu lượt kia
+      const ends = station ? [...new Set([zoneDays[0], zoneDays.at(-1)!])].filter((d) => days.includes(d)) : [];
+      const left = ends.length > 1 && own.length && own.every((l) => l.dayNo) && own.reduce((n, l) => n + (l.quantity ?? 1) * (l.times ?? 1), 0) < ends.length ? ends.filter((d) => !own.some((l) => l.dayNo === d)) : [];
+      if (left.length && !o.skips?.some((x) => x.s === id)) return [{ id, zone: z.name, area: z.area, label: t.label, days: left, status: "open", reason, car: t.car }];
+      const status = own.length ? "done" : o.skips?.some((x) => x.s === id) ? "skip" : needed ? "open" : "maybe";
       return [{ id, zone: z.name, area: z.area, label: t.label, days, status, reason, car: t.car }];
     });
   });

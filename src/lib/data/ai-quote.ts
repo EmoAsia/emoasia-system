@@ -175,7 +175,7 @@ async function buildProgram(user: User, r: Lead, quoteId: string, ages: number[]
   let days = c.days.map((x) => ({
     dayNo: x.dayNo, title: x.title ?? "", meals: x.meals ?? "", overnight: x.overnight ?? "", cityId: x.cityId ?? null, destCityIds: x.destCityIds ?? [], descriptionEn: x.descriptionEn ?? "", imageUrl: x.imageUrl ?? "",
   }));
-  const blank = days.filter((x) => !x.title.trim() && !x.descriptionEn.trim()).map((x) => x.dayNo), questions: string[] = !ages.length && kidsWithoutAges(r.customerNotes) ? ["Khách có trẻ em: đang tính mọi khách như người lớn, chỉnh số Trẻ em / Em bé trong báo giá theo tuổi"] : [];
+  const blank = days.filter((x) => !x.descriptionEn.trim()).map((x) => x.dayNo), questions: string[] = !ages.length && kidsWithoutAges(r.customerNotes) ? ["Khách có trẻ em: đang tính mọi khách như người lớn, chỉnh số Trẻ em / Em bé trong báo giá theo tuổi"] : [];
   /** Ngày chép từ tour mẫu mà AI sửa câu chữ cho hợp khách này */
   let changed: number[] = [];
   /** Tên và lời mở đầu của tour mẫu có khi khác số ngày, nơi đi của chuyến này ("15-Day … Hue" cho tour 7 ngày) */
@@ -201,7 +201,7 @@ async function buildProgram(user: User, r: Lead, quoteId: string, ages: number[]
       const city = x.dayNo < days.length ? cities.find((y) => y.code.toLowerCase() === n.cityCode?.trim().toLowerCase()) : undefined;
       // Ngày chép từ tour: nơi nghỉ đi theo khách sạn đã chép, chỉ đổi chữ; chưa có (chép từ ngày cuối của tour mẫu) thì điền
       if (!blank.includes(x.dayNo)) return { ...x, ...text, ...(city && !x.cityId ? { cityId: city.id, overnight: city.nameEn } : {}) };
-      return { ...x, ...text, cityId: city?.id ?? null, overnight: city?.nameEn ?? "" };
+      return { ...x, ...text, cityId: city?.id ?? (x.dayNo < days.length ? x.cityId : null), overnight: city?.nameEn ?? (x.dayNo < days.length ? x.overnight : "") };
     });
     if (blank.length) questions.push(`Ngày ${blank.join(", ")}: nội dung AI tự soạn vì không có trong tour mẫu, đọc lại giúp`);
   }

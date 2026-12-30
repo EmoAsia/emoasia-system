@@ -63,3 +63,18 @@ it("chép ngày vào báo giá, ô gửi kèm đè lên, ngày cuối không ngh
   expect(input.lines.length).toBe((await quoteForEdit(c, quoteId)).input.lines.length);
   await expect(planServices(c, cities, { quoteId, days: [{ dayNo: 1, fromTour: "cccccccc:1" }] }, day)).rejects.toThrow(/find_tour_days/);
 });
+
+it("tên thành phố là một ý, nhận mã sân bay / cách viết khác; ngày chưa có nội dung không trả ra", async () => {
+  const cities = await citiesData(), T4 = "eeeeeeee-0000-4000-8000-000000000004";
+  const more: TourDayData = { ...data, tours: [...data.tours, { id: T4, name: "City names", durationDays: 3, active: true }] as TourDayData["tours"], days: [
+    { tourProductId: T4, dayNo: 1, title: "Trang An boat and Nha Tho Da", descriptionEn: "Ninh Binh." },
+    { tourProductId: T4, dayNo: 2, title: "Saigon Arrival", descriptionEn: "Welcome.", cityId: cities.find((x) => x.code === "SAIGON")!.id },
+    { tourProductId: T4, dayNo: 3, title: "Saigon empty day", descriptionEn: "" },
+  ] as TourDayData["days"] };
+  expect(findTourDays(c, more, cities, { query: "nha trang" })).toMatchObject({ total: 0 });
+  for (const a of [{ query: "arrival ho chi minh" }, { query: "hcmc arrival" }, { cityCode: "SGN" }, { cityCode: "HCM" }]) {
+    const r = findTourDays(c, more, cities, a) as { days: string[] };
+    expect(r.days.map((x) => x.split(" | ")[1]), JSON.stringify(a)).toContain("Saigon Arrival");
+    expect(r.days.some((x) => x.includes("empty day"))).toBe(false);
+  }
+});

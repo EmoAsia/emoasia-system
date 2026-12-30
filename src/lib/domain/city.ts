@@ -40,6 +40,14 @@ export function cityOfText<C extends Pick<City, "nameEn" | "nameVi" | "aliases" 
   return cities.find((c) => c.active && cityTerms(c).some((t) => t === n || t.replace(/ /g, "") === flat));
 }
 
+/** Mã sân bay người dùng, AI hay gõ thay mã thành phố */
+const AIRPORTS: Record<string, string> = { SGN: "SAIGON", HAN: "HANOI", DAD: "DA_NANG", PQC: "PHU_QUOC", CXR: "NHA_TRANG", HUI: "HUE", DLI: "DA_LAT" };
+/** Thành phố theo mã (không phân biệt hoa thường), mã sân bay, hoặc tên / cách viết khác ("HCM", "HA_NOI") */
+export function cityByCode<C extends Pick<City, "code" | "nameEn" | "nameVi" | "aliases" | "active">>(cities: C[], code: string): C | undefined {
+  const k = code.trim().toUpperCase(), of = (v: string) => cities.find((c) => c.code.toUpperCase() === v);
+  return of(k) ?? (AIRPORTS[k] ? of(AIRPORTS[k]) : undefined) ?? cityOfText(k.replace(/_/g, " "), cities);
+}
+
 /**
  * Sản phẩm có thuộc thành phố không: đã gắn thành phố → theo danh sách; chưa gắn → theo miền (không có miền = dịch vụ chung, luôn hiện).
  */

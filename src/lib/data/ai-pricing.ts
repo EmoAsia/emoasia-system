@@ -1,3 +1,4 @@
+import { HOTEL_RULE, LEAN_RULE } from "../domain/private-tour";
 import "server-only";
 import { priceProgram, pricingKey } from "../ai/quote-services";
 import { ScanError } from "../ai/scan";
@@ -27,7 +28,7 @@ export type ServiceAiOut = {
 
 /** Báo giá chạy trọn chuỗi: dòng đang có chép từ tour mẫu, không phải sales chọn, và không ai trả lời được giữa chừng */
 const FREE = `<selected_lines_come_from_sample_tours>
-The software copied the lines in <already_selected> from sample tours; no person chose them. Change or remove any that do not fit this customer. When neither the program nor the customer names a hotel or overnight cruise, choose one that fits their standard and budget, preferring one already selected, and make it your first question. Stay within the customer's budget when they gave one and the program allows it.
+The software copied the lines in <already_selected> from sample tours; no person chose them. Change or remove any that do not fit this customer. When neither the program nor the customer names a hotel or overnight cruise, choose one that fits their standard and budget, preferring one already selected, and make it your first question. Standard: ${HOTEL_RULE}. ${LEAN_RULE}. Stay within the customer's budget when they gave one and the program allows it.
 A selected line shown with a cost and no code is a service the company priced itself for that sample day. When the program still has what it names, keep it instead of adding the same thing under custom without a price, and leave out other lines it already covers.
 In finish, list under extras the custom services without a price that are a small add-on inside a sample day (a class, a demonstration, a tasting, a show) and that the customer never asked for, not even in general words such as "local experience" or "cooking". The software takes them out of the program and tells the sales person, so ask nothing about them. Never list a hotel, transport, guide, meal, flight, the ticket of a sight the day is built around, or anything the customer mentioned. Not sure: do not list it, ask for the price instead.
 </selected_lines_come_from_sample_tours>`;

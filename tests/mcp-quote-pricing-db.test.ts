@@ -203,6 +203,42 @@ describe("set_quote_services", () => {
     await set({ quoteId: id, remove: [{ ref: m1.id }, { ref: eat }], add: [{ ref: m1.id, days: [2] }, { ref: see, days: [2] }] });
     expect(await meals()).toEqual([[2, 2, 2]]);
   });
+  it("đặt số ngày + ngày đến ngay trong set_quote_services; giá theo ngày mới; bớt ngày thì bỏ dịch vụ ngày đó", async () => {
+    const id = await insertRow((await sql()).query, "request", { customerName: "Ms. NoDate", receivedAt: "2026-12-01", status: "NEW", legacySource: "2026", pax: 2 });
+    await runAction(admin.id, (await ctx()).d, "https://x", { action: "create_quote", args: { requestId: id } });
+    const quoteId = (await dbWithCatalog()).quotes.find((q) => q.requestId === id)!.id;
+    const guide = await find((p) => p.category === "GUIDE" && !!p.cityIds?.length === false);
+    const s = await set({ quoteId, startDate: todayISO(), numDays: 4, days: HANOI, add: [{ ref: refOf(guide), days: [2, 4] }] });
+    expect(s.notes.some((x) => /Chưa có ngày đến/.test(x))).toBe(false);
+    expect((await quoteParts([quoteId])).quoteDays).toHaveLength(4);
+    const cut = await set({ quoteId, numDays: 3 });
+    expect((await quoteParts([quoteId])).quoteDays).toHaveLength(3);
+    expect(cut.notes.find((x) => x.startsWith("Bớt còn 3 ngày"))).toContain(guide.name);
+  });
+  it("ngày cuối đi sớm: ghi meals rỗng thì không tự điền lại bữa sáng", async () => {
+    const quoteId = await newQuote(2), hotel = await find((p) => p.category === "HOTEL" && p.unit === "ROOM_NIGHT");
+    await set({ quoteId, days: [...HANOI, { dayNo: 4, title: "Departure", meals: "" }], add: [{ ref: refOf(hotel), days: [1, 2, 3] }] });
+    const days = (await quoteParts([quoteId])).quoteDays;
+    expect(days.find((x) => x.dayNo === 4)!.meals ?? "").toBe("");
+    expect(days.find((x) => x.dayNo === 2)!.meals).toBe("B");
+  });
+  it("đổi số chỗ xe đang có: thay xe, đủ một chiếc; phụ thu, giường tập thể không nằm trong danh sách phòng; tìm theo loại phòng", async () => {
+    const q = (await sql()).query, hn = (await citiesData()).find((x) => x.code === "HANOI")!;
+    const price = (productId: string, cost: number) => insertRow(q, "product_price", { productId, season: "NORMAL", validFrom: "2020-01-01", validTo: "2099-12-31", dayType: "ALL", cost, currency: "VND" });
+    for (const [name, cost] of [["Quoll Inn — Dorm (1 giường)", 100000], ["Quoll Inn — Phụ thu phòng đơn", 150000], ["Quoll Inn — Family Room", 990000], ["Quoll Inn — Superior Double", 700000]] as const)
+      await price(await insertRow(q, "product", { name, category: "HOTEL", unit: "ROOM_NIGHT", region: hn.region, active: true, cityIds: [hn.id] }), cost);
+    const quoteId = await newQuote(4);
+    await set({ quoteId, days: HANOI });
+    const fam = await priceSheet(await ctx(), await citiesData(), { quoteId, rooms: "family hanoi" });
+    expect(fam.rooms!.some((x) => x.includes("Quoll Inn · Family Room"))).toBe(true);
+    expect(fam.rooms!.every((x) => /family/i.test(x))).toBe(true);
+    const all = await priceSheet(await ctx(), await citiesData(), { quoteId, rooms: "quoll inn" });
+    expect(all.rooms!.some((x) => /Dorm|Phụ thu/.test(x))).toBe(false);
+    const d = await dbWithCatalog(), small = d.products.find((p) => p.active && p.unit === "VEHICLE_TRIP" && p.vehicleSeats === 7 && d.products.some((x) => x.active && x.name === p.name && x.vehicleSeats === 16))!;
+    await set({ quoteId, add: [{ ref: refOf(small), days: [2] }] });
+    const s = await set({ quoteId, add: [{ ref: refOf(small), days: [2], seats: 7 }] });
+    expect(s.lines.filter((x) => x.includes(small.name))).toEqual([expect.stringMatching(/7 chỗ \| 1 × 1 ×/)]);
+  });
   it("điều khoản hợp đồng: tách câu, bỏ link và ghi chú lúc nhập", () => {
     expect(contractTerms("Extra bed 300.000 (Lễ 500.000). Gồm ăn sáng\nGhi chú khi đọc file: abc\nxem https://a.b")).toEqual(["Extra bed 300.000 (Lễ 500.000)", "Gồm ăn sáng"]);
     expect(contractTerms(undefined)).toEqual([]);

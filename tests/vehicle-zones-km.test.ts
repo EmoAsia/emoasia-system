@@ -134,3 +134,14 @@ describe("quy tắc xe theo khu vực: Sapa", () => {
     expect([id("catcat"), id("town"), id("laocai"), id("fansipan")]).toEqual(["b", "c", "d", undefined]);
   });
 });
+
+it("xe trong thị trấn Sapa: mới có lượt ngày tới thì vẫn nhắc lượt ngày đi; đủ 2 lượt hoặc số lượng 2 thì thôi", () => {
+  const days = [{ dayNo: 1 }, { dayNo: 2, cityCode: "SAPA", title: "Hanoi - Sapa" }, { dayNo: 3, title: "Sapa - Hanoi" }];
+  const bus = { category: "TRANSPORT" as const, unit: "PAX" as const, name: "Xe giường nằm / tàu hỏa Hà Nội - Sapa (2 chiều) · Xe Limo", dayNo: 2, quantity: 4, times: 1 };
+  const town = (dayNo: number, quantity = 1) => ({ category: "TRANSPORT" as const, unit: "VEHICLE_TRIP" as const, name: "Sapa: đưa đón trong thị trấn 1 lượt · 16 chỗ", dayNo, quantity, times: 1 });
+  const at = (ls: Parameters<typeof localTrips>[0]) => { const t = localTrips(ls, { days }).find((x) => x.id === "SAPA:town")!; return `${t.status} ${t.days}`; };
+  expect(at([bus])).toBe("open 2,3");
+  expect(at([bus, town(3)])).toBe("open 2");
+  expect(at([bus, town(2), town(3)])).toMatch(/^done/);
+  expect(at([bus, town(2, 2)])).toMatch(/^done/);
+});
