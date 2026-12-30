@@ -1,0 +1,125 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+/** Báo giá trọn chuỗi: request → chương trình → tính giá → tin nháp trên PGlite, Claude API trả lời theo kịch bản */
+vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
+vi.mock("next/headers", () => ({ headers: async () => new Map([["host", "app.test"]]), cookies: async () => new Map() }));
+const bg = vi.hoisted(() => ({ jobs: [] as (() => Promise<unknown>)[] }));
+vi.mock("next/server", async (orig) => ({ ...(await orig<typeof import("next/server")>()), after: (f: () => Promise<unknown>) => { bg.jobs.push(f); } }));
+const api = vi.hoisted(() => ({ parse: [] as ((p: Record<string, unknown>) => unknown)[], create: [] as (() => unknown)[], sent: [] as Record<string, unknown>[] }));
+vi.mock("@anthropic-ai/sdk", async (orig) => {
+  const real = (await orig<typeof import("@anthropic-ai/sdk")>()).default;
+  return { default: Object.assign(function () {
+    return { messages: {
+      create: async (p: Record<string, unknown>) => { api.sent.push(structuredClone(p)); return api.create.shift()!(); },
+      parse: async (p: Record<string, unknown>) => { api.sent.push({ system: p.system, messages: p.messages }); return { stop_reason: "end_turn", parsed_output: api.parse.shift()!(p), usage: { input_tokens: 10, output_tokens: 5 } }; },
+    } };
+  }, { APIError: real.APIError, APIConnectionTimeoutError: real.APIConnectionTimeoutError, RateLimitError: real.RateLimitError, AuthenticationError: real.AuthenticationError, PermissionDeniedError: real.PermissionDeniedError, BadRequestError: real.BadRequestError }) };
+});
+import { aiQuoteStatus, redraftAiQuote, sendAiQuote, startAiQuote, stopAiQuote } from "@/app/actions/ai-quote";
+import { citiesData } from "@/lib/data/cities";
+import { dbWithCatalog, quoteParts } from "@/lib/data/repo";
+import { insertRow } from "@/lib/data/rows";
+import { sql } from "@/lib/data/sql";
+import { actAs } from "@/lib/session";
+
+vi.setConfig({ testTimeout: 60_000 });
+const use = (name: string, input: unknown) => ({ stop_reason: "tool_use", content: [{ type: "tool_use", id: name, name, input }], usage: { input_tokens: 1, output_tokens: 1 } });
+let admin: string, hotel: string, ticket: string;
+const as = <T,>(f: () => Promise<T>) => actAs(admin, f);
+const newRequest = async (more = {}) => insertRow((await sql()).query, "request", { customerName: "Ms. Chain", receivedAt: "2026-12-01", status: "NEW", legacySource: "2026", pax: 4, days: 3, travelStart: "2028-05-08", customerNotes: "Hanoi only, budget 400 usd", ...more });
+const runJobs = async () => { for (const j of bg.jobs.splice(0)) await j(); };
+/** AI không thấy tour mẫu nào hợp → tự soạn 3 ngày Hà Nội */
+const program = () => [
+  () => ({ days: [{ from: "blank", tour: null, dayNo: null }, { from: "blank", tour: null, dayNo: null }, { from: "blank", tour: null, dayNo: null }], baseTour: null, note: null }),
+  () => ({ days: [1, 2, 3].map((dayNo) => ({ dayNo, title: `Hanoi day ${dayNo}`, cityCode: dayNo < 3 ? "HANOI" : null, meals: dayNo > 1 ? "B" : "", content: "Walk the Old Quarter." })) }),
+];
+const pricing = () => [
+  () => use("set_quote_services", { add: [{ ref: hotel, days: [1, 2] }, { ref: ticket, days: [2] }] }),
+  () => use("finish", { assumptions: ["Ngày 1: phòng Deluxe"], questions: ["Quokka Hotel được không?"] }),
+];
+
+beforeAll(async () => {
+  process.env.ANTHROPIC_API_KEY = "test";
+  const q = (await sql()).query;
+  await q("UPDATE app.setting SET value = jsonb_set(jsonb_set(value, '{features,aiAssist}', 'true'), '{features,quotes}', 'true')");
+  admin = (await dbWithCatalog()).users.find((u) => u.role === "ADMIN")!.id;
+  const hn = (await citiesData()).find((x) => x.code === "HANOI")!;
+  const add = async (name: string, category: string, unit: string, cost: number, quoteSort: number | null) => {
+    const id = await insertRow(q, "product", { name, category, unit, region: hn.region, active: true, cityIds: [hn.id], quoteSort });
+    await insertRow(q, "product_price", { productId: id, season: "NORMAL", validFrom: "2020-01-01", validTo: "2099-12-31", dayType: "ALL", cost, currency: "VND" });
+    return id;
+  };
+  hotel = await add("Quokka Hotel — Deluxe", "HOTEL", "ROOM_NIGHT", 1_000_000, null);
+  ticket = await add("Vé Quokka", "TICKET", "TICKET", 50_000, 1);
+}, 120_000);
+beforeEach(() => { api.sent = []; api.parse = []; api.create = []; bg.jobs = []; });
+
+describe("báo giá bằng AI trọn chuỗi", () => {
+  it("chạy ngầm tới bản nháp có chương trình, giá và tin; gửi thì kèm link và khoá bản", async () => {
+    const id = await newRequest();
+    let price = 0;
+    api.parse = [...program(), (p) => {
+      const text = (p.messages as { content: string }[])[0].content;
+      price = Number(/USD ([\d,]+) per adult/.exec(text)![1].replace(/,/g, ""));
+      expect(text).toContain("Quokka Hotel");
+      return { reply: `Hi! USD ${price} per adult. Fits your 400 USD budget.` };
+    }];
+    api.create = pricing();
+    expect(await as(() => startAiQuote(id, { childAges: [6, 2] }))).toEqual({ ok: true });
+    expect((await as(() => aiQuoteStatus(id))).run).toMatchObject({ status: "RUNNING", step: 1 });
+    // Bấm lần hai khi đang chạy không tạo thêm báo giá
+    expect((await as(() => startAiQuote(id))).error).toMatch(/đang được báo giá/);
+    await runJobs();
+    const { run } = await as(() => aiQuoteStatus(id));
+    expect(run).toMatchObject({ status: "DONE", step: 3, stale: false, assumptions: ["Ngày 1: phòng Deluxe"] });
+    expect(run!.questions).toEqual(expect.arrayContaining(["Quokka Hotel được không?", expect.stringContaining("AI tự soạn")]));
+    expect(run!.quote).toMatchObject({ revision: 1, draft: true, price: { currency: "USD", adult: price } });
+    expect(run!.quote!.days.map((x) => x.title)).toEqual(["Hanoi day 1", "Hanoi day 2", "Hanoi day 3"]);
+    const q = (await dbWithCatalog()).quotes.find((x) => x.requestId === id)!;
+    expect(q).toMatchObject({ adults: 2, children: 1, infants: 1, status: "DRAFT" });
+    const { quoteLines } = await quoteParts([q.id]);
+    expect(quoteLines.filter((l) => l.productId === hotel).map((l) => [l.dayNo, l.times])).toEqual([[1, 2]]);
+    const [note] = await (await sql()).query<{ text: string }>("SELECT text FROM app.notification WHERE request_id = $1 AND kind = 'SYSTEM'", [id]);
+    expect(note.text).toContain("đã xong");
+
+    // Chép tin: kèm link, khoá bản; tin vẫn giữ vì chưa chắc đã dán gửi
+    const sent = await as(() => sendAiQuote(run!.id, run!.message!, { lock: true, via: "COPY" }));
+    expect(sent.text).toMatch(/budget\.\n\nhttps:\/\/app\.test\/p\/\S+$/);
+    expect((await as(() => aiQuoteStatus(id))).run).toMatchObject({ quote: { draft: false }, message: run!.message });
+    expect((await dbWithCatalog()).requests.find((x) => x.id === id)!.status).toBe("QUOTED");
+  });
+
+  it("báo giá đổi giá sau đó thì báo tin không khớp, soạn lại theo giá mới", async () => {
+    const id = await newRequest();
+    api.parse = [...program(), () => ({ reply: "Hi" }), () => ({ reply: "Hi again" })];
+    api.create = pricing();
+    await as(() => startAiQuote(id));
+    await runJobs();
+    const q = (await dbWithCatalog()).quotes.find((x) => x.requestId === id)!;
+    await (await sql()).query("UPDATE app.quote SET margin_land = margin_land + 30 WHERE id = $1", [q.id]);
+    const before = (await as(() => aiQuoteStatus(id))).run!;
+    expect(before.stale).toBe(true);
+    expect((await as(() => redraftAiQuote(before.id))).run).toMatchObject({ stale: false, message: "Hi again" });
+  });
+
+  it("thiếu thông tin thì không chạy; bấm Dừng thì không làm tiếp; dịch vụ chưa có giá thì tin không ghi số tiền", async () => {
+    expect((await as(async () => startAiQuote(await newRequest({ travelStart: null, days: null })))).error).toBe("Chưa báo giá được, thiếu ngày đến, số ngày hoặc tour mẫu");
+    expect((await as(async () => startAiQuote(await newRequest({ pax: 2 }), { childAges: [5, 3] }))).error).toMatch(/nhiều hơn số trẻ/);
+    const stopped = await newRequest();
+    api.parse = program();
+    await as(() => startAiQuote(stopped));
+    await as(async () => stopAiQuote((await aiQuoteStatus(stopped)).run!.id));
+    await runJobs();
+    expect((await as(() => aiQuoteStatus(stopped))).run).toMatchObject({ status: "STOPPED" });
+
+    const free = await newRequest();
+    api.parse = [...program(), (p) => { expect((p.messages as { content: string }[])[0].content).toContain("Price: not ready"); return { reply: "We are confirming the price." }; }];
+    api.create = [() => use("set_quote_services", { add: [{ ref: hotel, days: [1, 2] }], custom: [{ name: "Show lạ", category: "TICKET", days: [2] }] }), () => use("finish", { assumptions: [], questions: [] })];
+    await as(() => startAiQuote(free));
+    await runJobs();
+    const { run } = await as(() => aiQuoteStatus(free));
+    expect(run).toMatchObject({ status: "DONE", incomplete: true });
+    expect(run!.questions.some((x) => x.includes("Show lạ"))).toBe(true);
+  });
+});

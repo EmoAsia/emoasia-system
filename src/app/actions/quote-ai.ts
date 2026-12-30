@@ -1,21 +1,17 @@
 "use server";
 
 import { z } from "zod/v4";
-import { audit, db, dbWithCatalog, productGroupIndex, withQuotes } from "@/lib/data/repo";
+import { audit, db, withQuotes } from "@/lib/data/repo";
+import { priceDraft, type ServiceAiOut } from "@/lib/data/ai-pricing";
 import { sql } from "@/lib/data/sql";
 import { citiesData } from "@/lib/data/cities";
 import { quotesOn } from "@/lib/data/features";
 import { toursData } from "@/lib/data/tours";
 import { planKey, planQuote } from "@/lib/ai/quote-plan";
-import { priceProgram, pricingKey } from "@/lib/ai/quote-services";
 import { aiModelFor } from "@/lib/domain/ai-models";
 import { ScanError, hasClaudeKey } from "@/lib/ai/scan";
-import { planWithoutAi, quoteAiInput, readQuotePlan } from "@/lib/domain/quote-ai";
+import { daySights, planWithoutAi, quoteAiInput, readQuotePlan } from "@/lib/domain/quote-ai";
 import { PRODUCT_CATEGORIES, UNITS } from "@/lib/domain/catalog";
-import { todayISO } from "@/lib/domain/dates";
-import { pickNewLines, serviceAiInput, type ServicePick, type SuggestLine } from "@/lib/domain/service-suggest";
-import { planServices, priceSheet, reviewNotes } from "@/lib/mcp/quote-pricing";
-import { ToolError, type ToolCtx } from "@/lib/mcp/tools";
 import { quoteTrip } from "@/lib/domain/quote-owner";
 import type { PlanDay } from "@/lib/domain/tour-compose";
 import { aiAssistEnabled } from "@/lib/features";
@@ -46,7 +42,7 @@ export async function aiPlanQuote(
     .filter((x) => x.active)
     .map((x) => ({
       id: x.id, code: x.code, name: x.name, durationDays: x.durationDays,
-      days: t.days.filter((y) => y.tourProductId === x.id).sort((a, c) => a.dayNo - c.dayNo).map((y) => ({ dayNo: y.dayNo, title: y.title, city: y.cityId ? cityName.get(y.cityId) : undefined })),
+      days: t.days.filter((y) => y.tourProductId === x.id).sort((a, c) => a.dayNo - c.dayNo).map((y) => ({ dayNo: y.dayNo, title: y.title, city: y.cityId ? cityName.get(y.cityId) : undefined, sights: daySights(y.title, y.descriptionEn) })),
     }));
   const input = {
     adults: Math.max(0, Math.round(input0.adults || 0)),
@@ -109,14 +105,7 @@ async function editableQuote(quoteId: string) {
   return { user, q, r, b, settings: core.settings } as const;
 }
 
-export type ServiceAiResult = {
-  error?: string; picks?: ServicePick[];
-  /** Chỗ AI đã đoán · câu cần sales trả lời · cảnh báo còn lại của app */
-  assumptions?: string[]; questions?: string[]; notes?: string[];
-  /** AI dừng giữa chừng (hết giờ): danh sách có thể chưa đủ */
-  partial?: boolean; cached?: boolean;
-};
-type ServiceAiOut = Omit<ServiceAiResult, "error" | "cached">;
+export type ServiceAiResult = { error?: string; cached?: boolean } & Partial<ServiceAiOut>;
 
 const DraftInput = z.object({
   adults: z.number().int().min(1).max(500), children: z.number().int().min(0).max(500), infants: z.number().int().min(0).max(100),
@@ -146,65 +135,7 @@ export async function aiSuggestServices(quoteId: string, input: ServiceAiDraft):
   if (!parsed.success) return { error: "Báo giá có ô chưa hợp lệ, kiểm lại số khách, ngày đến rồi thử lại" };
   const start = parsed.data;
   if (!start.days.some((x) => x.cityId || x.destCityIds.length)) return { error: "Chương trình chưa có nơi nghỉ / điểm đến từng ngày — chọn trước để AI chọn đúng dịch vụ" };
-  const [cities, all] = await Promise.all([citiesData(), dbWithCatalog()]);
-  const d = await withQuotes(all, [quoteId]);
-  const groups = productGroupIndex(d.products);
-  const ctx: ToolCtx = { user, d, today: todayISO(), baseUrl: "", draft: start };
-  const name = (id?: string | null) => { const c = cities.find((x) => x.id === id); return c?.nameEn || c?.nameVi; };
-
-  try {
-    // Đường dẫn báo giá không giúp gì cho việc chọn, bỏ cho đỡ chữ
-    const { url: _u, ...sheet } = await priceSheet(ctx, cities, { quoteId });
-    const text = serviceAiInput({
-      adults: start.adults, children: start.children, infants: start.infants, startDate: start.startDate, sheet, current: start.lines,
-      days: start.days.map((x) => ({
-        dayNo: x.dayNo, title: x.title, city: name(x.cityId), dest: x.destCityIds.map((c) => name(c)).filter((y): y is string => !!y), meals: x.meals, content: maskContacts(x.descriptionEn),
-      })),
-      request: maskContacts(r?.customerNotes)?.slice(0, 3000),
-    });
-
-    const model = aiModelFor(settings, "quoteServices"), hash = pricingKey(text, model);
-    const s = await sql();
-    const [prev] = await s.query<{ detail: { out?: ServiceAiOut } }>(
-      "SELECT detail FROM app.audit_log WHERE entity = 'quote' AND entity_id = $1::uuid AND action = 'quote_ai_services' AND detail->>'hash' = $2 ORDER BY created_at DESC LIMIT 1",
-      [quoteId, hash],
-    );
-    if (prev?.detail?.out && !prev.detail.out.partial) return { ...prev.detail.out, cached: true };
-    const [{ n }] = await s.query<{ n: number }>(
-      "SELECT count(*)::int AS n FROM app.audit_log WHERE user_id = $1::uuid AND action = 'quote_ai_services' AND created_at > now() - interval '1 day'",
-      [user.id],
-    );
-    if (n >= DAILY_LIMIT) return { error: `Đã dùng hết ${DAILY_LIMIT} lượt AI tính giá trong 24 giờ, thử lại sau` };
-
-    // Dòng sales đã chọn: AI chỉ thêm quanh đó, không bỏ, không đổi số lượng
-    const mine = new Set(start.lines.flatMap((l) => (l.productId ? [l.productId, ...(groups.get(l.productId)?.options.map((o) => o.product.id) ?? [])] : [])));
-    const isMine = (ref: string) => [...mine].some((id) => id.startsWith(ref.trim().toLowerCase()));
-    const myCustom = new Set(start.lines.filter((l) => !l.productId).map((l) => l.name.trim()));
-    let notes: string[] = [];
-    const run = await priceProgram({
-      model, text,
-      findRooms: async ({ query }) => { const { rooms, note, terms } = await priceSheet(ctx, cities, { quoteId, rooms: query }); return { rooms, note, terms }; },
-      setServices: async (a) => {
-        const locked = [...(a.remove ?? []).filter((x) => isMine(x.ref)).map((x) => x.ref), ...(a.custom ?? []).filter((x) => myCustom.has(x.name)).map((x) => x.name)];
-        if (locked.length) throw new ToolError(`Dòng sales đã chọn, không sửa / bỏ được: ${locked.join(", ")}`);
-        const add = a.add?.map((x) => (isMine(x.ref) ? { ref: x.ref, days: x.days } : x));
-        const { input: next, summary } = await planServices(ctx, cities, { quoteId, add, remove: a.remove, custom: a.custom });
-        // Chỉ giữ dòng dịch vụ: chương trình là của sales
-        ctx.draft = { ...ctx.draft!, lines: next.lines };
-        notes = summary.notes;
-        return summary;
-      },
-    });
-    const out: ServiceAiOut = {
-      picks: pickNewLines(start.lines, ctx.draft!.lines as SuggestLine[], start.days.length),
-      assumptions: run.finish?.assumptions ?? [], questions: run.finish?.questions ?? [], notes: reviewNotes(notes),
-      ...(run.finish ? {} : { partial: true }),
-    };
-    await audit(user.id, "quote", quoteId, "quote_ai_services", { model, ...run.usage, turns: run.turns, hash, out });
-    if (!out.picks!.length && !run.finish) return { error: "AI chưa chọn được dịch vụ nào, thử lại hoặc chọn tay" };
-    return out;
-  } catch (err) {
-    if (err instanceof ScanError || err instanceof ToolError) return { error: err.message };
-    throw err;
-  }
+  const res = await priceDraft({ user, quoteId, request: r?.customerNotes, settings, start });
+  if ("error" in res) return { error: res.error };
+  return { ...res.out, ...(res.cached ? { cached: true } : {}) };
 }

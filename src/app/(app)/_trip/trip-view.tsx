@@ -1,6 +1,6 @@
 import { partnerOptions } from "@/lib/data/customers";
 import { ChannelTag } from "@/components/channel-tag";
-import { quotesEnabled } from "@/lib/features";
+import { aiAssistEnabled, quotesEnabled } from "@/lib/features";
 import { quotesForBooking } from "@/lib/quote-booking";
 import { tourOptions, toursData } from "@/lib/data/tours";
 import { bookingMoneyVars } from "@/lib/data/trip-message";
@@ -48,6 +48,9 @@ import { paxText } from "@/lib/domain/pax-range";
 import { hasQuote } from "@/lib/domain/request-list";
 import { FOLLOW_UP_CHANNEL_LABEL, canEditFollowUpEntry, noReplyStreak } from "@/lib/domain/follow-up";
 import { AddDocumentForm, AssignSalesSelect, ChangeCustomerDialog, ConvertDialog, EditRequestDialog, StatusDialog } from "../requests/[id]/request-actions";
+import { aiQuoteStatus } from "@/app/actions/ai-quote";
+import { AiQuoteStart } from "@/components/ai-quote-card";
+import { hasClaudeKey } from "@/lib/ai/scan";
 import { NewQuoteButton } from "./new-quote-button";
 import { docsCard, programDocOf, ProgramDocCard } from "./docs-card";
 import { openRevision, bookingQuoteUrl, bookingUrl, leadQuoteUrl, leadUrl, requestNavItems } from "@/lib/trip-nav";
@@ -151,6 +154,8 @@ export async function TripView({ id, section, scope, content, quoteId }: {
   // Bản đã gửi mới nhất (ưu tiên bản khách đã xác nhận) để chốt booking
   // Sau khi chốt chỉ tạo / sửa chương trình ở trang booking
   const canQuote = quotesOn && (b ? canEditBookingQuotes(user, b) : canEditQuotes(user, r) && !bk);
+  const aiQuoteOn = canQuote && !b && aiAssistEnabled(d.settings) && hasClaudeKey() && canViewTours(user);
+  const aiRun = aiQuoteOn && activeTab === "quotes" ? (await aiQuoteStatus(r.id)).run : undefined;
   const qUrl = (rv: number) => (b ? bookingQuoteUrl(b, rv) : leadQuoteUrl(r, rv));
   const editBk = b ? canEditBookingSales(user, b) : false;
   const showProfit = b ? canSeeProfit(user, b) : false;
@@ -412,6 +417,9 @@ export async function TripView({ id, section, scope, content, quoteId }: {
             {showQuotes && (
               <TabsContent value="quotes" className="space-y-4">
                 {programDoc && <ProgramDocCard doc={programDoc} />}
+                {aiQuoteOn && activeTab === "quotes" && (quotes.length === 0 || (aiRun && aiRun.status !== "STOPPED" && (aiRun.status !== "DONE" || aiRun.quote?.draft))) && (
+                  <AiQuoteStart requestId={r.id} initial={aiRun} canStart={quotes.length === 0} />
+                )}
                 <QuotesCard
                   quotes={quotes}
                   mainId={b?.acceptedQuoteId}
