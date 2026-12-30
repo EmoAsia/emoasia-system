@@ -47,10 +47,10 @@ describe("MCP server", () => {
     const seen: unknown[] = [];
     const { client, calls } = await connect({
       runAction: async (_c, input) => { seen.push(input); return { ok: true }; },
-      loaders: { cities: async () => [], tours: async () => [], tour: async () => undefined },
+      loaders: { cities: async () => [], tours: async () => [], tour: async () => undefined, tourDays: async () => ({ tours: [], days: [], lines: [] }) },
     });
     const ns = await names(client);
-    expect(ns).toEqual(expect.arrayContaining(["list_actions", "run_action", "get_quote_for_edit", "get_tour_for_edit", "search_catalog", "price_sheet", "set_quote_services", "list_items"]));
+    expect(ns).toEqual(expect.arrayContaining(["list_actions", "run_action", "get_quote_for_edit", "get_tour_for_edit", "search_catalog", "price_sheet", "find_tour_days", "set_quote_services", "list_items"]));
     const la = JSON.parse(((await client.callTool({ name: "list_actions", arguments: { action: "update_request" } })).content as { text: string }[])[0].text);
     expect(la.actions[0].fields.some((f: { name: string }) => f.name === "customerName")).toBe(true);
     const r = await client.callTool({ name: "run_action", arguments: { action: "add_ops_log", args: { bookingId: "b" }, fields: { content: "x" } } });
