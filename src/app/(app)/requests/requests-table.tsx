@@ -18,6 +18,7 @@ import { assignRequestSales } from "@/app/actions/requests";
 import { DataTable, type QuickFilter, type RowGroup, type TodoItem } from "@/components/data-table";
 import { ListTabs, OtherTabHits, useListTab } from "@/components/list-tabs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { HOLD_REQUEST_LABEL } from "@/lib/domain/booking-state";
 import { RequestStatusBadge } from "@/components/status-badge";
@@ -48,6 +49,7 @@ export interface RequestRow {
   pax: number | null;
   paxMax: number | null;
   days: number | null;
+  /** Notes của khách */
   route: string;
   source: string;
   channel: Channel;
@@ -249,6 +251,19 @@ function NextCell({ r, today, canMessage }: { r: RequestRow; today: string; canM
   );
 }
 
+/** Notes của khách: tối đa 2 dòng, rê chuột đọc hết (giữ xuống dòng) */
+function NotesCell({ text }: { text: string }) {
+  if (!text) return <span className="text-muted-foreground">—</span>;
+  return (
+    <TooltipProvider delayDuration={200}>
+      <Tooltip>
+        <TooltipTrigger asChild><div className="line-clamp-2 w-52 text-xs whitespace-normal">{text}</div></TooltipTrigger>
+        <TooltipContent className="block max-h-80 max-w-md overflow-y-auto text-[13px] leading-relaxed break-words whitespace-pre-line">{text}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
 function LostCell({ r }: { r: RequestRow }) {
   return (
     <div className="w-44 sm:w-56">
@@ -283,6 +298,7 @@ function RequestCard({ r, today, showSales, showQuotes, canMessage, salesOptions
         </div>
       )}
       <div className="text-muted-foreground">{[travel || "Chưa rõ ngày đến", r.pax ? `${paxText(r)} khách` : "", r.days ? `${r.days} ngày` : ""].filter(Boolean).join(" · ")}</div>
+      {r.route.trim() && <div className="line-clamp-2 text-xs break-words text-muted-foreground">{r.route}</div>}
       {quote && <Link href={`/quotes/${r.quoteId}`} className="block truncate text-primary hover:underline">{quote}</Link>}
       <div className="flex min-h-7 items-center justify-between gap-3 border-t pt-2 text-xs text-muted-foreground">
         {showSales ? <SalesCell r={r} options={salesOptions} /> : <span>{r.source}</span>}
@@ -352,7 +368,6 @@ export function RequestsTable({
             <div className="min-w-0 flex-1">
               {r.code && <div className="truncate font-mono text-[11px] text-muted-foreground">{r.code}</div>}
               <Link href={r.href} className="block truncate font-medium hover:underline">{r.customerName}</Link>
-              {r.route && <div className="truncate text-xs text-muted-foreground" title={r.route}>{r.route}</div>}
               <ChannelTag channel={r.channel} partner={r.partner} />
             </div>
           </div>
@@ -439,6 +454,13 @@ export function RequestsTable({
       },
     },
     {
+      accessorKey: "route",
+      header: "Notes",
+      meta: { label: "Notes của khách" },
+      enableSorting: false,
+      cell: ({ row }) => <NotesCell text={row.original.route.trim()} />,
+    },
+    {
       accessorKey: "source",
       header: "Nguồn",
       meta: { label: "Nguồn" },
@@ -486,7 +508,7 @@ export function RequestsTable({
     ...(tab === "lost" ? ["status", "nextFollowUpAt", "bookingNo"] : tab === "won" ? ["status", "nextFollowUpAt", "lostCode"] : mixed(tab) ? ["lostCode"] : ["lostCode", "bookingNo"]),
   ]);
   // Ngày nhận ngay sau sales (người dùng chốt 12/2026), rồi tới việc tiếp và báo giá: màn 1280px vẫn thấy mà không phải kéo ngang
-  const ORDER = ["customerName", "salesId", "receivedAt", "nextFollowUpAt", "lostCode", "quoteState", "travel", "pax", "status", "followUps", "source", "channel", "bookingNo", "contact", "adId"];
+  const ORDER = ["customerName", "salesId", "receivedAt", "nextFollowUpAt", "lostCode", "quoteState", "travel", "pax", "status", "followUps", "route", "source", "channel", "bookingNo", "contact", "adId"];
   const colId = (c: ColumnDef<RequestRow, unknown>) => (c as { accessorKey?: string }).accessorKey ?? c.id ?? "";
   const cols = columns.filter((c) => !hide.has(colId(c))).sort((a, b) => ORDER.indexOf(colId(a)) - ORDER.indexOf(colId(b)));
   const has = (id: string) => !hide.has(id);
