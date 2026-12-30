@@ -192,6 +192,9 @@ export function mealSet(meals?: string): Set<string> {
   return new Set((meals ?? "").toUpperCase().split(/[^BLD]+/).flatMap((x) => x.split("")).filter((x) => x === "B" || x === "L" || x === "D"));
 }
 
+/** Dạng lưu chuẩn "B/L/D" của ô bữa ăn: AI (MCP) gửi "B, L, D", lưu nguyên thì trang khách không đọc được */
+export const mealsText = (meals?: string): string => { const on = mealSet(meals); return ["B", "L", "D"].filter((x) => on.has(x)).join("/"); };
+
 type CovDay = { dayNo: number; cityId?: string; meals?: string };
 type CovLine = Pick<QuoteLine, "dayNo" | "category" | "unit" | "times"> & { name?: string };
 

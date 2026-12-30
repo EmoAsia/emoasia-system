@@ -8,7 +8,7 @@ import { autoCtx, autoQty, defaultOption, lineName, manualUnit, serviceName, syn
 import { retripLines } from "../domain/quote-source";
 import { linesForDays } from "../domain/service-suggest";
 import { singleSupplementCost, singleSupplementSell } from "../domain/tour";
-import { coverage, coverageGaps, freshMornings, gapSummary, hasOnDay, isNightly, lineDays, packageDays, quoteSortOf, wholeKind, withBreakfast, type CoverageSkip } from "../domain/tick-grid";
+import { coverage, coverageGaps, freshMornings, gapSummary, hasOnDay, isNightly, lineDays, mealsText, packageDays, quoteSortOf, wholeKind, withBreakfast, type CoverageSkip } from "../domain/tick-grid";
 import { localTripGroup, localTrips } from "../domain/vehicle-zones";
 import { costInfoFor } from "../data/quote-source";
 import { contractsDuring } from "../data/suppliers";
@@ -316,7 +316,7 @@ export async function planServices(c: ToolCtx, cities: City[], a: SetServicesArg
     const city = v.cityCode === undefined ? undefined : v.cityCode.trim() ? cityOf(cities, v.cityCode) : null;
     return {
       ...x,
-      ...(v.title !== undefined ? { title: v.title } : {}), ...(v.meals !== undefined ? { meals: v.meals } : {}), ...(v.content !== undefined ? { descriptionEn: v.content } : {}),
+      ...(v.title !== undefined ? { title: v.title } : {}), ...(v.meals !== undefined ? { meals: mealsText(v.meals) } : {}), ...(v.content !== undefined ? { descriptionEn: v.content } : {}),
       ...(city === undefined ? {} : { cityId: city?.id ?? null, overnight: city?.nameEn ?? "" }),
       ...(v.visitCodes ? { destCityIds: v.visitCodes.map((k) => cityOf(cities, k).id) } : {}),
     };

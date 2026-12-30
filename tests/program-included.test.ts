@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { excludedList, includedFromLines, includedList, unlistedServices } from "@/lib/domain/included";
 import { accommodations, blockMissing, blocksForQuote, sleepsLastNight, stays, type BlockKind } from "@/lib/domain/program";
+import { mealsOf } from "@/lib/data/program-doc";
 import { needsNameEn, serviceNameEn } from "@/lib/domain/service-name";
 import type { ProductCategory, Unit } from "@/lib/domain/catalog";
 
@@ -29,6 +30,10 @@ describe("Bao gồm suy từ dịch vụ", () => {
     expect(r.map((x) => x.title)).toEqual(["Accommodation", "Cruise", "Private transport", "Meals", "Water"]);
     expect(r[0].bodyEn).toBe("2 nights at Hoa Sen Hotel");
     expect(r[3].bodyEn).toBe("2 breakfasts, 2 lunches, 2 dinners");
+  });
+  it("bữa ăn lưu kiểu cũ của AI (dấu phẩy) vẫn đếm đủ", () => {
+    expect(includedFromLines([], [{ meals: "B, L" }, { meals: "B, L, D" }]).map((x) => x.bodyEn)).toEqual(["2 breakfasts, 2 lunches, 1 dinner"]);
+    expect(mealsOf("B, L").map(([, l]) => l)).toEqual(["Breakfast", "Lunch"]);
   });
   it("chặng bay giữ cả điểm đi và điểm đến; tên tiếng Anh lấy ở danh mục", () => {
     const r = includedFromLines([line("FLIGHT", "Vé máy bay Hà Nội – Đà Nẵng"), line("FLIGHT", "Vé máy bay Hà Nội – Phú Quốc"), line("JOIN_TOUR", "Tour ghép Hạ Long 1 ngày (tàu)"), line("HOTEL", "Khách sạn Hoa Sen – Deluxe", { productId: "p1" })], [], (id) => (id === "p1" ? "Lotus Hotel – Deluxe Room" : undefined));

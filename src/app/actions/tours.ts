@@ -17,6 +17,7 @@ import { BLOCK_KIND_LABEL, blockRow, blocksForQuote, sleepsLastNight } from "@/l
 import { mentionsName, stripGreeting } from "@/lib/domain/quote-source";
 import { ProgramBlockSchema } from "@/lib/domain/program-input";
 import { autoCtx } from "@/lib/domain/quote-auto";
+import { mealsText } from "@/lib/domain/tick-grid";
 import { NEW_TOUR_NAME, normRegions, regionsOfLines, tourLinesFromQuote, tourMissing } from "@/lib/domain/tour";
 import { canEditBookingQuotes, canEditQuotes, canManageTours } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -41,7 +42,7 @@ const LineSchema = z.object({
 const DaySchema = z.object({
   dayNo: z.number().int().min(1).max(60),
   title: z.string().max(300).optional(),
-  meals: z.string().max(50).optional(),
+  meals: z.string().max(50).transform(mealsText).optional(),
   overnight: z.string().max(300).optional(),
   cityId: z.string().uuid().nullable().optional(),
   destCityIds: z.array(z.string().uuid()).max(12).optional(),

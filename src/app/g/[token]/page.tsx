@@ -11,6 +11,7 @@ import { bookingDocData, docLinkUntil, emergencyPhone, findGuideSheet } from "@/
 import { db, withQuotes } from "@/lib/data/repo";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { tripBirthdays } from "@/lib/domain/birthday";
+import { mealSet } from "@/lib/domain/tick-grid";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
 import type { OpsService } from "@/lib/domain/types";
 
@@ -87,7 +88,7 @@ export default async function GuideSheetPage({ params }: { params: Promise<{ tok
       {days.map(({ day, dayNo, program, entry, stays }) => (
         <section key={day} className="space-y-2 rounded-xl border bg-card p-4 print:break-inside-avoid print:p-3">
           <h2 className="font-medium">Ngày {dayNo} · {fmtDate(day)}{entry?.arriving && " · ĐÓN KHÁCH"}{entry?.departing && " · TIỄN KHÁCH"}</h2>
-          {(program?.title || program?.meals) && <p>{program.title && <b>{program.title}</b>}{program.meals && <span className="text-muted-foreground"> · Ăn: {program.meals.split("/").map((k) => ({ B: "sáng", L: "trưa", D: "tối" })[k] ?? k).join(", ")}</span>}</p>}
+          {(program?.title || program?.meals) && <p>{program.title && <b>{program.title}</b>}{program.meals && <span className="text-muted-foreground"> · Ăn: {[...mealSet(program.meals)].map((k) => ({ B: "sáng", L: "trưa", D: "tối" })[k] ?? k).join(", ")}</span>}</p>}
           <ul className="space-y-1.5">
             {entry?.services.map((s) => (
               <li key={s.id} className="flex flex-wrap items-center gap-x-2">

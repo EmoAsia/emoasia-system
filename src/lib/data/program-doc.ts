@@ -9,6 +9,7 @@ import { guestSplit, hasChildRate, itineraryLink, type Quote, type QuoteDay } fr
 import { programPriceTable } from "../domain/quote-tiers";
 import { catalogCurrency, fmtMoney, singleRow, singleUnit } from "../domain/quote-price";
 import { messageVars } from "../domain/message";
+import { mealSet } from "../domain/tick-grid";
 import { clientName } from "../domain/user-name";
 
 const en = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...o }).format(new Date(`${iso}T00:00:00Z`));
@@ -18,7 +19,7 @@ export const dFull = (iso: string) => en(iso, { day: "numeric", month: "short", 
 const vnd = (n: number) => `${Math.round(n).toLocaleString("en-US")} VND`;
 export const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const MEALS: [string, string][] = [["B", "Breakfast"], ["L", "Lunch"], ["D", "Dinner"]];
-export const mealsOf = (v?: string) => { const on = new Set((v ?? "").split("/")); return MEALS.filter(([k]) => on.has(k)); };
+export const mealsOf = (v?: string) => { const on = mealSet(v); return MEALS.filter(([k]) => on.has(k)); };
 
 export function programTitle(q: Quote, code?: string) {
   return ["EmoAsia Travel", q.title || "Your Vietnam itinerary", code, `RV${q.revision}`].filter(Boolean).join(" - ");

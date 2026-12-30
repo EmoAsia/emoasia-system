@@ -191,6 +191,8 @@ describe("set_quote_services", () => {
     const meals = async () => (await quoteParts([id])).quoteLines.filter((l) => l.category === "MEAL").sort((a, b) => (a.dayNo ?? 0) - (b.dayNo ?? 0)).map((l) => [l.dayNo, l.quantity, l.times]);
     await set({ quoteId: id, days: [{ dayNo: 1, cityCode: "HANOI", meals: "L" }, { dayNo: 2, cityCode: "HANOI", meals: "B, L, D" }, { dayNo: 3, cityCode: "HANOI", meals: "B, L, D" }], add: [{ ref: tour.id, days: [3] }, { ref: m1.id, days: [1, 2, 3] }] });
     expect(await meals()).toEqual([[1, 2, 1], [2, 2, 2], [3, 2, 1]]);
+    // AI gửi "B, L, D" → lưu "B/L/D" như giao diện, không thì trang khách ghi bữa ăn là None
+    expect((await quoteParts([id])).quoteDays.sort((a, b) => a.dayNo - b.dayNo).slice(0, 3).map((d) => d.meals)).toEqual(["L", "B/L/D", "B/L/D"]);
     await set({ quoteId: id, add: [{ ref: m1.id, days: [2], quantity: 3 }] });
     expect(await meals()).toEqual([[1, 2, 1], [2, 3, 1], [3, 2, 1]]);
     await set({ quoteId: id, remove: [{ ref: m1.id }], add: [{ ref: m1.id, days: [2] }, { ref: m2.id, days: [2] }] });

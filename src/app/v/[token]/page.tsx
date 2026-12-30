@@ -13,6 +13,7 @@ import { messageVars, waDigits, whatsappLink } from "@/lib/domain/message";
 import { clientName } from "@/lib/domain/user-name";
 import { bookingMoneyVars } from "@/lib/data/trip-message";
 import { richBlocks } from "@/lib/domain/program";
+import { mealSet } from "@/lib/domain/tick-grid";
 import type { Booking, OpsService } from "@/lib/domain/types";
 
 export const dynamic = "force-dynamic";
@@ -100,7 +101,7 @@ export default async function VoucherPage({ params }: { params: Promise<{ token:
         {link && <p className="mb-3 text-sm"><a href={link} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center rounded-lg bg-primary px-4 font-medium text-primary-foreground print:h-auto print:bg-transparent print:p-0 print:text-foreground">View full itinerary</a><span className="hidden print:inline">: {link}</span></p>}
         <ol className="space-y-3">
           {days.map(({ day, dayNo, program, entry, stays, flights: fl }) => {
-            const meals = MEALS.filter(([k]) => (program?.meals ?? "").split("/").includes(k)).map(([, l]) => l).join(" · ");
+            const meals = MEALS.filter(([k]) => mealSet(program?.meals).has(k)).map(([, l]) => l).join(" · ");
             const rows = (entry?.services ?? []).filter(shown);
             return (
               <li key={day} className="avoid-break grid grid-cols-[36px_1fr] gap-2.5 sm:grid-cols-[44px_1fr] sm:gap-3.5">

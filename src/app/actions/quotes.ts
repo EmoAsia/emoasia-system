@@ -23,7 +23,7 @@ import { ITINERARY_SOURCES, defaultMargins, priceUnit, quoteTotals, QUOTE_STATUS
 import { defaultRooms } from "@/lib/domain/quote-auto";
 import { cleanTiers, MAX_TIERS } from "@/lib/domain/quote-tiers";
 import { validUntilError } from "@/lib/domain/quote-check";
-import { cleanSkips } from "@/lib/domain/tick-grid";
+import { cleanSkips, mealsText } from "@/lib/domain/tick-grid";
 import { toursData, tourDetail } from "@/lib/data/tours";
 import { copyChildPct, costerFor, draftFromOther, draftFromRev, draftBlank, draftFromTour, newQuoteInfo, tiersOf, tripNow } from "@/lib/data/quote-source";
 import { durationLabel, regionsLabel, tourDayCount } from "@/lib/domain/tour";
@@ -220,7 +220,7 @@ const LineSchema = z.object({
 const DaySchema = z.object({
   dayNo: z.number().int().min(1).max(60),
   title: z.string().max(300).optional(),
-  meals: z.string().max(50).optional(),
+  meals: z.string().max(50).transform(mealsText).optional(),
   overnight: z.string().max(300).optional(),
   cityId: z.string().uuid().nullable().optional(),
   destCityIds: z.array(z.string().uuid()).max(12).optional(),
