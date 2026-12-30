@@ -43,7 +43,13 @@ export function includedFromLines(lines: IncLine[], days: Pick<QuoteDay, "meals"
   // Vé bay chưa có giá là chưa tính tiền: không ghi là đã gồm
   const fares = uniq(of("FLIGHT").filter((l) => l.unitCost !== 0).map(name));
   if (fares.length) out.push({ key: "FLIGHT", title: "Flights", bodyEn: fares.join(", ") });
-  fixed("TRANSPORT", "Private transport", "air-conditioned vehicle with driver as per itinerary");
+  // Vé xe ghép (limousine, cabin lên Sapa) khác xe riêng; chỉ có đón tiễn sân bay thì nói đúng là đón tiễn
+  const rides = of("TRANSPORT").filter((l) => !/phụ thu/i.test(l.name)), seats = rides.filter((l) => l.unit === "PAX" || l.unit === "TICKET"), cars = rides.filter((l) => !seats.includes(l));
+  if (cars.length) {
+    const airport = cars.every((l) => /sân bay|airport/i.test(l.name) && !/tour/i.test(l.name));
+    out.push(airport ? { key: "TRANSPORT", title: "Airport transfers", bodyEn: "private air-conditioned vehicle with driver" } : { key: "TRANSPORT", title: "Private transport", bodyEn: "air-conditioned vehicle with driver as per itinerary" });
+  }
+  if (seats.length) out.push({ key: "COACH", title: "Shared transport", bodyEn: uniq(seats.map((l) => (l.productId && nameEn(l.productId)) || coachEn(l.name))).join(", ") });
   // Gói "Tour riêng …" cùng nhóm Tour ghép: không ghi là tour ghép cho khách đi riêng
   const own = of("JOIN_TOUR").filter((l) => /tour riêng|\bprivate\b/i.test(l.name)).length;
   list("JOIN_TOUR", !own ? "Shared tours" : own === of("JOIN_TOUR").length ? "Private tours" : "Day tours");
@@ -61,9 +67,16 @@ export function includedFromLines(lines: IncLine[], days: Pick<QuoteDay, "meals"
   return out;
 }
 
+/** "Xe giường nằm / tàu hỏa Hà Nội - Sapa (2 chiều) · Xe Limo" → "Hanoi – Sapa limousine bus, round trip" */
+function coachEn(name: string): string {
+  const kind = name.split(" · ").at(-1)!, what = /limo|dcar/i.test(kind) ? "limousine bus" : /cabin|giường/i.test(kind) ? "cabin sleeper bus" : /tàu/i.test(kind) ? "train" : "bus";
+  const way = /2 chiều|khứ hồi/i.test(name) ? ", round trip" : /1 chiều/i.test(name) ? ", one way" : "";
+  return `${/hà nội/i.test(name) && /sa ?pa/i.test(name) ? "Hanoi – Sapa " : ""}${what}${way || (/sa ?pa/i.test(name) ? "" : " as per itinerary")}`;
+}
+
 /** Đoạn cũ / đoạn mẫu nói đúng điều đã suy được từ dịch vụ → không hiện thêm lần nữa khi đã có dòng tự sinh */
 const DERIVED_TITLES = new Set([
-  "accommodation", "cruise", "flights", "domestic flights", "private transport", "transport", "shared tours", "private tours", "day tours", "guide", "meals", "meals & tickets",
+  "accommodation", "cruise", "flights", "domestic flights", "private transport", "airport transfers", "shared transport", "transport", "shared tours", "private tours", "day tours", "guide", "meals", "meals & tickets",
   "entrance fees", "water", "tips", "travel insurance", "e-visa", "services abroad",
 ]);
 export const isDerivedIncluded = (b: Pick<QuoteBlock, "kind" | "title" | "autoKey">) => b.kind === "INCLUDED" && !b.autoKey && DERIVED_TITLES.has(b.title.trim().toLowerCase());

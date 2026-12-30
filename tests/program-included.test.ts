@@ -27,7 +27,7 @@ describe("Bao gồm suy từ dịch vụ", () => {
       ],
       [{ meals: "D" }, { meals: "B/L" }, { meals: "B/L/D" }],
     );
-    expect(r.map((x) => x.title)).toEqual(["Accommodation", "Cruise", "Private transport", "Meals", "Water"]);
+    expect(r.map((x) => x.title)).toEqual(["Accommodation", "Cruise", "Airport transfers", "Meals", "Water"]);
     expect(r[0].bodyEn).toBe("2 nights at Hoa Sen Hotel");
     expect(r[3].bodyEn).toBe("2 breakfasts, 2 lunches, 2 dinners");
   });
@@ -135,4 +135,12 @@ it("bữa ăn ghi kiểu nào cũng đếm đúng; phụ thu và vé bay 0đ kh�
   const l = (category: "JOIN_TOUR" | "FLIGHT", name: string, unitCost = 1) => ({ category, name, unit: "PAX" as const, dayNo: 1, times: 1, quantity: 2, unitCost });
   const r = includedFromLines([l("JOIN_TOUR", "Tour ghép Cooking class"), l("JOIN_TOUR", "Ghép Sapa phụ thu cuối tuần"), l("FLIGHT", "Hanoi – Da Nang", 0)], []);
   expect(r.map((x) => `${x.title}: ${x.bodyEn}`)).toEqual(["Shared tours: Cooking class"]);
+});
+
+it("xe ghép lên Sapa ghi rõ là xe ghép, không gộp vào xe riêng; chỉ đón tiễn sân bay thì ghi đón tiễn", () => {
+  const l = (name: string, unit: "PAX" | "VEHICLE_TRIP") => ({ category: "TRANSPORT" as const, name, unit, dayNo: 1, times: 1, quantity: 2, unitCost: 1 });
+  const at = (...xs: ReturnType<typeof l>[]) => includedFromLines(xs, []).map((x) => `${x.title}: ${x.bodyEn}`);
+  const airport = l("Đón sân bay Nội Bài → KS phố cổ (không guide) · 7 chỗ", "VEHICLE_TRIP");
+  expect(at(airport, l("Xe giường nằm / tàu hỏa Hà Nội - Sapa (2 chiều) · Xe Limo", "PAX"))).toEqual(["Airport transfers: private air-conditioned vehicle with driver", "Shared transport: Hanoi – Sapa limousine bus, round trip"]);
+  expect(at(airport, l("Sapa: KS - Cát Cát · 7 chỗ", "VEHICLE_TRIP"), l("Xe giường nằm Hà Nội ↔ Sapa (1 chiều) · Cabin", "PAX"))).toEqual(["Private transport: air-conditioned vehicle with driver as per itinerary", "Shared transport: Hanoi – Sapa cabin sleeper bus, one way"]);
 });
