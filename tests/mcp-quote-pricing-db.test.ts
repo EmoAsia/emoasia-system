@@ -13,6 +13,7 @@ import type { User } from "@/lib/domain/types";
 import { runAction } from "@/lib/mcp/actions";
 import { matchesAll, searchCatalog } from "@/lib/mcp/edit-data";
 import { contractTerms, findRooms, planServices, priceSheet, refOf, type SetServicesArgs } from "@/lib/mcp/quote-pricing";
+import { quoteForEdit } from "@/lib/mcp/edit-data";
 import type { ToolCtx } from "@/lib/mcp/tools";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -284,4 +285,36 @@ it("search_catalog: đủ từ là ra, không cần đúng thứ tự / dấu", 
   expect(matchesAll("—", "abc")).toBe(false);
   const p = await find((x) => x.category === "TICKET" && x.name.split(" ").length > 1);
   expect(searchCatalog(await ctx(), await citiesData(), { query: p.name.split(" ").reverse().join(" ") }).results.map((r) => r.productId)).toContain(p.id);
+});
+
+it("tên có chữ chung / thành phố ở đầu vẫn là đúng tên, không báo gần giống", () => {
+  const g = (name: string) => ({ key: name, category: "HOTEL" as const, name, options: [{ label: "Deluxe", product: { id: name, name: `${name} — Deluxe`, category: "HOTEL" as const, unit: "ROOM_NIGHT" as const, active: true } }] });
+  const gs = [g("Hotel Quokka Waters Classy"), g("Hanoi Wombat Hotel & Spa"), g("Hội An Historic Hotel")];
+  expect(findRooms(gs, "Quokka Waters", [], ["Hanoi"]).near).toBe(false);
+  expect(findRooms(gs, "Wombat", [], ["Hanoi"]).near).toBe(false);
+  expect(findRooms(gs, "Hội An Historic", ["Hoi An"]).near).toBe(false);
+  expect(findRooms(gs, "Cosmos Waters", [], ["Hanoi"]).near).toBe(true);
+});
+
+it("tìm tàu ngủ đêm theo nơi; câu tìm nói thành phố thì tìm được cả khi chưa điền nơi nghỉ", async () => {
+  const id = await newQuote(2, 3), cities = await citiesData();
+  const city = cities.find((x) => x.code === "HA_LONG")!;
+  const pid = await insertRow((await sql()).query, "product", { name: "Quokka Cruise 2N1Đ — Cabin", category: "CRUISE", unit: "ROOM_NIGHT", region: city.region, active: true, cityIds: [city.id] });
+  await insertRow((await sql()).query, "product_price", { productId: pid, season: "NORMAL", validFrom: "2020-01-01", validTo: "2099-12-31", dayType: "ALL", cost: 4000000, currency: "VND" });
+  const boats = await priceSheet(await ctx(), cities, { quoteId: id, rooms: `tàu 2n1đ ${city.nameEn}` });
+  expect(boats.rooms!.some((x) => x.includes("Quokka Cruise"))).toBe(true);
+  const cruises = new Set((await dbWithCatalog()).products.filter((p) => p.category === "CRUISE").map((p) => refOf(p)));
+  expect(boats.rooms!.every((x) => cruises.has(x.slice(0, 8)))).toBe(true);
+  expect((await priceSheet(await ctx(), cities, { quoteId: id, rooms: `khách sạn ${city.nameEn}` })).cityCodes).toBeUndefined();
+});
+
+it("ghi nội dung ngày, tên, lời mở đầu mà không gửi lại cả báo giá; create_quote trả quoteId", async () => {
+  const rid = await insertRow((await sql()).query, "request", { customerName: "Ms. Content", receivedAt: "2026-12-01", status: "NEW", legacySource: "2026", pax: 2, days: 3, travelStart: todayISO() });
+  const made = (await runAction(admin.id, (await ctx()).d, "https://x", { action: "create_quote", args: { requestId: rid } })) as unknown as { quoteId: string };
+  const s1 = await set({ quoteId: made.quoteId, days: [...HANOI.slice(0, 2), { dayNo: 3, content: "Free morning." }], title: "Hanoi Break", intro: "Dear Ms. Content" });
+  await set({ quoteId: made.quoteId, days: [{ dayNo: 2, content: "Old Quarter walk." }] });
+  const { input } = await quoteForEdit(await ctx(), made.quoteId);
+  expect(input.days.map((x) => x.descriptionEn)).toEqual([expect.any(String), "Old Quarter walk.", "Free morning."]);
+  expect(input).toMatchObject({ title: "Hanoi Break", introEn: "Dear Ms. Content" });
+  expect(input.lines.length).toBe(s1.lines.length);
 });

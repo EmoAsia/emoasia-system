@@ -164,6 +164,6 @@ export function listItems(c: ToolCtx, x: { tours: TourProduct[]; cities: City[] 
       return c.d.contentBlocks.filter((b) => hit(b.title)).map((b) => ({ id: b.id, kind: b.kind, title: b.title, isDefault: !!b.isDefault, active: b.active }));
     case "templates":
       if (!canViewRequests(c.user)) no();
-      return c.d.messageTemplates.filter((t) => hit(t.name)).map((t) => ({ id: t.id, name: t.name, stage: t.stage ?? null, active: t.active }));
+      return c.d.messageTemplates.filter((t) => hit(t.name)).map((t) => ({ id: t.id, name: t.name, stage: t.stage ?? null, active: t.active, body: t.body }));
   }
 }
