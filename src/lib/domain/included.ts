@@ -22,7 +22,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /** Các dòng "Bao gồm" (tiếng Anh, không nêu giá) sinh từ dịch vụ; `nameEn`: tên tiếng Anh ở danh mục theo id dịch vụ */
 export function includedFromLines(lines: IncLine[], days: Pick<QuoteDay, "meals">[], nameEn: (productId: string) => string | undefined = () => undefined): AutoIncluded[] {
-  const of = (...cats: string[]) => lines.filter((l) => cats.includes(l.category));
+  // Vé, vé bay chưa có giá là chưa tính tiền: không ghi là đã gồm
+  const of = (...cats: string[]) => lines.filter((l) => cats.includes(l.category) && !(l.unitCost === 0 && (l.category === "FLIGHT" || l.category === "TICKET")));
   const name = (l: IncLine) => serviceNameEn(l, l.productId ? nameEn(l.productId) : undefined).name;
   const out: AutoIncluded[] = [];
   const hotels = of("HOTEL");
@@ -37,12 +38,10 @@ export function includedFromLines(lines: IncLine[], days: Pick<QuoteDay, "meals"
     }
     out.push({ key: "HOTEL", title: "Accommodation", bodyEn: [...byHotel].map(([n, h]) => `${plural(h.nights.size + h.loose, "night")} at ${n}`).join(", ") });
   }
-  const list = (key: string, title: string) => { const xs = of(key).filter((l) => !/phụ thu/i.test(l.name)); if (xs.length) out.push({ key, title, bodyEn: uniq(xs.map(name)).join(", ") }); };
+  const list = (key: string, title: string) => { const xs = of(key).filter((l) => !/phụ thu/i.test(l.name)); if (xs.length) out.push({ key, title, bodyEn: uniq(xs.map(name)).join(key === "JOIN_TOUR" ? "; " : ", ") }); };
   const fixed = (key: string, title: string, bodyEn: string) => { if (of(key).length) out.push({ key, title, bodyEn }); };
   list("CRUISE", "Cruise");
-  // Vé bay chưa có giá là chưa tính tiền: không ghi là đã gồm
-  const fares = uniq(of("FLIGHT").filter((l) => l.unitCost !== 0).map(name));
-  if (fares.length) out.push({ key: "FLIGHT", title: "Flights", bodyEn: fares.join(", ") });
+  list("FLIGHT", "Flights");
   // Vé xe ghép (limousine, cabin lên Sapa) khác xe riêng; chỉ có đón tiễn sân bay thì nói đúng là đón tiễn
   const rides = of("TRANSPORT").filter((l) => !/phụ thu/i.test(l.name)), seats = rides.filter((l) => l.unit === "PAX" || l.unit === "TICKET"), cars = rides.filter((l) => !seats.includes(l));
   if (cars.length) {

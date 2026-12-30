@@ -181,7 +181,7 @@ describe("set_quote_services", () => {
     // Đêm ngày thường: không nhắc cuối tuần; giá năm trước thì nói rõ năm
     const s2 = await set({ quoteId: id, remove: [{ ref: wk }], add: [{ ref: old, days: [1] }] });
     expect(s2.notes.some((x) => x.includes("cuối tuần"))).toBe(false);
-    expect(s2.notes.some((x) => x.includes("đang dùng giá 2027"))).toBe(true);
+    expect(s2.notes.some((x) => x.includes("tạm dùng giá cũ (2027)"))).toBe(true);
   });
   it("bữa ăn: ngày ghi trưa + tối tính 2 bữa, có tour ghép hoặc dòng bữa khác thì trừ; gửi lại kèm quantity = đổi số lượng", async () => {
     const id = await newQuote(2);
@@ -251,6 +251,30 @@ describe("set_quote_services", () => {
     expect((await quoteParts([quoteId])).quoteDays.find((x) => x.dayNo === 4)!.meals ?? "").toBe("");
     const ok = await set({ quoteId, add: [{ ref: refOf(rooms[0]), days: [1, 2, 3], quantity: 1 }, { ref: refOf(rooms[1]), days: [1, 2, 3], quantity: 2 }] });
     expect(ok.notes.some((x) => x.startsWith("THỪA PHÒNG"))).toBe(false);
+  });
+  it("ghi chú hợp đồng: đã gồm ăn sáng thì không nhắc; T7 +100.000 là phụ thu cuối tuần; tàu ngủ đêm thiếu xe thì nhắc", async () => {
+    const q = (await sql()).query, city = (code: string) => citiesData().then((x) => x.find((y) => y.code === code)!);
+    const hn = await city("HANOI"), hl = await city("HA_LONG");
+    const make = async (name: string, note: string, category = "HOTEL", at = hn) => {
+      const supplierId = await insertRow(q, "supplier", { name, types: ["HOTEL"], status: "ACTIVE" });
+      await insertRow(q, "supplier_contract", { code: name, supplierId, validFrom: "2020-01-01", validTo: "2099-12-31", note });
+      const id = await insertRow(q, "product", { name: `${name} — Superior${category === "CRUISE" ? " – 2N1Đ" : ""}`, category, unit: category === "CRUISE" ? "PAX" : "ROOM_NIGHT", region: at.region, active: true, cityIds: [at.id], supplierId, ...(category === "CRUISE" ? { perPax: 2 } : {}) });
+      await insertRow(q, "product_price", { productId: id, season: "NORMAL", validFrom: "2020-01-01", validTo: "2099-12-31", dayType: "ALL", cost: 800000, currency: "VND" });
+      return id;
+    };
+    const ok = await make("Quenda Lodge", "T7: +100.000/phòng. Giá không ăn sáng thấp hơn 50k\nGồm ăn sáng"), dry = await make("Bilby Lodge", "Ăn sáng buffet thêm 120.000");
+    const ship = await make("Numbat Cruise", "", "CRUISE", hl);
+    const quoteId = await newQuote(2);
+    // 2027-05-21 là thứ Sáu → đêm 2 là thứ Bảy
+    const s = await set({ quoteId, startDate: "2027-05-21", days: [HANOI[0], HANOI[1], { dayNo: 3, cityCode: "HA_LONG" }], add: [{ ref: ok, days: [1, 2] }, { ref: ship, days: [3] }] });
+    expect(s.notes.some((x) => /Quenda.*Bữa sáng chưa/.test(x))).toBe(false);
+    expect(s.notes.some((x) => /CHƯA cộng phụ thu cuối tuần đêm .*2.*Quenda/.test(x))).toBe(true);
+    expect(s.notes.some((x) => /Ngày 3 lên tàu ngủ đêm mà chưa có xe/.test(x))).toBe(true);
+    const t = await set({ quoteId, remove: [{ ref: ok }], add: [{ ref: dry, days: [1, 2] }], custom: [{ name: "Shared limousine Hanoi - Ha Long", category: "TRANSPORT", days: [3], unitCost: 460000, quantity: 2 }] });
+    expect(t.notes.some((x) => /Bilby.*Bữa sáng chưa/.test(x))).toBe(true);
+    expect(t.notes.some((x) => /lên tàu ngủ đêm/.test(x))).toBe(false);
+    const u = await set({ quoteId, custom: [{ name: "Breakfast at Bilby", category: "MEAL", days: [2], unitCost: 120000 }] });
+    expect(u.notes.some((x) => /Bữa sáng chưa/.test(x))).toBe(false);
   });
   it("điều khoản hợp đồng: tách câu, bỏ link và ghi chú lúc nhập", () => {
     expect(contractTerms("Extra bed 300.000 (Lễ 500.000). Gồm ăn sáng\nGhi chú khi đọc file: abc\nxem https://a.b")).toEqual(["Extra bed 300.000 (Lễ 500.000)", "Gồm ăn sáng"]);
