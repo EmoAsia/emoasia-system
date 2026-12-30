@@ -32,7 +32,7 @@ const runJobs = async () => { for (const j of bg.jobs.splice(0)) await j(); };
 /** AI không thấy tour mẫu nào hợp → tự soạn 3 ngày Hà Nội */
 const program = () => [
   () => ({ days: [{ from: "blank", tour: null, dayNo: null }, { from: "blank", tour: null, dayNo: null }, { from: "blank", tour: null, dayNo: null }], baseTour: null, note: null }),
-  () => ({ days: [1, 2, 3].map((dayNo) => ({ dayNo, title: `Hanoi day ${dayNo}`, cityCode: dayNo < 3 ? "HANOI" : null, meals: dayNo > 1 ? "B" : "", content: "Walk the Old Quarter." })) }),
+  () => ({ days: [1, 2, 3].map((dayNo) => ({ dayNo, title: `Hanoi day ${dayNo}`, cityCode: dayNo < 3 ? "HANOI" : null, meals: dayNo > 1 ? "B" : "", content: "Walk the Old Quarter." })), programTitle: "3-Day Hanoi", intro: null }),
 ];
 const pricing = () => [
   () => use("set_quote_services", { add: [{ ref: hotel, days: [1, 2] }, { ref: ticket, days: [2] }] }),
@@ -115,12 +115,15 @@ describe("báo giá bằng AI trọn chuỗi", () => {
 
     const free = await newRequest();
     api.parse = [...program(), (p) => { expect((p.messages as { content: string }[])[0].content).toContain("Price: not ready"); return { reply: "We are confirming the price." }; }];
-    api.create = [() => use("set_quote_services", { add: [{ ref: hotel, days: [1, 2] }], custom: [{ name: "Show lạ", category: "TICKET", days: [2] }] }), () => use("finish", { assumptions: [], questions: [] })];
+    api.create = [() => use("set_quote_services", { add: [{ ref: hotel, days: [1, 2] }], custom: [{ name: "Show lạ", category: "TICKET", days: [2] }, { name: "Vé bay", category: "FLIGHT", days: [2] }] }), () => use("finish", { assumptions: [], questions: [] })];
     await as(() => startAiQuote(free));
     await runJobs();
     const { run } = await as(() => aiQuoteStatus(free));
     expect(run).toMatchObject({ status: "DONE", incomplete: true });
     expect(run!.questions.some((x) => x.includes("Show lạ"))).toBe(true);
+    // Vé bay 0đ: bỏ khỏi báo giá, hỏi sales, không tính là thiếu giá
+    expect(run!.questions[0]).toMatch(/Vé máy bay nội địa/);
+    expect(run!.questions.some((x) => /CHƯA CÓ GIÁ.*Vé bay/.test(x))).toBe(false);
   });
 
   it("ngày chép từ tour mẫu: AI sửa câu chữ cho hợp khách, giữ nơi nghỉ; hỏng lượt sửa thì vẫn ra báo giá", async () => {
@@ -133,12 +136,13 @@ describe("báo giá bằng AI trọn chuỗi", () => {
       await runJobs();
       return { run: (await as(() => aiQuoteStatus(id))).run!, parts: await quoteParts([(await dbWithCatalog()).quotes.find((x) => x.requestId === id)!.id]) };
     };
-    const a = await run(() => ({ days: [{ dayNo: 2, title: "Private Day", cityCode: "SAPA", meals: "B", content: "Your own guide and car." }] }));
+    const a = await run(() => ({ days: [{ dayNo: 2, title: "Private Day", cityCode: "SAPA", meals: "B", content: "Your own guide and car." }], programTitle: "3-Day Private Tour", intro: "Welcome." }));
     expect(a.run.status).toBe("DONE");
     expect(a.run.assumptions[0]).toMatch(/Ngày 2: AI sửa câu chữ/);
     expect(a.run.questions[0]).not.toMatch(/T1/);
     const days = a.parts.quoteDays.sort((x, y) => x.dayNo - y.dayNo);
     expect(days[1]).toMatchObject({ title: "Private Day", descriptionEn: "Your own guide and car." });
+    expect((await dbWithCatalog()).quotes.some((q) => q.title === "3-Day Private Tour" && q.introEn === "Welcome.")).toBe(true);
     const b = await run(() => { throw new Error("overloaded"); });
     expect(b.run.status).toBe("DONE");
     expect(b.run.questions.some((x) => /chưa rà được câu chữ/.test(x))).toBe(true);

@@ -161,6 +161,8 @@ async function buildProgram(user: User, r: Lead, quoteId: string, ages: number[]
   const blank = days.filter((x) => !x.title.trim() && !x.descriptionEn.trim()).map((x) => x.dayNo), questions: string[] = [];
   /** Ngày chép từ tour mẫu mà AI sửa câu chữ cho hợp khách này */
   let changed: number[] = [];
+  /** Tên và lời mở đầu của tour mẫu có khi khác số ngày, nơi đi của chuyến này ("15-Day … Hue" cho tour 7 ngày) */
+  let title = base?.tour.name ?? input.title, intro = base?.tour.introEn ?? input.introEn;
   // Khách có yêu cầu riêng thì ngày chép về hay lệch (tour ghép ↔ tour riêng, giờ bay…): sửa luôn cùng lượt soạn ngày trống
   if (blank.length || r.customerNotes?.trim()) {
     const code = (id: string | null) => cities.find((x) => x.id === id)?.code;
@@ -169,12 +171,16 @@ async function buildProgram(user: User, r: Lead, quoteId: string, ages: number[]
       `<cities>\n${cities.filter((x) => x.active !== false).map((x) => `${x.code} ${x.nameEn}`).join("\n")}\n</cities>`,
       `<request>\nTravellers: ${people.adults} adults, ${people.children} children, ${people.infants} infants${ages.length ? ` (ages ${ages.join(", ")})` : ""}\nArrival: ${r.travelStart}\nLength: ${days.length} days\n${maskContacts(r.customerNotes)?.slice(0, 3000) ?? ""}\n</request>`,
       `<program>\n${days.map((x) => (blank.includes(x.dayNo) ? `Day ${x.dayNo}: (to write)` : `Day ${x.dayNo}: ${x.title}${x.cityId ? ` [night: ${code(x.cityId)}]` : ""}\n${x.meals ? `Meals: ${x.meals}\n` : ""}${x.descriptionEn.slice(0, 6000)}`)).join("\n\n")}\n</program>`,
+      `<title>${title}</title>`,
+      `<intro>${intro}</intro>`,
     ].join("\n"), model).catch((err) => {
       // Không có ngày trống thì chương trình vẫn dùng được: để sales tự sửa câu chữ
       if (blank.length || !(err instanceof ScanError)) throw err;
       questions.push("AI chưa rà được câu chữ của ngày chép từ tour mẫu, đọc lại giúp");
-      return { days: [], usage: { input: 0, output: 0 } };
+      return { days: [], programTitle: null, intro: null, usage: { input: 0, output: 0 } };
     });
+    title = w.programTitle?.trim().slice(0, 300) || title;
+    intro = w.intro?.trim().slice(0, 4000) || intro;
     const by = new Map(w.days.filter((x) => x.title.trim() && x.content.trim()).map((x) => [x.dayNo, x]));
     changed = days.filter((x) => by.has(x.dayNo) && !blank.includes(x.dayNo)).map((x) => x.dayNo);
     await audit(user.id, "quote", quoteId, "quote_ai_days", { model, ...w.usage, days: blank, changed });
@@ -196,7 +202,7 @@ async function buildProgram(user: User, r: Lead, quoteId: string, ages: number[]
     ...rest, ...people, ...defaultMargins(pax, settings), childPct: info.childPct, days,
     lines: lines.map((l, i) => ({ ...l, sort: i, dayNo: l.dayNo ?? null, productId: l.productId ?? null, perPax: l.perPax ?? null, km: l.km ?? null, note: l.note ?? "", costManual: false })),
     ...(blocks ? { blocks } : {}),
-    title: base?.tour.name ?? input.title, introEn: base?.tour.introEn ?? input.introEn,
+    title, introEn: intro,
   } as Parameters<typeof saveQuote>[1]));
   if (base && !r.tourProductId) await setRequestTourFromQuote(quoteId, base.tour.id);
   const note = res.note ? [res.note] : [], edited = changed.length ? [`Ngày ${changed.join(", ")}: AI sửa câu chữ của tour mẫu cho hợp yêu cầu khách`] : [];
@@ -221,13 +227,15 @@ async function priceProgramOf(user: User, r: Lead, quoteId: string) {
   if ("error" in res) throw new Failed(res.error);
   // Chạy lại một lượt không thêm gì: phụ thu phòng đơn, số lượng tự tính, cảnh báo theo dòng cuối cùng
   const now = await editable(user, quoteId);
-  const done = await planServices({ ...now.c, draft: { ...start, lines: res.lines as QuoteEditInput["lines"] } }, await citiesData(), { quoteId });
+  // Vé bay nội địa danh mục không có giá: để ngoài báo giá và nói rõ chưa gồm, không để một dòng 0đ chặn cả giá tour
+  const lines = (res.lines as QuoteEditInput["lines"]).filter((l) => l.category !== "FLIGHT" || l.unitCost > 0), noFare = lines.length < res.lines!.length;
+  const done = await planServices({ ...now.c, draft: { ...start, lines } }, await citiesData(), { quoteId });
   ok(await saveQuote(quoteId, done.input as Parameters<typeof saveQuote>[1]));
   const { notes } = done.summary;
   const incomplete = res.out.partial === true || notes.some((x) => LACKS.test(x));
   return {
     incomplete, assumptions: res.out.assumptions,
-    questions: [...(res.out.partial ? ["AI hết giờ khi đang tính giá, dịch vụ có thể chưa đủ"] : []), ...notes.filter((x) => LACKS.test(x)).map((x) => x.replace(/ — báo người dùng.*$/, "")), ...res.out.questions, ...res.out.notes],
+    questions: [...(noFare ? ["Vé máy bay nội địa chưa có trong giá, tin ghi là chưa gồm: khách tự mua hay cộng vào?"] : []), ...(res.out.partial ? ["AI hết giờ khi đang tính giá, dịch vụ có thể chưa đủ"] : []), ...notes.filter((x) => LACKS.test(x)).map((x) => x.replace(/ — báo người dùng.*$/, "")), ...res.out.questions, ...res.out.notes],
   };
 }
 
@@ -248,6 +256,8 @@ export async function message(user: User, r: Lead, quoteId: string, conversation
   const thread = conv ? currentThread(conv.messages) : [], chat = leadTranscript(thread, 6000);
   const cities = await citiesData(), city = (id?: string) => cities.find((x) => x.id === id)?.nameEn;
   const money = (n: number) => (price.currency === "USD" ? `USD ${n.toLocaleString("en-US")}` : `VND ${n.toLocaleString("en-US")}`);
+  const products = new Map(d.products.map((p) => [p.id, p])), stars = new Map(d.suppliers.map((x) => [x.id, x.star]));
+  const star = (l: QuoteLine) => { const n = stars.get(products.get(l.productId ?? "")?.supplierId ?? ""); return n ? ` (${n}-star)` : ""; };
   const rooms = lines.filter((l) => l.category === "HOTEL" || l.category === "CRUISE").sort((a, b) => (a.dayNo ?? 0) - (b.dayNo ?? 0));
   const has = (c: string) => lines.some((l) => l.category === c);
   const text = [
@@ -257,7 +267,7 @@ export async function message(user: User, r: Lead, quoteId: string, conversation
     `Program: ${q.title ?? ""}`,
     ...days.map((x) => `Day ${x.dayNo}: ${x.title ?? ""}${x.cityId ? ` (night in ${city(x.cityId)})` : ""}${x.meals ? ` [meals ${x.meals}]` : ""}`),
     incomplete ? "Price: not ready" : `Price: ${[`${money(price.adult)} per adult`, price.child !== undefined ? `${money(price.child)} per child` : "", `${money(price.total)} total for the group`].filter(Boolean).join(", ")}`,
-    `Hotels and cruises: ${rooms.map((l) => l.name).join("; ") || "none"}`,
+    `Hotels and cruises: ${rooms.map((l) => l.name + star(l)).join("; ") || "none"}`,
     `Included: ${lines.filter((l) => !["HOTEL", "CRUISE", "SURCHARGE"].includes(l.category) && l.unitCost > 0).map((l) => l.name).join("; ").slice(0, 2500)}`,
     `Not included: ${NOT_INCLUDED.filter(([c]) => !has(c)).map(([c, x]) => (c === "FLIGHT" && days.some((y) => y.dayNo > 1 && y.dayNo < days.length && /\b(fly|flight)\b/i.test(y.title ?? "")) ? "international and domestic flights" : x)).join(", ") || "drinks and personal expenses"}`,
     `Contact: ${r.phone || r.email || contactInChat(chat) ? "known" : "missing"}`,
