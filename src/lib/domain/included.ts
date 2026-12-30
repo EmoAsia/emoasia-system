@@ -1,7 +1,7 @@
 import type { QuoteBlock } from "./program";
 import type { QuoteDay, QuoteLine } from "./quote";
 import { serviceNameEn } from "./service-name";
-import { lineDays, mealSet } from "./tick-grid";
+import { lineDays, mealSet, packageDays } from "./tick-grid";
 
 /**
  * "Bao gồm / Không bao gồm" trên chương trình gửi khách.
@@ -40,7 +40,8 @@ export function includedFromLines(lines: IncLine[], days: Pick<QuoteDay, "meals"
   }
   const list = (key: string, title: string) => { const xs = of(key).filter((l) => !/phụ thu/i.test(l.name)); if (xs.length) out.push({ key, title, bodyEn: uniq(xs.map(name)).join(key === "JOIN_TOUR" ? "; " : ", ") }); };
   const fixed = (key: string, title: string, bodyEn: string) => { if (of(key).length) out.push({ key, title, bodyEn }); };
-  list("CRUISE", "Cruise");
+  const ships = of("CRUISE").filter((l) => !/phụ thu/i.test(l.name));
+  if (ships.length) out.push({ key: "CRUISE", title: "Cruise", bodyEn: uniq(ships.map((l) => { const d = packageDays(l.name); return `${name(l)}${d > 1 ? ` (${plural(d - 1, "night")})` : ""}`; })).join(", ") });
   list("FLIGHT", "Flights");
   // Vé xe ghép (limousine, cabin lên Sapa) khác xe riêng; chỉ có đón tiễn sân bay thì nói đúng là đón tiễn
   const rides = of("TRANSPORT").filter((l) => !/phụ thu/i.test(l.name)), seats = rides.filter((l) => l.unit === "PAX" || l.unit === "TICKET"), cars = rides.filter((l) => !seats.includes(l));

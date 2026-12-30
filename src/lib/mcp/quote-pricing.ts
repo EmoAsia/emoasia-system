@@ -113,15 +113,18 @@ async function priceNotes(c: ToolCtx, e: Awaited<ReturnType<typeof draftOf>>, li
     const terms = await contractsDuring([...new Set(stays.flatMap((x) => x.p.supplierId ?? []))], start, addDays(start, days.length));
     const hotels = new Map(stays.map((x) => [x.p.supplierId, x]));
     for (const { p, l } of hotels.values()) {
+      // Dòng tự nhập đã xử lý khoản này: đúng đêm ở khách sạn đó (hoặc ghi cho cả tour), không tính dòng của khách sạn khác
+      const spans = stays.filter((x) => x.p.supplierId === p.supplierId).map((x) => [x.l.dayNo!, x.l.dayNo! + (x.l.times || 1)] as const);
+      const handled = (re: RegExp, morning = 0) => lines.some((x) => !x.productId && re.test(x.name) && (!x.dayNo || spans.some(([from, to]) => x.dayNo! >= from && x.dayNo! < to + morning)));
       const said = [...new Set(terms.filter((x) => x.supplierId === p.supplierId).flatMap((x) => contractTerms(x.note)))], name = serviceName(p).split(" · ")[0];
       // Hợp đồng ghi rõ "Gồm ăn sáng" thì câu "không ăn sáng giảm 50k" chỉ là lựa chọn khác
       const dry = said.some((x) => /^(đã )?gồm ăn sáng/i.test(x)) ? undefined : said.find((x) => /(không|chưa)( có| gồm| bao gồm)* ăn sáng|(no|without|exclud\w*) breakfast|ăn sáng( buffet)?( thêm| \+| phụ thu)/i.test(x));
-      if (dry && !lines.some((x) => !x.productId && /ăn sáng|breakfast/i.test(x.name))) out.push(`${name}: ${dry}. Bữa sáng chưa nằm trong giá phòng: chọn nơi khác hoặc bỏ chữ B`);
+      if (dry && !handled(/ăn sáng|breakfast/i, 1)) out.push(`${name}: ${dry}. Bữa sáng chưa nằm trong giá phòng: chọn nơi khác hoặc bỏ chữ B`);
       const nights = stays.filter((x) => x.p.supplierId === p.supplierId).flatMap((x) => Array.from({ length: x.l.times || 1 }, (_, i) => addDays(start, x.l.dayNo! - 1 + i)));
       if (!e.costInfo(l, e.pax)?.noTet && !nights.some((x) => HOTEL_HOLIDAYS.has(x.slice(5)) || holidayOf(holidays.rates, p.region, x, x))) continue;
       const fee = said.filter((x) => /lunar|tết|\bTet\b|\blễ\b|noel|giáng sinh|christmas|holiday|new year/i.test(x) && /\d{2,3}[.,]?\d{3}|\d+ ?%/.test(x));
       // Đã thêm dòng phụ thu lễ / Tết thì thôi nhắc, tránh cộng hai lần
-      if (fee.length && !lines.some((x) => !x.productId && /phụ thu|surcharge/i.test(x.name) && /lễ|tết|\btet\b|noel|giáng sinh|holiday|christmas|new year/i.test(x.name))) out.push(`${name} có đêm lễ, hợp đồng ghi: ${fee.join("; ")}. Khoản nào trùng đêm ở mà chưa nằm trong giá phòng thì thêm bằng custom`);
+      if (fee.length && !handled(/(phụ thu|surcharge).*(lễ|tết|\btet\b|noel|giáng sinh|holiday|christmas|new year)|(lễ|tết|\btet\b|noel|giáng sinh|holiday|christmas|new year).*(phụ thu|surcharge)/i)) out.push(`${name} có đêm lễ, hợp đồng ghi: ${fee.join("; ")}. Khoản nào trùng đêm ở mà chưa nằm trong giá phòng thì thêm bằng custom`);
     }
   }
   // Lăng Bác đóng thứ Hai, thứ Sáu: xếp nhầm ngày là khách đứng ngoài cổng
@@ -342,6 +345,8 @@ export interface SetServicesArgs {
 }
 
 type Line = Omit<QuoteLine, "id" | "quoteId">;
+/** Hợp đồng tàu: "Gồm xe limousine 2 chiều" → đã có xe; "đã gồm vé tham quan, chưa xe (limousine 12 USD)" → chưa */
+export const rideIncluded = (t: string): boolean => /(?<!(?:chưa|không) (?:bao )?)gồm(?:(?!chưa|không)[^.;]){0,60}?(\bxe\b|limousine|đưa đón)|include(?:(?!not |exclud)[^.;]){0,60}?(transfer|shuttle|limousine|bus)/i.test(t) && !/(không|chưa)( bao)?( gồm)?[^.;,]{0,20}?(\bxe\b|limousine)(?! trừ)/i.test(t.replace(/không dùng[^,;.)]*/gi, ""));
 /** "Phụ thu cuối tuần T6–T7: +100.000/phòng/đêm" */
 const WEEKEND_FEE = (t: string) => /phụ thu|surcharge|\+ ?\d/i.test(t) && /T ?[67]\b|thứ [67]|cuối tuần|weekend/i.test(t);
 /** Đêm lễ khách sạn hay phụ thu hoặc bắt ăn tiệc (Tết xét riêng bằng mùa giá) */
@@ -470,6 +475,9 @@ export async function planServices(c: ToolCtx, cities: City[], a: SetServicesArg
   // Bữa ghi rõ trong lần gọi này (kể cả để trống: đi sớm không kịp ăn sáng) thì giữ nguyên
   const mornings = freshMornings(old, lines, n).filter((x) => patch.get(x)?.meals === undefined && !(x === n && LEAVES_EARLY.test(days.find((y) => y.dayNo === n)?.descriptionEn ?? "")));
   if (mornings.length) days = withBreakfast(days, lines, mornings);
+  // Ngày chép từ tour mẫu ghi "L/D" (hôm trước tour mẫu ngủ nơi khác) mà đêm trước ở khách sạn: vẫn có bữa sáng
+  days = days.map((x) => (x.meals && !/b/i.test(x.meals) && (mornings.includes(x.dayNo) || (patch.get(x.dayNo)?.fromTour && patch.get(x.dayNo)?.meals === undefined))
+    && lines.some((l) => l.category === "HOTEL" && l.dayNo && lineDays(l, n).includes(x.dayNo - 1)) ? { ...x, meals: normMeals(`B/${x.meals}`) } : x));
 
   // Phụ thu phòng đơn đang đúng số tự tính (hoặc trống) thì tính lại theo khách sạn mới
   // Phòng ở hơn 2 người (căn hộ gia đình): nửa giá phòng không phải phụ thu của khách ở một mình
@@ -511,8 +519,14 @@ export async function planServices(c: ToolCtx, cities: City[], a: SetServicesArg
   const fly = days.filter((x) => x.dayNo > 1 && x.dayNo < n && /\b(fly|flight)\b|bay (đi|vào|ra) /i.test(x.title ?? "")).map((x) => x.dayNo);
   if (fly.length && !lines.some((l) => l.category === "FLIGHT")) notes.push(`Ngày ${fly.join(", ")} có chặng bay nội địa mà giá chưa có vé máy bay — hỏi người dùng: thêm bằng custom (category FLIGHT), hay ghi rõ chưa gồm vé`);
   // Tàu ngủ đêm bán riêng không kèm xe: thiếu là khách không có xe ra bến
-  const noRide = [...new Set(lines.filter((l) => l.category === "CRUISE" && l.dayNo && !lines.some((x) => x.dayNo && ["TRANSPORT", "JOIN_TOUR"].includes(x.category) && x.dayNo <= l.dayNo! && x.dayNo + packageDays(x.name) > l.dayNo! && !/sân bay|airport/i.test(x.name))).map((l) => l.dayNo!))];
-  if (noRide.length) notes.push(`Ngày ${noRide.join(", ")} lên tàu ngủ đêm mà chưa có xe ra bến và về: thêm xe Hà Nội - Hạ Long (2 ngày), hoặc limousine ghép theo giá ở terms của tàu`);
+  const noRideLines = [...new Set(lines.filter((l) => l.category === "CRUISE" && l.dayNo && !lines.some((x) => x.dayNo && ["TRANSPORT", "JOIN_TOUR"].includes(x.category) && x.dayNo <= l.dayNo! && x.dayNo + packageDays(x.name) > l.dayNo! && !/sân bay|airport/i.test(x.name))).map((l) => l))];
+  const shipOf = (l: Line) => c.d.products.find((p) => p.id === l.productId)?.supplierId;
+  const shipTerms = noRideLines.length && input.startDate ? await contractsDuring([...new Set(noRideLines.flatMap((l) => shipOf(l) ?? []))], input.startDate, addDays(input.startDate, n)) : [];
+  // Hợp đồng ghi giá đã gồm xe 2 chiều thì không nhắc, tránh tính tiền xe hai lần
+  const rideIn = (l: Line) => shipTerms.some((x) => x.supplierId === shipOf(l) && contractTerms(x.note).some(rideIncluded));
+  const rideFee = (l: Line) => shipTerms.filter((x) => x.supplierId === shipOf(l)).flatMap((x) => contractTerms(x.note)).find((t) => /\bxe\b|limousine|shuttle|d-?car/i.test(t) && /\d/.test(t));
+  const lacking = noRideLines.filter((l) => !rideIn(l)), noRide = [...new Set(lacking.map((l) => l.dayNo!))], fees = [...new Set(lacking.flatMap((l) => rideFee(l) ?? []))];
+  if (noRide.length) notes.push(`Ngày ${noRide.join(", ")} lên tàu ngủ đêm mà chưa có xe ra bến và về: thêm xe Hà Nội - Hạ Long (2 ngày), hoặc xe ghép của tàu bằng custom (category TRANSPORT, quantity = số khách)${fees.length ? `. Hợp đồng tàu ghi: ${fees.join("; ")}` : ""}`);
   const missing = gapSummary(gaps);
   if (missing) notes.push(`Còn thiếu: ${missing}`);
   const shared = sharedTourNote(pax, lines);
