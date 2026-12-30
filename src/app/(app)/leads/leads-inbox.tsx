@@ -12,7 +12,7 @@ import { askPancakeMapping, createLeadFromChat, linkChatToRequest, setChatIgnore
 import { startAiQuote, type AiQuoteView } from "@/app/actions/ai-quote";
 import { aiFillLead } from "@/app/actions/lead-ai";
 import { AiQuoteCard, useAiQuote } from "@/components/ai-quote-card";
-import { missingForQuote, notesWithAges, parseAges, unclearItems } from "@/lib/domain/ai-quote";
+import { missingForQuote, unclearItems } from "@/lib/domain/ai-quote";
 import { mergeLeadFill, onlyOne, refDaysOf } from "@/lib/domain/lead-fill";
 import { durationCode } from "@/lib/domain/tour";
 import { toastNotice } from "@/components/action-dialog";
@@ -523,7 +523,6 @@ function LeadPanel({ d, sales, sources, selfOnly, tours, ai }: { d: LeadDetail; 
   const [travelStart, setTravelStart] = useState("");
   const [days, setDays] = useState("");
   const [pax, setPax] = useState("");
-  const [ages, setAges] = useState("");
   /** Ô AI vừa điền: tô nền để sales biết chỗ cần đọc lại */
   const [byAi, setByAi] = useState<Set<string>>(new Set());
   const tint = (k: string) => (byAi.has(k) ? "border-amber-300 bg-amber-50/60 dark:bg-amber-500/10" : undefined);
@@ -549,10 +548,6 @@ function LeadPanel({ d, sales, sources, selfOnly, tours, ai }: { d: LeadDetail; 
   const create = (fd: FormData, quote = false) =>
     start(async () => {
       setError(undefined);
-      const kids = parseAges(ages);
-      if (!kids) return setErrors({ childAges: 'Ghi tuổi từng bé, vd. "8, 5"' });
-      // Request chỉ có tổng số khách: tuổi trẻ em ghi vào Notes để người soạn sau vẫn thấy
-      fd.set("customerNotes", notesWithAges(String(fd.get("customerNotes") ?? ""), kids));
       if (quote) {
         const missing = missingForQuote({
           travelStart: String(fd.get("travelStart") ?? ""), pax: paxOf(pax) || undefined, days: Number(days) || undefined,
@@ -571,7 +566,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours, ai }: { d: LeadDetail; 
       });
       toastNotice(res);
       if (quote && res.requestId) {
-        const q = await startAiQuote(res.requestId, { conversationId: d.id, childAges: kids });
+        const q = await startAiQuote(res.requestId, { conversationId: d.id });
         if (q.error) toast.error(q.error);
         // Ở lại hội thoại này: panel chuyển sang tiến độ
         return router.refresh();
@@ -627,7 +622,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours, ai }: { d: LeadDetail; 
       if (res.error || !res.fill) return setError(res.error ?? "AI không đọc được, thử lại");
       const f = formRef.current ? new FormData(formRef.current) : undefined;
       const now = {
-        customerName: name, nationality: String(f?.get("nationality") ?? ""), pax, childAges: d.aiQuote ? ages : undefined, travelStart, days, customerNotes: notes,
+        customerName: name, nationality: String(f?.get("nationality") ?? ""), pax, travelStart, days, customerNotes: notes,
         travelDateText: String(f?.get("travelDateText") ?? ""), defaultNotes: d.customerNotes,
         tourProductId: tours ? String(f?.get("tourProductId") ?? "") : undefined,
         defaultName: d.customerName, phone, email, source, defaultSource: d.defaultSource, fromAd: !!d.adId, note,
@@ -649,7 +644,6 @@ function LeadPanel({ d, sales, sources, selfOnly, tours, ai }: { d: LeadDetail; 
         if (p.customerName !== undefined) setName(p.customerName);
         if (p.nationality !== undefined) setNationality(p.nationality);
         if (p.pax !== undefined) setPax(p.pax);
-        if (p.childAges !== undefined) setAges(p.childAges);
         if (p.travelStart !== undefined) setTravelStart(p.travelStart);
         if (p.days !== undefined) setDays(p.days);
         if (p.customerNotes !== undefined) setNotes(p.customerNotes);
@@ -831,16 +825,9 @@ function LeadPanel({ d, sales, sources, selfOnly, tours, ai }: { d: LeadDetail; 
             <Field label="Quốc tịch" htmlFor={id("nat")} error={errors.nationality}>
               <NationalitySelect key={nat.key} id={id("nat")} defaultValue={nat.value} />
             </Field>
-            <div className={cn(d.aiQuote && "grid grid-cols-2 gap-3")}>
-              <Field label="Số khách" htmlFor={id("pax")} error={errors.pax} info={d.aiQuote ? "Gồm cả trẻ em" : undefined}>
-                <Input id={id("pax")} name="pax" className={tint("pax")} value={pax} placeholder="2 hoặc 4-6" onChange={(e) => setPax(e.target.value)} />
-              </Field>
-              {d.aiQuote && (
-                <Field label="Tuổi trẻ em" htmlFor={id("ages")} error={errors.childAges} info="Tuổi từng bé trong số khách, cách nhau dấu phẩy. Dùng để tính giá trẻ em khi báo giá bằng AI">
-                  <Input id={id("ages")} name="childAges" className={tint("childAges")} value={ages} placeholder="8, 5" onChange={(e) => setAges(e.target.value)} />
-                </Field>
-              )}
-            </div>
+            <Field label="Số khách" htmlFor={id("pax")} error={errors.pax} info="Gồm cả trẻ em">
+              <Input id={id("pax")} name="pax" className={tint("pax")} value={pax} placeholder="2 hoặc 4-6" onChange={(e) => setPax(e.target.value)} />
+            </Field>
             <TravelDatesFields key={`dates-${dateText.key}`} defaultText={dateText.value} className="gap-x-3 gap-y-3" idPrefix={`${uid}-`} start={travelStart} setStart={setTravelStart} days={days} setDays={setDays} errors={errors} />
             {tours ? (
               <TourPackageField key={`tour-${tourPick.key}`} tours={tours} idPrefix={`${uid}-`} days={Number(days) || d.tagDays} defaultTourId={tourPick.id || undefined} defaultRef={tourPick.ref} error={errors.tourProductId} />

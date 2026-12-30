@@ -70,6 +70,8 @@ describe("mergeLeadFill", () => {
   });
   it("không có gì mới → rỗng", () => {
     expect(mergeLeadFill(empty, {})).toEqual({ patch: {}, filled: [] });
+    // Không có ô tuổi trẻ em: tuổi AI đọc được nằm trong Notes
+    expect(mergeLeadFill(empty, { customerNotes: "- Sapa", childAges: "8, 5" }).patch).toEqual({ customerNotes: "- Sapa\n- Children ages: 8, 5" });
   });
 });
 

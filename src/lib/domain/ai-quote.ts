@@ -47,6 +47,10 @@ export function notesWithAges(notes: string, ages: number[]): string {
 /** Tuổi đã ghi trong Notes (`notesWithAges`) — chạy lại, hoặc báo giá từ trang request */
 export const agesInNotes = (notes: string | undefined): number[] => parseAges(/^- Children ages: ([\d, ]+)$/m.exec(notes ?? "")?.[1]) ?? [];
 
+/** Notes nhắc tới trẻ em mà không có dòng tuổi: AI đang tính mọi khách như người lớn, phải báo sales */
+export const kidsWithoutAges = (notes: string | undefined): boolean =>
+  !agesInNotes(notes).length && /(^|[^\p{L}])(kids?|child(ren)?|toddlers?|infants?|bab(y|ies)|sons?|daughters?|boys?|girls?|years? old|y\/?o|trẻ em|em bé|bé)(?![\p{L}])/iu.test(notes ?? "");
+
 /** Giá gửi khách của báo giá, theo tiền tệ của báo giá */
 export interface AiQuotePrice { currency: "USD" | "VND"; adult: number; child?: number; total: number }
 export const samePrice = (a: AiQuotePrice | undefined, b: AiQuotePrice | undefined) =>

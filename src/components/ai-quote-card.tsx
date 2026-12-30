@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useRun } from "@/components/use-run";
-import { AI_QUOTE_STEPS, parseAges, type AiQuotePrice } from "@/lib/domain/ai-quote";
+import { AI_QUOTE_STEPS, type AiQuotePrice } from "@/lib/domain/ai-quote";
 import { cn } from "@/lib/utils";
 
 const POLL_MS = 3000;
@@ -182,7 +182,6 @@ function QuoteMessage({ run, onSent }: { run: AiQuoteView; onSent: () => Promise
 export function AiQuoteStart({ requestId, initial, canStart }: { requestId: string; initial?: AiQuoteView; canStart: boolean }) {
   const { run, set, refresh } = useAiQuote(requestId, initial);
   const [pending, start] = useRun();
-  const [ages, setAges] = useState("");
   if (run)
     return (
       <div className="max-w-xl space-y-3 text-sm">
@@ -194,11 +193,8 @@ export function AiQuoteStart({ requestId, initial, canStart }: { requestId: stri
   if (!canStart) return null;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Input aria-label="Tuổi trẻ em" placeholder="Tuổi trẻ em: 8, 5" value={ages} onChange={(e) => setAges(e.target.value)} className="h-8 w-40" />
       <Button type="button" size="sm" disabled={pending} onClick={() => start(async () => {
-        const kids = parseAges(ages);
-        if (!kids) return void toast.error('Ghi tuổi từng bé, vd. "8, 5"');
-        const r = await startAiQuote(requestId, kids.length ? { childAges: kids } : {});
+        const r = await startAiQuote(requestId);
         if (r.error) return void toast.error(r.error);
         await refresh();
       })}><Sparkles /> {pending ? "Đang bắt đầu…" : "Báo giá bằng AI"}</Button>

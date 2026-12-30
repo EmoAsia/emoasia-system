@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountsOff, missingForQuote, notesWithAges, parseAges, samePrice, splitGuests, unclearItems, droppableExtras, nightsByHotel, swappedOut } from "@/lib/domain/ai-quote";
+import { amountsOff, kidsWithoutAges, missingForQuote, notesWithAges, parseAges, samePrice, splitGuests, unclearItems, droppableExtras, nightsByHotel, swappedOut } from "@/lib/domain/ai-quote";
 
 describe("báo giá bằng AI: phần thuần", () => {
   it("tuổi trẻ em và chia khách theo mốc tuổi", () => {
@@ -33,6 +33,10 @@ describe("báo giá bằng AI: phần thuần", () => {
   });
 });
 
+it("Notes nhắc trẻ em mà chưa có dòng tuổi thì báo sales", () => {
+  for (const n of ["- 3 adults and 1 boy 6 years old", "family with 2 kids", "2 người lớn, 1 bé"]) expect(kidsWithoutAges(n), n).toBe(true);
+  for (const n of ["- 4 adults, Sapa", "- 2 kids\n- Children ages: 8, 5", "", undefined, "beautiful bay, personal guide"]) expect(kidsWithoutAges(n), String(n)).toBe(false);
+});
 describe("hoạt động phụ chưa có giá", () => {
   const l = (name: string, category: string, dayNo: number | null, unitCost: number, productId: string | null = null) => ({ name, category, dayNo, unitCost, productId, times: 1 });
   const son = l("Mỹ Sơn", "TICKET", 3, 150_000, "p1"), rice = l("Làm bánh tráng", "TICKET", 3, 0);
