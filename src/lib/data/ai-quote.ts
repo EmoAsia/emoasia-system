@@ -160,24 +160,35 @@ async function buildProgram(user: User, r: Lead, quoteId: string, ages: number[]
     dayNo: x.dayNo, title: x.title ?? "", meals: x.meals ?? "", overnight: x.overnight ?? "", cityId: x.cityId ?? null, destCityIds: x.destCityIds ?? [], descriptionEn: x.descriptionEn ?? "", imageUrl: x.imageUrl ?? "",
   }));
   const blank = days.filter((x) => !x.title.trim() && !x.descriptionEn.trim()).map((x) => x.dayNo), questions: string[] = [];
-  if (blank.length) {
+  /** Ngày chép từ tour mẫu mà AI sửa câu chữ cho hợp khách này */
+  let changed: number[] = [];
+  // Khách có yêu cầu riêng thì ngày chép về hay lệch (tour ghép ↔ tour riêng, giờ bay…): sửa luôn cùng lượt soạn ngày trống
+  if (blank.length || r.customerNotes?.trim()) {
     const code = (id: string | null) => cities.find((x) => x.id === id)?.code;
     const model = aiModelFor(d.settings, "quotePlan");
     const w = await writeDays([
       `<cities>\n${cities.filter((x) => x.active !== false).map((x) => `${x.code} ${x.nameEn}`).join("\n")}\n</cities>`,
       `<request>\nTravellers: ${people.adults} adults, ${people.children} children, ${people.infants} infants${ages.length ? ` (ages ${ages.join(", ")})` : ""}\nArrival: ${r.travelStart}\nLength: ${days.length} days\n${maskContacts(r.customerNotes)?.slice(0, 3000) ?? ""}\n</request>`,
-      `<program>\n${days.map((x) => (blank.includes(x.dayNo) ? `Day ${x.dayNo}: (to write)` : `Day ${x.dayNo}: ${x.title}${x.cityId ? ` [night: ${code(x.cityId)}]` : ""}\n${x.descriptionEn.slice(0, 900)}`)).join("\n\n")}\n</program>`,
-      `<write>Days ${blank.join(", ")}</write>`,
-    ].join("\n"), model);
-    await audit(user.id, "quote", quoteId, "quote_ai_days", { model, ...w.usage, days: blank });
-    const by = new Map(w.days.filter((x) => blank.includes(x.dayNo)).map((x) => [x.dayNo, x]));
+      `<program>\n${days.map((x) => (blank.includes(x.dayNo) ? `Day ${x.dayNo}: (to write)` : `Day ${x.dayNo}: ${x.title}${x.cityId ? ` [night: ${code(x.cityId)}]` : ""}\n${x.meals ? `Meals: ${x.meals}\n` : ""}${x.descriptionEn.slice(0, 6000)}`)).join("\n\n")}\n</program>`,
+    ].join("\n"), model).catch((err) => {
+      // Không có ngày trống thì chương trình vẫn dùng được: để sales tự sửa câu chữ
+      if (blank.length || !(err instanceof ScanError)) throw err;
+      questions.push("AI chưa rà được câu chữ của ngày chép từ tour mẫu, đọc lại giúp");
+      return { days: [], usage: { input: 0, output: 0 } };
+    });
+    const by = new Map(w.days.filter((x) => x.title.trim() && x.content.trim()).map((x) => [x.dayNo, x]));
+    changed = days.filter((x) => by.has(x.dayNo) && !blank.includes(x.dayNo)).map((x) => x.dayNo);
+    await audit(user.id, "quote", quoteId, "quote_ai_days", { model, ...w.usage, days: blank, changed });
     days = days.map((x) => {
       const n = by.get(x.dayNo);
       if (!n) return x;
+      const text = { title: n.title.trim().slice(0, 300), meals: n.meals.slice(0, 50), descriptionEn: n.content.trim().slice(0, 8000) };
+      // Ngày chép từ tour: nơi nghỉ đi theo khách sạn đã chép, chỉ đổi chữ
+      if (!blank.includes(x.dayNo)) return { ...x, ...text };
       const city = x.dayNo < days.length ? cities.find((y) => y.code.toLowerCase() === n.cityCode?.trim().toLowerCase()) : undefined;
-      return { ...x, title: n.title.trim().slice(0, 300), meals: n.meals.slice(0, 50), descriptionEn: n.content.trim().slice(0, 8000), cityId: city?.id ?? null, overnight: city?.nameEn ?? "" };
+      return { ...x, ...text, cityId: city?.id ?? null, overnight: city?.nameEn ?? "" };
     });
-    questions.push(`Ngày ${blank.join(", ")}: nội dung AI tự soạn vì không có trong tour mẫu, đọc lại giúp`);
+    if (blank.length) questions.push(`Ngày ${blank.join(", ")}: nội dung AI tự soạn vì không có trong tour mẫu, đọc lại giúp`);
   }
   if (!days.some((x) => x.cityId || x.destCityIds.length)) throw new Failed("AI chưa lên được chương trình, thử chọn tour mẫu ở Ref package");
 
@@ -189,9 +200,9 @@ async function buildProgram(user: User, r: Lead, quoteId: string, ages: number[]
     title: base?.tour.name ?? input.title, introEn: base?.tour.introEn ?? input.introEn,
   } as Parameters<typeof saveQuote>[1]));
   if (base && !r.tourProductId) await setRequestTourFromQuote(quoteId, base.tour.id);
-  const note = res.note ? [res.note] : [];
+  const note = res.note ? [res.note] : [], edited = changed.length ? [`Ngày ${changed.join(", ")}: AI sửa câu chữ của tour mẫu cho hợp yêu cầu khách`] : [];
   // Khách không có yêu cầu gì: AI không được hỏi, câu này chỉ là lưu ý
-  return r.customerNotes?.trim() ? { questions: [...note, ...questions], assumptions: [] } : { questions, assumptions: note };
+  return r.customerNotes?.trim() ? { questions: [...note, ...questions], assumptions: edited } : { questions, assumptions: note };
 }
 
 /** Cảnh báo làm tổng thấp hơn thật: dịch vụ 0đ, đêm chưa có khách sạn */
@@ -242,7 +253,7 @@ export async function message(user: User, r: Lead, quoteId: string, conversation
   const has = (c: string) => lines.some((l) => l.category === c);
   const text = [
     "<quote>",
-    `You write as: ${greetingName(user)}`,
+    `Agency: ${d.settings.companyName ?? "EmoAsia Travel"}. You write as: ${greetingName(d.users.find((x) => x.id === r.salesId) ?? user)}`,
     `Travellers: ${q.adults} adults${q.children ? `, ${q.children} children` : ""}${q.infants ? `, ${q.infants} infants` : ""}`,
     `Arrival: ${q.startDate}, ${days.length} days`,
     `Program: ${q.title ?? ""}`,
@@ -250,7 +261,7 @@ export async function message(user: User, r: Lead, quoteId: string, conversation
     incomplete ? "Price: not ready" : `Price: ${[`${money(price.adult)} per adult`, price.child !== undefined ? `${money(price.child)} per child` : "", `${money(price.total)} total for the group`].filter(Boolean).join(", ")}`,
     `Hotels and cruises: ${rooms.map((l) => l.name).join("; ") || "none"}`,
     `Included: ${lines.filter((l) => !["HOTEL", "CRUISE", "SURCHARGE"].includes(l.category) && l.unitCost > 0).map((l) => l.name).join("; ").slice(0, 2500)}`,
-    `Not included: ${NOT_INCLUDED.filter(([c]) => !has(c)).map(([, x]) => x).join(", ") || "drinks and personal expenses"}`,
+    `Not included: ${NOT_INCLUDED.filter(([c]) => !has(c)).map(([c, x]) => (c === "FLIGHT" && days.some((y) => y.dayNo > 1 && y.dayNo < days.length && /\b(fly|flight)\b/i.test(y.title ?? "")) ? "international and domestic flights" : x)).join(", ") || "drinks and personal expenses"}`,
     `Contact: ${r.phone || r.email || contactInChat(chat) ? "known" : "missing"}`,
     "</quote>",
     chat ? `<chat>\n${chat}\n</chat>` : `<customer_request>\n${maskContacts(r.customerNotes)?.slice(0, 3000) ?? ""}\n</customer_request>`,

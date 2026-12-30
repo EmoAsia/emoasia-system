@@ -122,4 +122,26 @@ describe("báo giá bằng AI trọn chuỗi", () => {
     expect(run).toMatchObject({ status: "DONE", incomplete: true });
     expect(run!.questions.some((x) => x.includes("Show lạ"))).toBe(true);
   });
+
+  it("ngày chép từ tour mẫu: AI sửa câu chữ cho hợp khách, giữ nơi nghỉ; hỏng lượt sửa thì vẫn ra báo giá", async () => {
+    const plan = () => ({ days: [{ from: "tour", tour: "T1", dayNo: 1 }, { from: "tour", tour: "T1", dayNo: 2 }, { from: "tour", tour: "T1", dayNo: 4 }], baseTour: "T1", note: "Xem ngày 2 của T1" });
+    const run = async (days: () => unknown) => {
+      const id = await newRequest();
+      api.parse = [plan, days, () => ({ reply: "Hi" })];
+      api.create = [() => use("finish", { assumptions: [], questions: [] })];
+      await as(() => startAiQuote(id));
+      await runJobs();
+      return { run: (await as(() => aiQuoteStatus(id))).run!, parts: await quoteParts([(await dbWithCatalog()).quotes.find((x) => x.requestId === id)!.id]) };
+    };
+    const a = await run(() => ({ days: [{ dayNo: 2, title: "Private Day", cityCode: "SAPA", meals: "B", content: "Your own guide and car." }] }));
+    expect(a.run.status).toBe("DONE");
+    expect(a.run.assumptions[0]).toMatch(/Ngày 2: AI sửa câu chữ/);
+    expect(a.run.questions[0]).not.toMatch(/T1/);
+    const days = a.parts.quoteDays.sort((x, y) => x.dayNo - y.dayNo);
+    expect(days[1]).toMatchObject({ title: "Private Day", descriptionEn: "Your own guide and car." });
+    const b = await run(() => { throw new Error("overloaded"); });
+    expect(b.run.status).toBe("DONE");
+    expect(b.run.questions.some((x) => /chưa rà được câu chữ/.test(x))).toBe(true);
+    expect(b.parts.quoteDays.find((x) => x.dayNo === 2)!.cityId).toBe(days[1].cityId);
+  });
 });

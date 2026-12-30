@@ -103,7 +103,7 @@ export function planWithoutAi(o: { trip: QuoteAiTrip; current: QuoteAiDay[]; tou
 }
 
 /** Kế hoạch AI → các bước có id thật; bước sai dạng bỏ đi (cleanPlan kiểm tiếp số ngày) */
-export function readQuotePlan(raw: RawQuotePlan, refs: Map<string, string>): { plan: PlanDay[]; baseTourId?: string; note?: string } {
+export function readQuotePlan(raw: RawQuotePlan, refs: Map<string, string>, names?: Map<string, string>): { plan: PlanDay[]; baseTourId?: string; note?: string } {
   const plan: PlanDay[] = [];
   for (const d of raw.days ?? []) {
     if (d.from === "current" && d.dayNo) plan.push({ from: "current", dayNo: d.dayNo });
@@ -111,5 +111,7 @@ export function readQuotePlan(raw: RawQuotePlan, refs: Map<string, string>): { p
     else if (d.from === "blank") plan.push({ from: "blank" });
   }
   const base = raw.baseTour?.trim();
-  return { plan, baseTourId: base && refs.has(base) ? refs.get(base) : undefined, note: raw.note?.trim().slice(0, 400) || undefined };
+  // Mã ngắn chỉ AI hiểu ("ngày 2 của T18") → tên tour
+  const note = raw.note?.replace(/\bT\d+\b/g, (m) => (names?.get(refs.get(m) ?? "") ? `“${names.get(refs.get(m)!)}”` : m));
+  return { plan, baseTourId: base && refs.has(base) ? refs.get(base) : undefined, note: note?.trim().slice(0, 400) || undefined };
 }
