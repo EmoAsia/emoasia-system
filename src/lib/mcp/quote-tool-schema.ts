@@ -27,7 +27,7 @@ export const CUSTOM_SERVICES = z.array(z.object({
 })).max(50)
   .describe("Dịch vụ chương trình có mà danh mục không có (đã xem cả sheet lẫn more của price_sheet): ghi thành dòng tự nhập để không bị quên. Gửi lại cùng tên = sửa dòng đó");
 
-export const ROOMS_QUERY = z.string().min(2).max(100).describe("Tên khách sạn / tàu (+ hạng phòng, thành phố nếu có), mỗi lần 1 nơi, vd. bonne nuit deluxe; hoặc chỉ số sao + thành phố, vd. 3 sao da nang. Kèm terms = điều khoản hợp đồng (phụ thu cuối tuần / lễ, giường phụ, trẻ em): khoản nào áp dụng mà chưa nằm trong giá phòng thì thêm bằng custom");
+export const ROOMS_QUERY = z.string().min(2).max(100).describe("Tên khách sạn / tàu (+ hạng phòng, thành phố nếu có), mỗi lần 1 nơi, vd. bonne nuit deluxe; hoặc chỉ số sao + thành phố, vd. 3 sao da nang; tàu ngủ đêm: tàu 2n1đ ha long. Kèm terms = điều khoản hợp đồng (phụ thu cuối tuần / lễ, giường phụ, trẻ em): khoản nào áp dụng mà chưa nằm trong giá phòng thì thêm bằng custom");
 
 /** Tool MCP `price_sheet` */
 export const PRICE_SHEET_INPUT = {
@@ -42,10 +42,13 @@ export const SET_SERVICES_INPUT = {
   days: z.array(z.object({
     dayNo,
     title: z.string().max(300).optional(),
+    content: z.string().max(8000).optional().describe("Nội dung ngày khách đọc (tiếng Anh), thay cả đoạn đang có; bỏ trống = giữ nguyên"),
     meals: z.string().max(100).optional().describe("B, L, D cách nhau dấu phẩy"),
     cityCode: z.string().max(50).optional().describe("Nơi nghỉ đêm (mã thành phố); trống = không nghỉ đêm"),
     visitCodes: z.array(z.string().max(50)).max(10).optional().describe("Nơi đi trong ngày mà không nghỉ đêm"),
   })).max(60).optional(),
+  title: z.string().max(300).optional().describe("Tên chương trình khách đọc"),
+  intro: z.string().max(4000).optional().describe("Lời mở đầu khách đọc"),
   add: ADD_SERVICES.optional(),
   remove: REMOVE_SERVICES.optional(),
   custom: CUSTOM_SERVICES.optional(),

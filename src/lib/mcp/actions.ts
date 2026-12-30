@@ -32,6 +32,7 @@ import { actAs } from "@/lib/session";
 import { ACTION_SPECS, buildForm, checkArgs, type ActionName, type ActionSpec, type Args } from "./action-specs";
 import { hasHidden } from "./mask";
 import { ToolError } from "./tools";
+import { sql } from "@/lib/data/sql";
 
 /**
  * Cầu nối AI → server action (docs/MCP.md): chạy đúng hàm của nút trên giao diện, dưới tên người dùng sở hữu token (`actAs`),
@@ -168,6 +169,11 @@ export async function runAction(userId: string, d: CatalogDB, baseUrl: string, i
     // Chuyển tới trang vừa tạo là đã ghi; về trang đăng nhập / đổi mật khẩu (requireUser) là chưa làm gì
     if (!nav.redirectTo || /^\/(login|change-password)\b/.test(nav.redirectTo)) throw new ToolError("Chưa làm được: người dùng cần đăng nhập lại (hoặc đổi mật khẩu tạm) trong app trước");
     out = { ok: true, url: baseUrl.replace(/\/$/, "") + nav.redirectTo };
+    // Tool sau (price_sheet, set_quote_services) cần id, url chỉ có số bản
+    if (name === "create_quote") {
+      const [q] = await (await sql()).query<{ id: string }>(`SELECT id FROM app.quote WHERE ${a.bookingId ? "booking_id" : "request_id"} = $1::uuid ORDER BY revision DESC LIMIT 1`, [S(a.bookingId ?? a.requestId)]);
+      if (q) out = { ...(out as object), quoteId: q.id };
+    }
   }
   const r = (out ?? { ok: true }) as { error?: string; fieldErrors?: Record<string, string> } & Record<string, unknown>;
   if (r.fieldErrors && Object.keys(r.fieldErrors).length) {
