@@ -82,3 +82,24 @@ export function droppableExtras<L extends PricedLine>(lines: L[], names: string[
   const want = new Set(names.map((x) => x.trim())), out = lines.filter((l) => want.has(l.name.trim()) && unpriced(l) && !!l.dayNo && (l.times ?? 1) === 1 && EXTRA_CATEGORIES.has(l.category));
   return out.filter((l) => lines.some((x) => x.dayNo === l.dayNo && !out.includes(x) && (x.category === "TICKET" || x.category === "JOIN_TOUR")));
 }
+
+/**
+ * Nơi nghỉ của ngày chép từ tour mẫu có khi khác khách sạn AI chọn (ngày ghi Hội An, phòng tính ở Đà Nẵng): theo khách sạn đang tính giá.
+ * Chỉ đổi khi khách sạn nằm ở đúng 1 thành phố và đêm đó không có khách sạn ở nơi khác.
+ */
+export function nightsByHotel<D extends { dayNo: number; cityId?: string | null }>(days: D[], lines: (PricedLine & { unit: string })[], citiesOf: (productId: string) => string[]): { days: D[]; moved: { dayNo: number; from: string; to: string }[] } {
+  const at = new Map<number, Set<string>>();
+  for (const l of lines) {
+    if (l.category !== "HOTEL" || l.unit !== "ROOM_NIGHT" || !l.dayNo) continue;
+    const ids = l.productId ? citiesOf(l.productId) : [], to = ids.length === 1 ? ids[0] : "?";
+    for (let d = l.dayNo; d < l.dayNo + Math.max(1, Math.round(l.times ?? 1)); d++) at.set(d, (at.get(d) ?? new Set()).add(to));
+  }
+  const last = Math.max(0, ...days.map((x) => x.dayNo)), moved: { dayNo: number; from: string; to: string }[] = [];
+  const out = days.map((x) => {
+    const [to, ...more] = at.get(x.dayNo) ?? [];
+    if (!to || to === "?" || more.length || x.dayNo === last || !x.cityId || x.cityId === to) return x;
+    moved.push({ dayNo: x.dayNo, from: x.cityId, to });
+    return { ...x, cityId: to };
+  });
+  return { days: out, moved };
+}

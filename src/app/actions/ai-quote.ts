@@ -89,7 +89,7 @@ async function view(run: AiQuoteRun): Promise<AiQuoteView> {
     id: run.id, status: run.status, step: run.step, error: run.error,
     quote: q && {
       id: q.id, revision: q.revision, href: quoteHref(q), draft: q.status === "DRAFT", price, cost: q.totalCost, marginLand: q.marginLand,
-      days: d.quoteDays.filter((x) => x.quoteId === q.id).sort((a, b) => a.dayNo - b.dayNo).map((x) => ({ dayNo: x.dayNo, title: x.title ?? "", city: cities.find((c) => c.id === x.cityId)?.nameVi })),
+      days: d.quoteDays.filter((x) => x.quoteId === q.id).sort((a, b) => a.dayNo - b.dayNo).map((x, i, all) => ({ dayNo: x.dayNo, title: x.title ?? "", city: i < all.length - 1 ? cities.find((c) => c.id === x.cityId)?.nameVi : undefined })),
     },
     questions: run.out.questions ?? [], assumptions: run.out.assumptions ?? [],
     message: q && run.status === "DONE" && !run.sentAt ? run.out.draft : undefined,
