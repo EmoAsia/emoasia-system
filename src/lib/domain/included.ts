@@ -1,7 +1,7 @@
 import type { QuoteBlock } from "./program";
 import type { QuoteDay, QuoteLine } from "./quote";
 import { serviceNameEn } from "./service-name";
-import { lineDays } from "./tick-grid";
+import { lineDays, mealSet } from "./tick-grid";
 
 /**
  * "Bao gồm / Không bao gồm" trên chương trình gửi khách.
@@ -37,7 +37,7 @@ export function includedFromLines(lines: IncLine[], days: Pick<QuoteDay, "meals"
     }
     out.push({ key: "HOTEL", title: "Accommodation", bodyEn: [...byHotel].map(([n, h]) => `${plural(h.nights.size + h.loose, "night")} at ${n}`).join(", ") });
   }
-  const list = (key: string, title: string) => { const xs = of(key); if (xs.length) out.push({ key, title, bodyEn: uniq(xs.map(name)).join(", ") }); };
+  const list = (key: string, title: string) => { const xs = of(key).filter((l) => !/phụ thu/i.test(l.name)); if (xs.length) out.push({ key, title, bodyEn: uniq(xs.map(name)).join(", ") }); };
   const fixed = (key: string, title: string, bodyEn: string) => { if (of(key).length) out.push({ key, title, bodyEn }); };
   list("CRUISE", "Cruise");
   // Vé bay chưa có giá là chưa tính tiền: không ghi là đã gồm
@@ -49,7 +49,7 @@ export function includedFromLines(lines: IncLine[], days: Pick<QuoteDay, "meals"
   list("JOIN_TOUR", !own ? "Shared tours" : own === of("JOIN_TOUR").length ? "Private tours" : "Day tours");
   fixed("GUIDE", "Guide", "English-speaking guide as per itinerary");
   const meals = { B: 0, L: 0, D: 0 };
-  for (const d of days) for (const m of (d.meals ?? "").split("/")) if (m in meals) meals[m as keyof typeof meals]++;
+  for (const d of days) for (const m of mealSet(d.meals)) if (m in meals) meals[m as keyof typeof meals]++;
   if (meals.B + meals.L + meals.D > 0)
     out.push({ key: "MEALS", title: "Meals", bodyEn: [meals.B && plural(meals.B, "breakfast"), meals.L && plural(meals.L, "lunch", "lunches"), meals.D && plural(meals.D, "dinner")].filter(Boolean).join(", ") });
   fixed("TICKET", "Entrance fees", "sightseeing tickets as per itinerary");

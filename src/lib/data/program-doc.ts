@@ -1,4 +1,5 @@
 import "server-only";
+import { mealSet } from "../domain/tick-grid";
 import { quoteParts, type CoreDB as DB } from "./repo";
 import { addDays, diffDays } from "../domain/dates";
 import { accommodations, depositText, destinations, sleepsLastNight, type BlockKind } from "../domain/program";
@@ -18,7 +19,7 @@ export const dFull = (iso: string) => en(iso, { day: "numeric", month: "short", 
 const vnd = (n: number) => `${Math.round(n).toLocaleString("en-US")} VND`;
 export const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const MEALS: [string, string][] = [["B", "Breakfast"], ["L", "Lunch"], ["D", "Dinner"]];
-export const mealsOf = (v?: string) => { const on = new Set((v ?? "").split("/")); return MEALS.filter(([k]) => on.has(k)); };
+export const mealsOf = (v?: string) => { const on = mealSet(v); return MEALS.filter(([k]) => on.has(k)); };
 
 export function programTitle(q: Quote, code?: string) {
   return ["EmoAsia Travel", q.title || "Your Vietnam itinerary", code, `RV${q.revision}`].filter(Boolean).join(" - ");

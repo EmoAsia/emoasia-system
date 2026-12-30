@@ -1,3 +1,4 @@
+import { normMeals } from "../domain/tick-grid";
 import "server-only";
 import { aiPlanQuote } from "@/app/actions/quote-ai";
 import { createQuote, saveQuote, setRequestTourFromQuote } from "@/app/actions/quotes";
@@ -197,7 +198,7 @@ async function buildProgram(user: User, r: Lead, quoteId: string, ages: number[]
     days = days.map((x) => {
       const n = by.get(x.dayNo);
       if (!n) return x;
-      const text = { title: n.title.trim().slice(0, 300), meals: n.meals.slice(0, 50), descriptionEn: n.content.trim().slice(0, 8000) };
+      const text = { title: n.title.trim().slice(0, 300), meals: normMeals(n.meals.slice(0, 50)), descriptionEn: n.content.trim().slice(0, 8000) };
       const city = x.dayNo < days.length ? cities.find((y) => y.code.toLowerCase() === n.cityCode?.trim().toLowerCase()) : undefined;
       // Ngày chép từ tour: nơi nghỉ đi theo khách sạn đã chép, chỉ đổi chữ; chưa có (chép từ ngày cuối của tour mẫu) thì điền
       if (!blank.includes(x.dayNo)) return { ...x, ...text, ...(city && !x.cityId ? { cityId: city.id, overnight: city.nameEn } : {}) };

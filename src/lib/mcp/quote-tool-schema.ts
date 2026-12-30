@@ -22,7 +22,7 @@ export const CUSTOM_SERVICES = z.array(z.object({
   category: z.enum(PRODUCT_CATEGORIES).describe("Nhóm: TRANSPORT xe · JOIN_TOUR tour ghép · HOTEL · CRUISE · GUIDE · MEAL · TICKET vé · FLIGHT vé máy bay · SURCHARGE khác"),
   days: z.array(dayNo).max(60).optional(),
   unitCost: z.number().min(0).max(1e10).optional().describe("Giá vốn VND 1 đơn vị, chỉ khi người dùng cho biết hoặc hợp đồng (terms / notes) ghi rõ; bỏ trống = để sales nhập"),
-  quantity: z.number().min(0).max(10_000).optional().describe("Bỏ trống = app tự tính (vé, bữa ăn, tour ghép: theo số khách; nhóm khác: 1); ghi khi giá theo khách mà nhóm là xe"),
+  quantity: z.number().min(0).max(10_000).optional().describe("Bỏ trống = app tự tính (vé, bữa ăn, tour ghép: theo số khách; nhóm khác: 1). Là số lượng cho MỖI ngày trong days; ghi khi giá theo khách mà nhóm là xe"),
   remove: z.boolean().optional().describe("Bỏ dòng tự nhập cùng tên"),
 })).max(50)
   .describe("Dịch vụ chương trình có mà danh mục không có (đã xem cả sheet lẫn more của price_sheet): ghi thành dòng tự nhập để không bị quên. Gửi lại cùng tên = sửa dòng đó");
@@ -44,7 +44,7 @@ export const SET_SERVICES_INPUT = {
     fromTour: z.string().max(20).optional().describe("Mã ngày tour mẫu ở find_tour_days: chép tiêu đề, nội dung, bữa, nơi nghỉ, ảnh vào ngày này; ô ghi kèm thì thay ô đó"),
     title: z.string().max(300).optional(),
     content: z.string().max(8000).optional().describe("Nội dung ngày khách đọc (tiếng Anh), thay cả đoạn đang có; bỏ trống = giữ nguyên"),
-    meals: z.string().max(100).optional().describe("B, L, D cách nhau dấu phẩy"),
+    meals: z.string().max(100).optional().describe("Bữa trong ngày, vd. B/L/D"),
     cityCode: z.string().max(50).optional().describe("Nơi nghỉ đêm (mã thành phố); trống = không nghỉ đêm"),
     visitCodes: z.array(z.string().max(50)).max(10).optional().describe("Nơi đi trong ngày mà không nghỉ đêm"),
   })).max(60).optional(),

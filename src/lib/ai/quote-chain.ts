@@ -20,7 +20,7 @@ Leave a day out when it already fits. Do not polish style.
 Fields:
 - title: route and main sights, like the titles in the program. No label such as "Group Tour" when the trip is private.
 - cityCode: where the night is spent, a code from <cities>; null on the last day. For a day you only change, repeat its night; when it has none and is not the last day, give the one that fits the route.
-- meals: "B", "L", "D" joined by ", ": breakfast after every hotel night, other meals only when the customer asked or the sample day has them. "" if none.
+- meals: "B", "L", "D" joined by "/": breakfast after every hotel night, other meals only when the customer asked or the sample day has them. "" if none.
 - content: English, for the customer. Morning to evening in a few short paragraphs with realistic driving and visiting times.
 
 programTitle and intro belong to the whole trip and still come from a sample tour. When the length or places in <title> or <intro> differ from this program, rewrite them: programTitle like "5-Day Northern Vietnam: Hanoi - Sapa - Ha Long Bay" with this trip's real length and places; intro in two or three sentences. null when they already fit.

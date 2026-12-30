@@ -192,6 +192,9 @@ export function mealSet(meals?: string): Set<string> {
   return new Set((meals ?? "").toUpperCase().split(/[^BLD]+/).flatMap((x) => x.split("")).filter((x) => x === "B" || x === "L" || x === "D"));
 }
 
+/** "B, L", "B,L" → "B/L": dạng lưu chung; chữ khác (Brunch) giữ nguyên */
+export const normMeals = (meals: string): string => (/^[BLD\s,/+&]*$/i.test(meals) ? ["B", "L", "D"].filter((x) => mealSet(meals).has(x)).join("/") : meals);
+
 type CovDay = { dayNo: number; cityId?: string; meals?: string };
 type CovLine = Pick<QuoteLine, "dayNo" | "category" | "unit" | "times"> & { name?: string };
 

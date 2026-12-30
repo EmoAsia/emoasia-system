@@ -1,3 +1,4 @@
+import { normMeals } from "@/lib/domain/tick-grid";
 import { describe, expect, it } from "vitest";
 import { excludedList, includedFromLines, includedList, unlistedServices } from "@/lib/domain/included";
 import { accommodations, blockMissing, blocksForQuote, sleepsLastNight, stays, type BlockKind } from "@/lib/domain/program";
@@ -125,4 +126,13 @@ describe("Bảng Selected accommodations", () => {
     const r = accommodations([{ dayNo: 1 }, { dayNo: 2 }], [line("HOTEL", "A Hotel – Deluxe"), line("HOTEL", "B Hotel – Deluxe")], () => undefined);
     expect(r.map((x) => [x.place, x.name, x.nights])).toEqual([["", "A Hotel", 1], ["", "B Hotel", 1]]);
   });
+});
+
+it("bữa ăn ghi kiểu nào cũng đếm đúng; phụ thu và vé bay 0đ không nằm trong Bao gồm", () => {
+  const meals = (ms: string[]) => includedFromLines([], ms.map((m) => ({ meals: m }))).find((x) => x.key === "MEALS")?.bodyEn;
+  for (const m of [["B", "B/L", "B/L/D"], ["B", "B, L", "B, L, D"], ["B", "B,L", "B,L,D"]]) expect(meals(m), m.join("|")).toBe("3 breakfasts, 2 lunches, 1 dinner");
+  expect(["B, L", "B,D", "b/l/d", "", "B/Brunch"].map(normMeals)).toEqual(["B/L", "B/D", "B/L/D", "", "B/Brunch"]);
+  const l = (category: "JOIN_TOUR" | "FLIGHT", name: string, unitCost = 1) => ({ category, name, unit: "PAX" as const, dayNo: 1, times: 1, quantity: 2, unitCost });
+  const r = includedFromLines([l("JOIN_TOUR", "Tour ghép Cooking class"), l("JOIN_TOUR", "Ghép Sapa phụ thu cuối tuần"), l("FLIGHT", "Hanoi – Da Nang", 0)], []);
+  expect(r.map((x) => `${x.title}: ${x.bodyEn}`)).toEqual(["Shared tours: Cooking class"]);
 });

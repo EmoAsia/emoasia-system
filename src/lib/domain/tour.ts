@@ -1,3 +1,4 @@
+import { normMeals } from "./tick-grid";
 import type { Channel } from "./channel";
 import { REGIONS, REGION_LABEL, type ProductCategory, type Region, type Unit } from "./catalog";
 import { blockRow, type QuoteBlock } from "./program";
@@ -179,7 +180,7 @@ export function quoteFromTour(tour: Pick<TourProduct, "durationDays">, days: Tou
 }
 
 const mergeMeals = (a?: string, b?: string) => {
-  const s = new Set([...(a ?? "").split("/"), ...(b ?? "").split("/")].filter(Boolean));
+  const s = new Set([...normMeals(a ?? "").split("/"), ...normMeals(b ?? "").split("/")].filter(Boolean));
   return ["B", "L", "D"].filter((x) => s.has(x)).join("/") || undefined;
 };
 
