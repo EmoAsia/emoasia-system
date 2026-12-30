@@ -337,7 +337,7 @@ export function LeadsInbox({
       </aside>
 
       {/* ---------- Cột 2: chat ---------- */}
-      <section aria-label="Tin nhắn" className={cn("min-h-0 min-w-0 flex-col", selected ? "flex" : "hidden md:flex")}>
+      <section aria-label="Tin nhắn" className={cn("min-h-0 min-w-0 flex-col bg-card", selected ? "flex" : "hidden md:flex")}>
         {detail ? (
           <ChatThread
             key={detail.id}

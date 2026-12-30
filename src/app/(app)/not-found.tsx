@@ -11,7 +11,7 @@ export default async function NotFound() {
     <>
       <PageHeader title="Không tìm thấy" />
       <PageBody>
-        <div className="mx-auto max-w-md space-y-4 py-16 text-center">
+        <div className="mx-auto mt-8 max-w-md space-y-4 rounded-xl border bg-card px-6 py-12 text-center">
           <h1 className="text-lg font-semibold">Không tìm thấy, hoặc bạn không còn quyền xem</h1>
           <p className="text-sm text-muted-foreground">Có thể đã xoá hoặc vừa chuyển cho người khác. Hỏi quản lý nếu bạn vẫn phụ trách.</p>
           <div className="flex flex-wrap justify-center gap-2">

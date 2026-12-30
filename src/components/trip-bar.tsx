@@ -6,6 +6,7 @@ import { TripSubTabs, TripTabs } from "@/components/trip-tabs";
 import { fmtDate } from "@/lib/domain/dates";
 import { TRIP_STAGE_LABEL, TRIP_STAGES, type TripStage } from "@/lib/domain/trip";
 import type { TripNavItem, TripNavKey } from "@/lib/trip-nav";
+import { HEAD_BOX } from "@/components/lean";
 import { cn } from "@/lib/utils";
 
 /**
@@ -41,7 +42,7 @@ export function TripBar({
     const sub = [bookingNo, code, meta].filter(Boolean);
     return (
       <div className="space-y-3 print:hidden">
-        <div className="flex flex-col gap-x-6 gap-y-2 lg:flex-row lg:items-start lg:justify-between">
+        <div className={cn(HEAD_BOX, "flex flex-col gap-x-6 gap-y-2 lg:flex-row lg:items-start lg:justify-between")}>
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <h1 className="text-2xl leading-tight font-semibold tracking-tight">{customerName}</h1>

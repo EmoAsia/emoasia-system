@@ -10,7 +10,7 @@ import {
   ArrowRight, Calculator, ChevronDown, CircleDollarSign, FileText, PhoneCall, UserRound,
 } from "lucide-react";
 import { InfoTip } from "@/components/info-tip";
-import { ListBox, Pill, pillCls, Section, type PillTone } from "@/components/lean";
+import { HEAD_BOX, LINE_BOX, ListBox, Pill, pillCls, Section, type PillTone } from "@/components/lean";
 import { TripSubTabs, TripTabs } from "@/components/trip-tabs";
 import { agesOf, headCount, partyText } from "@/lib/domain/guests";
 import { QUOTE_STATUS_LABEL, priceUnit } from "@/lib/domain/quote";
@@ -189,8 +189,9 @@ export async function TripView({ id, section, scope, content, quoteId }: {
   ].filter(Boolean).join(" · ");
   const requestOverview = (
     <div className="space-y-8">
-      <div className="grid gap-x-10 gap-y-8 md:grid-cols-2">
+      <div className="grid gap-x-4 gap-y-6 md:grid-cols-2">
         <Section
+          box
           title={<span className="flex items-center gap-2">Khách {returning ? <Pill tone={returning.tone}>{returning.text}</Pill> : <Pill>Khách mới</Pill>}</span>}
           action={
             <>
@@ -212,7 +213,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
             ...(customer?.note ? [["Ghi chú khách", <span key="cn" className="whitespace-pre-line text-amber-700">{customer.note}</span>] as [string, React.ReactNode]] : []),
           ]} />
         </Section>
-        <Section title="Nhu cầu">
+        <Section box title="Nhu cầu">
           <Dl rows={[
             ["Thời gian", [r.travelDateText, r.travelStart ? (r.days ? `${fmtDate(r.travelStart)} → ${fmtDate(addDays(r.travelStart, r.days - 1))}` : `đến ${fmtDate(r.travelStart)}`) : undefined, r.days ? `${r.days} ngày` : undefined].filter(Boolean).join(" · ") || "—"],
             ["Khách", r.pax ? `${paxText(r)} khách` : "—"],
@@ -223,7 +224,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
           ]} />
         </Section>
       </div>
-      {r.status === "LOST" && <p className="text-sm text-rose-700">Không chốt{r.lostAt && ` ${fmtDate(r.lostAt)}`}: {lostText(r) || "chưa ghi lý do"}</p>}
+      {r.status === "LOST" && <p className={cn(LINE_BOX, "text-sm text-rose-700")}>Không chốt{r.lostAt && ` ${fmtDate(r.lostAt)}`}: {lostText(r) || "chưa ghi lý do"}</p>}
       {showQuotes && (quotes.length > 0 || canQuote) && (
         <Section
           title="Báo giá"
@@ -372,14 +373,14 @@ export async function TripView({ id, section, scope, content, quoteId }: {
               >
                 <div>
                   {fus.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">Chưa có lần follow-up nào.</p>
+                    <p className={cn(LINE_BOX, "text-sm text-muted-foreground")}>Chưa có lần follow-up nào.</p>
                   ) : (
                     <ol className="space-y-3">
                       {fus
                         .map((f, i) => ({ f, n: i + 1 }))
                         .reverse()
                         .map(({ f, n }) => (
-                          <li key={f.id} className="rounded-lg border p-3 text-sm">
+                          <li key={f.id} className="rounded-xl border bg-card p-3 text-sm">
                             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
                               <span className="flex flex-wrap items-center gap-1.5">
                                 <b className="text-foreground">Lần {n}</b> · {fmtDate(f.date)}
@@ -396,7 +397,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
                         ))}
                     </ol>
                   )}
-                  {!b && r.status === "LOST" && <p className="mt-3 text-sm"><span className="text-muted-foreground">Không chốt:</span> {lostText(r) || "—"}</p>}
+                  {!b && r.status === "LOST" && <p className={cn(LINE_BOX, "mt-3 text-sm")}><span className="text-muted-foreground">Không chốt:</span> {lostText(r) || "—"}</p>}
                 </div>
               </Section>
             </TabsContent>
@@ -502,7 +503,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
         <AutoRefresh watch={`trip:${r.id}${r.bookingId ? `,${r.bookingId}` : ""}`} />
         <div className="space-y-4 print:hidden">
           {/* Đầu trang: tên · trạng thái (1 Pill, bấm để đổi) · dòng phụ có chọn sales · thao tác */}
-          <div className="flex flex-col gap-x-6 gap-y-3 lg:flex-row lg:items-start lg:justify-between">
+          <div className={cn(HEAD_BOX, "flex flex-col gap-x-6 gap-y-3 lg:flex-row lg:items-start lg:justify-between")}>
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <h1 className="text-2xl leading-tight font-semibold tracking-tight">{r.customerName}</h1>

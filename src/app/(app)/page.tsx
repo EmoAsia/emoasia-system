@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { ListBox, Meter, Metric, MetricRow, Section, TaskRow } from "@/components/lean";
+import { LINE_BOX, ListBox, Meter, Metric, MetricRow, Section, TaskRow } from "@/components/lean";
 import { Delta } from "@/components/delta";
 import { payRequestsData } from "@/lib/data/payment-requests";
 import { allBookingViews, db } from "@/lib/data/repo";
@@ -281,7 +281,7 @@ export default async function HomePage() {
         )}
 
         {empty && (
-          <p className="py-12 text-center text-sm text-muted-foreground">Tài khoản chưa được giao vai trò nghiệp vụ. Liên hệ Quản trị để được phân quyền.</p>
+          <p className={cn(LINE_BOX, "py-12 text-center text-sm text-muted-foreground")}>Tài khoản chưa được giao vai trò nghiệp vụ. Liên hệ Quản trị để được phân quyền.</p>
         )}
       </PageBody>
     </>

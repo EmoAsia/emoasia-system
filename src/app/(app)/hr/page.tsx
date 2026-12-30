@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { cn } from "@/lib/utils";
 import { InfoTip } from "@/components/info-tip";
-import { ListBox, Metric, MetricRow, Section } from "@/components/lean";
+import { LINE_BOX, ListBox, Metric, MetricRow, Section } from "@/components/lean";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { ToneBadge } from "@/components/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -95,13 +96,14 @@ export default async function MyHrPage({ searchParams }: { searchParams: Promise
         <div className="min-w-0 space-y-6">
         {(choice || now.need > 0) && isEmployed(me, today) && (
           <Section
+            box={!choice}
             title={`Thứ 7 đi làm tháng ${fmtMonth(next)}`}
             info={`Chọn đủ số thứ 7 phải làm. Quá hạn mà chưa đăng ký thì app tự xếp khi vào tháng. Cần đổi sau hạn thì nhờ quản lý, hoặc xin nghỉ ngày đó.`}
             action={<span className="text-sm text-muted-foreground">Tháng này: {dayMonth(now.picked ?? []) || "chưa xếp"}</span>}
           >
             {!choice ? <p className="text-sm text-muted-foreground">{plan.need ? "Đi làm mọi thứ 7 trong tháng." : "Không phải đi làm thứ 7."}</p> : (
               <div className="space-y-2">
-                <p className={plan.picked ? "text-sm text-muted-foreground" : "text-sm text-amber-700"}>
+                <p className={cn(LINE_BOX, plan.picked ? "text-sm text-muted-foreground" : "text-sm text-amber-700")}>
                   {plan.picked ? `Đã đăng ký ${dayMonth(plan.picked)}${today <= satDeadline(cal.settings, next) ? `, đổi được tới ${fmtDate(satDeadline(cal.settings, next))}` : ""}` : `Chọn ${plan.need} thứ 7 đi làm, ${today > satDeadline(cal.settings, next) ? "đã quá hạn" : "hạn"} ${fmtDate(satDeadline(cal.settings, next))}`}
                 </p>
                 <SaturdayTable

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { LINE_BOX } from "@/components/lean";
 import { InvoiceDocument } from "@/components/invoice-document";
 import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -28,7 +29,7 @@ export default async function InvoiceEditPage({ params, searchParams }: { params
 
   return (
     <>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm print:hidden">
+        <div className={cn(LINE_BOX, "flex flex-wrap items-center gap-x-3 gap-y-2 text-sm print:hidden")}>
           <Link href={data.editor.backHref} className="text-muted-foreground hover:text-foreground hover:underline">← Invoice</Link>
           <span className="font-mono font-semibold">{inv.invoiceNo}</span>
           <ToneBadge t={data.badge.tone}>{data.badge.text}</ToneBadge>
@@ -47,7 +48,7 @@ export default async function InvoiceEditPage({ params, searchParams }: { params
         </div>
         {version ? (
           <div className="space-y-3">
-            <p className="text-sm text-muted-foreground print:hidden">
+            <p className={cn(LINE_BOX, "text-sm text-muted-foreground print:hidden")}>
               Bản v{version.n} ({DOC_MODE_LABEL[version.mode]}) gửi lúc {fmtDateTime(version.sentAt)}{version.sentById ? ` bởi ${users.get(version.sentById)?.name ?? ""}` : ""} — đúng như khách nhận lúc đó.{" "}
               <Button asChild variant="link" size="sm" className="h-auto p-0"><Link href="?">Về bản hiện tại</Link></Button>
             </p>

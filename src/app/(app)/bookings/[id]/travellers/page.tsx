@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { cn } from "@/lib/utils";
+import { LINE_BOX } from "@/components/lean";
 import { InfoTip } from "@/components/info-tip";
 import { notFound } from "next/navigation";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -59,7 +61,7 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
       )}
       <div className="contents print:hidden">
         {b.opsStatus !== "NOT_SENT" && (
-          <p className="text-sm text-muted-foreground">Đã gửi điều hành — thay đổi ở đây được báo cho {owner ? `điều hành phụ trách (${owner})` : "team Ops"}.</p>
+          <p className={cn(LINE_BOX, "text-sm text-muted-foreground")}>Đã gửi điều hành — thay đổi ở đây được báo cho {owner ? `điều hành phụ trách (${owner})` : "team Ops"}.</p>
         )}
 
         <Card className="gap-3">
