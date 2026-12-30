@@ -1,4 +1,4 @@
-import { HOTEL_RULE, isPrivateSize, LEAN_RULE, PRIVATE_RULE, sharedTourNote } from "../domain/private-tour";
+import { HOTEL_RULE, isPrivateSize, LEAN_RULE, PRIVATE_RULE, ROUTE_RULE, sharedTourNote } from "../domain/private-tour";
 import type { TourDay } from "../domain/tour";
 import { doubleGuideDays, mainMeals, offPlaceDays } from "../domain/auto-days";
 import { effectivePrice, isWeekend, PRODUCT_CATEGORY_LABEL, UNIT_LABEL, type Product, type ProductCategory } from "../domain/catalog";
@@ -11,6 +11,7 @@ import { retripLines } from "../domain/quote-source";
 import { linesForDays } from "../domain/service-suggest";
 import { singleSupplementCost, singleSupplementSell } from "../domain/tour";
 import { coverage, coverageGaps, freshMornings, gapSummary, hasOnDay, isNightly, lineDays, packageDays, quoteSortOf, wholeKind, withBreakfast, type CoverageSkip } from "../domain/tick-grid";
+import { includedFromLines } from "../domain/included";
 import { localTripGroup, localTrips } from "../domain/vehicle-zones";
 import { costInfoFor } from "../data/quote-source";
 import { contractsDuring } from "../data/suppliers";
@@ -104,6 +105,23 @@ async function priceNotes(c: ToolCtx, e: Awaited<ReturnType<typeof draftOf>>, li
       out.push(`CHƯA cộng phụ thu cuối tuần đêm ${nights.join(", ")}: ${serviceName(p)}. ${said.length ? `Hợp đồng: ${said.join("; ")}. Thêm bằng custom: name "Phụ thu cuối tuần …", category SURCHARGE, days [${nights.join(", ")}], quantity ${rooms} (số phòng), unitCost = mức của tháng đi` : "Hỏi khách sạn mức phụ thu"}`);
     }
   }
+  // Điều chỉ nằm trong chữ hợp đồng mà làm sai giá: không có ăn sáng, mức phụ thu Tết
+  const stays = lines.flatMap((l) => { const p = l.productId ? products.get(l.productId) : undefined; return l.category === "HOTEL" && p?.supplierId && l.dayNo ? [{ p, l }] : []; });
+  if (stays.length && start) {
+    const terms = await contractsDuring([...new Set(stays.flatMap((x) => x.p.supplierId ?? []))], start, addDays(start, days.length));
+    const hotels = new Map(stays.map((x) => [x.p.supplierId, x]));
+    for (const { p, l } of hotels.values()) {
+      const said = [...new Set(terms.filter((x) => x.supplierId === p.supplierId).flatMap((x) => contractTerms(x.note)))], name = serviceName(p).split(" · ")[0];
+      const dry = said.find((x) => /(không|chưa)( có| gồm| bao gồm)* ăn sáng|(no|without|exclud\w*) breakfast/i.test(x));
+      if (dry) out.push(`${name}: ${dry}. Bữa sáng chưa nằm trong giá phòng: chọn nơi khác hoặc bỏ chữ B`);
+      if (!e.costInfo(l, e.pax)?.noTet) continue;
+      const tet = said.filter((x) => /lunar|tết|\bTet\b/i.test(x) && /\d{2,3}[.,]?\d{3}|\d+ ?%/.test(x));
+      if (tet.length) out.push(`${name} dịp Tết: ${tet.join("; ")}. Thêm bằng custom nếu đêm ở trùng ngày đó`);
+    }
+  }
+  // Lăng Bác đóng thứ Hai, thứ Sáu: xếp nhầm ngày là khách đứng ngoài cổng
+  const shut = start ? (days as { dayNo: number; title?: string; descriptionEn?: string }[]).filter((x) => [1, 5].includes(new Date(`${addDays(start, x.dayNo - 1)}T00:00:00Z`).getUTCDay()) && (/mausoleum|ho chi minh complex|lăng bác/i.test(`${x.title ?? ""} ${x.descriptionEn ?? ""}`) || lines.some((l) => l.dayNo === x.dayNo && /lăng bác|hcm complex|mausoleum/i.test(l.name)))).map((x) => x.dayNo) : [];
+  if (shut.length) out.push(`Ngày ${shut.join(", ")} là thứ Hai / thứ Sáu, Lăng Bác thường đóng cửa: đổi sang ngày khác, hoặc chỉ ngắm bên ngoài và bỏ vé`);
   const twice = doubleGuideDays(lines);
   if (twice) out.push(`Ngày ${twice.days.join(", ")} đang có 2 guide cả ngày: ${twice.names.join("; ")}`);
   return out;
@@ -162,7 +180,9 @@ export function findRooms(groups: ProductGroup[], query: string, skip: string[] 
   const top = scored.filter((x) => x.score >= scored[0].score * 0.6).slice(0, MAX_HOTELS);
   const fit = (p: Product) => { const t = new Set(wordsOf(`${p.name} ${p.optionLabel ?? ""}`)); return all.filter((w) => t.has(w === "dlx" ? "deluxe" : w === "sup" ? "superior" : w)).length; };
   const known = new Set(top[0] ? [top[0].g.name, ...top[0].g.options.flatMap((o) => [o.product.name, o.product.optionLabel ?? ""])].flatMap(wordsOf) : []);
-  return { rooms: top.flatMap(({ g }) => g.options.map((o) => o.product).filter((p) => p.active).sort((x, y) => fit(y) - fit(x))), near: top.length > 0 && !top[0].first, noName: false, unmatched: top.length ? ws.filter((w) => !known.has(w)) : [] };
+  // 1 NCC có 2 khách sạn: chỉ lấy khách sạn khớp nhiều chữ nhất, không kéo theo khách sạn anh em
+  const own = (g: ProductGroup) => { const said = (o: ProductGroup["options"][number]) => { const t = new Set(wordsOf(o.product.name.split(" — ")[0])); return ws.filter((w) => t.has(w)).length; }, max = Math.max(...g.options.map(said)); return g.options.filter((o) => said(o) === max); };
+  return { rooms: top.flatMap(({ g }) => own(g).map((o) => o.product).filter((p) => p.active).sort((x, y) => fit(y) - fit(x))), near: top.length > 0 && !top[0].first, noName: false, unmatched: top.length ? ws.filter((w) => !known.has(w)) : [] };
 }
 
 /** Bảng tính giá gọn: dịch vụ đang hiện ở bảng tick, đúng nơi của chương trình, giá theo ngày đi. Khách sạn / tàu ngủ đêm chỉ trả khi có `rooms` */
@@ -178,7 +198,7 @@ export async function priceSheet(c: ToolCtx, cities: City[], a: PriceSheetArgs):
   const at = new Set(placed), regions = new Set(placed.map((id) => byId.get(id)?.region).filter(Boolean));
   const head = { url, pax, guests: guestsOf(c, a.quoteId, input), days: input.days.length, startDate: input.startDate || null };
   // Chưa có nơi nghỉ: bảng 3 miền dài gấp đôi mà giá cũng chưa đúng ngày → đưa mã thành phố để điền trước
-  if (!at.size && (!q || findRooms(roomGroups(productGroupIndex(c.d.products).values(), pax), q).noName)) return { ...head, note: "Chương trình chưa có nơi nghỉ. Điền cityCode từng ngày bằng set_quote_services (kèm title, meals) rồi gọi lại price_sheet; hoặc truyền cityCodes để xem trước, giá khi đó tạm theo ngày đến", cityCodes: cityList(cities) };
+  if (!at.size && (!q || findRooms(roomGroups(productGroupIndex(c.d.products).values(), pax), q).noName)) return { ...head, note: `${ROUTE_RULE}. ${LEAN_RULE}. Chương trình chưa có nơi nghỉ: điền cityCode từng ngày bằng set_quote_services (kèm title, meals) rồi gọi lại price_sheet; hoặc truyền cityCodes để xem trước, giá khi đó tạm theo ngày đến`, cityCodes: cityList(cities) };
 
   /** Giá theo ngày đầu chương trình ở nơi của dịch vụ */
   const priceText = (p: Product) => {
@@ -315,6 +335,8 @@ export interface SetServicesArgs {
 }
 
 type Line = Omit<QuoteLine, "id" | "quoteId">;
+/** Ngày cuối rời khách sạn trước giờ ăn sáng: "04:30", "5:30 AM" */
+const LEAVES_EARLY = /\b0?[2-6][:.][0-5]\d\b(?!\s*pm)|early[- ]morning (flight|transfer|pick)/i;
 
 /** Tính báo giá mới từ báo giá đang có + phần AI gửi; không ghi. Phần khác (điều khoản, ảnh, lời mở đầu…) giữ nguyên */
 export async function planServices(c: ToolCtx, cities: City[], a: SetServicesArgs, tourDay?: (ref: string) => TourDay) {
@@ -436,7 +458,7 @@ export async function planServices(c: ToolCtx, cities: City[], a: SetServicesArg
   });
   const lines = [...syncAuto(kept, before, after), ...fresh, ...own.map((l) => (l.quantity < 0 ? { ...l, quantity: l.category === "TICKET" || l.category === "MEAL" ? after.pax : autoQty(l, after).quantity } : l))].map((l, i) => ({ ...l, sort: i }));
   // Bữa ghi rõ trong lần gọi này (kể cả để trống: đi sớm không kịp ăn sáng) thì giữ nguyên
-  const mornings = freshMornings(old, lines, n).filter((x) => patch.get(x)?.meals === undefined);
+  const mornings = freshMornings(old, lines, n).filter((x) => patch.get(x)?.meals === undefined && !(x === n && LEAVES_EARLY.test(days.find((y) => y.dayNo === n)?.descriptionEn ?? "")));
   if (mornings.length) days = withBreakfast(days, lines, mornings);
 
   // Phụ thu phòng đơn đang đúng số tự tính (hoặc trống) thì tính lại theo khách sạn mới
@@ -468,6 +490,9 @@ export async function planServices(c: ToolCtx, cities: City[], a: SetServicesArg
     notes.push(`Cần xe trong ${t.area}: ${t.label} ngày ${t.days.join(", ")} (${t.reason}). ${p ? `Thêm { ref: "${refOf(p)}", days: [${t.days.join(", ")}] }` : "Danh mục chưa có xe này"}, hoặc skipCars: ["${t.id}"] khi người dùng xác nhận không cần`);
   }
   // Xét mọi dòng, không chỉ dòng vừa thêm: giá 0 làm tổng thấp hơn thật
+  // Hai hạng phòng cùng đêm mà không ghi quantity: mỗi dòng tự tính đủ cả đoàn → gấp đôi tiền phòng
+  const over = Array.from({ length: n - 1 }, (_, i) => i + 1).filter((d) => lines.filter((l) => l.category === "HOTEL" && l.unit === "ROOM_NIGHT" && l.dayNo && lineDays(l, n).includes(d)).reduce((t, l) => t + l.quantity * 2, 0) > pax + 1 && lines.filter((l) => l.category === "HOTEL" && l.unit === "ROOM_NIGHT" && l.dayNo && lineDays(l, n).includes(d)).length > 1);
+  if (over.length) notes.unshift(`THỪA PHÒNG đêm ${over.join(", ")}: đang có nhiều hạng phòng, mỗi hạng tính đủ cả đoàn ${pax} khách. Ghi quantity (số phòng) cho từng hạng, hoặc bỏ bớt`);
   const free0 = [...new Set(lines.filter((l) => !(l.unitCost > 0)).map((l) => l.name))];
   if (free0.length) notes.push(`CHƯA CÓ GIÁ, tổng đang thấp hơn thật: ${free0.join("; ")} — báo người dùng nhập giá vốn`);
   if (lines.some((l) => l.unit === "ROOM_NIGHT" && l.quantity % 1)) notes.push(`${pax} khách tính nửa phòng cho người lẻ (giá ghép đôi, như bảng tính giá); khách ở một mình trả phụ thu phòng đơn${input.children && (input.childPct ?? 100) < 100 ? `. Trẻ em đang coi là ngủ chung, chưa thêm phòng / giường: có người lớn ngủ riêng với bé thì đặt quantity = số phòng thật` : ""}`);
@@ -488,6 +513,8 @@ export async function planServices(c: ToolCtx, cities: City[], a: SetServicesArg
       ...(input.children ? { pricePerChildUsd: t.per.currency === "USD" ? t.child.total : Math.round(t.child.total / input.usdRate), priceNote: "pricePerPaxUsd = 1 người lớn, pricePerChildUsd = 1 trẻ em" } : {}),
       columns: "ngày | dịch vụ | số lượng × lần × giá vốn = tiền",
       lines: lines.map((l) => `${l.dayNo ? (isNightly(l) && l.times > 1 ? `${l.dayNo}–${l.dayNo + l.times - 1}` : l.dayNo) : "cả tour"} | ${l.name} | ${l.quantity} × ${l.times} × ${l.unitCost} = ${Math.round(l.quantity * l.times * l.unitCost)}`),
+      // Mục "Bao gồm" khách đọc, tự suy từ dịch vụ: để soát trước khi gửi
+      included: includedFromLines(lines as Parameters<typeof includedFromLines>[0], days as Parameters<typeof includedFromLines>[1], (id) => c.d.products.find((p) => p.id === id)?.nameEn).map((x) => `${x.title}: ${x.bodyEn}`),
       notes: [...new Set(notes)],
     },
   };

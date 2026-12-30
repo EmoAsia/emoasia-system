@@ -1,3 +1,4 @@
+import { ROUTE_RULE } from "../domain/private-tour";
 import "server-only";
 import { z } from "zod/v4";
 import type { RawQuotePlan } from "../domain/quote-ai";
@@ -24,6 +25,7 @@ Return the whole program in order.
 - Build on one tour — the one chosen by the sales person if any, otherwise the closest to the customer's route and length — and keep its days in order. Take days from other tours only where the customer's wishes need them, and keep consecutive days of a tour together.
 - The route must be travelable: each day starts where the previous night was spent, arrival first, departure last. When you shorten a tour, drop whole places rather than the transfer into a place you keep.
 - When the current program has content, keep its days unless the customer's wishes require a change.
+- The customer names no place at all: ${ROUTE_RULE}.
 - One wish that lies in another region than the rest of the trip (a name that fits several places included) does not add that region: keep the route and name the wish in note, so the sales person can ask.
 - baseTour: the tour you built on when the current program is empty, else null.
 - note: at most two short sentences in Vietnamese, for the sales person only: wishes you could not place, what each blank day is for, transfers to check. null if there is nothing to say.

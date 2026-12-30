@@ -50,7 +50,7 @@ export const SET_SERVICES_INPUT = {
   })).max(60).optional(),
   title: z.string().max(300).optional().describe("Tên chương trình khách đọc"),
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Ngày đến, khi báo giá chưa có hoặc khách đổi ngày: giá tính lại theo ngày mới"),
-  numDays: z.number().int().min(1).max(60).optional().describe("Số ngày của chương trình, khi báo giá mới chỉ có 1 ngày hoặc khách đổi số ngày"),
+  numDays: z.coerce.number().int().min(1).max(60).optional().describe("Số ngày của chương trình, khi báo giá mới chỉ có 1 ngày hoặc khách đổi số ngày"),
   validUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Hạn báo giá, chỉ khi người dùng cho biết"),
   intro: z.string().max(4000).optional().describe("Lời mở đầu khách đọc"),
   add: ADD_SERVICES.optional(),

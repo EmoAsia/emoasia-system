@@ -65,7 +65,7 @@ export const VEHICLE_ZONES: VehicleZoneRule[] = [
     localMatch: /cat cat|ban mong|fansipan|lao chai|ta van|thac bac|cau kinh|moana|trong thi tran|thi tran sa ?pa|tt sa ?pa|ga lao cai/,
     localAlso: /ga lao cai/,
     trips: [
-      { key: "catcat", label: "Cát Cát / Bản Mòng", car: /cat cat|ban mong/, place: /cat cat|ban mong/ },
+      { key: "catcat", label: "Cát Cát / Bản Mòng", car: /cat cat|ban mong/, place: /cat cat|ban mong|alpine coaster/ },
       { key: "fansipan", label: "Fansipan", car: /fansipan/, place: /fansipan|fanxipan/, instead: /muong hoa/ },
       { key: "town", label: "Trong thị trấn (bến ↔ khách sạn, ăn tối, Moana)", car: /thi tran|tt sa ?pa|moana/, place: /moana/, station: true, dinner: true },
       { key: "laochai", label: "Lao Chải - Tả Van", car: /lao chai|ta van/, place: /lao chai|ta van/ },
