@@ -85,7 +85,7 @@ async function priceNotes(c: ToolCtx, e: Awaited<ReturnType<typeof draftOf>>, li
     if (holiday) add(holiday.pct ? `Đi dịp ${holiday.name}, nhà xe +${holiday.pct}%, giá CHƯA cộng` : `Đi dịp ${holiday.name}, chưa rõ nhà xe cộng bao nhiêu %`, l.name);
     else if (info.noTet && ["HOTEL", "CRUISE", "TRANSPORT", "GUIDE"].includes(l.category)) add("Rơi vào Tết mà chưa có giá Tết, giá thật thường cao hơn", l.name);
     if (info.oldYear) add(`Chưa có giá mới, đang dùng giá ${info.oldYear}`, l.name);
-    if (info.noVat) add("Giá chưa gồm VAT", l.name);
+    if (info.noVat) add("Giá chưa gồm VAT (công ty chỉ nhắc, không cộng VAT vào vốn: không thêm dòng VAT)", l.name);
     // Giá mọi ngày mà ghi chú nói cuối tuần phụ thu: tiền chỉ nằm trong chữ, app không cộng được
     if (from && isNightly(l)) {
       const nights = Array.from({ length: l.times ?? 1 }, (_, i) => i).filter((i) => {
