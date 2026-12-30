@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountsOff, missingForQuote, notesWithAges, parseAges, samePrice, splitGuests, unclearItems, droppableExtras, swappedOut } from "@/lib/domain/ai-quote";
+import { amountsOff, missingForQuote, notesWithAges, parseAges, samePrice, splitGuests, unclearItems, droppableExtras, nightsByHotel, swappedOut } from "@/lib/domain/ai-quote";
 
 describe("báo giá bằng AI: phần thuần", () => {
   it("tuổi trẻ em và chia khách theo mốc tuổi", () => {
@@ -49,4 +49,13 @@ describe("hoạt động phụ chưa có giá", () => {
     expect(swappedOut([pack], [pack, rice])).toEqual([]);
     expect(swappedOut([pack], [son])).toEqual([]);
   });
+});
+
+it("nơi nghỉ theo khách sạn đang tính giá; ngày cuối, khách sạn nhiều nơi hoặc tự nhập thì giữ", () => {
+  const days = [1, 2, 3].map((dayNo) => ({ dayNo, cityId: "hoian" })), h = (productId: string | null, dayNo: number, times: number) => ({ name: "H", category: "HOTEL", unit: "ROOM_NIGHT", dayNo, times, productId, unitCost: 1 });
+  const at = (id: string) => (id === "two" ? ["danang", "hoian"] : [id]);
+  const r = nightsByHotel(days, [h("danang", 1, 3)], at);
+  expect(r.days.map((x) => x.cityId)).toEqual(["danang", "danang", "hoian"]);
+  expect(r.moved).toEqual([{ dayNo: 1, from: "hoian", to: "danang" }, { dayNo: 2, from: "hoian", to: "danang" }]);
+  for (const l of [[h("two", 1, 1)], [h(null, 1, 1)], [h("danang", 1, 1), h("hoian", 1, 1)]]) expect(nightsByHotel(days, l, at).moved).toEqual([]);
 });

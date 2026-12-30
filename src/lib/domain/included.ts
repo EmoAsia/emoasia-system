@@ -42,7 +42,9 @@ export function includedFromLines(lines: IncLine[], days: Pick<QuoteDay, "meals"
   list("CRUISE", "Cruise");
   list("FLIGHT", "Flights");
   fixed("TRANSPORT", "Private transport", "air-conditioned vehicle with driver as per itinerary");
-  list("JOIN_TOUR", "Shared tours");
+  // Gói "Tour riêng …" cùng nhóm Tour ghép: không ghi là tour ghép cho khách đi riêng
+  const own = of("JOIN_TOUR").filter((l) => /tour riêng|\bprivate\b/i.test(l.name)).length;
+  list("JOIN_TOUR", !own ? "Shared tours" : own === of("JOIN_TOUR").length ? "Private tours" : "Day tours");
   fixed("GUIDE", "Guide", "English-speaking guide as per itinerary");
   const meals = { B: 0, L: 0, D: 0 };
   for (const d of days) for (const m of (d.meals ?? "").split("/")) if (m in meals) meals[m as keyof typeof meals]++;
@@ -59,7 +61,7 @@ export function includedFromLines(lines: IncLine[], days: Pick<QuoteDay, "meals"
 
 /** Đoạn cũ / đoạn mẫu nói đúng điều đã suy được từ dịch vụ → không hiện thêm lần nữa khi đã có dòng tự sinh */
 const DERIVED_TITLES = new Set([
-  "accommodation", "cruise", "flights", "domestic flights", "private transport", "transport", "shared tours", "guide", "meals", "meals & tickets",
+  "accommodation", "cruise", "flights", "domestic flights", "private transport", "transport", "shared tours", "private tours", "day tours", "guide", "meals", "meals & tickets",
   "entrance fees", "water", "tips", "travel insurance", "e-visa", "services abroad",
 ]);
 export const isDerivedIncluded = (b: Pick<QuoteBlock, "kind" | "title" | "autoKey">) => b.kind === "INCLUDED" && !b.autoKey && DERIVED_TITLES.has(b.title.trim().toLowerCase());

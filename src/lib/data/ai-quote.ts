@@ -3,7 +3,7 @@ import { aiPlanQuote } from "@/app/actions/quote-ai";
 import { createQuote, saveQuote, setRequestTourFromQuote } from "@/app/actions/quotes";
 import { draftQuoteMessage, writeDays } from "../ai/quote-chain";
 import { ScanError } from "../ai/scan";
-import { agesInNotes, droppableExtras, splitGuests, type AiQuotePrice, type AiQuoteStatus } from "../domain/ai-quote";
+import { agesInNotes, droppableExtras, nightsByHotel, splitGuests, type AiQuotePrice, type AiQuoteStatus } from "../domain/ai-quote";
 import { aiModelFor } from "../domain/ai-models";
 import { channelSettings } from "../domain/channel";
 import { cleanDraft, contactInChat } from "../domain/chat-reply";
@@ -239,12 +239,15 @@ async function priceProgramOf(user: User, r: Lead, quoteId: string) {
   // Vé bay nội địa danh mục không có giá: để ngoài báo giá và nói rõ chưa gồm, không để một dòng 0đ chặn cả giá tour
   const lines = (res.lines as QuoteEditInput["lines"]).filter((l) => l.category !== "FLIGHT" || l.unitCost > 0), noFare = lines.length < res.lines!.length;
   const cut = await dropExtras(user, r, quoteId, input, lines, res.extras ?? [], d.settings);
-  const done = await planServices({ ...now.c, draft: { ...start, days: cut.days, lines: cut.lines } }, await citiesData(), { quoteId, ...(cut.title ? { title: cut.title } : {}), ...(cut.intro ? { intro: cut.intro } : {}) });
+  const cities = await citiesData(), city = (id: string) => cities.find((x) => x.id === id), inCity = new Map(d.products.map((p) => [p.id, p.cityIds ?? []]));
+  const night = nightsByHotel(cut.days, cut.lines, (id) => inCity.get(id) ?? []), movedAt = new Map(night.moved.map((x) => [x.dayNo, x.to]));
+  const days = night.days.map((x) => (movedAt.has(x.dayNo) ? { ...x, overnight: city(movedAt.get(x.dayNo)!)?.nameEn ?? "" } : x));
+  const done = await planServices({ ...now.c, draft: { ...start, days, lines: cut.lines } }, cities, { quoteId, ...(cut.title ? { title: cut.title } : {}), ...(cut.intro ? { intro: cut.intro } : {}) });
   ok(await saveQuote(quoteId, done.input as Parameters<typeof saveQuote>[1]));
   const { notes } = done.summary;
   const incomplete = res.out.partial === true || notes.some((x) => LACKS.test(x));
   return {
-    incomplete, assumptions: res.out.assumptions,
+    incomplete, assumptions: [...night.moved.map((x) => `Đêm ngày ${x.dayNo}: nơi nghỉ đổi từ ${city(x.from)?.nameVi} sang ${city(x.to)?.nameVi} theo khách sạn đang tính giá`), ...res.out.assumptions],
     questions: [...(noFare ? ["Vé máy bay nội địa chưa có trong giá, tin ghi là chưa gồm: khách tự mua hay cộng vào?"] : []), ...(res.out.partial ? ["AI hết giờ khi đang tính giá, dịch vụ có thể chưa đủ"] : []), ...notes.filter((x) => LACKS.test(x) || x.startsWith("Còn thiếu: ")).map((x) => x.replace(/ — báo người dùng.*$/, "")), ...cut.questions, ...res.out.questions, ...res.out.notes],
   };
 }

@@ -34,6 +34,10 @@ describe("Bao gồm suy từ dịch vụ", () => {
     const r = includedFromLines([line("FLIGHT", "Vé máy bay Hà Nội – Đà Nẵng"), line("FLIGHT", "Vé máy bay Hà Nội – Phú Quốc"), line("JOIN_TOUR", "Tour ghép Hạ Long 1 ngày (tàu)"), line("HOTEL", "Khách sạn Hoa Sen – Deluxe", { productId: "p1" })], [], (id) => (id === "p1" ? "Lotus Hotel – Deluxe Room" : undefined));
     expect(Object.fromEntries(r.map((x) => [x.key, x.bodyEn]))).toEqual({ HOTEL: "1 night at Lotus Hotel", FLIGHT: "Hanoi – Da Nang, Hanoi – Phu Quoc", JOIN_TOUR: "Ha Long Bay day tour" });
   });
+  it("gói tour riêng không ghi là tour ghép", () => {
+    const own = line("JOIN_TOUR", "Tour riêng Mỹ Sơn"), shared = line("JOIN_TOUR", "Tour ghép Hạ Long");
+    expect([[own], [shared], [own, shared]].map((x) => includedFromLines(x, [])[0].title)).toEqual(["Private tours", "Shared tours", "Day tours"]);
+  });
   it("dịch vụ đổi thì danh sách đổi theo; phần sales sửa / ẩn giữ nguyên và báo khi đã cũ", () => {
     const one = includedFromLines([line("HOTEL", "Lotus Hotel", { times: 2 }), line("WATER", "Water")], []);
     const blocks = [block("INCLUDED", "Accommodation", "2 nights at Lotus Hotel, lake view", { autoKey: "HOTEL", autoText: "2 nights at Lotus Hotel" }), block("INCLUDED", "Water", "", { autoKey: "WATER", hidden: true }), block("INCLUDED", "Welcome drink", "")];
