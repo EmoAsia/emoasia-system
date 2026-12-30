@@ -239,6 +239,19 @@ describe("set_quote_services", () => {
     const s = await set({ quoteId, add: [{ ref: refOf(small), days: [2], seats: 7 }] });
     expect(s.lines.filter((x) => x.includes(small.name))).toEqual([expect.stringMatching(/7 chỗ \| 1 × 1 ×/)]);
   });
+  it("hai hạng phòng cùng đêm: báo thừa phòng; ngày về sớm không tự điền ăn sáng; trả mục Bao gồm, vé bay 0đ không tính là đã gồm; Lăng Bác thứ Hai", async () => {
+    const quoteId = await newQuote(5), rooms = (await dbWithCatalog()).products.filter((p) => p.active && p.category === "HOTEL" && p.unit === "ROOM_NIGHT").slice(0, 2);
+    const monday = "2027-05-24";
+    const s = await set({ quoteId, startDate: monday, days: [{ ...HANOI[0], title: "Hanoi", content: "Visit Ho Chi Minh Mausoleum." }, HANOI[1], HANOI[2], { dayNo: 4, title: "Departure", content: "Pick-up at 04:30 for your flight." }],
+      add: rooms.map((p) => ({ ref: refOf(p), days: [1, 2, 3] })), custom: [{ name: "Vé bay thử", category: "FLIGHT", days: [2] }] });
+    expect(s.notes.some((x) => x.startsWith("THỪA PHÒNG đêm 1, 2, 3"))).toBe(true);
+    expect(s.notes.some((x) => /Ngày 1 là thứ Hai/.test(x))).toBe(true);
+    expect(s.included.some((x) => x.startsWith("Accommodation: 3 nights"))).toBe(true);
+    expect(s.included.some((x) => x.startsWith("Flights"))).toBe(false);
+    expect((await quoteParts([quoteId])).quoteDays.find((x) => x.dayNo === 4)!.meals ?? "").toBe("");
+    const ok = await set({ quoteId, add: [{ ref: refOf(rooms[0]), days: [1, 2, 3], quantity: 1 }, { ref: refOf(rooms[1]), days: [1, 2, 3], quantity: 2 }] });
+    expect(ok.notes.some((x) => x.startsWith("THỪA PHÒNG"))).toBe(false);
+  });
   it("điều khoản hợp đồng: tách câu, bỏ link và ghi chú lúc nhập", () => {
     expect(contractTerms("Extra bed 300.000 (Lễ 500.000). Gồm ăn sáng\nGhi chú khi đọc file: abc\nxem https://a.b")).toEqual(["Extra bed 300.000 (Lễ 500.000)", "Gồm ăn sáng"]);
     expect(contractTerms(undefined)).toEqual([]);

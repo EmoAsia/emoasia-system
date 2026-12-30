@@ -9,7 +9,7 @@ import { lineDays } from "./tick-grid";
  * đoạn sales tự thêm, và dòng tự sinh mà sales đã sửa chữ (`autoKey` + nội dung) hoặc ẩn (`autoKey` + `hidden`).
  */
 
-type IncLine = Pick<QuoteLine, "dayNo" | "category" | "name" | "unit" | "times" | "quantity"> & { productId?: string | null };
+type IncLine = Pick<QuoteLine, "dayNo" | "category" | "name" | "unit" | "times" | "quantity"> & { unitCost?: number; productId?: string | null };
 export interface AutoIncluded {
   key: string;
   title: string;
@@ -40,7 +40,9 @@ export function includedFromLines(lines: IncLine[], days: Pick<QuoteDay, "meals"
   const list = (key: string, title: string) => { const xs = of(key); if (xs.length) out.push({ key, title, bodyEn: uniq(xs.map(name)).join(", ") }); };
   const fixed = (key: string, title: string, bodyEn: string) => { if (of(key).length) out.push({ key, title, bodyEn }); };
   list("CRUISE", "Cruise");
-  list("FLIGHT", "Flights");
+  // Vé bay chưa có giá là chưa tính tiền: không ghi là đã gồm
+  const fares = uniq(of("FLIGHT").filter((l) => l.unitCost !== 0).map(name));
+  if (fares.length) out.push({ key: "FLIGHT", title: "Flights", bodyEn: fares.join(", ") });
   fixed("TRANSPORT", "Private transport", "air-conditioned vehicle with driver as per itinerary");
   // Gói "Tour riêng …" cùng nhóm Tour ghép: không ghi là tour ghép cho khách đi riêng
   const own = of("JOIN_TOUR").filter((l) => /tour riêng|\bprivate\b/i.test(l.name)).length;
