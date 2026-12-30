@@ -311,10 +311,10 @@ it("tìm tàu ngủ đêm theo nơi; câu tìm nói thành phố thì tìm đư�
 it("ghi nội dung ngày, tên, lời mở đầu mà không gửi lại cả báo giá; create_quote trả quoteId", async () => {
   const rid = await insertRow((await sql()).query, "request", { customerName: "Ms. Content", receivedAt: "2026-12-01", status: "NEW", legacySource: "2026", pax: 2, days: 3, travelStart: todayISO() });
   const made = (await runAction(admin.id, (await ctx()).d, "https://x", { action: "create_quote", args: { requestId: rid } })) as unknown as { quoteId: string };
-  const s1 = await set({ quoteId: made.quoteId, days: [...HANOI.slice(0, 2), { dayNo: 3, content: "Free morning." }], title: "Hanoi Break", intro: "Dear Ms. Content" });
+  const s1 = await set({ quoteId: made.quoteId, days: [...HANOI.slice(0, 2), { dayNo: 3, content: "Free morning." }], title: "Hanoi Break", intro: "Dear Ms. Content", validUntil: "2099-01-31" });
   await set({ quoteId: made.quoteId, days: [{ dayNo: 2, content: "Old Quarter walk." }] });
   const { input } = await quoteForEdit(await ctx(), made.quoteId);
   expect(input.days.map((x) => x.descriptionEn)).toEqual([expect.any(String), "Old Quarter walk.", "Free morning."]);
-  expect(input).toMatchObject({ title: "Hanoi Break", introEn: "Dear Ms. Content" });
+  expect(input).toMatchObject({ title: "Hanoi Break", introEn: "Dear Ms. Content", validUntil: "2099-01-31" });
   expect(input.lines.length).toBe(s1.lines.length);
 });
