@@ -349,7 +349,9 @@ export function BookingsTable({
   showFinance,
   showCommission,
   assignOps,
+  viewSwitch,
 }: {
+  viewSwitch: React.ReactNode;
   /** Giao điều hành hàng loạt (Ops Manager / Quản lý / Quản trị) — danh sách team Ops */
   assignOps?: { value: string; label: string }[];
   rows: BookingRow[];
@@ -598,6 +600,7 @@ export function BookingsTable({
         summaryTop
         stickyScrollbar
         pagerTop
+        viewSwitch={viewSwitch}
         groupBy={groupBy}
         autoGroup
         todo={(r) => todoItems({ rows: r, today, showFinance, meId, cancelled: tab === "cancelled" })}

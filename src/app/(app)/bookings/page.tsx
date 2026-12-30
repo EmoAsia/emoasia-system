@@ -135,13 +135,13 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
   );
   const listQuery = [showSales && s && s !== "none" && `&f.salesId=${encodeURIComponent(s)}`, showSales && o && `&f.opsOwnerId=${encodeURIComponent(o)}`, c && `&f.channel=${encodeURIComponent(c)}`].filter(Boolean).join("");
 
+  const viewSwitch = <ViewSwitch path="/bookings" views={VIEWS} value={view} keep={{ s, o, c }} />;
   return (
     <>
       <PageHeader
         title="Bookings"
         actions={
           <>
-          <ViewSwitch path="/bookings" views={VIEWS} value={view} keep={{ s, o, c }} />
           {can(user, "request.create") && user.role !== "MARKETING" ? (
             <NewBookingDialog
               usdRate={(await db()).settings.usdRate}
@@ -159,9 +159,10 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         }
       />
       <PageBody>
-        {view === "calendar" && <BookingsCalendar rows={picked} today={today} month={m} filters={filters} />}
-        {view === "board" && <BoardView rows={picked} today={today} filters={filters} showFinance={showFinance} showSales={showSales} listQuery={listQuery} />}
+        {view === "calendar" && <BookingsCalendar viewSwitch={viewSwitch} rows={picked} today={today} month={m} filters={filters} />}
+        {view === "board" && <BoardView viewSwitch={viewSwitch} rows={picked} today={today} filters={filters} showFinance={showFinance} showSales={showSales} listQuery={listQuery} />}
         {view === "list" && <BookingsTable
+          viewSwitch={viewSwitch}
           rows={rows}
           partners={partners}
           meId={user.id}
@@ -181,7 +182,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
 }
 
 /** View Board: mỗi cột một chặng; chỉ gửi các thẻ đầu + số đếm / tổng tiền cả cột */
-function BoardView({ rows, today, filters, showFinance, showSales, listQuery }: { listQuery: string; rows: BookingRow[]; today: string; filters: React.ReactNode; showFinance: boolean; showSales: boolean }) {
+function BoardView({ rows, today, filters, showFinance, showSales, listQuery, viewSwitch }: { viewSwitch: React.ReactNode; listQuery: string; rows: BookingRow[]; today: string; filters: React.ReactNode; showFinance: boolean; showSales: boolean }) {
   const { cols, totals } = boardCols(
     rows,
     BOOKING_COLUMNS,
@@ -206,6 +207,7 @@ function BoardView({ rows, today, filters, showFinance, showSales, listQuery }: 
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">{filters}</div>
+      <div className="flex">{viewSwitch}</div>
       <BookingsBoard cols={mapCols(cols, card)} totals={totals} listQuery={listQuery} />
     </>
   );
