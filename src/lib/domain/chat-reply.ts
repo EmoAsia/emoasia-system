@@ -13,8 +13,6 @@ export interface ReplyInput {
   transcript: string;
   comment: boolean;
   customerName?: string;
-  /** Tên sales ký với khách */
-  sales?: string;
   postText?: string;
   adName?: string;
   /** Khách đã cho SĐT / email (trong chat hoặc hồ sơ) — chỉ gửi có / chưa, không gửi số thật */
@@ -44,7 +42,6 @@ export function replyAiInput(o: ReplyInput): string {
       `Channel: ${o.comment ? "public comment under a post" : "private inbox"}`,
       o.customerName ? `Customer's first name: ${firstName(o.customerName)}` : "",
       o.trip?.booked ? "" : `Contact: ${o.hasContact ? "known" : "missing"}`,
-      o.sales ? `You write as: ${o.sales}` : "",
       o.quietDays >= 1 ? `Days since the last message: ${o.quietDays}` : "",
       o.postText?.trim() ? `Post: ${line(o.postText, 500)}` : "",
       o.adName?.trim() ? `Ad: ${line(o.adName, 200)}` : "",

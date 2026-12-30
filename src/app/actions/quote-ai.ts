@@ -77,7 +77,7 @@ export async function aiPlanQuote(
 
   try {
     const { raw, usage } = await planQuote(text, model);
-    const { plan, baseTourId, note } = readQuotePlan(raw, refs);
+    const { plan, baseTourId, note } = readQuotePlan(raw, refs, new Map(tours.map((x) => [x.id, x.name])));
     if (!plan.length) return { error: "AI chưa ghép được chương trình từ tour mẫu, thử lại hoặc làm tay" };
     await audit(user.id, "quote", quoteId, "quote_ai_plan", { model, ...usage, hash, plan, baseTourId, note });
     return { plan, baseTourId, note };
