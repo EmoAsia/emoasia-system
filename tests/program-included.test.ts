@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
 import { excludedList, includedFromLines, includedList, unlistedServices } from "@/lib/domain/included";
 import { accommodations, blockMissing, blocksForQuote, sleepsLastNight, stays, type BlockKind } from "@/lib/domain/program";
 import { mealsOf } from "@/lib/data/program-doc";
