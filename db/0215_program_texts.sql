@@ -10,7 +10,7 @@ UPDATE app.content_block SET body_en = 'Your passport must be valid for at least
 -- 2. Tour mẫu: bỏ dòng nội bộ của NCC lẫn trong nội dung khách đọc (giá NET, phụ thu thẻ, chính sách trẻ em của NCC); giữ bản cũ ở audit_log
 WITH hit AS (
   SELECT id, tour_product_id, day_no, description_en AS was,
-         btrim(regexp_replace(regexp_replace(description_en, E'(^|\\n)[ \\t]*(Costs are \\$US NET|CHILDREN POLICY:)[^\\n]*', '', 'g'), E' \\n') AS now
+         btrim(regexp_replace(regexp_replace(description_en, E'(^|\\n)[ \\t]*(Costs are \\$US NET|CHILDREN POLICY:)[^\\n]*', '', 'g'), E'\\s*Notes:\\s*$', ''), E' \n') AS now
     FROM app.tour_product_day WHERE description_en ~ '(Costs are \$US NET|CHILDREN POLICY:)'
 ), log AS (
   INSERT INTO app.audit_log (entity, entity_id, action, detail)
