@@ -197,9 +197,9 @@ async function buildProgram(user: User, r: Lead, quoteId: string, ages: number[]
       const n = by.get(x.dayNo);
       if (!n) return x;
       const text = { title: n.title.trim().slice(0, 300), meals: n.meals.slice(0, 50), descriptionEn: n.content.trim().slice(0, 8000) };
-      // Ngày chép từ tour: nơi nghỉ đi theo khách sạn đã chép, chỉ đổi chữ
-      if (!blank.includes(x.dayNo)) return { ...x, ...text };
       const city = x.dayNo < days.length ? cities.find((y) => y.code.toLowerCase() === n.cityCode?.trim().toLowerCase()) : undefined;
+      // Ngày chép từ tour: nơi nghỉ đi theo khách sạn đã chép, chỉ đổi chữ; chưa có (chép từ ngày cuối của tour mẫu) thì điền
+      if (!blank.includes(x.dayNo)) return { ...x, ...text, ...(city && !x.cityId ? { cityId: city.id, overnight: city.nameEn } : {}) };
       return { ...x, ...text, cityId: city?.id ?? null, overnight: city?.nameEn ?? "" };
     });
     if (blank.length) questions.push(`Ngày ${blank.join(", ")}: nội dung AI tự soạn vì không có trong tour mẫu, đọc lại giúp`);
@@ -247,7 +247,7 @@ async function priceProgramOf(user: User, r: Lead, quoteId: string) {
   const { notes } = done.summary;
   const incomplete = res.out.partial === true || notes.some((x) => LACKS.test(x));
   return {
-    incomplete, assumptions: [...night.moved.map((x) => `Đêm ngày ${x.dayNo}: nơi nghỉ đổi từ ${city(x.from)?.nameVi} sang ${city(x.to)?.nameVi} theo khách sạn đang tính giá`), ...res.out.assumptions],
+    incomplete, assumptions: [...night.moved.filter((x) => x.from).map((x) => `Đêm ngày ${x.dayNo}: nơi nghỉ đổi từ ${city(x.from!)?.nameVi} sang ${city(x.to)?.nameVi} theo khách sạn đang tính giá`), ...res.out.assumptions],
     questions: [...(noFare ? ["Vé máy bay nội địa chưa có trong giá, tin ghi là chưa gồm: khách tự mua hay cộng vào?"] : []), ...(res.out.partial ? ["AI hết giờ khi đang tính giá, dịch vụ có thể chưa đủ"] : []), ...notes.filter((x) => LACKS.test(x) || x.startsWith("Còn thiếu: ")).map((x) => x.replace(/ — báo người dùng.*$/, "")), ...cut.questions, ...res.out.questions, ...res.out.notes],
   };
 }
@@ -306,7 +306,7 @@ export async function message(user: User, r: Lead, quoteId: string, conversation
     `Program: ${q.title ?? ""}`,
     ...days.map((x) => `Day ${x.dayNo}: ${x.title ?? ""}${x.cityId ? ` (night in ${city(x.cityId)})` : ""}${x.meals ? ` [meals ${x.meals}]` : ""}`),
     incomplete ? "Price: not ready" : `Price: ${[`${money(price.adult)} per adult`, price.child !== undefined ? `${money(price.child)} per child` : "", `${money(price.total)} total for the group`].filter(Boolean).join(", ")}`,
-    `Hotels and cruises: ${rooms.map((l) => l.name + star(l)).join("; ") || "none"}`,
+    `Hotels and cruises: ${rooms.map((l) => `${l.name}${star(l)}, ${Math.max(1, Math.round(l.times ?? 1))} night(s)`).join("; ") || "none"}`,
     `Included: ${lines.filter((l) => !["HOTEL", "CRUISE", "SURCHARGE"].includes(l.category) && l.unitCost > 0).map((l) => l.name).join("; ").slice(0, 2500)}`,
     `Not included: ${NOT_INCLUDED.filter(([c]) => !has(c)).map(([c, x]) => (c === "FLIGHT" && days.some((y) => y.dayNo > 1 && y.dayNo < days.length && /\b(fly|flight)\b/i.test(y.title ?? "")) ? "international and domestic flights" : x)).join(", ") || "drinks and personal expenses"}`,
     `Contact: ${r.phone || r.email || contactInChat(chat) ? "known" : "missing"}`,

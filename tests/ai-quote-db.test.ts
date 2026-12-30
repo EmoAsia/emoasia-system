@@ -62,7 +62,7 @@ describe("báo giá bằng AI trọn chuỗi", () => {
     api.parse = [...program(), (p) => {
       const text = (p.messages as { content: string }[])[0].content;
       price = Number(/USD ([\d,]+) per adult/.exec(text)![1].replace(/,/g, ""));
-      expect(text).toContain("Quokka Hotel");
+      expect(text).toMatch(/Quokka Hotel — Deluxe.*, 2 night\(s\)/);
       return { reply: `Hi! USD ${price} per adult. Fits your 400 USD budget.` };
     }];
     api.create = pricing();
