@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CheckCheck, Download, ExternalLink, Paperclip, Send, Sparkles, UserRound } from "lucide-react";
+import { AlertTriangle, Check, CheckCheck, Copy, Download, ExternalLink, Paperclip, Send, Sparkles, UserRound } from "lucide-react";
 import { toast } from "sonner";
+import { redraftAiQuote, sendAiQuote, type AiQuoteView } from "@/app/actions/ai-quote";
 import { draftChatReply, markChatAnswered, sendChatReply, syncChatHistory } from "@/app/actions/chat";
 import { NativeSelect } from "@/components/form-field";
 import { InfoTip } from "@/components/info-tip";
@@ -12,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useRun } from "@/components/use-run";
 import { Pill } from "@/components/lean";
+import { amountsOff } from "@/lib/domain/ai-quote";
 import { missingFacts, type ReplyFacts } from "@/lib/domain/chat-reply";
 import type { ChatConversationView } from "@/lib/integrations/chat";
 import { cn } from "@/lib/utils";
@@ -45,6 +47,8 @@ export function ChatThread({
   readOnlyNote,
   sendDisabledReason,
   aiReply = false,
+  quote: anyQuote,
+  onQuoteChange,
 }: {
   conv: ChatConversationView;
   canReply: boolean;
@@ -67,6 +71,9 @@ export function ChatThread({
   sendDisabledReason?: string;
   /** Có nút AI soạn tin (cờ aiAssist + khoá Claude API) */
   aiReply?: boolean;
+  /** Báo giá bằng AI của khách này: tin nháp có giá nằm sẵn trong ô trả lời */
+  quote?: AiQuoteView;
+  onQuoteChange?: (r: AiQuoteView | undefined) => void;
 }) {
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
@@ -101,6 +108,33 @@ export function ChatThread({
   /** Chặn gửi trùng: Ctrl + Enter bấm liên tiếp nhanh hơn lúc nút kịp khoá */
   const busy = useRef(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  const [wantLock, setLock] = useState(true);
+  // Khách có nhiều hội thoại: tin chỉ vào hội thoại đã dùng để báo giá
+  const quote = anyQuote?.conversationId === conv.id ? anyQuote : undefined;
+  /** Chưa đủ giá thì chỉ gửi tin, không khoá bản và không đưa link giá thiếu cho khách */
+  const lock = wantLock && !quote?.incomplete;
+  const qm = quote?.message, qkey = `quote-msg:${conv.id}`;
+  /** Tin báo giá đang nằm trong ô trả lời (khác: sales đã thay bằng tin khác) */
+  const [usingQuote, setUsingQuote] = useState(false);
+  const fillQuoteText = () => {
+    if (!qm) return;
+    setText(qm);
+    setTplId("");
+    setAi(undefined);
+    setUsingQuote(true);
+    try { localStorage.setItem(qkey, qm); } catch { /* bỏ qua */ }
+  };
+  // Tin mới soạn xong → điền vào ô trả lời một lần, thay tin báo giá cũ chưa sửa (giá cũ); ô đang có chữ của sales thì để nút cho sales tự lấy
+  useEffect(() => {
+    if (!qm) return setUsingQuote(false);
+    let last: string | null = null, typed = "";
+    try { last = localStorage.getItem(qkey); typed = localStorage.getItem(draftKey) ?? ""; } catch { /* bỏ qua */ }
+    if (last === qm) return setUsingQuote(!!typed.trim());
+    if (!typed.trim() || typed === last) fillQuoteText();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qm, qkey, draftKey]);
+  const rv = quote?.quote;
+  const offPrice = usingQuote && !quote?.incomplete ? amountsOff(text, rv?.price, conv.messages.filter((m) => m.fromCustomer).map((m) => m.body ?? "").join("\n")) : [];
 
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight;
@@ -111,7 +145,10 @@ export function ChatThread({
     busy.current = true;
     startSend(async () => {
       setError(undefined);
-      const res = await sendChatReply(conv.id, text, tplId || undefined).catch(() => ({ error: "Không gửi được — kiểm tra mạng rồi thử lại" }) as Awaited<ReturnType<typeof sendChatReply>>);
+      const failed = () => ({ error: "Không gửi được — kiểm tra mạng rồi thử lại" });
+      const res: { error?: string; notice?: string } = usingQuote && quote
+        ? await sendAiQuote(quote.id, text, { lock, via: "PANCAKE" }).catch(failed)
+        : await sendChatReply(conv.id, text, tplId || undefined).catch(failed);
       busy.current = false;
       if (res.error) setError(res.error);
       else {
@@ -119,10 +156,36 @@ export function ChatThread({
         setAi(undefined);
         setTplId("");
         setInfo(undefined);
+        setUsingQuote(false);
+        if (res.notice) toast.warning(res.notice);
+        if (quote) onQuoteChange?.({ ...quote, message: undefined });
         router.refresh();
       }
     });
   };
+  /** Tắt Gửi tin từ app: chép tin (kèm link, khoá bản) để dán sang Pancake */
+  const copyQuote = () =>
+    startSend(async () => {
+      if (!quote) return;
+      setError(undefined);
+      const res = await sendAiQuote(quote.id, text, { lock, via: "COPY" });
+      if (res.error || !res.text) return setError(res.error ?? "Chưa chép được, thử lại");
+      setText(res.text);
+      const copied = await navigator.clipboard?.writeText(res.text).then(() => true, () => false);
+      if (copied) toast.success(lock ? `Đã chép tin kèm link, RV${rv?.revision} đã khoá` : "Đã chép tin");
+      else toast.warning("Trình duyệt không cho chép: chọn chữ trong ô rồi chép tay");
+      if (res.notice) toast.warning(res.notice);
+      router.refresh();
+    });
+  const redraft = () =>
+    startDraft(async () => {
+      if (!quote) return;
+      setError(undefined);
+      const res = await redraftAiQuote(quote.id);
+      if (res.error || !res.run) return setError(res.error ?? "AI chưa soạn được tin, thử lại");
+      onQuoteChange?.(res.run);
+      router.refresh();
+    });
   const answered = () =>
     startMark(async () => {
       setError(undefined);
@@ -138,6 +201,7 @@ export function ChatThread({
       const res = await draftChatReply(conv.id, !!ai && before.trim() === ai.draft);
       if (res.error || !res.draft) return setError(res.error ?? "AI chưa soạn được tin, thử lại");
       setText(res.draft);
+      setUsingQuote(false);
       setTplId("");
       setAi({ draft: res.draft, note: res.note, warnings: res.warnings ?? [], facts: res.facts });
       input.current?.focus();
@@ -284,21 +348,55 @@ export function ChatThread({
               )}
             </div>
           )}
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+          {qm && !usingQuote && (
+            <Button type="button" size="sm" variant="outline" onClick={fillQuoteText}><Sparkles /> Dùng tin báo giá RV{rv?.revision}</Button>
+          )}
+          {usingQuote && quote && rv && (
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              <b className="flex items-center gap-1 font-medium"><Sparkles className="size-3.5" /> Tin nháp</b>
+              {quote.incomplete ? (
+                <span className="flex items-center gap-1 text-amber-700 dark:text-amber-300"><AlertTriangle className="size-3.5" /> Chưa đủ giá, tin không ghi số tiền
+                  <button type="button" className="font-medium underline" disabled={drafting} onClick={redraft}>{drafting ? "Đang soạn lại…" : "Soạn lại tin"}</button>
+                </span>
+              ) : quote.stale ? (
+                <span className="flex items-center gap-1 text-amber-700 dark:text-amber-300">
+                  <AlertTriangle className="size-3.5" /> RV{rv.revision} đã đổi giá
+                  <button type="button" className="font-medium underline" disabled={drafting} onClick={redraft}>{drafting ? "Đang soạn lại…" : "Soạn lại tin"}</button>
+                </span>
+              ) : offPrice.length ? (
+                <span className="flex items-center gap-1 text-amber-700 dark:text-amber-300"><AlertTriangle className="size-3.5" /> Không có trong RV{rv.revision}: {offPrice.join(", ")}</span>
+              ) : (
+                <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-300"><Check className="size-3.5" /> Giá khớp RV{rv.revision}</span>
+              )}
+              {quote.questions.length > 0 && <span className="flex items-center gap-1 text-amber-700 dark:text-amber-300"><AlertTriangle className="size-3.5" /> Còn {quote.questions.length} câu cần trả lời</span>}
+            </p>
+          )}
+          <div className={cn("flex flex-col gap-2", !usingQuote && "sm:flex-row sm:items-end")}>
             <Textarea
               ref={input}
               aria-label="Nội dung trả lời"
-              rows={3}
+              rows={usingQuote ? 10 : 3}
+              className={cn(usingQuote && "max-h-[40svh]")}
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => { setText(e.target.value); if (!e.target.value.trim()) setUsingQuote(false); }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send();
               }}
               placeholder="Nhập tin trả lời… (Ctrl + Enter để gửi)"
             />
-            <Button onClick={send} disabled={!!sendDisabledReason || sending || !text.trim()} className="self-end" title={sendDisabledReason}>
-              <Send /> {sending ? "Đang gửi…" : "Gửi qua Pancake"}
-            </Button>
+            {usingQuote && rv && !quote?.incomplete && (
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" className="size-4" checked={lock} onChange={(e) => setLock(e.target.checked)} />
+                {rv.draft ? `Kèm link chương trình, khoá RV${rv.revision}` : "Kèm link chương trình"}
+              </label>
+            )}
+            {usingQuote && sendDisabledReason ? (
+              <Button onClick={copyQuote} disabled={sending || !text.trim()} className="self-end"><Copy /> {sending ? "Đang chép…" : "Chép tin"}</Button>
+            ) : (
+              <Button onClick={send} disabled={!!sendDisabledReason || sending || !text.trim()} className="self-end" title={sendDisabledReason}>
+                <Send /> {sending ? "Đang gửi…" : "Gửi qua Pancake"}
+              </Button>
+            )}
           </div>
           {ai && text.trim() && (ai.facts || ai.note || ai.warnings.length > 0) && (
             <div className="space-y-1 text-xs">

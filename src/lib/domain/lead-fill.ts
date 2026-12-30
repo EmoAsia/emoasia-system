@@ -3,6 +3,7 @@ import { tourDayCount } from "./tour";
 import { daysFromTag } from "../integrations/pancake";
 import { parsePaxRange } from "./pax-range";
 import { maskContacts } from "../mcp/mask";
+import { parseAges } from "./ai-quote";
 
 /**
  * Nút "AI tạo request" ở form tạo request từ chat Pancake (/leads): dựng đoạn chat gửi AI (đã che liên hệ),
@@ -14,6 +15,8 @@ export interface LeadFill {
   customerName?: string;
   nationality?: string;
   pax?: string;
+  /** Tuổi trẻ em khách nói, vd. "8, 5" */
+  childAges?: string;
   travelStart?: string;
   travelDateText?: string;
   days?: number;
@@ -35,6 +38,7 @@ export interface RawLeadFill {
   customerName: string | null;
   nationality: string | null;
   pax: string | null;
+  childAges?: string | null;
   travelStart: string | null;
   travelDateText: string | null;
   days: number | null;
@@ -130,6 +134,8 @@ export function normalizeLeadFill(raw: RawLeadFill, today: string, refs: Map<str
   if (nat) out.nationality = nat;
   const pax = s(raw.pax, 20)?.replace(/\s+/g, "").replace(/[–—]/g, "-");
   if (pax && (parsePaxRange(pax)?.pax ?? 0) >= 1) out.pax = pax;
+  const ages = parseAges(s(raw.childAges, 60));
+  if (ages?.length) out.childAges = ages.join(", ");
   let dateText = s(raw.travelDateText, 120);
   const start = s(raw.travelStart, 10);
   if (start && validDay(start)) {
@@ -159,6 +165,8 @@ export interface LeadFormNow {
   customerName: string;
   nationality: string;
   pax: string;
+  /** Không có ô tuổi trẻ em (chưa bật báo giá bằng AI) thì undefined */
+  childAges?: string;
   travelStart: string;
   travelDateText: string;
   days: string;
@@ -190,7 +198,7 @@ export function refDaysOf(tour: { durationDays: number } | undefined, refText: s
 /** SĐT / email tìm thấy trong chat (app tự tìm, không qua AI): chỉ điền khi có đúng một — nhiều thì để sales chọn ở gợi ý */
 export const onlyOne = (xs: string[]) => (xs.length === 1 ? xs[0] : undefined);
 
-export type LeadPatch = Partial<Pick<LeadFormNow, "customerName" | "nationality" | "pax" | "travelStart" | "travelDateText" | "days" | "customerNotes" | "tourProductId" | "phone" | "email" | "source" | "note">>;
+export type LeadPatch = Partial<Pick<LeadFormNow, "customerName" | "nationality" | "pax" | "childAges" | "travelStart" | "travelDateText" | "days" | "customerNotes" | "tourProductId" | "phone" | "email" | "source" | "note">>;
 
 /** Bản AI ngắn bất thường so với tin gốc của khách (dưới 1/3, tin gốc dài) → giữ cả tin gốc bên dưới, không để mất chi tiết */
 export function notesWithRaw(brief: string | undefined, raw: string): string | undefined {
@@ -213,6 +221,7 @@ export function mergeLeadFill(now: LeadFormNow, fill: LeadFill): { patch: LeadPa
   put("email", fill.email, "email", !now.email.trim());
   put("nationality", fill.nationality, "quốc tịch", !now.nationality.trim());
   put("pax", fill.pax, "số khách", !now.pax.trim());
+  if (now.childAges !== undefined) put("childAges", fill.childAges, "tuổi trẻ em", !now.childAges.trim());
   put("travelStart", fill.travelStart, "ngày đến", !now.travelStart.trim());
   put("travelDateText", fill.travelDateText, "khoảng thời gian", !now.travelDateText.trim());
   put("days", fill.days ? String(fill.days) : undefined, "số ngày", !now.days.trim());

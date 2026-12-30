@@ -11,7 +11,8 @@ import { todayISO } from "@/lib/domain/dates";
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { messageVars, needsBooking, renderTemplate } from "@/lib/domain/message";
 import { clientName } from "@/lib/domain/user-name";
-import { aiAssistEnabled, chatReplyEnabled } from "@/lib/features";
+import { aiQuoteStatus } from "@/app/actions/ai-quote";
+import { aiAssistEnabled, chatReplyEnabled, quotesEnabled } from "@/lib/features";
 import { hasClaudeKey } from "@/lib/ai/scan";
 import { IGNORE_REASON_LABEL, avatarTone, initials, isIgnoreReason, neighbors, relTime, type IgnoreReason } from "@/lib/inbox";
 import { refreshAdNames } from "@/lib/integrations/ads";
@@ -24,13 +25,15 @@ import { defaultChatSource, leadThread } from "@/lib/integrations/link";
 import { adsSource, daysFromTag, findEmails, findPhones, refFromTags, replyWindow } from "@/lib/integrations/pancake";
 import { processChatEvents } from "@/lib/integrations/process";
 import { refreshPancakeTags } from "@/lib/integrations/tags";
-import { canLinkChat, canReplyChat, canSeeBooking, canSeeTrip, chatLeadScope, isAdmin, isSalesTeam } from "@/lib/rbac";
+import { canLinkChat, canReplyChat, canSeeBooking, canSeeTrip, canViewQuotes, canViewTours, chatLeadScope, isAdmin, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { tripUrl } from "@/lib/trip-nav";
 import { LeadsInbox, type InboxItem, type LeadDetail } from "./leads-inbox";
 
 export const metadata = { title: "Pancake Leads" };
 export const dynamic = "force-dynamic";
+/** Báo giá bằng AI chạy tiếp sau khi trả trang (`after`), 1–3 phút */
+export const maxDuration = 300;
 
 type StatusFilter = "NEW" | "DONE" | "IGNORED" | "ALL";
 const STATUS_FILTERS: StatusFilter[] = ["NEW", "DONE", "IGNORED", "ALL"];
@@ -154,6 +157,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         customerNotes: thread.customerNotes,
         aiFill: open && aiAssistEnabled(d.settings) && hasClaudeKey(),
         aiReply: aiAssistEnabled(d.settings) && hasClaudeKey(),
+        aiQuote: open && quotesEnabled(d.settings) && aiAssistEnabled(d.settings) && hasClaudeKey() && canViewTours(user),
+        run: linked && !linked.bookingId && quotesEnabled(d.settings) && canViewQuotes(user, linked) ? (await aiQuoteStatus(linked.id)).run : undefined,
         // Chuyến trước của chính hội thoại này đã có khung riêng
         match: match && { ...match, trips: match.trips.filter((t) => t.requestId !== linked?.id) },
         samePerson: people.length

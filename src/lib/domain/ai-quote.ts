@@ -1,0 +1,62 @@
+/**
+ * "Tạo và báo giá bằng AI" (docs/AI.md): phần thuần — kiểm thông tin trước khi chạy, chia khách theo tuổi, so số tiền trong tin với báo giá.
+ * Test ở tests/ai-quote.test.ts.
+ */
+
+export const AI_QUOTE_STEPS = ["Tạo request", "Lên chương trình", "Tính giá", "Soạn tin"] as const;
+
+export type AiQuoteStatus = "RUNNING" | "DONE" | "FAILED" | "STOPPED";
+
+/** "8, 5" → [8, 5]; trống → []; có chữ khác số hoặc tuổi vô lý → null */
+export function parseAges(text: string | undefined): number[] | null {
+  const parts = (text ?? "").split(/[,;/\s]+/).filter(Boolean);
+  const ages = parts.map(Number);
+  return ages.length <= 30 && ages.every((x) => Number.isInteger(x) && x >= 0 && x <= 17) ? ages : null;
+}
+
+/** Số khách của request gồm cả trẻ em; chia theo mốc tuổi ở Thông số kinh doanh */
+export function splitGuests(pax: number, ages: number[], childFrom = 4, adultFrom = 10): { adults: number; children: number; infants: number } | null {
+  const infants = ages.filter((x) => x < childFrom).length, children = ages.filter((x) => x >= childFrom && x < adultFrom).length;
+  const adults = pax - infants - children;
+  return adults >= 1 ? { adults, children, infants } : null;
+}
+
+/** Thiếu gì thì chưa báo giá được: AI đoán sai ngày hay số khách là sai cả chương trình lẫn giá */
+export function missingForQuote(r: { travelStart?: string; pax?: number; days?: number; tourProductId?: string; customerNotes?: string; refPackage?: string }): string[] {
+  return [
+    r.travelStart ? "" : "ngày đến",
+    r.pax ? "" : "số khách",
+    r.days || r.tourProductId ? "" : "số ngày hoặc tour mẫu",
+    r.tourProductId || r.customerNotes?.trim() || r.refPackage?.trim() ? "" : "nơi muốn đi",
+  ].filter(Boolean);
+}
+
+/** Ghi chú nội bộ của AI "… Cần hỏi: ngày đến, vé máy bay; hạn 5/1" → từng điều cần hỏi */
+export function unclearItems(note: string | undefined): string[] {
+  const m = /cần hỏi:?\s*([^\n]+)/i.exec(note ?? "");
+  return m ? m[1].split(/[,;]|\.\s/).map((x) => x.trim().replace(/\.$/, "")).filter((x) => x.length > 1).slice(0, 6) : [];
+}
+
+/** Thêm tuổi trẻ em vào Notes của khách nếu chưa có, để người soạn sau vẫn thấy */
+export function notesWithAges(notes: string, ages: number[]): string {
+  if (!ages.length) return notes;
+  const line = `- Children ages: ${ages.join(", ")}`;
+  return notes.includes(line) ? notes : [notes.trim(), line].filter(Boolean).join("\n");
+}
+
+/** Tuổi đã ghi trong Notes (`notesWithAges`) — chạy lại, hoặc báo giá từ trang request */
+export const agesInNotes = (notes: string | undefined): number[] => parseAges(/^- Children ages: ([\d, ]+)$/m.exec(notes ?? "")?.[1]) ?? [];
+
+/** Giá gửi khách của báo giá, theo tiền tệ của báo giá */
+export interface AiQuotePrice { currency: "USD" | "VND"; adult: number; child?: number; total: number }
+export const samePrice = (a: AiQuotePrice | undefined, b: AiQuotePrice | undefined) =>
+  !!a && !!b && a.currency === b.currency && a.adult === b.adult && (a.child ?? 0) === (b.child ?? 0) && a.total === b.total;
+
+const digits = (s: string) => s.replace(/\D/g, "");
+/** Số tiền trong tin không phải giá của báo giá (AI tính nhẩm, sales gõ nhầm, báo giá đã đổi). `known`: chữ của khách (ngân sách khách nói) */
+export function amountsOff(text: string, p: AiQuotePrice | undefined, known = ""): string[] {
+  const ok = new Set([p?.adult, p?.child, p?.total].filter((x): x is number => !!x).map(String));
+  for (const n of known.match(/\d[\d.,]*/g) ?? []) ok.add(digits(n));
+  const money = /(?:(?:US)?\$|USD|VND)\s?\d[\d.,]*|\d[\d.,]*\s?(?:USD|VND|dollars?|đ(?!\p{L}))/giu;
+  return [...new Set((text.match(money) ?? []).map((x) => x.replace(/[.,]+$/, "")).filter((x) => !ok.has(digits(x))))];
+}

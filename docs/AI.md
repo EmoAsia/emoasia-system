@@ -7,6 +7,7 @@
 | AI soạn tin | Ô trả lời Pancake (Leads, mục Chat của request / booking) | đoạn chat + thông tin chuyến + tên tour mẫu + 3 mẫu tin để lấy giọng | medium |
 | AI lên chương trình | Báo giá, tab Chương trình (DESIGN.md D21) | yêu cầu khách + chương trình đang soạn + tiêu đề từng ngày của tour mẫu | medium |
 | AI tính giá | Báo giá, tab Tính giá (DESIGN.md D21) | chương trình + yêu cầu khách + bảng giá `priceSheet`; AI gọi công cụ nhiều lượt | medium |
+| Tạo và báo giá bằng AI | Pancake Leads (form tạo request), request chưa có báo giá | nối các lượt trên + soạn ngày tour mẫu không có + soạn tin báo giá (`src/lib/ai/quote-chain.ts`) | medium |
 
 Lời dặn cố định ở `src/lib/ai/*`, chữ gửi đi dựng bằng hàm thuần ở `src/lib/domain/` (`lead-fill`, `quote-ai`, `service-suggest`). Model chọn ở Quản trị › Tích hợp.
 
@@ -15,6 +16,8 @@ Lời dặn cố định ở `src/lib/ai/*`, chữ gửi đi dựng bằng hàm 
 - **Việc nào code làm chắc được thì không hỏi AI**: SĐT / email lấy bằng biểu thức, loại xe theo số khách, số lượng, giá, đêm chưa có khách sạn; chương trình trống + đã chọn tour + khách không yêu cầu gì khác thì lấy nguyên tour (`planWithoutAi`).
 - **Khoá dùng lại kết quả** (`aiKey`) phải gồm model + lời dặn + chữ gửi đi + mã thật. Thiếu một thứ thì sửa lời dặn hoặc đổi model xong bấm lại vẫn ra kết quả cũ (lỗi đã gặp 12/2026).
 - **AI tính giá dùng chung công cụ với MCP** (`src/lib/ai/quote-services.ts`): cùng `priceSheet` / `planServices` và khuôn tham số `src/lib/mcp/quote-tool-schema.ts`, chạy trên bản nháp tạm `ToolCtx.draft`, không ghi báo giá, không đụng dòng sales đã chọn. Lời dặn `PRICING_SYSTEM` chỉ nói cách làm việc; quy tắc tính giá nằm ở `rules` / `terms` / `notes` của công cụ, sửa ở đó thì MCP và nút cùng đổi. Tối đa 10 lượt / 100 giây, hết giờ thì trả phần đã chọn (`partial`). AI kết thúc bằng `finish`: chỗ đã đoán + câu cần sales trả lời. Bộ ca thử so với giá sales chạy qua MCP bằng model Opus; đổi model của nút thì phải thử lại.
+- **Báo giá trọn chuỗi** (`src/lib/data/ai-quote.ts`, bảng `app.ai_quote_run`, db/0214): chạy trong `after()` dưới tên người bấm (`actAs`), trang gọi phải có `maxDuration = 300`; màn hỏi lại 3 giây một lần (`useAiQuote`), xong thì báo chuông. Mỗi bước lưu vào báo giá nháp, dừng giữa chừng vẫn còn phần đã làm. Khác nút lẻ: AI tính giá được đổi mọi dòng (`priceDraft` với `free`) vì dòng đang có chép từ tour mẫu, và được chọn khách sạn khi khách không nêu, nhưng phải hỏi lại sales.
+- **Tin báo giá chỉ dùng số tiền của báo giá**: thiếu khách sạn hoặc có dịch vụ 0đ thì tin không ghi giá và không cho khoá bản; báo giá đổi sau khi soạn thì nhắc soạn lại (`samePrice`); số tiền lạ trong tin bị báo (`amountsOff`). Hội thoại là comment công khai thì không soạn tin.
 - **Cắt phần thừa, không cắt phần cần**: nội dung ngày gửi tới 2.000 ký tự; chat dài thì bỏ tin của trang trước tin của khách.
 - **Pancake**: chưa tải tin cũ thì nút tự tải trước khi hỏi AI (không tốn token).
 - **Prompt caching chỉ ở AI tính giá** (bảng giá gửi lại mỗi lượt trong cùng một lần bấm; `cached` trong `audit_log` = phần đọc từ cache). Nút hỏi một lượt thì chưa dùng: ghi cache đắt hơn 25% và chỉ giữ 5 phút, cần khoảng 20 lần bấm / giờ cùng một nút mới có lãi. Xem lại khi lượng dùng tăng.
@@ -24,7 +27,7 @@ Lời dặn cố định ở `src/lib/ai/*`, chữ gửi đi dựng bằng hàm 
 
 ## Đo
 
-`audit_log`: `passport_scan`, `ticket_scan`, `lead_ai_fill`, `chat_ai_reply`, `quote_ai_plan`, `quote_ai_services` ghi `model`, `input`, `output`, `thinking`; đọc giấy tờ có `flags` (số ô bị đánh dấu cần xem lại) để so chất lượng model; chat có `chars` (độ dài đoạn chat). Muốn nói chat dài hay ngắn thì đọc `chars`, không suy từ token.
+`audit_log`: `passport_scan`, `ticket_scan`, `lead_ai_fill`, `chat_ai_reply`, `quote_ai_plan`, `quote_ai_days`, `quote_ai_services`, `quote_ai_message` ghi `model`, `input`, `output`, `thinking`; đọc giấy tờ có `flags` (số ô bị đánh dấu cần xem lại) để so chất lượng model; chat có `chars` (độ dài đoạn chat). Muốn nói chat dài hay ngắn thì đọc `chars`, không suy từ token.
 
 ```sql
 select action, detail->>'model' as model, count(*), round(avg((detail->>'input')::int)) as vao, round(avg((detail->>'output')::int)) as ra,
