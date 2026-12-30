@@ -3,7 +3,7 @@ import { tourDayCount } from "./tour";
 import { daysFromTag } from "../integrations/pancake";
 import { parsePaxRange } from "./pax-range";
 import { maskContacts } from "../mcp/mask";
-import { parseAges } from "./ai-quote";
+import { notesWithAges, parseAges } from "./ai-quote";
 
 /**
  * Nút "AI tạo request" ở form tạo request từ chat Pancake (/leads): dựng đoạn chat gửi AI (đã che liên hệ),
@@ -166,7 +166,6 @@ export interface LeadFormNow {
   nationality: string;
   pax: string;
   /** Không có ô tuổi trẻ em (chưa bật báo giá bằng AI) thì undefined */
-  childAges?: string;
   travelStart: string;
   travelDateText: string;
   days: string;
@@ -198,7 +197,7 @@ export function refDaysOf(tour: { durationDays: number } | undefined, refText: s
 /** SĐT / email tìm thấy trong chat (app tự tìm, không qua AI): chỉ điền khi có đúng một — nhiều thì để sales chọn ở gợi ý */
 export const onlyOne = (xs: string[]) => (xs.length === 1 ? xs[0] : undefined);
 
-export type LeadPatch = Partial<Pick<LeadFormNow, "customerName" | "nationality" | "pax" | "childAges" | "travelStart" | "travelDateText" | "days" | "customerNotes" | "tourProductId" | "phone" | "email" | "source" | "note">>;
+export type LeadPatch = Partial<Pick<LeadFormNow, "customerName" | "nationality" | "pax" | "travelStart" | "travelDateText" | "days" | "customerNotes" | "tourProductId" | "phone" | "email" | "source" | "note">>;
 
 /** Bản AI ngắn bất thường so với tin gốc của khách (dưới 1/3, tin gốc dài) → giữ cả tin gốc bên dưới, không để mất chi tiết */
 export function notesWithRaw(brief: string | undefined, raw: string): string | undefined {
@@ -221,11 +220,11 @@ export function mergeLeadFill(now: LeadFormNow, fill: LeadFill): { patch: LeadPa
   put("email", fill.email, "email", !now.email.trim());
   put("nationality", fill.nationality, "quốc tịch", !now.nationality.trim());
   put("pax", fill.pax, "số khách", !now.pax.trim());
-  if (now.childAges !== undefined) put("childAges", fill.childAges, "tuổi trẻ em", !now.childAges.trim());
   put("travelStart", fill.travelStart, "ngày đến", !now.travelStart.trim());
   put("travelDateText", fill.travelDateText, "khoảng thời gian", !now.travelDateText.trim());
   put("days", fill.days ? String(fill.days) : undefined, "số ngày", !now.days.trim());
-  put("customerNotes", notesWithRaw(fill.customerNotes, now.defaultNotes), "notes của khách", !now.customerNotes.trim() || now.customerNotes.trim() === now.defaultNotes.trim());
+  // Form không có ô tuổi trẻ em: AI đọc được thì ghi vào Notes, báo giá bằng AI lấy lại từ đó (`agesInNotes`)
+  put("customerNotes", fill.customerNotes && notesWithAges(notesWithRaw(fill.customerNotes, now.defaultNotes) ?? "", parseAges(fill.childAges) ?? []), "notes của khách", !now.customerNotes.trim() || now.customerNotes.trim() === now.defaultNotes.trim());
   if (now.tourProductId !== undefined) put("tourProductId", fill.tourProductId, "tour mẫu", !now.tourProductId);
   put("source", fill.source, "nguồn", !now.fromAd && (!now.source || now.source === now.defaultSource));
   put("note", fill.internalNote, "ghi chú nội bộ", !now.note.trim());

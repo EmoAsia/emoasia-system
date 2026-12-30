@@ -3,7 +3,7 @@ import { aiPlanQuote } from "@/app/actions/quote-ai";
 import { createQuote, saveQuote, setRequestTourFromQuote } from "@/app/actions/quotes";
 import { draftQuoteMessage, writeDays } from "../ai/quote-chain";
 import { ScanError } from "../ai/scan";
-import { agesInNotes, droppableExtras, nightsByHotel, samePrice, splitGuests, type AiQuotePrice, type AiQuoteStatus } from "../domain/ai-quote";
+import { agesInNotes, droppableExtras, kidsWithoutAges, nightsByHotel, samePrice, splitGuests, type AiQuotePrice, type AiQuoteStatus } from "../domain/ai-quote";
 import { aiModelFor } from "../domain/ai-models";
 import { channelSettings } from "../domain/channel";
 import { cleanDraft, contactInChat } from "../domain/chat-reply";
@@ -175,7 +175,7 @@ async function buildProgram(user: User, r: Lead, quoteId: string, ages: number[]
   let days = c.days.map((x) => ({
     dayNo: x.dayNo, title: x.title ?? "", meals: x.meals ?? "", overnight: x.overnight ?? "", cityId: x.cityId ?? null, destCityIds: x.destCityIds ?? [], descriptionEn: x.descriptionEn ?? "", imageUrl: x.imageUrl ?? "",
   }));
-  const blank = days.filter((x) => !x.title.trim() && !x.descriptionEn.trim()).map((x) => x.dayNo), questions: string[] = [];
+  const blank = days.filter((x) => !x.title.trim() && !x.descriptionEn.trim()).map((x) => x.dayNo), questions: string[] = !ages.length && kidsWithoutAges(r.customerNotes) ? ["Khách có trẻ em: đang tính mọi khách như người lớn, chỉnh số Trẻ em / Em bé trong báo giá theo tuổi"] : [];
   /** Ngày chép từ tour mẫu mà AI sửa câu chữ cho hợp khách này */
   let changed: number[] = [];
   /** Tên và lời mở đầu của tour mẫu có khi khác số ngày, nơi đi của chuyến này ("15-Day … Hue" cho tour 7 ngày) */

@@ -729,11 +729,11 @@ export function TickGrid({
     </tr>
   );
 
-  /** Đang tìm: nhóm có kết quả khớp → đoán nhóm cho dòng tự nhập (chỉ khớp 1 nhóm thì lấy nhóm đó, không thì phụ thu) */
+  /** Đang tìm: nhóm có kết quả khớp → đoán nhóm cho dòng tự nhập (chỉ khớp 1 nhóm thì lấy nhóm đó, không thì nhóm Khác) */
   const foundSecs = searching
     ? COL_SECTIONS.filter((s) => groups.some((g) => s.cats.includes(g.category) && hit(g)) || rows.some((r) => s.cats.includes(r.lines[0].category) && matchSearch(q, r.lines[0].name)))
     : [];
-  const manualTo = COL_SECTIONS.find((s) => s.key === (manualSec || (foundSecs.length === 1 ? foundSecs[0].key : "misc")))!;
+  const manualTo = COL_SECTIONS.find((s) => s.key === (manualSec || (foundSecs.length === 1 ? foundSecs[0].key : "other")))!;
   const addSearched = () => {
     const id = onAddManual(manualTo.add, q.trim().slice(0, 140));
     setManualSec(manualTo.key);
@@ -826,7 +826,7 @@ export function TickGrid({
                         </button>
                       </th>
                       <th colSpan={sec.type ? 1 : 2} className={cn(th, "pl-1 text-left text-sm font-semibold text-foreground")}>{sec.title}
-                        {isOpen && editable && !searching && <button type="button" aria-label={sec.addLabel} title={sec.addLabel} onClick={() => onAddManual(sec.add)} className="ml-3 inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-xs font-medium text-primary hover:bg-muted"><Plus className="size-3" />Tự nhập</button>}
+                        {isOpen && editable && !searching && !sec.noAdd && <button type="button" aria-label={sec.addLabel} title={sec.addLabel} onClick={() => onAddManual(sec.add)} className="ml-3 inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-xs font-medium text-primary hover:bg-muted"><Plus className="size-3" />Tự nhập</button>}
                       </th>
                       {sec.type && <th className={cn(th, "pr-3 text-left max-sm:hidden")}>{sec.type}</th>}
                       <th colSpan={sec.mid ? 1 : 2} className={cn(th, "text-left max-sm:hidden")}>Ngày</th>
@@ -885,7 +885,7 @@ export function TickGrid({
                 {!foundSecs.length && <span className="text-muted-foreground">Không có dịch vụ nào khớp “{q.trim()}”.</span>}
                 <span className="font-medium">Tự nhập vào nhóm</span>
                 <select aria-label="Nhóm của dòng tự nhập" value={manualTo.key} onChange={(e) => setManualSec(e.target.value)} className="h-8 rounded-md border bg-transparent px-2 text-sm">
-                  {COL_SECTIONS.map((x) => <option key={x.key} value={x.key}>{x.title}</option>)}
+                  {COL_SECTIONS.filter((x) => !x.noAdd).map((x) => <option key={x.key} value={x.key}>{x.title}</option>)}
                 </select>
                 <Button type="button" variant="outline" size="sm" className="max-w-full" onClick={addSearched}><Plus /> <span className="truncate">Thêm “{q.trim()}”</span></Button>
               </div>
@@ -1298,7 +1298,7 @@ function Tag({ s, cat }: { s: string; cat?: ProductCategory }) {
 }
 
 /** Tiêu đề cột riêng của từng nhóm (CATALOG.md): loại xe / hạng phòng · km / đêm / ngày · số xe / phòng / khách */
-interface SectionCols { key: string; title: string; cats: ProductCategory[]; add: ProductCategory; addLabel: string; type?: string; mid?: "Km"; qty: string }
+interface SectionCols { key: string; title: string; cats: ProductCategory[]; add: ProductCategory; addLabel: string; type?: string; mid?: "Km"; qty: string; /** Khoản tự ghi nằm ở nhóm Khác, nhóm này không có nút Tự nhập */ noAdd?: boolean }
 const secOf = (key: string) => GRID_SECTIONS.find((s) => s.key === key)!;
 const COL_SECTIONS: SectionCols[] = [
   { ...secOf("transport"), title: "Xe", cats: ["TRANSPORT"], type: "Loại xe", mid: "Km", qty: "Số xe" },
@@ -1308,9 +1308,10 @@ const COL_SECTIONS: SectionCols[] = [
   { ...secOf("guide"), qty: "Số guide" },
   { ...secOf("meal"), qty: "Số suất" },
   { ...secOf("ticket"), qty: "Số lượng" },
-  { ...secOf("misc"), qty: "Số lượng" },
+  { ...secOf("misc"), title: "Nước, bảo hiểm, eVisa, tips", cats: ["WATER", "INSURANCE", "EVISA", "TIPS"], qty: "Số lượng", noAdd: true },
   { ...secOf("flight"), qty: "Số khách" },
   { ...secOf("overseas"), qty: "Số lượng" },
+  { key: "other", title: "Khác", cats: ["SURCHARGE"], add: "SURCHARGE", addLabel: "Tự nhập khoản khác", type: "Cách tính", qty: "Số lượng" },
 ];
 /** Đơn vị của ô Số lượng: dịch vụ giá / ngày thì số lượng là guide, xe hoặc khách (số ngày ở cột riêng) */
 const qtyUnit = (l: Line) => (byGuest(l) ? "khách" : l.unit === "DAY" ? (l.category === "GUIDE" ? "guide" : l.category === "TRANSPORT" ? "xe" : "khách") : unitShort(l));
@@ -1489,7 +1490,14 @@ function ChosenRow({
   const typed = splitRoom(l.name);
   /** Dịch vụ nhiều loại: ô chọn loại như sheet */
   const variant = !!g && isVariantGroup(g) && !!l.productId && <RoomSelect group={g} value={l.productId} noun="loại" disabled={!editable} priceOf={price} onPick={onSwap} />;
-  const type = !col.type ? null : room && !rooms ? (
+  const type = !col.type ? null : col.key === "other" ? (
+    editable && !l.productId ? (
+      <select aria-label={`Cách tính ${l.name || "khoản khác"}`} value={l.unit === "PAX" ? "PAX" : "ITEM"} className="h-7 w-full rounded-md border bg-card px-1.5 text-xs font-medium"
+        onChange={(e) => { const unit = e.target.value as Unit; onPatch({ unit, quantity: autoQty({ category: l.category, unit, perPax: null }, ctx).quantity }); }}>
+        <option value="ITEM">Cả đoàn</option><option value="PAX">Theo khách</option>
+      </select>
+    ) : <span className="text-xs">{l.unit === "PAX" ? "Theo khách" : "Cả đoàn"}</span>
+  ) : room && !rooms ? (
     editable ? <TextCell label={l.category === "CRUISE" ? "Loại cabin" : "Hạng phòng"} value={typed.room} onCommit={(v) => onPatch({ name: joinRoom(typed.hotel, v) })} /> : <span className="text-xs">{typed.room}</span>
   ) : rooms ? (
     <RoomSelect group={g} value={l.productId} noun={noun} disabled={!editable} priceOf={price} onPick={onSwap} />
