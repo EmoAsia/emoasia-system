@@ -27,7 +27,7 @@ export const CUSTOM_SERVICES = z.array(z.object({
 })).max(50)
   .describe("Dịch vụ chương trình có mà danh mục không có (đã xem cả sheet lẫn more của price_sheet): ghi thành dòng tự nhập để không bị quên. Gửi lại cùng tên = sửa dòng đó");
 
-export const ROOMS_QUERY = z.string().min(2).max(100).describe("Tên khách sạn / tàu (+ hạng phòng, thành phố nếu có), mỗi lần 1 nơi, vd. bonne nuit deluxe; hoặc chỉ số sao + thành phố, vd. 3 sao da nang; tàu ngủ đêm: tàu 2n1đ ha long. Kèm terms = điều khoản hợp đồng (phụ thu cuối tuần / lễ, giường phụ, trẻ em): khoản nào áp dụng mà chưa nằm trong giá phòng thì thêm bằng custom");
+export const ROOMS_QUERY = z.string().min(2).max(100).describe("Tên khách sạn / tàu (+ hạng phòng, thành phố nếu có), mỗi lần 1 nơi, vd. bonne nuit deluxe; hoặc chỉ số sao + thành phố, vd. 3 sao da nang; hoặc loại phòng + thành phố, vd. family hanoi; tàu ngủ đêm: tàu 2n1đ ha long. Kèm terms = điều khoản hợp đồng (phụ thu cuối tuần / lễ, giường phụ, trẻ em): khoản nào áp dụng mà chưa nằm trong giá phòng thì thêm bằng custom");
 
 /** Tool MCP `price_sheet` */
 export const PRICE_SHEET_INPUT = {
@@ -49,6 +49,8 @@ export const SET_SERVICES_INPUT = {
     visitCodes: z.array(z.string().max(50)).max(10).optional().describe("Nơi đi trong ngày mà không nghỉ đêm"),
   })).max(60).optional(),
   title: z.string().max(300).optional().describe("Tên chương trình khách đọc"),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Ngày đến, khi báo giá chưa có hoặc khách đổi ngày: giá tính lại theo ngày mới"),
+  numDays: z.number().int().min(1).max(60).optional().describe("Số ngày của chương trình, khi báo giá mới chỉ có 1 ngày hoặc khách đổi số ngày"),
   validUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Hạn báo giá, chỉ khi người dùng cho biết"),
   intro: z.string().max(4000).optional().describe("Lời mở đầu khách đọc"),
   add: ADD_SERVICES.optional(),

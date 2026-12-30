@@ -36,3 +36,9 @@ select action, detail->>'model' as model, count(*), round(avg((detail->>'input')
        round(avg((detail->>'flags')::numeric / nullif((detail->>'found')::int, 0)), 2) as o_can_xem_moi_giay_to
   from app.audit_log where detail ? 'input' group by 1, 2 order by 1, 2;
 ```
+
+## Vòng thử bằng tình huống thật (12/2026)
+
+- 22 tình huống khách thật (Pancake) chạy qua MCP, so với giá sales đã báo cho chính các khách đó. AI hay cao hơn vì **tự lên khách sạn 4 sao** và **thêm cả miền** vì một điểm khách nhắc. Quy tắc mặc định nằm ở `HOTEL_RULE` / `LEAN_RULE` (`src/lib/domain/private-tour.ts`), dùng chung cho MCP và nút trên web: sửa ở đó, không chép vào prompt khác.
+- `set_quote_services` nhận `startDate`, `numDays`: báo giá của request chưa có ngày / số ngày không phải gửi lại cả bản qua `save_quote`.
+- `price_sheet` tìm theo loại phòng (`family da nang`), không trả dòng phụ thu / giường tập thể như một phòng; tuyến ít dùng đi tới nơi ngoài chương trình chỉ ghi mã nơi.
