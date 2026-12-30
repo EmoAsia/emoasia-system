@@ -17,6 +17,7 @@ import type { ToolCtx } from "@/lib/mcp/tools";
 
 vi.setConfig({ testTimeout: 60_000 });
 let c: ToolCtx, data: TourDayData, quoteId: string;
+const T3 = "dddddddd-0000-4000-8000-000000000003";
 const T1 = "aaaaaaaa-0000-4000-8000-000000000001", T2 = "bbbbbbbb-0000-4000-8000-000000000002";
 
 beforeAll(async () => {
@@ -46,6 +47,11 @@ it("tìm theo điểm chỉ có trong nội dung, bỏ tour đã ngưng, kèm m�
   expect(findTourDays(c, data, cities, { query: "ha giang loop" })).toMatchObject({ total: 0, note: expect.stringContaining("KHÔNG") });
   expect(findTourDays(c, data, cities, { query: "my son helicopter" }).note).toMatch(/Không ngày nào có đủ/);
   expect(() => findTourDays(c, data, cities, {})).toThrow(/query/);
+  // Chép cùng ngày qua tour khác: chỉ trả một; trùng mỗi chữ ngắn thì không tính là khớp
+  const twice = { ...data, tours: [...data.tours, { ...data.tours[0], id: T3, name: "Copy" }], days: [...data.days, { ...data.days[1], tourProductId: T3 }] };
+  expect(findTourDays(c, twice, cities, { query: "my son" }).days).toHaveLength(1);
+  expect(findTourDays(c, { ...data, days: [{ ...data.days[0], title: "Ha Long Bay" }] }, cities, { query: "ha giang" }).total).toBe(0);
+  expect(findTourDays(c, data, cities, { read: ["aaaaaaaa:2"] }).days[0]).toMatchObject({ ref: "aaaaaaaa:2", content: expect.stringContaining("My Son") });
 });
 
 it("chép ngày vào báo giá, ô gửi kèm đè lên, ngày cuối không nghỉ đêm; nhắc chặng bay chưa có vé", async () => {

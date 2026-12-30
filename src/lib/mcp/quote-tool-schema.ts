@@ -49,6 +49,7 @@ export const SET_SERVICES_INPUT = {
     visitCodes: z.array(z.string().max(50)).max(10).optional().describe("Nơi đi trong ngày mà không nghỉ đêm"),
   })).max(60).optional(),
   title: z.string().max(300).optional().describe("Tên chương trình khách đọc"),
+  validUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Hạn báo giá, chỉ khi người dùng cho biết"),
   intro: z.string().max(4000).optional().describe("Lời mở đầu khách đọc"),
   add: ADD_SERVICES.optional(),
   remove: REMOVE_SERVICES.optional(),

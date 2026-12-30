@@ -278,6 +278,7 @@ export interface SetServicesArgs {
   days?: { dayNo: number; title?: string; meals?: string; cityCode?: string; visitCodes?: string[]; content?: string; /** Chép ngày của tour mẫu (mã ở find_tour_days); ô gửi kèm thì đè lên */ fromTour?: string }[];
   title?: string;
   intro?: string;
+  validUntil?: string;
   add?: { ref: string; days?: number[]; seats?: number; quantity?: number }[];
   remove?: { ref: string; days?: number[] }[];
   /** Dịch vụ không có trong danh mục: ghi thành dòng tự nhập, chưa biết giá thì để 0 cho sales điền */
@@ -400,7 +401,7 @@ export async function planServices(c: ToolCtx, cities: City[], a: SetServicesArg
 
   // Không gửi blocks: save_quote giữ nguyên điều khoản, lưu ý đang có
   const { blocks: _blocks, ...rest } = input;
-  const next = { ...rest, ...(a.title !== undefined ? { title: a.title } : {}), ...(a.intro !== undefined ? { introEn: a.intro } : {}), days, singleSupplement, lines: lines.map((l) => ({ ...l, productId: l.productId ?? null, dayNo: l.dayNo ?? null, perPax: l.perPax ?? null, km: l.km ?? null, note: l.note ?? "", costManual: !!l.costManual })) };
+  const next = { ...rest, ...(a.title !== undefined ? { title: a.title } : {}), ...(a.intro !== undefined ? { introEn: a.intro } : {}), ...(a.validUntil ? { validUntil: a.validUntil } : {}), days, singleSupplement, lines: lines.map((l) => ({ ...l, productId: l.productId ?? null, dayNo: l.dayNo ?? null, perPax: l.perPax ?? null, km: l.km ?? null, note: l.note ?? "", costManual: !!l.costManual })) };
   const q = c.d.quotes.find((x) => x.id === e.quoteId)!;
   const t = quoteTotals({ ...q, ...next, childPct: next.childPct ?? undefined, singleSupplement: singleSupplement ?? undefined, startDate: undefined, currency: next.currency } as Parameters<typeof quoteTotals>[0], lines);
   const gaps = coverageGaps(coverage(days as Parameters<typeof coverage>[0], lines as Parameters<typeof coverage>[1], q.coverageSkips ?? []), days.map((x) => ({ dayNo: x.dayNo, cityId: x.cityId ?? undefined })));

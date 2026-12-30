@@ -231,6 +231,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
         inputSchema: {
           query: z.string().max(100).optional().describe("Tên điểm / tuyến tiếng Anh như trong chương trình, mỗi lần 1 ý, vd. my son, ba na hills, fly to da nang"),
           cityCode: z.string().max(50).optional().describe("Nơi nghỉ hoặc nơi đi trong ngày (mã thành phố)"),
+          read: z.array(z.string().max(20)).max(10).optional().describe("Mã ngày cần đọc nguyên văn nội dung (thay cho tìm): nên đọc trước khi chép, sửa câu chữ bằng content khi không hợp khách này"),
         },
         annotations: READ,
       },
