@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, CircleX, Copy, ExternalLink, LoaderCircle, RotateCcw, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import { aiQuoteStatus, sendAiQuote, startAiQuote, stopAiQuote, type AiQuoteView } from "@/app/actions/ai-quote";
+import { redraftAiQuote, aiQuoteStatus, sendAiQuote, startAiQuote, stopAiQuote, type AiQuoteView } from "@/app/actions/ai-quote";
 import { InfoTip } from "@/components/info-tip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -146,6 +146,7 @@ export function AiQuoteCard({ run, requestId, onChange }: { run: AiQuoteView; re
 function QuoteMessage({ run, onSent }: { run: AiQuoteView; onSent: () => Promise<void> }) {
   const [text, setText] = useState(run.message ?? "");
   const [pending, start] = useRun();
+  const [drafting, startDraft] = useRun();
   const rv = run.quote!.revision;
   const copy = () => start(async () => {
     const r = await sendAiQuote(run.id, text, { lock: !run.incomplete, via: "COPY" });
@@ -157,11 +158,22 @@ function QuoteMessage({ run, onSent }: { run: AiQuoteView; onSent: () => Promise
     if (r.notice) toast.warning(r.notice);
     await onSent();
   });
+  const redraft = () => startDraft(async () => {
+    const before = text, edited = before.trim() !== (run.message ?? "").trim();
+    const r = await redraftAiQuote(run.id);
+    if (r.error || !r.run?.message) return void toast.error(r.error ?? "AI chưa soạn được tin, thử lại");
+    setText(r.run.message);
+    if (edited) toast("AI đã thay nội dung tin nháp", { action: { label: "Hoàn tác", onClick: () => setText(before) } });
+    await onSent();
+  });
   return (
     <section aria-label="Tin nháp" className="space-y-2 rounded-lg border bg-card p-3">
       <p className="flex items-center gap-1.5 font-medium"><Sparkles className="size-4" /> Tin nháp</p>
       <Textarea aria-label="Tin báo giá" rows={10} value={text} onChange={(e) => setText(e.target.value)} />
-      <Button type="button" size="sm" disabled={pending || !text.trim()} onClick={copy}><Copy /> {pending ? "Đang chép…" : run.incomplete ? "Chép tin" : `Chép tin kèm link, khoá RV${rv}`}</Button>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" disabled={pending || drafting || !text.trim()} onClick={copy}><Copy /> {pending ? "Đang chép…" : run.incomplete ? "Chép tin" : `Chép tin kèm link, khoá RV${rv}`}</Button>
+        <Button type="button" size="sm" variant="outline" disabled={pending || drafting} onClick={redraft}><RotateCcw /> {drafting ? "Đang soạn lại…" : "Soạn lại tin"}</Button>
+      </div>
     </section>
   );
 }
@@ -175,7 +187,7 @@ export function AiQuoteStart({ requestId, initial, canStart }: { requestId: stri
     return (
       <div className="max-w-xl space-y-3 text-sm">
         <AiQuoteCard run={run} requestId={requestId} onChange={set} />
-        {run.message && !run.conversationId && <QuoteMessage key={run.message} run={run} onSent={refresh} />}
+        {run.message && !run.conversationId && <QuoteMessage key={run.id} run={run} onSent={refresh} />}
         {run.message && run.conversationId && <p className="text-xs text-muted-foreground">Tin nháp nằm ở ô trả lời trong mục Chat.</p>}
       </div>
     );

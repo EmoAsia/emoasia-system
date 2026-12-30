@@ -92,7 +92,8 @@ describe("báo giá bằng AI trọn chuỗi", () => {
 
   it("báo giá đổi giá sau đó thì báo tin không khớp, soạn lại theo giá mới", async () => {
     const id = await newRequest();
-    api.parse = [...program(), () => ({ reply: "Hi" }), () => ({ reply: "Hi again" })];
+    const seen: string[] = [], say = (reply: string) => (p: Record<string, unknown>) => { seen.push((p.messages as { content: string }[])[0].content); return { reply }; };
+    api.parse = [...program(), say("Hi"), say("Hi again"), say("Third")];
     api.create = pricing();
     await as(() => startAiQuote(id));
     await runJobs();
@@ -101,6 +102,9 @@ describe("báo giá bằng AI trọn chuỗi", () => {
     const before = (await as(() => aiQuoteStatus(id))).run!;
     expect(before.stale).toBe(true);
     expect((await as(() => redraftAiQuote(before.id))).run).toMatchObject({ stale: false, message: "Hi again" });
+    // Giá đổi: không đưa tin cũ; giá giữ nguyên mà soạn lại: muốn cách viết khác
+    expect((await as(() => redraftAiQuote(before.id))).run).toMatchObject({ message: "Third" });
+    expect(seen.map((x) => /<previous_draft>\n(.*)\n/.exec(x)?.[1])).toEqual([undefined, undefined, "Hi again"]);
   });
 
   it("thiếu thông tin thì không chạy; bấm Dừng thì không làm tiếp; dịch vụ chưa có giá thì tin không ghi số tiền", async () => {

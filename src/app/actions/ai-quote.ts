@@ -122,7 +122,7 @@ export async function stopAiQuote(runId: string): Promise<{ error?: string; ok?:
   return { ok: true };
 }
 
-/** Soạn lại tin theo giá đang có của báo giá (sales vừa sửa báo giá) */
+/** Soạn lại tin theo giá đang có của báo giá: sales vừa sửa báo giá, hoặc muốn cách viết khác */
 export async function redraftAiQuote(runId: string): Promise<{ error?: string; run?: AiQuoteView }> {
   const m = await editRun(runId);
   if ("error" in m) return { error: m.error };
@@ -130,7 +130,7 @@ export async function redraftAiQuote(runId: string): Promise<{ error?: string; r
   if (run.status !== "DONE" || !run.quoteId) return { error: "Báo giá chưa xong" };
   try {
     const incomplete = await quoteLacks(user, run.quoteId);
-    const out = await message(user, r, run.quoteId, run.conversationId, incomplete);
+    const out = await message(user, r, run.quoteId, run.conversationId, incomplete, run.out);
     await (await sql()).query(`UPDATE app.ai_quote_run SET "out" = "out" || $2::jsonb, sent_at = NULL, updated_at = now() WHERE id = $1::uuid`, [runId, JSON.stringify({ ...out, incomplete })]);
     return { run: await view((await runById(runId))!) };
   } catch (e) {

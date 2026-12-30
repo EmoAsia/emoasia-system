@@ -116,13 +116,13 @@ export function ChatThread({
   const qm = quote?.message, qkey = `quote-msg:${conv.id}`;
   /** Tin báo giá đang nằm trong ô trả lời (khác: sales đã thay bằng tin khác) */
   const [usingQuote, setUsingQuote] = useState(false);
-  const fillQuoteText = () => {
-    if (!qm) return;
-    setText(qm);
+  const fillQuoteText = (msg = qm) => {
+    if (!msg) return;
+    setText(msg);
     setTplId("");
     setAi(undefined);
     setUsingQuote(true);
-    try { localStorage.setItem(qkey, qm); } catch { /* bỏ qua */ }
+    try { localStorage.setItem(qkey, msg); } catch { /* bỏ qua */ }
   };
   // Tin mới soạn xong → điền vào ô trả lời một lần, thay tin báo giá cũ chưa sửa (giá cũ); ô đang có chữ của sales thì để nút cho sales tự lấy
   useEffect(() => {
@@ -181,9 +181,12 @@ export function ChatThread({
     startDraft(async () => {
       if (!quote) return;
       setError(undefined);
+      const before = text, edited = before.trim() !== (qm ?? "").trim();
       const res = await redraftAiQuote(quote.id);
-      if (res.error || !res.run) return setError(res.error ?? "AI chưa soạn được tin, thử lại");
+      if (res.error || !res.run?.message) return setError(res.error ?? "AI chưa soạn được tin, thử lại");
       onQuoteChange?.(res.run);
+      fillQuoteText(res.run.message);
+      if (edited) toast("AI đã thay nội dung trong ô trả lời", { action: { label: "Hoàn tác", onClick: () => setText(before) } });
       router.refresh();
     });
   const answered = () =>
@@ -343,31 +346,30 @@ export function ChatThread({
                   <Button type="button" size="sm" variant="outline" onClick={draft} disabled={drafting || sending}>
                     <Sparkles /> {drafting ? "AI đang soạn…" : "AI soạn tin"}
                   </Button>
-                  <InfoTip>AI đọc đoạn chat (đã che email, số điện thoại), thông tin chuyến và tên tour mẫu rồi viết nháp vào ô trả lời, bằng ngôn ngữ của khách: trả lời, tư vấn và hỏi tiếp điều còn thiếu (ngày đến, số khách, vé máy bay, email / WhatsApp). AI không gửi tin, không tự báo giá, không hứa còn chỗ. Bấm lại khi chưa sửa để có cách viết khác.</InfoTip>
+                  <InfoTip>AI đọc đoạn chat (đã che email, số điện thoại), thông tin chuyến và tên tour mẫu rồi viết nháp vào ô trả lời, bằng ngôn ngữ của khách: trả lời, tư vấn và hỏi tiếp điều còn thiếu (ngày đến, số ngày, số khách, vé máy bay, email / WhatsApp). AI không gửi tin, không tự báo giá, không hứa còn chỗ. Bấm lại khi chưa sửa để có cách viết khác.</InfoTip>
                 </span>
               )}
             </div>
           )}
           {qm && !usingQuote && (
-            <Button type="button" size="sm" variant="outline" onClick={fillQuoteText}><Sparkles /> Dùng tin báo giá RV{rv?.revision}</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => fillQuoteText()}><Sparkles /> Dùng tin báo giá RV{rv?.revision}</Button>
           )}
           {usingQuote && quote && rv && (
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
               <b className="flex items-center gap-1 font-medium"><Sparkles className="size-3.5" /> Tin nháp</b>
               {quote.incomplete ? (
                 <span className="flex items-center gap-1 text-amber-700 dark:text-amber-300"><AlertTriangle className="size-3.5" /> Chưa đủ giá, tin không ghi số tiền
-                  <button type="button" className="font-medium underline" disabled={drafting} onClick={redraft}>{drafting ? "Đang soạn lại…" : "Soạn lại tin"}</button>
                 </span>
               ) : quote.stale ? (
                 <span className="flex items-center gap-1 text-amber-700 dark:text-amber-300">
                   <AlertTriangle className="size-3.5" /> RV{rv.revision} đã đổi giá
-                  <button type="button" className="font-medium underline" disabled={drafting} onClick={redraft}>{drafting ? "Đang soạn lại…" : "Soạn lại tin"}</button>
                 </span>
               ) : offPrice.length ? (
                 <span className="flex items-center gap-1 text-amber-700 dark:text-amber-300"><AlertTriangle className="size-3.5" /> Không có trong RV{rv.revision}: {offPrice.join(", ")}</span>
               ) : (
                 <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-300"><Check className="size-3.5" /> Giá khớp RV{rv.revision}</span>
               )}
+              <button type="button" className="font-medium underline disabled:opacity-60" disabled={drafting || sending} onClick={redraft}>{drafting ? "Đang soạn lại…" : "Soạn lại tin"}</button>
               {quote.questions.length > 0 && <span className="flex items-center gap-1 text-amber-700 dark:text-amber-300"><AlertTriangle className="size-3.5" /> Còn {quote.questions.length} câu cần trả lời</span>}
             </p>
           )}
