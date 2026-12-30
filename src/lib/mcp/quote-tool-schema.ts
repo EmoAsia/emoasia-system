@@ -41,6 +41,7 @@ export const SET_SERVICES_INPUT = {
   quoteId: z.string().min(1).max(100),
   days: z.array(z.object({
     dayNo,
+    fromTour: z.string().max(20).optional().describe("Mã ngày tour mẫu ở find_tour_days: chép tiêu đề, nội dung, bữa, nơi nghỉ, ảnh vào ngày này; ô ghi kèm thì thay ô đó"),
     title: z.string().max(300).optional(),
     content: z.string().max(8000).optional().describe("Nội dung ngày khách đọc (tiếng Anh), thay cả đoạn đang có; bỏ trống = giữ nguyên"),
     meals: z.string().max(100).optional().describe("B, L, D cách nhau dấu phẩy"),

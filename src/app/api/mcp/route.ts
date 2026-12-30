@@ -53,7 +53,7 @@ export async function POST(req: Request) {
   const server = createMcpServer(ctx, log, {
     tx: access.write ? (fn) => s.tx(fn) : undefined,
     runAction: access.write ? (c, input) => runAction(c.user.id, c.d, baseUrl, input) : undefined,
-    loaders: { cities: citiesData, tours: async () => (await toursData()).tours, tour: tourDetail },
+    loaders: { cities: citiesData, tours: async () => (await toursData()).tours, tour: tourDetail, tourDays: toursData },
     chat: { leads: listChatLeads, counts: countChatLeads, conversations: chatConversations, assignedTo: isMyChat },
     tasks: tasksEnabled(settings) ? s.query : undefined,
     mail: { config: () => emailConfig(), deliver: deliverEmail },

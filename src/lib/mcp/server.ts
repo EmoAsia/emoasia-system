@@ -9,6 +9,7 @@ import { sendTeamEmail, type Mailer } from "./team-email";
 import { addFollowUp, addInternalNote, createRequest, type Tx } from "./write-tools";
 import { ACTION_NAMES, describeAction } from "./action-specs";
 import { planServices, priceSheet } from "./quote-pricing";
+import { findTourDays, tourDayByRef, type TourDayData } from "./tour-days";
 import { PRICE_SHEET_INPUT, SET_SERVICES_INPUT } from "./quote-tool-schema";
 import { LIST_KINDS, listItems, quoteForEdit, searchCatalog, tourForEdit, type ListKind } from "./edit-data";
 import type { City } from "../domain/city";
@@ -41,6 +42,8 @@ const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: fal
 export interface McpLoaders {
   cities: () => Promise<City[]>;
   tours: () => Promise<TourProduct[]>;
+  /** Mọi ngày + dịch vụ của tour mẫu, để tìm và chép ngày */
+  tourDays: () => Promise<TourDayData>;
   tour: (id: string) => Promise<{ tour: TourProduct; days: TourDay[]; lines: TourLine[]; blocks: TourBlock[] } | undefined>;
 }
 
@@ -220,6 +223,19 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
       },
       async (a) => run("price_sheet", a, async (c) => priceSheet(c, await L.cities(), a)),
     );
+    reg(
+      "find_tour_days",
+      {
+        title: "Tìm ngày trong tour mẫu",
+        description: "Tìm ngày có sẵn trong mọi tour mẫu theo điểm tham quan / tuyến (tìm cả trong nội dung ngày) hoặc nơi nghỉ. Dùng khi lên chương trình: ghép ngày từ nhiều tour trước, chỉ tự soạn ngày không tour nào có. Trả mã ngày để chép vào báo giá bằng set_quote_services days[].fromTour, không cần mở cả tour.",
+        inputSchema: {
+          query: z.string().max(100).optional().describe("Tên điểm / tuyến tiếng Anh như trong chương trình, mỗi lần 1 ý, vd. my son, ba na hills, fly to da nang"),
+          cityCode: z.string().max(50).optional().describe("Nơi nghỉ hoặc nơi đi trong ngày (mã thành phố)"),
+        },
+        annotations: READ,
+      },
+      async (a) => run("find_tour_days", a, async (c) => findTourDays(c, await L.tourDays(), await L.cities(), a)),
+    );
     const save = opts.runAction;
     if (save) reg(
       "set_quote_services",
@@ -230,7 +246,8 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
         annotations: WRITE,
       },
       async (a) => run("set_quote_services", a, async (c) => {
-        const { input, quoteId, ...out } = await planServices(c, await L.cities(), a);
+        const tours = a.days?.some((x) => x.fromTour) ? await L.tourDays() : undefined;
+        const { input, quoteId, ...out } = await planServices(c, await L.cities(), a, tours && ((ref) => tourDayByRef(c, tours, ref)));
         await save(c, { action: "save_quote", args: { quoteId, input } });
         return { ok: true, ...out };
       }),
