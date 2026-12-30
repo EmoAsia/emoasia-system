@@ -1,3 +1,4 @@
+import { isPrivateSize } from "./private-tour";
 import { cityNorm } from "./city";
 import { tourDayCount } from "./tour";
 import type { PlanDay } from "./tour-compose";
@@ -72,6 +73,7 @@ export function quoteAiInput(o: { trip: QuoteAiTrip; adults: number; children: n
     "</sample_tours>",
     "<request>",
     `Travellers: ${pax}${o.children ? ` (${o.children} children)` : ""}`,
+    isPrivateSize(trip.pax ?? o.adults + o.children) ? "This group is large enough for a private tour: prefer days of private tours. A day of a group tour is still fine when it is the only one for that place; the app changes its services and wording. Day cruises on Ha Long Bay stay shared." : "",
     trip.days ? `Trip length asked: ${trip.days} days` : "",
     trip.travelStart ? `Arrival: ${trip.travelStart}` : trip.travelDateText ? `Dates: ${trip.travelDateText}` : "",
     trip.refPackage ? `Ref package: ${trip.refPackage}` : "",
