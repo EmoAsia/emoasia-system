@@ -12,6 +12,7 @@ import { leadTranscript } from "../domain/lead-fill";
 import { blocksForQuote } from "../domain/program";
 import { defaultRooms } from "../domain/quote-auto";
 import { MAX_QUOTE_DAYS, bedGuests, defaultMargins, quoteTotals, type Quote, type QuoteLine } from "../domain/quote";
+import { isPrivateSize } from "../domain/private-tour";
 import { quoteFromTour } from "../domain/tour";
 import { cleanPlan, composeProgram, type PlanDay } from "../domain/tour-compose";
 import type { Lead, User } from "../domain/types";
@@ -139,7 +140,7 @@ function daysText({ r, people, ages, cities, days, blank = [], title, intro, lef
   const code = (id?: string | null) => cities.find((x) => x.id === id)?.code;
   return [
     `<cities>\n${cities.filter((x) => x.active !== false).map((x) => `${x.code} ${x.nameEn}`).join("\n")}\n</cities>`,
-    `<request>\nTravellers: ${people.adults} adults, ${people.children} children, ${people.infants} infants${ages.length ? ` (ages ${ages.join(", ")})` : ""}\nArrival: ${r.travelStart}\nLength: ${days.length} days\n${maskContacts(r.customerNotes)?.slice(0, 3000) ?? ""}\n</request>`,
+    `<request>\nTravellers: ${people.adults} adults, ${people.children} children, ${people.infants} infants${ages.length ? ` (ages ${ages.join(", ")})` : ""}${isPrivateSize(people.adults + people.children) ? "\nPrivate tour on land (own car and guide) unless the customer asks to join a group; day cruises and the sleeper bus stay shared" : ""}\nArrival: ${r.travelStart}\nLength: ${days.length} days\n${maskContacts(r.customerNotes)?.slice(0, 3000) ?? ""}\n</request>`,
     `<program>\n${days.map((x) => (blank.includes(x.dayNo) ? `Day ${x.dayNo}: (to write)` : `Day ${x.dayNo}: ${x.title}${x.cityId ? ` [night: ${code(x.cityId)}]` : ""}\n${x.meals ? `Meals: ${x.meals}\n` : ""}${x.descriptionEn.slice(0, 6000)}`)).join("\n\n")}\n</program>`,
     `<title>${title}</title>`,
     `<intro>${intro}</intro>`,

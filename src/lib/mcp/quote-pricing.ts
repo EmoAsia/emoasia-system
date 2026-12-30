@@ -1,3 +1,4 @@
+import { isPrivateSize, PRIVATE_RULE, sharedTourNote } from "../domain/private-tour";
 import type { TourDay } from "../domain/tour";
 import { doubleGuideDays, mainMeals, offPlaceDays } from "../domain/auto-days";
 import { effectivePrice, isWeekend, PRODUCT_CATEGORY_LABEL, UNIT_LABEL, type Product, type ProductCategory } from "../domain/catalog";
@@ -263,6 +264,7 @@ export async function priceSheet(c: ToolCtx, cities: City[], a: PriceSheetArgs):
   const seen = new Set([...rows.map((x) => x.g), ...rare].flatMap((g) => g.options.flatMap((o) => o.product.cityIds ?? [])));
   const bare = [...at].filter((id) => !seen.has(id)).map((id) => byId.get(id)?.nameEn);
   const auto = [
+    ...(isPrivateSize(pax) ? [PRIVATE_RULE] : []),
     "Tour ghép: giá đã gồm xe, guide, vé, bữa của tour đó — không cộng thêm, trừ khi tên hoặc lưu ý ghi chưa gồm / phụ thu",
     `Nước: tính theo số ngày có guide cả ngày (chưa có guide: số ngày tour), như bảng tính giá của công ty; số ngày tự đổi khi thêm guide`,
     ...c.d.products.filter((p) => p.active && p.quoteDefault).map((p) => `${lineName(p)}: dòng mặc định của mọi báo giá, giữ nguyên trừ khi người dùng yêu cầu bỏ`),
@@ -431,6 +433,8 @@ export async function planServices(c: ToolCtx, cities: City[], a: SetServicesArg
   if (fly.length && !lines.some((l) => l.category === "FLIGHT")) notes.push(`Ngày ${fly.join(", ")} có chặng bay nội địa mà giá chưa có vé máy bay — hỏi người dùng: thêm bằng custom (category FLIGHT), hay ghi rõ chưa gồm vé`);
   const missing = gapSummary(gaps);
   if (missing) notes.push(`Còn thiếu: ${missing}`);
+  const shared = sharedTourNote(pax, lines);
+  if (shared) notes.push(shared);
   for (const w of vehicleWarnings(lines, pax, rules)) notes.push(w.text);
   notes.push(...(await priceNotes(c, e, lines, days)));
   return {
