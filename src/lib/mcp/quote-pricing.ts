@@ -10,7 +10,7 @@ import { autoCtx, autoQty, defaultOption, lineName, manualUnit, serviceName, syn
 import { retripLines } from "../domain/quote-source";
 import { linesForDays } from "../domain/service-suggest";
 import { singleSupplementCost, singleSupplementSell } from "../domain/tour";
-import { coverage, coverageGaps, freshMornings, gapSummary, hasOnDay, isNightly, lineDays, packageDays, quoteSortOf, wholeKind, withBreakfast, type CoverageSkip } from "../domain/tick-grid";
+import { normMeals, coverage, coverageGaps, freshMornings, gapSummary, hasOnDay, isNightly, lineDays, packageDays, quoteSortOf, wholeKind, withBreakfast, type CoverageSkip } from "../domain/tick-grid";
 import { includedFromLines } from "../domain/included";
 import { localTripGroup, localTrips } from "../domain/vehicle-zones";
 import { costInfoFor } from "../data/quote-source";
@@ -92,7 +92,7 @@ async function priceNotes(c: ToolCtx, e: Awaited<ReturnType<typeof draftOf>>, li
     if (from && isNightly(l)) {
       const nights = Array.from({ length: l.times ?? 1 }, (_, i) => i).filter((i) => {
         const at = addDays(from, i), row = isWeekend(at, p.unit) ? effectivePrice(by.get(p.id) ?? [], p.unit, at, e.pax) : undefined;
-        return row?.dayType === "ALL" && /phụ thu|surcharge/i.test(row.note ?? "") && /T ?[67]|thứ [67]|cuối tuần|weekend/i.test(row.note ?? "");
+        return row?.dayType === "ALL";
       }).map((i) => l.dayNo! + i).filter((d) => !covered(d));
       if (nights.length) weekend.push({ p, nights, rooms: l.quantity });
     }
@@ -100,7 +100,9 @@ async function priceNotes(c: ToolCtx, e: Awaited<ReturnType<typeof draftOf>>, li
   for (const [k, names] of groups) out.push(`${k}: ${[...names].join("; ")}`);
   if (weekend.length) {
     const terms = await contractsDuring([...new Set(weekend.flatMap((x) => x.p.supplierId ?? []))], start!, addDays(start!, days.length));
-    for (const { p, nights, rooms } of weekend) {
+    // Chỉ nhắc khi ghi chú của dòng giá hoặc hợp đồng thật sự nói cuối tuần phụ thu
+    const noted = (p: Product) => (by.get(p.id) ?? []).some((x) => WEEKEND_FEE(x.note ?? "")), inTerms = (p: Product) => terms.some((x) => x.supplierId === p.supplierId && contractTerms(x.note).some(WEEKEND_FEE));
+    for (const { p, nights, rooms } of weekend.filter((x) => noted(x.p) || inTerms(x.p))) {
       const said = [...new Set(terms.filter((x) => x.supplierId === p.supplierId).flatMap((x) => contractTerms(x.note)))].filter((x) => /cuối tuần|T ?6/i.test(x));
       out.push(`CHƯA cộng phụ thu cuối tuần đêm ${nights.join(", ")}: ${serviceName(p)}. ${said.length ? `Hợp đồng: ${said.join("; ")}. Thêm bằng custom: name "Phụ thu cuối tuần …", category SURCHARGE, days [${nights.join(", ")}], quantity ${rooms} (số phòng), unitCost = mức của tháng đi` : "Hỏi khách sạn mức phụ thu"}`);
     }
@@ -112,15 +114,18 @@ async function priceNotes(c: ToolCtx, e: Awaited<ReturnType<typeof draftOf>>, li
     const hotels = new Map(stays.map((x) => [x.p.supplierId, x]));
     for (const { p, l } of hotels.values()) {
       const said = [...new Set(terms.filter((x) => x.supplierId === p.supplierId).flatMap((x) => contractTerms(x.note)))], name = serviceName(p).split(" · ")[0];
-      const dry = said.find((x) => /(không|chưa)( có| gồm| bao gồm)* ăn sáng|(no|without|exclud\w*) breakfast/i.test(x));
+      const dry = said.find((x) => /(không|chưa)( có| gồm| bao gồm)* ăn sáng|(no|without|exclud\w*) breakfast|ăn sáng( buffet)?( thêm| \+| phụ thu)/i.test(x));
       if (dry) out.push(`${name}: ${dry}. Bữa sáng chưa nằm trong giá phòng: chọn nơi khác hoặc bỏ chữ B`);
-      if (!e.costInfo(l, e.pax)?.noTet) continue;
-      const tet = said.filter((x) => /lunar|tết|\bTet\b/i.test(x) && /\d{2,3}[.,]?\d{3}|\d+ ?%/.test(x));
-      if (tet.length) out.push(`${name} dịp Tết: ${tet.join("; ")}. Thêm bằng custom nếu đêm ở trùng ngày đó`);
+      const nights = stays.filter((x) => x.p.supplierId === p.supplierId).flatMap((x) => Array.from({ length: x.l.times || 1 }, (_, i) => addDays(start, x.l.dayNo! - 1 + i)));
+      if (!e.costInfo(l, e.pax)?.noTet && !nights.some((x) => HOTEL_HOLIDAYS.has(x.slice(5)) || holidayOf(holidays.rates, p.region, x, x))) continue;
+      const fee = said.filter((x) => /lunar|tết|\bTet\b|\blễ\b|noel|giáng sinh|christmas|holiday|new year/i.test(x) && /\d{2,3}[.,]?\d{3}|\d+ ?%/.test(x));
+      if (fee.length) out.push(`${name} có đêm lễ, hợp đồng ghi: ${fee.join("; ")}. Khoản nào trùng đêm ở mà chưa nằm trong giá phòng thì thêm bằng custom`);
     }
   }
   // Lăng Bác đóng thứ Hai, thứ Sáu: xếp nhầm ngày là khách đứng ngoài cổng
-  const shut = start ? (days as { dayNo: number; title?: string; descriptionEn?: string }[]).filter((x) => [1, 5].includes(new Date(`${addDays(start, x.dayNo - 1)}T00:00:00Z`).getUTCDay()) && (/mausoleum|ho chi minh complex|lăng bác/i.test(`${x.title ?? ""} ${x.descriptionEn ?? ""}`) || lines.some((l) => l.dayNo === x.dayNo && /lăng bác|hcm complex|mausoleum/i.test(l.name)))).map((x) => x.dayNo) : [];
+  const shut = start ? (days as { dayNo: number; title?: string; descriptionEn?: string }[]).filter((x) => [1, 5].includes(new Date(`${addDays(start, x.dayNo - 1)}T00:00:00Z`).getUTCDay()) && (/mausoleum|ho chi minh complex|lăng bác/i.test(`${x.title ?? ""} ${x.descriptionEn ?? ""}`) || lines.some((l) => l.dayNo === x.dayNo && /lăng bác|hcm complex|mausoleum/i.test(l.name)))
+    // Đã ghi chỉ ngắm bên ngoài và không mua vé thì thôi
+    && !(/outside|exterior/i.test(x.descriptionEn ?? "") && !lines.some((l) => l.dayNo === x.dayNo && /lăng bác|hcm complex|mausoleum/i.test(l.name)))).map((x) => x.dayNo) : [];
   if (shut.length) out.push(`Ngày ${shut.join(", ")} là thứ Hai / thứ Sáu, Lăng Bác thường đóng cửa: đổi sang ngày khác, hoặc chỉ ngắm bên ngoài và bỏ vé`);
   const twice = doubleGuideDays(lines);
   if (twice) out.push(`Ngày ${twice.days.join(", ")} đang có 2 guide cả ngày: ${twice.names.join("; ")}`);
@@ -335,6 +340,10 @@ export interface SetServicesArgs {
 }
 
 type Line = Omit<QuoteLine, "id" | "quoteId">;
+/** "Phụ thu cuối tuần T6–T7: +100.000/phòng/đêm" */
+const WEEKEND_FEE = (t: string) => /phụ thu|surcharge/i.test(t) && /T ?[67]|thứ [67]|cuối tuần|weekend/i.test(t);
+/** Đêm lễ khách sạn hay phụ thu hoặc bắt ăn tiệc (Tết xét riêng bằng mùa giá) */
+const HOTEL_HOLIDAYS = new Set(["12-24", "12-25", "12-31", "01-01", "04-30", "05-01", "09-02"]);
 /** Ngày cuối rời khách sạn trước giờ ăn sáng: "04:30", "5:30 AM" */
 const LEAVES_EARLY = /\b0?[2-6][:.][0-5]\d\b(?!\s*pm)|early[- ]morning (flight|transfer|pick)/i;
 
@@ -385,7 +394,7 @@ export async function planServices(c: ToolCtx, cities: City[], a: SetServicesArg
     return {
       ...x,
       ...(t ? { title: t.title ?? "", meals: t.meals ?? "", descriptionEn: t.descriptionEn ?? "", imageUrl: t.imageUrl ?? "", destCityIds: t.destCityIds ?? [], cityId: night, overnight: night ? cities.find((y) => y.id === night)?.nameEn ?? t.overnight ?? "" : "" } : {}),
-      ...(v.title !== undefined ? { title: v.title } : {}), ...(v.meals !== undefined ? { meals: v.meals } : {}), ...(v.content !== undefined ? { descriptionEn: v.content } : {}),
+      ...(v.title !== undefined ? { title: v.title } : {}), ...(v.meals !== undefined ? { meals: normMeals(v.meals) } : {}), ...(v.content !== undefined ? { descriptionEn: v.content } : {}),
       ...(city === undefined ? {} : { cityId: city?.id ?? null, overnight: city?.nameEn ?? "" }),
       ...(v.visitCodes ? { destCityIds: v.visitCodes.map((k) => cityOf(cities, k).id) } : {}),
     };

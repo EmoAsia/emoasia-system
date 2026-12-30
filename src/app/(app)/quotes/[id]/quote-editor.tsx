@@ -33,7 +33,7 @@ import { ProgramStudio, dayFlag, type StudioSel } from "./program-studio";
 import { DayContent, type Snippet } from "./day-content";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import type { ServiceStatus } from "@/lib/domain/types";
-import { isNightly, tripNights, coverage, coverageGaps, freshMornings, gapSummary, gridRows, hasOnDay, skipsAfterInsert, skipsAfterRemove, withBreakfast, type CoverageSkip } from "@/lib/domain/tick-grid";
+import { isNightly, normMeals, tripNights, coverage, coverageGaps, freshMornings, gapSummary, gridRows, hasOnDay, skipsAfterInsert, skipsAfterRemove, withBreakfast, type CoverageSkip } from "@/lib/domain/tick-grid";
 import { costDiffs, holidayPatch, lineCoster, repriceMoved, repriceTrip } from "@/lib/domain/quote-reprice";
 import { holidayOf, type HolidayRate } from "@/lib/domain/transport";
 import { autoProduct, doubleGuideDays, insertProgramDay, moveProgramDay, movedDayNo, offPlaceDays, realignAfterInsert, removeProgramDay, resizeProgram, syncAutoDays } from "@/lib/domain/auto-days";
@@ -1767,7 +1767,7 @@ export function QuoteEditor({
             } : undefined}
             onMeal={(dn, m) => {
               const d = days.find((x) => x.dayNo === dn);
-              const set = new Set((d?.meals ?? "").split("/").filter(Boolean));
+              const set = new Set(normMeals(d?.meals ?? "").split("/").filter(Boolean));
               if (set.has(m)) set.delete(m);
               else set.add(m);
               setDay(dn, { meals: (["B", "L", "D"] as const).filter((x) => set.has(x)).join("/") });
@@ -2332,7 +2332,7 @@ function MoneyInput({ value, onChange, disabled, className, ariaLabel, "aria-lab
 
 const MEALS = [["B", "Sáng"], ["L", "Trưa"], ["D", "Tối"]] as const;
 function Meals({ value, onChange, disabled }: { value?: string; onChange: (v: string) => void; disabled?: boolean }) {
-  const set = new Set((value ?? "").split("/").filter(Boolean));
+  const set = new Set(normMeals(value ?? "").split("/").filter(Boolean));
   return (
     <div className="flex items-center gap-1" role="group" aria-label="Bữa ăn">
       {MEALS.map(([k, l]) => (
