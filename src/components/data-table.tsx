@@ -185,6 +185,7 @@ export function DataTable<T>({
   stickyScrollbar = false,
   pagerTop = false,
   pagerStart,
+  viewSwitch,
   bulk,
   todo,
   initialQuery,
@@ -239,6 +240,8 @@ export function DataTable<T>({
   pagerTop?: boolean;
   /** Bên trái hàng phân trang trên bảng (vd. Nhóm theo) */
   pagerStart?: React.ReactNode;
+  /** Nút kiểu xem (ViewSwitch): đầu hàng phân trang trên bảng (cần `pagerTop`); điện thoại: dòng số lượng dưới ô tìm */
+  viewSwitch?: React.ReactNode;
 }) {
   const router = useRouter();
   // Giao diện mới: bấm dòng booking / request → ngăn xem nhanh (Ctrl / Cmd + bấm vẫn mở trang)
@@ -678,7 +681,8 @@ export function DataTable<T>({
             Xoá lọc <X />
           </Button>
         )}
-        <div className={cn("ml-auto flex items-center gap-2", pagerTop && "max-md:w-full")}>
+        <div className={cn("ml-auto flex items-center gap-2", pagerTop && "max-md:w-full", viewSwitch && "max-md:flex-wrap")}>
+          {viewSwitch && <div className="flex md:hidden">{viewSwitch}</div>}
           {pagerTop && <span className="mr-auto text-sm text-muted-foreground md:hidden">{count}</span>}
           {todoItems && <TodoMenu items={todoItems} total={todoTotal} active={quick} onPick={(k: string) => ctl.toggleQuick(k)} />}
           {toolbar}
@@ -690,7 +694,7 @@ export function DataTable<T>({
 
       {pagerTop && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground max-md:hidden">
-          <div className="flex items-center">{pagerStart}</div>
+          <div className="flex items-center gap-3">{viewSwitch}{pagerStart}</div>
           <div className="ml-auto flex items-center gap-3">
             {count}
             {pages}

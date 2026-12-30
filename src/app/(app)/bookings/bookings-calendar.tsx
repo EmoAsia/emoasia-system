@@ -24,7 +24,7 @@ const BAR: Record<BookingColumn, string> = {
 };
 
 /** Bookings · view Calendar: lịch tháng, mỗi tour một thanh (trước là trang Lịch tour) */
-export function BookingsCalendar({ rows, today, month: picked, filters }: { rows: BookingRow[]; today: string; month?: string; filters: React.ReactNode }) {
+export function BookingsCalendar({ rows, today, month: picked, filters, viewSwitch }: { viewSwitch: React.ReactNode; rows: BookingRow[]; today: string; month?: string; filters: React.ReactNode }) {
   const current = today.slice(0, 7);
   const month = parseMonth(picked, current);
   const [y, m] = month.split("-").map(Number);
@@ -43,8 +43,9 @@ export function BookingsCalendar({ rows, today, month: picked, filters }: { rows
 
   return (
     <>
+        <div className="flex flex-wrap items-center gap-2"><MonthPicker value={month} current={current} from={months[0]} to={months.at(-1)} />{filters}</div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
-          <div className="flex flex-wrap items-center gap-2"><MonthPicker value={month} current={current} from={months[0]} to={months.at(-1)} />{filters}</div>
+          {viewSwitch}
           <span><b className="text-foreground">{views.length}</b> tour trong tháng</span>
           {todayCol && <span><b className="text-foreground">{paxToday}</b> khách đang đi hôm nay</span>}
           {BOOKING_COLUMNS.filter((c) => views.some((v) => v.col === c)).map((c) => (

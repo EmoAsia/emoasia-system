@@ -305,7 +305,9 @@ export function RequestsTable({
   canMessage,
   assignSales,
   showAds = false,
+  viewSwitch,
 }: {
+  viewSwitch: React.ReactNode;
   /** Mã quảng cáo: Marketing cần, người khác mở ở nút Cột */
   showAds?: boolean;
   /** Chia sales hàng loạt (người có quyền chia) — danh sách team Sales */
@@ -509,6 +511,7 @@ export function RequestsTable({
         summaryTop
         stickyScrollbar
         pagerTop
+        viewSwitch={viewSwitch}
         groupBy={groupBy}
         autoGroup
         todo={tab === "won" || tab === "lost" ? undefined : (r) => todoItems({ rows: r, today, showSales, showQuotes })}
