@@ -3,7 +3,7 @@ import { aiPlanQuote } from "@/app/actions/quote-ai";
 import { createQuote, saveQuote, setRequestTourFromQuote } from "@/app/actions/quotes";
 import { draftQuoteMessage, writeDays } from "../ai/quote-chain";
 import { ScanError } from "../ai/scan";
-import { agesInNotes, droppableExtras, nightsByHotel, splitGuests, type AiQuotePrice, type AiQuoteStatus } from "../domain/ai-quote";
+import { agesInNotes, droppableExtras, nightsByHotel, samePrice, splitGuests, type AiQuotePrice, type AiQuoteStatus } from "../domain/ai-quote";
 import { aiModelFor } from "../domain/ai-models";
 import { channelSettings } from "../domain/channel";
 import { cleanDraft, contactInChat } from "../domain/chat-reply";
@@ -286,7 +286,7 @@ export function priceOf(q: Quote, lines: QuoteLine[]): AiQuotePrice {
 const NOT_INCLUDED: [string, string][] = [["FLIGHT", "international flights"], ["EVISA", "visa"], ["INSURANCE", "travel insurance"], ["TIPS", "tips"]];
 
 /** Bước 3: tin báo giá. Comment công khai thì không soạn — không đưa giá ra ngoài */
-export async function message(user: User, r: Lead, quoteId: string, conversationId: string | undefined, incomplete?: boolean): Promise<AiQuoteOut> {
+export async function message(user: User, r: Lead, quoteId: string, conversationId: string | undefined, incomplete?: boolean, previous?: AiQuoteOut): Promise<AiQuoteOut> {
   const d = await withQuotes(await dbWithCatalog(), [quoteId]);
   const q = d.quotes.find((x) => x.id === quoteId)!, lines = d.quoteLines.filter((x) => x.quoteId === quoteId), days = d.quoteDays.filter((x) => x.quoteId === quoteId).sort((a, b) => a.dayNo - b.dayNo);
   const price = priceOf(q, lines);
@@ -312,6 +312,8 @@ export async function message(user: User, r: Lead, quoteId: string, conversation
     `Contact: ${r.phone || r.email || contactInChat(chat) ? "known" : "missing"}`,
     "</quote>",
     chat ? `<chat>\n${chat}\n</chat>` : `<customer_request>\n${maskContacts(r.customerNotes)?.slice(0, 3000) ?? ""}\n</customer_request>`,
+    // Giá đã đổi thì không đưa tin cũ: tránh AI chép lại số tiền cũ
+    ...(previous?.draft && !incomplete && samePrice(previous.price, price) ? [`<previous_draft>\n${previous.draft}\n</previous_draft>`] : []),
   ].join("\n");
   const model = aiModelFor(d.settings, "reply");
   const { reply, usage } = await draftQuoteMessage(text, model);
