@@ -6,14 +6,13 @@ import { nationalityOptions } from "@/lib/domain/countries";
 import { Cake } from "lucide-react";
 import { birthdayText, type TripBirthday } from "@/lib/domain/birthday";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import type { ColumnDef, FilterFn } from "@tanstack/react-table";
 import { BulkAssign } from "@/components/bulk-assign";
 import { setOpsOwner } from "@/app/actions/ops";
 import { DataTable, type QuickFilter, type RowGroup, type TodoItem } from "@/components/data-table";
-import { Meter, Pill, Seg, type PillTone } from "@/components/lean";
+import { Meter, Pill, type PillTone } from "@/components/lean";
 import { ListTabs, OtherTabHits, useListTab } from "@/components/list-tabs";
-import { InfoTip } from "@/components/info-tip";
 import { bookingColumn, marginToCheck, opsGroup, TIME_GROUP_LABEL, TIME_GROUPS, timeGroup, type PayPart } from "@/lib/domain/booking-list";
 import { OpsStatusBadge, ToneBadge } from "@/components/status-badge";
 import type { CommissionState } from "@/lib/domain/commission";
@@ -113,7 +112,7 @@ const monthFilter: FilterFn<BookingRow> = (row, columnId, value) => {
   return String(row.getValue(columnId) ?? "").startsWith(String(value));
 };
 
-// "Sắp đi" / "Đang đi" không còn tab riêng — thành nhóm dòng (Nhóm theo: Thời gian)
+// "Sắp đi" / "Đang đi" không còn tab riêng — thành nhóm dòng (theo thời gian đi)
 const TABS = [
   { id: "active", label: "Sắp đi & đang đi" },
   { id: "finished", label: "Đã kết thúc" },
@@ -336,8 +335,6 @@ const STATUS_LABEL: Record<StatusKey, string> = { ...DEPOSIT_STATE_LABEL, HOLD: 
 const STATUS_TONE: Record<StatusKey, PillTone> = { HOLD: "amber", NONE: "amber", WAITING: "amber", PAID: "blue", CANCELLED: "gray" };
 const statusKey = (r: BookingRow): StatusKey => (r.status === "CANCELLED" ? "CANCELLED" : r.holdUntil ? "HOLD" : r.depositState);
 
-type GroupKey = "time" | "sales" | "none";
-const GROUP_KEYS: GroupKey[] = ["time", "sales", "none"];
 
 export function BookingsTable({
   rows,
@@ -352,7 +349,9 @@ export function BookingsTable({
   showFinance,
   showCommission,
   assignOps,
+  viewSwitch,
 }: {
+  viewSwitch: React.ReactNode;
   /** Giao điều hành hàng loạt (Ops Manager / Quản lý / Quản trị) — danh sách team Ops */
   assignOps?: { value: string; label: string }[];
   rows: BookingRow[];
@@ -370,34 +369,15 @@ export function BookingsTable({
   showCommission: boolean;
 }) {
   const [tab, pickTab] = useListTab<TabId>(TAB_KEY, TABS.map((t) => t.id), "active");
-  const [group, setGroup] = useState<GroupKey>("time");
-  useEffect(() => {
-    try {
-      const v = window.localStorage.getItem("bookings:group") as GroupKey | null;
-      if (v && GROUP_KEYS.includes(v)) setGroup(v);
-    } catch {
-      /* bỏ qua */
-    }
-  }, []);
-  const pickGroup = (g: GroupKey) => {
-    setGroup(g);
-    try {
-      window.localStorage.setItem("bookings:group", g);
-    } catch {
-      /* bỏ qua */
-    }
-  };
   const groupBy = useCallback(
     (r: BookingRow): RowGroup | null => {
-      if (group === "sales") return { key: r.salesId || "~", label: r.salesName || "Chưa có sales" };
-      if (group !== "time") return null;
       const g = timeGroup(r, today);
       return { key: g, label: TIME_GROUP_LABEL[g], rank: TIME_GROUPS.indexOf(g), tone: g === "ONGOING" ? "violet" : undefined };
     },
-    [group, today],
+    [today],
   );
   const counts = useMemo(() => Object.fromEntries(TABS.map((t) => [t.id, rows.filter((r) => inTab(r, t.id, today)).length])) as Record<TabId, number>, [rows, today]);
-  const data = useMemo(() => rows.filter((r) => inTab(r, tab, today)), [rows, tab, today]);
+  const data = useMemo(() => rows.filter((r) => inTab(r, tab, today)).sort((a, b) => a.startDate.localeCompare(b.startDate)), [rows, tab, today]);
 
   const money$ = (k: keyof BookingRow, label: string, header = label): ColumnDef<BookingRow, unknown> => ({
     accessorKey: k,
@@ -405,7 +385,7 @@ export function BookingsTable({
     meta: { label, align: "right", total: sum(k) },
     cell: ({ getValue }) => (getValue() == null ? <span className="text-muted-foreground">—</span> : <span className="whitespace-nowrap">{money(getValue() as number)}</span>),
   });
-  // Thứ tự hiện (12/2026, người dùng chốt): Khách · Sales · Ngày đến · Ngày về · Pax · Cut-off · Lưu ý · Cọc · Remaining balance ·
+  // Thứ tự hiện (12/2026, người dùng chốt): Khách · Sales · Ngày đến · Ngày về · Pax · Cut-off · Lưu ý · Ngày chốt · Cọc · Remaining balance ·
   // … — thứ tự cuối cùng xếp ở ORDER bên dưới; các cột khác ẩn, mở ở nút Cột
   const columns: ColumnDef<BookingRow, unknown>[] = [
     {
@@ -476,7 +456,7 @@ export function BookingsTable({
         ) : <span className="text-muted-foreground">—</span>,
     },
     // ── Ẩn mặc định ──
-    { accessorKey: "closedAt", header: "Ngày chốt", filterFn: monthFilter, meta: { label: "Ngày chốt" }, cell: ({ getValue }) => fmtDate(getValue() as string) || <span className="text-muted-foreground">—</span> },
+    { accessorKey: "closedAt", header: "Ngày chốt", sortDescFirst: true, filterFn: monthFilter, meta: { label: "Ngày chốt" }, cell: ({ getValue }) => fmtDate(getValue() as string) || <span className="text-muted-foreground">—</span> },
     {
       accessorKey: "channel",
       header: "Kênh bán",
@@ -601,7 +581,7 @@ export function BookingsTable({
 
   // Thứ tự cột hiện (người dùng chốt 12/2026); cột không có trong danh sách (đang ẩn) đứng sau
   const ORDER = [
-    "code", "salesId", "startDate", "endDate", "pax", "cutOffDate", "otherNotes",
+    "code", "salesId", "startDate", "endDate", "pax", "cutOffDate", "otherNotes", "closedAt",
     "deposit", "balance",
     "currency", "fxRate", "landTourVN", "airfare", "landTourIntl", "price", "cost", "profit", "margin", "commission", "commissionMonth",
     "opsStatus", "stage",
@@ -614,29 +594,15 @@ export function BookingsTable({
     <div className="space-y-3">
       <ListTabs label="Nhóm booking" tabs={TABS} value={tab} onChange={pickTab} counts={counts} />
       <DataTable
-        storageKey="bookings:v7"
+        storageKey="bookings:v8"
         columns={ordered}
         data={data}
         summaryTop
         stickyScrollbar
         pagerTop
-        groupBy={group === "none" ? undefined : groupBy}
-        pagerStart={
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span>Nhóm theo</span>
-            <Seg
-              label="Nhóm theo"
-              value={group}
-              onChange={pickGroup}
-              options={[
-                { id: "time", label: "Thời gian" },
-                ...(showSales ? [{ id: "sales" as const, label: "Sales" }] : []),
-                { id: "none", label: "Không" },
-              ]}
-            />
-            <InfoTip>Thời gian: Đang đi → 7 ngày tới → 30 ngày tới → Sau đó → Đã kết thúc → Huỷ. Trong nhóm vẫn theo cột đang sắp xếp.</InfoTip>
-          </span>
-        }
+        viewSwitch={viewSwitch}
+        groupBy={groupBy}
+        autoGroup
         todo={(r) => todoItems({ rows: r, today, showFinance, meId, cancelled: tab === "cancelled" })}
         period={{
           today,
@@ -658,9 +624,7 @@ export function BookingsTable({
         searchText={searchText}
         searchNote={(q) => <OtherTabHits query={q} tabs={TABS.filter((t) => t.id !== tab && t.id !== "all" && tab !== "all")} onPick={pickTab} rows={rows} inTab={(r, t) => inTab(r, t, today)} text={searchText} />}
         searchPlaceholder="Tìm tên khách, số booking, invoice, SĐT…"
-        initialSorting={[{ id: "startDate", desc: false }]}
         initialHidden={{
-          closedAt: false,
           nationality: false,
           // Đã có nhãn ở ô Khách hàng
           channel: false,

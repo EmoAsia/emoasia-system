@@ -180,10 +180,12 @@ export function DataTable<T>({
   period,
   quickFilters = [],
   summaryTop = false,
-  groupBy,
+  groupBy: groupRows,
+  autoGroup = false,
   stickyScrollbar = false,
   pagerTop = false,
   pagerStart,
+  viewSwitch,
   bulk,
   todo,
   initialQuery,
@@ -227,12 +229,19 @@ export function DataTable<T>({
   summaryTop?: boolean;
   /** Nhóm dòng (null = không có tiêu đề nhóm, xếp cuối) */
   groupBy?: (row: T) => RowGroup | null;
+  /**
+   * Nhóm là kiểu xem mặc định: bấm tiêu đề cột thì xếp cả bảng theo cột đó, tiêu đề nhóm ẩn; bỏ sắp xếp thì nhóm hiện lại.
+   * Lần vào sau luôn về mặc định. Thứ tự mặc định = thứ tự của `data`, không truyền `initialSorting`.
+   */
+  autoGroup?: boolean;
   /** Bảng rộng + dài: tiêu đề cột dính dưới header trang, thanh trượt ngang dính đáy màn hình (PinnedHScroll) */
   stickyScrollbar?: boolean;
   /** Hiện dòng đếm + phân trang cả trên bảng */
   pagerTop?: boolean;
   /** Bên trái hàng phân trang trên bảng (vd. Nhóm theo) */
   pagerStart?: React.ReactNode;
+  /** Nút kiểu xem (ViewSwitch): đầu hàng phân trang trên bảng (cần `pagerTop`); điện thoại: dòng số lượng dưới ô tìm */
+  viewSwitch?: React.ReactNode;
 }) {
   const router = useRouter();
   // Giao diện mới: bấm dòng booking / request → ngăn xem nhanh (Ctrl / Cmd + bấm vẫn mở trang)
@@ -248,6 +257,7 @@ export function DataTable<T>({
   const [views, setViews] = useState<SavedView[]>([]);
   /** Đã khôi phục trạng thái đang nhớ → từ đây mới ghi lại */
   const [ready, setReady] = useState(false);
+  const groupBy = autoGroup && sorting.length > 0 ? undefined : groupRows;
   const wrapRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
 
@@ -261,7 +271,7 @@ export function DataTable<T>({
     link.current = { key: storageKey, state: fromUrl };
     const last = storageKey ? readLS<ViewState>(`dt:${storageKey}:last`) : null;
     const back = storageKey && !fromUrl && cameBack() ? readLS<ViewState & { linked?: string }>(`dt:${storageKey}:now`, "sessionStorage") : null;
-    const st: ViewState | null = back ?? (fromUrl ? { sorting: last?.sorting, visibility: last?.visibility, ...fromUrl } : last && { ...last, query: undefined, quick: undefined });
+    const st: ViewState | null = back ?? (fromUrl ? { sorting: autoGroup ? undefined : last?.sorting, visibility: last?.visibility, ...fromUrl } : last && { ...last, query: undefined, quick: undefined, ...(autoGroup && { sorting: undefined }) });
     if (st) {
       setSorting(st.sorting ?? initialSorting);
       setFilters(st.filters ?? []);
@@ -671,7 +681,8 @@ export function DataTable<T>({
             Xoá lọc <X />
           </Button>
         )}
-        <div className={cn("ml-auto flex items-center gap-2", pagerTop && "max-md:w-full")}>
+        <div className={cn("ml-auto flex items-center gap-2", pagerTop && "max-md:w-full", viewSwitch && "max-md:flex-wrap")}>
+          {viewSwitch && <div className="flex md:hidden">{viewSwitch}</div>}
           {pagerTop && <span className="mr-auto text-sm text-muted-foreground md:hidden">{count}</span>}
           {todoItems && <TodoMenu items={todoItems} total={todoTotal} active={quick} onPick={(k: string) => ctl.toggleQuick(k)} />}
           {toolbar}
@@ -683,7 +694,7 @@ export function DataTable<T>({
 
       {pagerTop && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground max-md:hidden">
-          <div className="flex items-center">{pagerStart}</div>
+          <div className="flex items-center gap-3">{viewSwitch}{pagerStart}</div>
           <div className="ml-auto flex items-center gap-3">
             {count}
             {pages}

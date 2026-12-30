@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 const VIEW = { list: { label: "List", icon: List }, calendar: { label: "Calendar", icon: CalendarRange }, board: { label: "Board", icon: Columns3 } } as const;
 
-/** Nút chuyển kiểu xem ở đầu trang danh sách (Bookings: List · Calendar · Board; Requests: List · Board) */
+/** Nút chuyển kiểu xem: hàng ngay trên bảng / Board / Calendar (Bookings: List · Calendar · Board; Requests: List · Board) */
 export function ViewSwitch({ path, views, value, keep = {} }: {
   path: string;
   views: readonly ListView[];
