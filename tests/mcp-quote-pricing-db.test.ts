@@ -12,7 +12,7 @@ import { todayISO } from "@/lib/domain/dates";
 import type { User } from "@/lib/domain/types";
 import { runAction } from "@/lib/mcp/actions";
 import { matchesAll, searchCatalog } from "@/lib/mcp/edit-data";
-import { contractTerms, findRooms, planServices, priceSheet, refOf, type SetServicesArgs } from "@/lib/mcp/quote-pricing";
+import { contractTerms, findRooms, planServices, priceSheet, refOf, rideIncluded, type SetServicesArgs } from "@/lib/mcp/quote-pricing";
 import { quoteForEdit } from "@/lib/mcp/edit-data";
 import type { ToolCtx } from "@/lib/mcp/tools";
 
@@ -273,8 +273,22 @@ describe("set_quote_services", () => {
     const t = await set({ quoteId, remove: [{ ref: ok }], add: [{ ref: dry, days: [1, 2] }], custom: [{ name: "Shared limousine Hanoi - Ha Long", category: "TRANSPORT", days: [3], unitCost: 460000, quantity: 2 }] });
     expect(t.notes.some((x) => /Bilby.*Bữa sáng chưa/.test(x))).toBe(true);
     expect(t.notes.some((x) => /lên tàu ngủ đêm/.test(x))).toBe(false);
+    const own = await make("Quokka Cruise", "Đã gồm xe đưa đón Hà Nội 2 chiều, ăn, vé", "CRUISE", hl), sea = await newQuote(2);
+    const v = await set({ quoteId: sea, startDate: "2027-05-18", days: [HANOI[0], { dayNo: 2, cityCode: "HA_LONG" }], add: [{ ref: own, days: [2] }] });
+    expect(v.notes.some((x) => /lên tàu ngủ đêm/.test(x))).toBe(false);
+    expect(v.included.some((x) => /^Cruise: Quokka Cruise.*\(1 night\)/.test(x))).toBe(true);
+    // Phụ thu Tết: thêm cho một khách sạn không tắt nhắc của khách sạn kia
+    const h1 = await make("Potoroo Inn", "Holiday surcharge 200,000/room/night (Lunar NY)"), h2 = await make("Dibbler Inn", "Lễ Tết: bắt buộc 1 bữa 250.000/người");
+    const tet = await newQuote(2), r1 = await set({ quoteId: tet, startDate: "2027-02-06", days: HANOI, add: [{ ref: h1, days: [1] }, { ref: h2, days: [2, 3] }] });
+    expect(["Potoroo", "Dibbler"].map((h) => r1.notes.some((x) => x.startsWith(h) && /đêm lễ/.test(x)))).toEqual([true, true]);
+    const r2 = await set({ quoteId: tet, custom: [{ name: "Tet surcharge Potoroo", category: "SURCHARGE", days: [1], unitCost: 200000 }] });
+    expect(["Potoroo", "Dibbler"].map((h) => r2.notes.some((x) => x.startsWith(h) && /đêm lễ/.test(x)))).toEqual([false, true]);
     const u = await set({ quoteId, custom: [{ name: "Breakfast at Bilby", category: "MEAL", days: [2], unitCost: 120000 }] });
     expect(u.notes.some((x) => /Bữa sáng chưa/.test(x))).toBe(false);
+  });
+  it("hợp đồng tàu đã gồm xe hay chưa", () => {
+    for (const t of ["Gồm xe bus Hà Nội 2 chiều (không dùng trừ 200.000/2 chiều); Limousine +200.000/khách", "Gồm xe limousine 2 chiều (không dùng không giảm)", "Giá/khách, chưa VAT; gồm xe Hà Nội–Tuần Châu 2 chiều (không dùng xe trừ 200.000/2 chiều), ăn", "Giá USD/khách, gồm xe limousine ghép khứ hồi từ phố cổ Hà Nội, chưa VAT", "Đã gồm xe đưa đón Hà Nội 2 chiều, ăn, vé"]) expect(rideIncluded(t), t).toBe(true);
+    for (const t of ["Chưa VAT (có bảng giá gồm VAT riêng), chưa xe (Dcar limousine 700.000/khách khứ hồi)", "đã gồm vé tham quan, chưa VAT, chưa xe (shuttle 8 USD, limousine 12 USD /người/chiều)", "Xe limousine HN-HL 460.000/khách 2 chiều", "Chưa gồm VAT 10%, xe (Dcar khứ hồi 500.000/khách)", "gồm tàu riêng, vé tham quan; chưa gồm xe từ/đến SGN"]) expect(rideIncluded(t), t).toBe(false);
   });
   it("điều khoản hợp đồng: tách câu, bỏ link và ghi chú lúc nhập", () => {
     expect(contractTerms("Extra bed 300.000 (Lễ 500.000). Gồm ăn sáng\nGhi chú khi đọc file: abc\nxem https://a.b")).toEqual(["Extra bed 300.000 (Lễ 500.000)", "Gồm ăn sáng"]);
