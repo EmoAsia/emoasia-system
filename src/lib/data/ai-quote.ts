@@ -3,7 +3,7 @@ import { aiPlanQuote } from "@/app/actions/quote-ai";
 import { createQuote, saveQuote, setRequestTourFromQuote } from "@/app/actions/quotes";
 import { draftQuoteMessage, writeDays } from "../ai/quote-chain";
 import { ScanError } from "../ai/scan";
-import { splitGuests, type AiQuotePrice, type AiQuoteStatus } from "../domain/ai-quote";
+import { agesInNotes, droppableExtras, splitGuests, type AiQuotePrice, type AiQuoteStatus } from "../domain/ai-quote";
 import { aiModelFor } from "../domain/ai-models";
 import { channelSettings } from "../domain/channel";
 import { cleanDraft, contactInChat } from "../domain/chat-reply";
@@ -131,6 +131,22 @@ async function newDraft(r: Lead): Promise<string> {
   return q.id;
 }
 
+type ProgramDay = Pick<QuoteEditInput["days"][number], "dayNo" | "title" | "meals" | "cityId" | "descriptionEn">;
+/** Chương trình + yêu cầu của khách gửi `writeDays`. `leftOut`: hoạt động phải bỏ khỏi câu chữ */
+function daysText({ r, people, ages, cities, days, blank = [], title, intro, leftOut }: {
+  r: Lead; people: { adults: number; children: number; infants: number }; ages: number[]; cities: Awaited<ReturnType<typeof citiesData>>; days: ProgramDay[]; blank?: number[]; title: string; intro: string; leftOut?: string[];
+}): string {
+  const code = (id?: string | null) => cities.find((x) => x.id === id)?.code;
+  return [
+    `<cities>\n${cities.filter((x) => x.active !== false).map((x) => `${x.code} ${x.nameEn}`).join("\n")}\n</cities>`,
+    `<request>\nTravellers: ${people.adults} adults, ${people.children} children, ${people.infants} infants${ages.length ? ` (ages ${ages.join(", ")})` : ""}\nArrival: ${r.travelStart}\nLength: ${days.length} days\n${maskContacts(r.customerNotes)?.slice(0, 3000) ?? ""}\n</request>`,
+    `<program>\n${days.map((x) => (blank.includes(x.dayNo) ? `Day ${x.dayNo}: (to write)` : `Day ${x.dayNo}: ${x.title}${x.cityId ? ` [night: ${code(x.cityId)}]` : ""}\n${x.meals ? `Meals: ${x.meals}\n` : ""}${x.descriptionEn.slice(0, 6000)}`)).join("\n\n")}\n</program>`,
+    `<title>${title}</title>`,
+    `<intro>${intro}</intro>`,
+    ...(leftOut?.length ? [`<left_out>\n${leftOut.join("\n")}\n</left_out>`] : []),
+  ].join("\n");
+}
+
 /** Bước 1: AI ghép ngày từ tour mẫu như nút "AI lên chương trình"; ngày không tour nào có thì AI soạn và nhắc đọc lại */
 async function buildProgram(user: User, r: Lead, quoteId: string, ages: number[]): Promise<{ questions: string[]; assumptions: string[] }> {
   const { d, e } = await editable(user, quoteId);
@@ -165,15 +181,8 @@ async function buildProgram(user: User, r: Lead, quoteId: string, ages: number[]
   let title = base?.tour.name ?? input.title, intro = base?.tour.introEn ?? input.introEn;
   // Khách có yêu cầu riêng thì ngày chép về hay lệch (tour ghép ↔ tour riêng, giờ bay…): sửa luôn cùng lượt soạn ngày trống
   if (blank.length || r.customerNotes?.trim()) {
-    const code = (id: string | null) => cities.find((x) => x.id === id)?.code;
     const model = aiModelFor(d.settings, "quotePlan");
-    const w = await writeDays([
-      `<cities>\n${cities.filter((x) => x.active !== false).map((x) => `${x.code} ${x.nameEn}`).join("\n")}\n</cities>`,
-      `<request>\nTravellers: ${people.adults} adults, ${people.children} children, ${people.infants} infants${ages.length ? ` (ages ${ages.join(", ")})` : ""}\nArrival: ${r.travelStart}\nLength: ${days.length} days\n${maskContacts(r.customerNotes)?.slice(0, 3000) ?? ""}\n</request>`,
-      `<program>\n${days.map((x) => (blank.includes(x.dayNo) ? `Day ${x.dayNo}: (to write)` : `Day ${x.dayNo}: ${x.title}${x.cityId ? ` [night: ${code(x.cityId)}]` : ""}\n${x.meals ? `Meals: ${x.meals}\n` : ""}${x.descriptionEn.slice(0, 6000)}`)).join("\n\n")}\n</program>`,
-      `<title>${title}</title>`,
-      `<intro>${intro}</intro>`,
-    ].join("\n"), model).catch((err) => {
+    const w = await writeDays(daysText({ r, people, ages, cities, days, blank, title, intro }), model).catch((err) => {
       // Không có ngày trống thì chương trình vẫn dùng được: để sales tự sửa câu chữ
       if (blank.length || !(err instanceof ScanError)) throw err;
       questions.push("AI chưa rà được câu chữ của ngày chép từ tour mẫu, đọc lại giúp");
@@ -229,14 +238,41 @@ async function priceProgramOf(user: User, r: Lead, quoteId: string) {
   const now = await editable(user, quoteId);
   // Vé bay nội địa danh mục không có giá: để ngoài báo giá và nói rõ chưa gồm, không để một dòng 0đ chặn cả giá tour
   const lines = (res.lines as QuoteEditInput["lines"]).filter((l) => l.category !== "FLIGHT" || l.unitCost > 0), noFare = lines.length < res.lines!.length;
-  const done = await planServices({ ...now.c, draft: { ...start, lines } }, await citiesData(), { quoteId });
+  const cut = await dropExtras(user, r, quoteId, input, lines, res.extras ?? [], d.settings);
+  const done = await planServices({ ...now.c, draft: { ...start, days: cut.days, lines: cut.lines } }, await citiesData(), { quoteId, ...(cut.title ? { title: cut.title } : {}), ...(cut.intro ? { intro: cut.intro } : {}) });
   ok(await saveQuote(quoteId, done.input as Parameters<typeof saveQuote>[1]));
   const { notes } = done.summary;
   const incomplete = res.out.partial === true || notes.some((x) => LACKS.test(x));
   return {
     incomplete, assumptions: res.out.assumptions,
-    questions: [...(noFare ? ["Vé máy bay nội địa chưa có trong giá, tin ghi là chưa gồm: khách tự mua hay cộng vào?"] : []), ...(res.out.partial ? ["AI hết giờ khi đang tính giá, dịch vụ có thể chưa đủ"] : []), ...notes.filter((x) => LACKS.test(x)).map((x) => x.replace(/ — báo người dùng.*$/, "")), ...res.out.questions, ...res.out.notes],
+    questions: [...(noFare ? ["Vé máy bay nội địa chưa có trong giá, tin ghi là chưa gồm: khách tự mua hay cộng vào?"] : []), ...(res.out.partial ? ["AI hết giờ khi đang tính giá, dịch vụ có thể chưa đủ"] : []), ...notes.filter((x) => LACKS.test(x) || x.startsWith("Còn thiếu: ")).map((x) => x.replace(/ — báo người dùng.*$/, "")), ...cut.questions, ...res.out.questions, ...res.out.notes],
   };
+}
+
+/**
+ * Hoạt động phụ chưa có giá mà khách không yêu cầu: bỏ cả dòng giá lẫn câu chữ trong chương trình, báo sales.
+ * Không sửa được câu chữ thì giữ nguyên cả hai — chương trình không được hứa thứ chưa tính tiền.
+ */
+async function dropExtras(user: User, r: Lead, quoteId: string, input: QuoteEditInput, lines: QuoteEditInput["lines"], names: string[], settings: Parameters<typeof aiModelFor>[0]) {
+  const keep = { days: input.days, lines, questions: [] as string[], title: undefined as string | undefined, intro: undefined as string | undefined };
+  const drop = droppableExtras(lines, names);
+  if (!drop.length) return keep;
+  const at = new Set(drop.map((l) => l.dayNo!)), leftOut = drop.map((l) => `Day ${l.dayNo}: ${l.name}`), model = aiModelFor(settings, "quotePlan");
+  try {
+    const w = await writeDays(daysText({ r, people: input, ages: agesInNotes(r.customerNotes), cities: await citiesData(), days: input.days, title: input.title, intro: input.introEn, leftOut }), model);
+    await audit(user.id, "quote", quoteId, "quote_ai_days", { model, ...w.usage, leftOut });
+    const by = new Map(w.days.filter((x) => at.has(x.dayNo) && x.title.trim() && x.content.trim()).map((x) => [x.dayNo, x]));
+    if (by.size < at.size) return keep;
+    return {
+      days: input.days.map((x) => { const n = by.get(x.dayNo); return n ? { ...x, title: n.title.trim().slice(0, 300), descriptionEn: n.content.trim().slice(0, 8000) } : x; }),
+      lines: lines.filter((l) => !drop.includes(l)),
+      title: w.programTitle?.trim().slice(0, 300), intro: w.intro?.trim().slice(0, 4000),
+      questions: [`Đã bỏ khỏi chương trình vì chưa có giá và khách không yêu cầu: ${drop.map((l) => `${l.name} (ngày ${l.dayNo})`).join("; ")}. Muốn bán thì thêm lại và nhập giá`],
+    };
+  } catch (err) {
+    if (err instanceof ScanError) return keep;
+    throw err;
+  }
 }
 
 export function priceOf(q: Quote, lines: QuoteLine[]): AiQuotePrice {

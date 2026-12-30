@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountsOff, missingForQuote, notesWithAges, parseAges, samePrice, splitGuests, unclearItems } from "@/lib/domain/ai-quote";
+import { amountsOff, missingForQuote, notesWithAges, parseAges, samePrice, splitGuests, unclearItems, droppableExtras, swappedOut } from "@/lib/domain/ai-quote";
 
 describe("báo giá bằng AI: phần thuần", () => {
   it("tuổi trẻ em và chia khách theo mốc tuổi", () => {
@@ -30,5 +30,23 @@ describe("báo giá bằng AI: phần thuần", () => {
     expect(amountsOff("about USD 35 for visa", undefined)).toEqual(["USD 35"]);
     expect(samePrice(p, { ...p })).toBe(true);
     expect(samePrice(p, { ...p, total: 1300 })).toBe(false);
+  });
+});
+
+describe("hoạt động phụ chưa có giá", () => {
+  const l = (name: string, category: string, dayNo: number | null, unitCost: number, productId: string | null = null) => ({ name, category, dayNo, unitCost, productId, times: 1 });
+  const son = l("Mỹ Sơn", "TICKET", 3, 150_000, "p1"), rice = l("Làm bánh tráng", "TICKET", 3, 0);
+  it("chỉ bỏ vé / phụ thu 0đ AI đề nghị, khi ngày còn điểm khác", () => {
+    expect(droppableExtras([son, rice], ["Làm bánh tráng"])).toEqual([rice]);
+    expect(droppableExtras([son, rice], [])).toEqual([]);
+    expect(droppableExtras([rice], ["Làm bánh tráng"])).toEqual([]);
+    const no = [l("Xe lạ", "TRANSPORT", 3, 0), l("KS lạ", "HOTEL", 3, 0), l("Trưa lạ", "MEAL", 3, 0), l("Guide lạ", "GUIDE", 3, 0), l("Có giá", "TICKET", 3, 5), l("Cả tour", "TICKET", null, 0), l("Vé danh mục", "TICKET", 3, 0, "p2")];
+    expect(droppableExtras([son, ...no], no.map((x) => x.name))).toEqual([]);
+  });
+  it("nhắc dùng lại gói có giá của tour mẫu đã bị bỏ", () => {
+    const pack = l("Tour riêng Mỹ Sơn + làm bánh tráng", "JOIN_TOUR", 3, 1_150_000);
+    expect(swappedOut([pack], [son, rice])[0]).toMatch(/Tour riêng Mỹ Sơn.*1150000.*Làm bánh tráng/);
+    expect(swappedOut([pack], [pack, rice])).toEqual([]);
+    expect(swappedOut([pack], [son])).toEqual([]);
   });
 });

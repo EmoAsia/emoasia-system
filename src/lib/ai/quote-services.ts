@@ -49,17 +49,20 @@ const TOOLS = {
   },
 } as const;
 
+/** Chỉ ở báo giá trọn chuỗi (`free`): hoạt động phụ chưa có giá mà khách không yêu cầu, app bỏ khỏi chương trình rồi báo sales */
+const FINISH_FREE = TOOLS.finish.schema.extend({ extras: z.array(z.string().max(200)).max(5).optional().describe("Exact custom names of optional extras to take out, see the message") });
+
 export type FindRooms = z.infer<typeof TOOLS.find_rooms.schema>;
 export type SetServices = z.infer<typeof TOOLS.set_quote_services.schema>;
-export type Finish = z.infer<typeof TOOLS.finish.schema>;
+export type Finish = z.infer<typeof FINISH_FREE>;
 
 /** Đủ cho tra phòng → chọn → sửa 2–3 lần; quá thì trả phần đã chọn */
 const MAX_TURNS = 10;
 /** Thời gian cả lượt: trang báo giá để maxDuration 120 giây, chừa chỗ cho phần còn lại */
 const BUDGET_MS = 100_000;
 
-const toolDefs = (): Anthropic.Tool[] => Object.entries(TOOLS).map(([name, t]) => ({
-  name, description: t.description, input_schema: z.toJSONSchema(t.schema, { io: "input" }) as Anthropic.Tool.InputSchema,
+const toolDefs = (free?: boolean): Anthropic.Tool[] => Object.entries(TOOLS).map(([name, t]) => ({
+  name, description: t.description, input_schema: z.toJSONSchema(free && name === "finish" ? FINISH_FREE : t.schema, { io: "input" }) as Anthropic.Tool.InputSchema,
 }));
 
 export interface PricingRun { finish?: Finish; usage: ScanUsage; turns: number }
@@ -69,11 +72,11 @@ export interface PricingRun { finish?: Finish; usage: ScanUsage; turns: number }
  * Không có `finish` = AI dừng sớm hoặc hết giờ: phần đã chọn vẫn dùng được, nơi gọi tự báo.
  */
 export async function priceProgram(o: {
-  model: string; text: string;
+  model: string; text: string; free?: boolean;
   findRooms: (a: FindRooms) => Promise<unknown>;
   setServices: (a: SetServices) => Promise<unknown>;
 }): Promise<PricingRun> {
-  const client = aiClient(), until = Date.now() + BUDGET_MS, tools = toolDefs();
+  const client = aiClient(), until = Date.now() + BUDGET_MS, tools = toolDefs(o.free);
   const messages: Anthropic.MessageParam[] = [{ role: "user", content: o.text }];
   const usage: ScanUsage = { input: 0, output: 0, thinking: 0, cached: 0 };
   let turns = 0;
@@ -113,7 +116,7 @@ export async function priceProgram(o: {
     for (const c of calls) {
       try {
         if (c.name === "finish") {
-          finish = parse(TOOLS.finish.schema, c.input);
+          finish = parse(FINISH_FREE, c.input);
           results.push({ type: "tool_result", tool_use_id: c.id, content: "ok" });
           continue;
         }
