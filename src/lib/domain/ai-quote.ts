@@ -60,3 +60,25 @@ export function amountsOff(text: string, p: AiQuotePrice | undefined, known = ""
   const money = /(?:(?:US)?\$|USD|VND)\s?\d[\d.,]*|\d[\d.,]*\s?(?:USD|VND|dollars?|đ(?!\p{L}))/giu;
   return [...new Set((text.match(money) ?? []).map((x) => x.replace(/[.,]+$/, "")).filter((x) => !ok.has(digits(x))))];
 }
+
+/** Phần của dòng giá mà hai hàm dưới cần */
+interface PricedLine { name: string; category: string; dayNo?: number | null; times?: number; productId?: string | null; unitCost: number }
+const unpriced = (l: PricedLine) => !l.productId && !(l.unitCost > 0);
+
+/** Dòng tự nhập có giá của tour mẫu bị AI bỏ trong khi cùng ngày có dòng chưa có giá: nhắc AI dùng lại trước khi coi là thiếu giá */
+export function swappedOut(before: PricedLine[], after: PricedLine[]): string[] {
+  const kept = new Set(after.map((l) => l.name)), open = after.filter(unpriced);
+  return before.filter((l) => !l.productId && l.unitCost > 0 && !kept.has(l.name) && open.some((x) => x.dayNo && x.dayNo === l.dayNo))
+    .map((l) => `Ngày ${l.dayNo}: tour mẫu có sẵn "${l.name}" giá ${Math.round(l.unitCost)}, đã bị bỏ trong khi ${open.filter((x) => x.dayNo === l.dayNo).map((x) => `"${x.name}"`).join(", ")} chưa có giá. Nếu gói này gồm dịch vụ đó thì thêm lại bằng custom (category ${l.category}, unitCost ${Math.round(l.unitCost)}), bỏ dòng chưa có giá và các dòng gói đã gồm`);
+}
+
+/** Nhóm có thể là hoạt động phụ; khách sạn, xe, guide, bữa ăn, vé máy bay không bao giờ tự bỏ */
+const EXTRA_CATEGORIES = new Set(["TICKET", "SURCHARGE"]);
+/**
+ * Hoạt động AI đề nghị bỏ vì chưa có giá và khách không yêu cầu → dòng được phép bỏ.
+ * Ngày không còn vé / tour nào khác thì giữ: hoạt động đó là điểm chính của ngày.
+ */
+export function droppableExtras<L extends PricedLine>(lines: L[], names: string[]): L[] {
+  const want = new Set(names.map((x) => x.trim())), out = lines.filter((l) => want.has(l.name.trim()) && unpriced(l) && !!l.dayNo && (l.times ?? 1) === 1 && EXTRA_CATEGORIES.has(l.category));
+  return out.filter((l) => lines.some((x) => x.dayNo === l.dayNo && !out.includes(x) && (x.category === "TICKET" || x.category === "JOIN_TOUR")));
+}

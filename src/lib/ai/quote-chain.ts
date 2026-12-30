@@ -14,7 +14,7 @@ const DAYS_SYSTEM = `You finish a tour program for a Vietnam inbound travel agen
 
 Return only the days you write or change:
 - Days marked (to write): write them in the voice, length and format of the other days.
-- Days whose text does not fit this customer: rewrite the title and content, keeping every sight, time and sentence that still holds. Typical reasons: the text says group, joined or small-group tour and the customer wants a private one; it includes something the customer declined, or a stop another day already covers; it starts or ends in another place than the days around it; it assumes another arrival or departure time.
+- Days whose text does not fit this customer: rewrite the title and content, keeping every sight, time and sentence that still holds. Typical reasons: the text says group, joined or small-group tour and the customer wants a private one; it includes something the customer declined or something listed in <left_out> (take out every mention of it, in the title, the day and the intro), or a stop another day already covers; it starts or ends in another place than the days around it; it assumes another arrival or departure time.
 Leave a day out when it already fits. Do not polish style.
 
 Fields:

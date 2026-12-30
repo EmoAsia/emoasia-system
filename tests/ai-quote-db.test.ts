@@ -148,4 +148,31 @@ describe("báo giá bằng AI trọn chuỗi", () => {
     expect(b.run.questions.some((x) => /chưa rà được câu chữ/.test(x))).toBe(true);
     expect(b.parts.quoteDays.find((x) => x.dayNo === 2)!.cityId).toBe(days[1].cityId);
   });
+
+  it("hoạt động phụ chưa có giá, khách không yêu cầu: bỏ cả giá lẫn câu chữ và báo sales; không sửa được chữ thì giữ", async () => {
+    const run = async (rewrite: () => unknown, customName = "Lớp làm bánh") => {
+      const id = await newRequest();
+      const last = { text: "" };
+      api.parse = [...program(), rewrite, (p) => { last.text = (p.messages as { content: string }[])[0].content; return { reply: "Hi" }; }];
+      api.create = [
+        () => use("set_quote_services", { add: [{ ref: hotel, days: [1, 2] }, { ref: ticket, days: [2] }], custom: [{ name: customName, category: "TICKET", days: [2] }] }),
+        () => use("finish", { assumptions: [], questions: [], extras: [customName] }),
+      ];
+      await as(() => startAiQuote(id));
+      await runJobs();
+      const q = (await dbWithCatalog()).quotes.find((x) => x.requestId === id)!;
+      return { run: (await as(() => aiQuoteStatus(id))).run!, parts: await quoteParts([q.id]), text: last.text };
+    };
+    const a = await run(() => ({ days: [{ dayNo: 2, title: "Hanoi walk", cityCode: "HANOI", meals: "B", content: "Old Quarter only." }, { dayNo: 1, title: "Không được đổi", cityCode: "HANOI", meals: "", content: "x" }], programTitle: null, intro: null }));
+    expect(a.run).toMatchObject({ status: "DONE", incomplete: false });
+    expect(a.run.questions.some((x) => /Đã bỏ khỏi chương trình.*Lớp làm bánh \(ngày 2\)/.test(x))).toBe(true);
+    expect(a.parts.quoteLines.some((l) => l.name === "Lớp làm bánh")).toBe(false);
+    expect(a.parts.quoteDays.find((x) => x.dayNo === 2)).toMatchObject({ title: "Hanoi walk", descriptionEn: "Old Quarter only." });
+    expect(a.parts.quoteDays.find((x) => x.dayNo === 1)!.title).toBe("Hanoi day 1");
+    expect(a.text).toMatch(/Price: USD/);
+
+    const b = await run(() => ({ days: [], programTitle: null, intro: null }));
+    expect(b.run).toMatchObject({ status: "DONE", incomplete: true });
+    expect(b.parts.quoteLines.some((l) => l.name === "Lớp làm bánh")).toBe(true);
+  });
 });
