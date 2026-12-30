@@ -86,7 +86,7 @@ async function priceNotes(c: ToolCtx, e: Awaited<ReturnType<typeof draftOf>>, li
     const holiday = from && !info.tariff && p.transportRouteId ? holidayOf(holidays.rates, p.region, from, addDays(from, (holidays.routeDays[p.transportRouteId] ?? 1) - 1)) : undefined;
     if (holiday) add(holiday.pct ? `Đi dịp ${holiday.name}, nhà xe +${holiday.pct}%, giá CHƯA cộng` : `Đi dịp ${holiday.name}, chưa rõ nhà xe cộng bao nhiêu %`, l.name);
     else if (info.noTet && ["HOTEL", "CRUISE", "TRANSPORT", "GUIDE", "JOIN_TOUR"].includes(l.category)) add("Rơi vào Tết mà chưa có giá Tết, giá thật thường cao hơn", l.name);
-    if (info.oldYear) add(`Chưa có giá mới, đang dùng giá ${info.oldYear}`, l.name);
+    if (info.oldYear) add(`Chưa có giá cho ngày đi, đang tạm dùng giá cũ (${info.oldYear})`, l.name);
     if (info.noVat) add("Giá chưa gồm VAT (công ty chỉ nhắc, không cộng VAT vào vốn: không thêm dòng VAT)", l.name);
     // Giá mọi ngày mà ghi chú nói cuối tuần phụ thu: tiền chỉ nằm trong chữ, app không cộng được
     if (from && isNightly(l)) {
@@ -114,7 +114,8 @@ async function priceNotes(c: ToolCtx, e: Awaited<ReturnType<typeof draftOf>>, li
     const hotels = new Map(stays.map((x) => [x.p.supplierId, x]));
     for (const { p, l } of hotels.values()) {
       const said = [...new Set(terms.filter((x) => x.supplierId === p.supplierId).flatMap((x) => contractTerms(x.note)))], name = serviceName(p).split(" · ")[0];
-      const dry = said.find((x) => /(không|chưa)( có| gồm| bao gồm)* ăn sáng|(no|without|exclud\w*) breakfast|ăn sáng( buffet)?( thêm| \+| phụ thu)/i.test(x));
+      // Hợp đồng ghi rõ "Gồm ăn sáng" thì câu "không ăn sáng giảm 50k" chỉ là lựa chọn khác
+      const dry = said.some((x) => /^(đã )?gồm ăn sáng/i.test(x)) ? undefined : said.find((x) => /(không|chưa)( có| gồm| bao gồm)* ăn sáng|(no|without|exclud\w*) breakfast|ăn sáng( buffet)?( thêm| \+| phụ thu)/i.test(x));
       if (dry && !lines.some((x) => !x.productId && /ăn sáng|breakfast/i.test(x.name))) out.push(`${name}: ${dry}. Bữa sáng chưa nằm trong giá phòng: chọn nơi khác hoặc bỏ chữ B`);
       const nights = stays.filter((x) => x.p.supplierId === p.supplierId).flatMap((x) => Array.from({ length: x.l.times || 1 }, (_, i) => addDays(start, x.l.dayNo! - 1 + i)));
       if (!e.costInfo(l, e.pax)?.noTet && !nights.some((x) => HOTEL_HOLIDAYS.has(x.slice(5)) || holidayOf(holidays.rates, p.region, x, x))) continue;
@@ -342,7 +343,7 @@ export interface SetServicesArgs {
 
 type Line = Omit<QuoteLine, "id" | "quoteId">;
 /** "Phụ thu cuối tuần T6–T7: +100.000/phòng/đêm" */
-const WEEKEND_FEE = (t: string) => /phụ thu|surcharge/i.test(t) && /T ?[67]|thứ [67]|cuối tuần|weekend/i.test(t);
+const WEEKEND_FEE = (t: string) => /phụ thu|surcharge|\+ ?\d/i.test(t) && /T ?[67]\b|thứ [67]|cuối tuần|weekend/i.test(t);
 /** Đêm lễ khách sạn hay phụ thu hoặc bắt ăn tiệc (Tết xét riêng bằng mùa giá) */
 const HOTEL_HOLIDAYS = new Set(["12-24", "12-25", "12-31", "01-01", "04-30", "05-01", "09-02"]);
 /** Ngày cuối rời khách sạn trước giờ ăn sáng: "04:30", "5:30 AM" */
@@ -509,6 +510,9 @@ export async function planServices(c: ToolCtx, cities: City[], a: SetServicesArg
   if (idle.length) notes.push(`Ngày ${idle.join(", ")} chưa có xe / tour / vé nào — thiếu dịch vụ thì thêm, danh mục không có thì dùng custom`);
   const fly = days.filter((x) => x.dayNo > 1 && x.dayNo < n && /\b(fly|flight)\b|bay (đi|vào|ra) /i.test(x.title ?? "")).map((x) => x.dayNo);
   if (fly.length && !lines.some((l) => l.category === "FLIGHT")) notes.push(`Ngày ${fly.join(", ")} có chặng bay nội địa mà giá chưa có vé máy bay — hỏi người dùng: thêm bằng custom (category FLIGHT), hay ghi rõ chưa gồm vé`);
+  // Tàu ngủ đêm bán riêng không kèm xe: thiếu là khách không có xe ra bến
+  const noRide = [...new Set(lines.filter((l) => l.category === "CRUISE" && l.dayNo && !lines.some((x) => x.dayNo && ["TRANSPORT", "JOIN_TOUR"].includes(x.category) && x.dayNo <= l.dayNo! && x.dayNo + packageDays(x.name) > l.dayNo! && !/sân bay|airport/i.test(x.name))).map((l) => l.dayNo!))];
+  if (noRide.length) notes.push(`Ngày ${noRide.join(", ")} lên tàu ngủ đêm mà chưa có xe ra bến và về: thêm xe Hà Nội - Hạ Long (2 ngày), hoặc limousine ghép theo giá ở terms của tàu`);
   const missing = gapSummary(gaps);
   if (missing) notes.push(`Còn thiếu: ${missing}`);
   const shared = sharedTourNote(pax, lines);

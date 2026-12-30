@@ -133,8 +133,8 @@ it("bữa ăn ghi kiểu nào cũng đếm đúng; phụ thu và vé bay 0đ kh�
   for (const m of [["B", "B/L", "B/L/D"], ["B", "B, L", "B, L, D"], ["B", "B,L", "B,L,D"]]) expect(meals(m), m.join("|")).toBe("3 breakfasts, 2 lunches, 1 dinner");
   expect(["B, L", "B,D", "b/l/d", "", "B/Brunch"].map(normMeals)).toEqual(["B/L", "B/D", "B/L/D", "", "B/Brunch"]);
   const l = (category: "JOIN_TOUR" | "FLIGHT", name: string, unitCost = 1) => ({ category, name, unit: "PAX" as const, dayNo: 1, times: 1, quantity: 2, unitCost });
-  const r = includedFromLines([l("JOIN_TOUR", "Tour ghép Cooking class"), l("JOIN_TOUR", "Ghép Sapa phụ thu cuối tuần"), l("FLIGHT", "Hanoi – Da Nang", 0)], []);
-  expect(r.map((x) => `${x.title}: ${x.bodyEn}`)).toEqual(["Shared tours: Cooking class"]);
+  const r = includedFromLines([l("JOIN_TOUR", "Tour ghép Cooking class"), l("JOIN_TOUR", "Ghép Sapa phụ thu cuối tuần"), l("JOIN_TOUR", "Tour ghép City tour, half day"), l("FLIGHT", "Hanoi – Da Nang", 0)], []);
+  expect(r.map((x) => `${x.title}: ${x.bodyEn}`)).toEqual(["Shared tours: Cooking class; City tour, half day"]);
 });
 
 it("xe ghép lên Sapa ghi rõ là xe ghép, không gộp vào xe riêng; chỉ đón tiễn sân bay thì ghi đón tiễn", () => {
@@ -143,4 +143,9 @@ it("xe ghép lên Sapa ghi rõ là xe ghép, không gộp vào xe riêng; chỉ 
   const airport = l("Đón sân bay Nội Bài → KS phố cổ (không guide) · 7 chỗ", "VEHICLE_TRIP");
   expect(at(airport, l("Xe giường nằm / tàu hỏa Hà Nội - Sapa (2 chiều) · Xe Limo", "PAX"))).toEqual(["Airport transfers: private air-conditioned vehicle with driver", "Shared transport: Hanoi – Sapa limousine bus, round trip"]);
   expect(at(airport, l("Sapa: KS - Cát Cát · 7 chỗ", "VEHICLE_TRIP"), l("Xe giường nằm Hà Nội ↔ Sapa (1 chiều) · Cabin", "PAX"))).toEqual(["Private transport: air-conditioned vehicle with driver as per itinerary", "Shared transport: Hanoi – Sapa cabin sleeper bus, one way"]);
+});
+
+it("hạng sao ghi kèm tên khách sạn không lộ ra chương trình", () => {
+  const en = (name: string) => serviceNameEn({ name, category: "HOTEL" }).name;
+  expect(["Thang Long Espana 3sao — Superior", "Sunny Ocean Hotel-3sao — Superior", "Tonkin Boutique Hotel (5* Boutique) — Deluxe", "The Sail - 3* + — Superior", "Hotel 1986 — Deluxe", "Room 4 You"].map(en)).toEqual(["Thang Long Espana", "Sunny Ocean Hotel", "Tonkin Boutique Hotel", "The Sail", "Hotel 1986", "Room 4 You"]);
 });
