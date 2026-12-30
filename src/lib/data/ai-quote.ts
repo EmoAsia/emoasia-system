@@ -14,7 +14,6 @@ import { defaultRooms } from "../domain/quote-auto";
 import { MAX_QUOTE_DAYS, bedGuests, defaultMargins, quoteTotals, type Quote, type QuoteLine } from "../domain/quote";
 import { quoteFromTour } from "../domain/tour";
 import { cleanPlan, composeProgram, type PlanDay } from "../domain/tour-compose";
-import { greetingName } from "../domain/user-name";
 import type { Lead, User } from "../domain/types";
 import { currentThread } from "../inbox";
 import { chatConversations } from "../integrations/chat";
@@ -253,7 +252,6 @@ export async function message(user: User, r: Lead, quoteId: string, conversation
   const has = (c: string) => lines.some((l) => l.category === c);
   const text = [
     "<quote>",
-    `Agency: ${d.settings.companyName ?? "EmoAsia Travel"}. You write as: ${greetingName(d.users.find((x) => x.id === r.salesId) ?? user)}`,
     `Travellers: ${q.adults} adults${q.children ? `, ${q.children} children` : ""}${q.infants ? `, ${q.infants} infants` : ""}`,
     `Arrival: ${q.startDate}, ${days.length} days`,
     `Program: ${q.title ?? ""}`,

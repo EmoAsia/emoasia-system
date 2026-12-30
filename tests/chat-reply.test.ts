@@ -6,7 +6,7 @@ import { replyKey } from "../src/lib/ai/chat-reply";
 import { cleanDraft, contactInChat, draftWarnings, missingFacts, replyAiInput, replyFacts, type ReplyInput } from "../src/lib/domain/chat-reply";
 
 const base: ReplyInput = {
-  transcript: "[2026-12-20]\nKhách: Is October rainy?", comment: false, customerName: "Mr. Liam Walker", sales: "Anna", quietDays: 0,
+  transcript: "[2026-12-20]\nKhách: Is October rainy?", comment: false, customerName: "Mr. Liam Walker", quietDays: 0,
   tours: [{ id: "a", name: "North 4D3N", durationDays: 4, active: true }, { id: "b", name: "Old tour", durationDays: 5, active: false }, { id: "c", name: "Day trip", durationDays: 1, active: true }],
   templates: [
     { name: "First", stage: "LEAD", body: "Hi {{first_name}}, thanks!", active: true },

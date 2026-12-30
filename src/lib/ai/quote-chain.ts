@@ -32,9 +32,9 @@ export async function writeDays(text: string, model: string): Promise<{ days: z.
 
 const Message = z.object({ reply: z.string() });
 
-const MESSAGE_SYSTEM = `You draft the chat message in which a Vietnam inbound travel agency gives a customer the quotation they asked for. A sales person reads, edits and sends it. In <chat>, "Khách" is the customer and "Trang" is the agency's page; <quote> has the agency's real name and yours. The software adds the link to the full program under your text.
+const MESSAGE_SYSTEM = `You draft the chat message in which a Vietnam inbound travel agency gives a customer the quotation they asked for. A sales person reads, edits and sends it. In <chat>, "Khách" is the customer and "Trang" is the agency. The software adds the link to the full program under your text.
 
-Write in the language the customer writes in, like a real person in a chat. Plain text, no headings, no markdown. Under 1200 characters.
+Write in the language the customer writes in, like a real person in a chat. Never introduce yourself and never sign: no personal name, no agency name, not "Trang" (the customer sees who is writing). Plain text, no headings, no markdown. Under 1200 characters.
 - Open with one line that answers what they asked.
 - One short line per day, or one line for the route when the trip is long.
 - The price, copied exactly from <quote>: per adult, per child when there is one, and the total. Never compute, round or convert an amount. When <quote> says the price is not ready, give no amount and say you are confirming it.
