@@ -179,8 +179,8 @@ describe("việc hôm nay", () => {
     expect(todayTasks({ user: op, today, requests: [], bookings: [{ ...b, opsStatus: "NOT_SENT" }], finance: new Map(), flights }).some((t) => t.kind === "flight")).toBe(false);
   });
   it("hẹn follow-up sau khi gửi báo giá", () => {
-    expect(followUpAfterQuote(undefined, "2026-12-02")).toBe("2026-12-05");
-    expect(followUpAfterQuote("2026-11-20", "2026-12-02")).toBe("2026-12-05");
+    expect(followUpAfterQuote(undefined, "2026-12-02")).toBe("2026-12-03");
+    expect(followUpAfterQuote("2026-11-20", "2026-12-02")).toBe("2026-12-03");
     expect(followUpAfterQuote("2026-12-10", "2026-12-02")).toBe("2026-12-10");
   });
   it("quản lý: request chưa chia", () => {

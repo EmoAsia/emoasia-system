@@ -47,10 +47,10 @@ export function inMonth(d: ISODate | undefined, month: string): boolean {
   return !!d && d.startsWith(month);
 }
 
-/** Số ngày mặc định hẹn follow-up sau khi gửi báo giá */
-export const FOLLOW_UP_AFTER_QUOTE_DAYS = 3;
+/** Số ngày mặc định hẹn follow-up sau khi gửi báo giá. Chat Pancake 12/2026: khách im lặng được nhắn lại hôm sau trả lời nhiều hơn hẳn để lâu hoặc không nhắn */
+export const FOLLOW_UP_AFTER_QUOTE_DAYS = 1;
 
-/** Lịch follow-up sau khi gửi báo giá: giữ lịch đã hẹn từ hôm nay trở đi, nếu không thì +3 ngày */
+/** Lịch follow-up sau khi gửi báo giá: giữ lịch đã hẹn từ hôm nay trở đi, nếu không thì hôm sau */
 export function followUpAfterQuote(current: string | undefined | null, today: string): string {
   return current && current >= today ? current : addDays(today, FOLLOW_UP_AFTER_QUOTE_DAYS);
 }
