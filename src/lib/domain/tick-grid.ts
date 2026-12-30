@@ -195,6 +195,9 @@ export function mealSet(meals?: string): Set<string> {
 /** "B, L", "B,L" → "B/L": dạng lưu chung; chữ khác (Brunch) giữ nguyên */
 export const normMeals = (meals: string): string => (/^[BLD\s,/+&]*$/i.test(meals) ? ["B", "L", "D"].filter((x) => mealSet(meals).has(x)).join("/") : meals);
 
+/** Vé đã kèm bữa: "Ba Na Hills (with buffet lunch)", "Dinner cruise" */
+export const mealTicket = (name: string): boolean => /dinner|lunch|buffet|ăn (trưa|tối)/i.test(name) && !/ngắm cảnh|(không|k)( gồm)? (buffet|ăn)/i.test(name);
+
 type CovDay = { dayNo: number; cityId?: string; meals?: string };
 type CovLine = Pick<QuoteLine, "dayNo" | "category" | "unit" | "times"> & { name?: string };
 
@@ -233,7 +236,7 @@ export function coverage(days: CovDay[], lines: CovLine[], skips: CoverageSkip[]
         const main = m.has("L") || m.has("D");
         if (on(["MEAL"], d)) c = "ok";
         // Sáng xuống tàu: bữa trưa / brunch trên tàu đã nằm trong giá cabin
-        else if (main && (pkg || (aboard(d - 1) && !m.has("D")))) c = "inc";
+        else if (main && (lines.some((l) => l.category === "TICKET" && l.dayNo === d && mealTicket(l.name ?? "")) || pkg || (aboard(d - 1) && !m.has("D")))) c = "inc";
         else if (main) c = "gap";
         else if (m.has("B")) c = d > 1 && (on(["HOTEL"], d - 1, isNightly) || aboard(d - 1) || packNight(d - 1)) ? "inc" : "none";
       } else if (s.key === "guide") {
