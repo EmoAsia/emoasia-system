@@ -7,9 +7,9 @@ import {
 } from "./tools";
 import { sendTeamEmail, type Mailer } from "./team-email";
 import { addFollowUp, addInternalNote, createRequest, type Tx } from "./write-tools";
-import { PRODUCT_CATEGORIES } from "../domain/catalog";
 import { ACTION_NAMES, describeAction } from "./action-specs";
 import { planServices, priceSheet } from "./quote-pricing";
+import { PRICE_SHEET_INPUT, SET_SERVICES_INPUT } from "./quote-tool-schema";
 import { LIST_KINDS, listItems, quoteForEdit, searchCatalog, tourForEdit, type ListKind } from "./edit-data";
 import type { City } from "../domain/city";
 import type { TourBlock, TourDay, TourLine, TourProduct } from "../domain/tour";
@@ -215,11 +215,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
       {
         title: "Bảng tính giá",
         description: "Bảng tính giá gọn của một báo giá: mọi dịch vụ sales đang dùng ở các nơi trong chương trình (xe, guide, vé, bữa ăn, tour ghép…), giá vốn đúng ngày đi, loại xe đúng số khách. Dùng thay search_catalog khi tính giá. more = tuyến xe, vé ít dùng: tìm ở đây khi bảng chính không có đúng tuyến / điểm, trước khi kết luận danh mục không có. Báo giá chưa có nơi nghỉ thì trả mã thành phố để điền trước bằng set_quote_services. Đọc rules: điều kiện của từng dịch vụ. Khách sạn / tàu ngủ đêm không nằm trong bảng: gọi lại với rooms = tên khách sạn, hoặc rooms = số sao + thành phố (3 sao da nang) để xem khách sạn theo nơi + số sao khi chương trình không ghi tên, rồi đưa lựa chọn cho người dùng (người dùng bảo tự chọn thì chọn và nói rõ).",
-        inputSchema: {
-          quoteId: z.string().min(1).max(100),
-          cityCodes: z.array(z.string().max(50)).max(20).optional().describe("Thêm nơi ngoài nơi nghỉ của chương trình (mã thành phố)"),
-          rooms: z.string().min(2).max(100).optional().describe("Tên khách sạn / tàu (+ hạng phòng, thành phố nếu có), mỗi lần 1 nơi, vd. bonne nuit deluxe; hoặc chỉ số sao + thành phố, vd. 3 sao da nang. Kèm terms = điều khoản hợp đồng (phụ thu cuối tuần / lễ, giường phụ, trẻ em): khoản nào áp dụng mà chưa nằm trong giá phòng thì thêm bằng custom"),
-        },
+        inputSchema: PRICE_SHEET_INPUT,
         annotations: READ,
       },
       async (a) => run("price_sheet", a, async (c) => priceSheet(c, await L.cities(), a)),
@@ -230,34 +226,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
       {
         title: "Chọn dịch vụ cho báo giá",
         description: "Thêm / bỏ dịch vụ của báo giá nháp theo mã ở price_sheet, kèm tiêu đề, bữa ăn, nơi nghỉ từng ngày. Chỉ gửi phần cần đổi: app tự tính số lượng, loại xe, giá vốn, giá bán; phần khác của báo giá giữ nguyên. Trả lại các dòng, giá mỗi khách và notes: đọc notes, bổ sung chỗ còn thiếu rồi gọi lại, phần không chắc thì hỏi người dùng. Chỉ thêm dịch vụ chương trình có nhắc; dịch vụ không có trong bảng thì báo người dùng.",
-        inputSchema: {
-          quoteId: z.string().min(1).max(100),
-          days: z.array(z.object({
-            dayNo: z.number().int().min(1).max(60),
-            title: z.string().max(300).optional(),
-            meals: z.string().max(100).optional().describe("B, L, D cách nhau dấu phẩy"),
-            cityCode: z.string().max(50).optional().describe("Nơi nghỉ đêm (mã thành phố); trống = không nghỉ đêm"),
-            visitCodes: z.array(z.string().max(50)).max(10).optional().describe("Nơi đi trong ngày mà không nghỉ đêm"),
-          })).max(60).optional(),
-          add: z.array(z.object({
-            ref: z.string().min(8).max(100).describe("Mã dịch vụ"),
-            days: z.array(z.number().int().min(1).max(60)).max(60).optional().describe("Các ngày dùng; khách sạn = các đêm; xe, tour, tàu nhiều ngày = chỉ ngày khởi hành. Bỏ trống chỉ với khoản cả tour (nước, tips, bảo hiểm, visa, phụ thu)"),
-            seats: z.number().int().min(1).max(60).optional().describe("Số chỗ xe, chỉ khi người dùng yêu cầu khác loại app tự chọn"),
-            quantity: z.number().min(0).max(10_000).optional().describe("Số lượng, chỉ khi khác số app tự tính (bữa ăn: tổng số suất trong ngày); dịch vụ đã có trong báo giá thì đổi số lượng dòng đó"),
-          })).max(200).optional(),
-          remove: z.array(z.object({ ref: z.string().min(8).max(100), days: z.array(z.number().int().min(1).max(60)).max(60).optional() })).max(200).optional().describe("Bỏ dịch vụ; bỏ trống days = bỏ mọi ngày"),
-          custom: z.array(z.object({
-            name: z.string().trim().min(2).max(200),
-            category: z.enum(PRODUCT_CATEGORIES).describe("Nhóm: TRANSPORT xe · JOIN_TOUR tour ghép · HOTEL · CRUISE · GUIDE · MEAL · TICKET vé · FLIGHT vé máy bay · SURCHARGE khác"),
-            days: z.array(z.number().int().min(1).max(60)).max(60).optional(),
-            unitCost: z.number().min(0).max(1e10).optional().describe("Giá vốn VND 1 đơn vị, chỉ khi người dùng cho biết hoặc hợp đồng (terms / notes) ghi rõ; bỏ trống = để sales nhập"),
-            quantity: z.number().min(0).max(10_000).optional().describe("Bỏ trống = app tự tính (vé, bữa ăn, tour ghép: theo số khách; nhóm khác: 1); ghi khi giá theo khách mà nhóm là xe"),
-            remove: z.boolean().optional().describe("Bỏ dòng tự nhập cùng tên"),
-          })).max(50).optional().describe("Dịch vụ chương trình có mà danh mục không có (đã xem cả sheet lẫn more của price_sheet): ghi thành dòng tự nhập để không bị quên. Gửi lại cùng tên = sửa dòng đó"),
-          guests: z.object({ adults: z.number().int().min(1).max(500), children: z.number().int().min(0).max(500).optional(), infants: z.number().int().min(0).max(100).optional() }).optional()
-            .describe("Số khách, gửi khi khác số đang ghi (báo giá mới coi mọi khách là người lớn). children trả % giá người lớn, infants không tính tiền; mốc tuổi xem guests.note trong kết quả"),
-          skipCars: z.array(z.string().max(20)).max(10).optional().describe("Chuyến xe nội thị (mã trong notes) người dùng xác nhận không cần"),
-        },
+        inputSchema: SET_SERVICES_INPUT,
         annotations: WRITE,
       },
       async (a) => run("set_quote_services", a, async (c) => {

@@ -44,7 +44,7 @@ async function draftOf(c: ToolCtx, quoteId: string) {
   if (!canViewCatalog(c.user)) throw new ToolError("Bạn không có quyền xem danh mục");
   const e = await quoteForEdit(c, quoteId);
   if (e.input.pricingMode === "MANUAL") throw new ToolError("Báo giá này nhập giá tay, không tính từ danh mục");
-  const { input } = e;
+  const input = c.draft ? { ...e.input, ...c.draft } : e.input;
   const costInfo = costInfoFor(c.d, { startDate: input.startDate || undefined, usdRate: input.usdRate });
   const costOf = (l: Parameters<typeof costInfo>[0], n: number) => costInfo(l, n)?.cost;
   return { ...e, input, pax: Math.max(1, input.adults + input.children), costOf, costInfo };
@@ -107,6 +107,12 @@ async function priceNotes(c: ToolCtx, e: Awaited<ReturnType<typeof draftOf>>, li
   if (twice) out.push(`Ngày ${twice.days.join(", ")} đang có 2 guide cả ngày: ${twice.names.join("; ")}`);
   return out;
 }
+
+/**
+ * Cảnh báo để người đọc ở hộp duyệt AI tính giá: chỉ giữ loại màn soạn chưa tự báo (phụ thu cuối tuần nằm trong chữ hợp đồng),
+ * bỏ phần hướng dẫn gọi công cụ. Các cảnh báo khác màn soạn hiện ngay khi thêm dòng.
+ */
+export const reviewNotes = (notes: string[]) => notes.filter((x) => x.startsWith("CHƯA cộng phụ thu cuối tuần")).map((x) => x.replace(/\. Thêm bằng custom:.*$/s, ""));
 
 export interface PriceSheetArgs { quoteId: string; cityCodes?: string[]; rooms?: string }
 const MAX_HOTELS = 3, MAX_ROOMS = 40;

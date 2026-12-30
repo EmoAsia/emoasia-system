@@ -20,6 +20,7 @@ import { can, canSeeBooking, canSeeProfit, canSeeRequest, canViewBookingQuotes, 
 import { TASK_KIND_LABEL, todayTasks } from "../today";
 import { bookingUrl, leadUrl } from "../trip-nav";
 import { maskContacts } from "./mask";
+import type { QuoteEditInput } from "./edit-data";
 
 /**
  * Tool chỉ đọc của MCP server (docs/MCP.md). Hàm thuần: nhận người dùng + dữ liệu (db()) → kết quả JSON.
@@ -35,6 +36,8 @@ export interface ToolCtx {
   today: ISODate;
   /** Gốc URL của app (để trả link mở trang) */
   baseUrl: string;
+  /** Bản nháp tạm của báo giá đang mở (nút AI tính giá): tính trên phần chưa lưu này thay cho bản trong DB */
+  draft?: { days: QuoteEditInput["days"]; lines: QuoteEditInput["lines"] } & Partial<Pick<QuoteEditInput, "adults" | "children" | "infants" | "startDate">>;
 }
 
 /** Lỗi trả về cho AI (không có quyền, không tìm thấy…) */

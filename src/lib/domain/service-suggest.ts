@@ -1,90 +1,28 @@
-import { PRODUCT_CATEGORY_LABEL, type ProductCategory, type Unit } from "./catalog";
-import { cityNorm } from "./city";
-import { defaultOption, serviceName, type ProductGroup, type VehicleRule } from "./quote-auto";
-import { isNightly, quoteSortOf, runs, tripNights } from "./tick-grid";
+import type { ProductCategory, Unit } from "./catalog";
+import type { QuoteLine } from "./quote";
+import { isNightly, lineDays, runs, tripNights } from "./tick-grid";
 
 /**
- * Nút "AI tính giá" ở tab Tính giá: AI đọc chương trình đang có và chọn dịch vụ trong danh mục (đã lọc theo thành phố) cho từng ngày.
- * Không đụng chương trình. AI chỉ trả mã dịch vụ + ngày; lý do / mục thiếu chỉ hiện trong hộp duyệt, không lưu vào báo giá.
- * Số lượng, giá: màn soạn tính như khi sales tự tick. Hàm thuần, test ở tests/service-suggest.test.ts.
+ * Nút "AI tính giá" ở tab Tính giá: chữ gửi AI + gom kết quả thành danh sách duyệt. AI chọn dịch vụ bằng công cụ trên bản nháp tạm
+ * (src/lib/ai/quote-services.ts), không đụng chương trình; sales bấm Thêm mới vào báo giá. Hàm thuần, test ở tests/service-suggest.test.ts.
  */
 
 export interface SuggestDay { dayNo: number; title?: string; city?: string; dest?: string[]; meals?: string; content?: string }
-export interface SuggestProduct { id: string; category: ProductCategory; name: string; city?: string }
 
-/** Bản AI trả về (chưa kiểm) */
-export interface RawServicePlan {
-  services: { product: string; days: number[]; reason: string | null }[];
-  missing: { day: number | null; item: string }[];
-}
-
-export interface ServicePick { productId: string; days: number[]; reason?: string }
-export interface MissingItem { day?: number; item: string }
+/** Dòng AI thêm, đủ để đưa thẳng vào báo giá */
+export type SuggestLine = Pick<QuoteLine, "category" | "name" | "unit" | "unitCost" | "quantity" | "times"> & { productId: string | null; dayNo: number | null; perPax: number | null; km: number | null };
+/** Một mục trong hộp duyệt: cùng dịch vụ ở nhiều ngày gộp 1 mục */
+export interface ServicePick { key: string; name: string; category: ProductCategory; days: number[]; lines: SuggestLine[]; cost: number; noPrice?: boolean }
 
 const clip = (s: string | undefined, n: number) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 
-const isRoom = (c: ProductCategory) => c === "HOTEL" || c === "CRUISE";
-/** Chữ chung trong tên khách sạn / tàu — bỏ ra khi dò tên trong chương trình */
-const GENERIC = /\b(khach san|hotels?|resorts?|spa|villas?|cruises?|du thuyen|boutique|homestay|and)\b/g;
-const coreName = (s: string) => cityNorm(s).replace(GENERIC, " ").replace(/\s+/g, " ").trim();
-
-/**
- * Danh mục gửi AI, gọn mà đủ:
- * - mỗi tuyến xe một dòng (loại xe app tự chọn theo số khách), chỉ dịch vụ đang hiện ở bảng tick, thuộc thành phố / miền của chương trình;
- * - khách sạn / tàu không có thứ tự sheet nên trước đây không gửi được cái nào: gửi những nơi chương trình nhắc tên, rồi tới nơi
- *   tour mẫu của công ty đang dùng ở thành phố đó (`usual`: mã dịch vụ → số lần dùng). Cả nghìn khách sạn còn lại để sales tự chọn.
- */
-export function suggestCatalog(o: {
-  groups: Iterable<ProductGroup>;
-  cityIds: Set<string>;
-  regions: Set<string>;
-  pax: number;
-  rules?: VehicleRule[];
-  programText: string;
-  usual: Map<string, number>;
-  cityName: (id: string) => string | undefined;
-}): SuggestProduct[] {
-  const hay = ` ${cityNorm(o.programText)} `;
-  const out: (SuggestProduct & { rank: number })[] = [];
-  for (const g of o.groups) {
-    const cities = [...new Set(g.options.flatMap((x) => x.product.cityIds ?? []))];
-    const here = cities.filter((c) => o.cityIds.has(c));
-    if (isRoom(g.category)) {
-      if (!here.length) continue;
-      const core = coreName(g.name);
-      const named = core.length >= 5 && hay.includes(` ${core} `);
-      const used = g.options.map((x) => ({ x, n: o.usual.get(x.product.id) ?? 0 })).sort((a, b) => b.n - a.n)[0];
-      if (!named && !used.n) continue;
-      const p = (used.n ? used.x : g.options[0]).product;
-      out.push({ id: p.id, category: g.category, name: serviceName(p), city: here.map((c) => o.cityName(c)).filter(Boolean).join(", ") || undefined, rank: named ? -1e6 : -used.n });
-      continue;
-    }
-    const sort = quoteSortOf(g.options);
-    if (sort === undefined) continue;
-    const region = g.region;
-    if (cities.length ? !here.length : !!region && !o.regions.has(region)) continue;
-    out.push({ id: defaultOption(g, o.pax, o.rules).product.id, category: g.category, name: g.name, rank: sort });
-  }
-  return out.sort((a, b) => a.category.localeCompare(b.category) || a.rank - b.rank).map(({ rank: _r, ...p }) => p);
-}
-
-/** Chữ gửi AI: danh mục rút gọn theo nhóm (mã ngắn P1, P2… theo thứ tự ưu tiên), chương trình từng ngày, dịch vụ đã chọn */
+/** Chữ gửi AI: chương trình từng ngày, yêu cầu của khách, dịch vụ sales đã chọn, bảng giá (kết quả `priceSheet`) */
 export function serviceAiInput(o: {
-  adults: number;
-  children: number;
-  days: SuggestDay[];
-  current: { dayNo: number | null; name: string }[];
-  catalog: SuggestProduct[];
-}): { text: string; refs: Map<string, string> } {
-  const refs = new Map<string, string>();
-  let group = "";
-  const catalog = o.catalog.flatMap((p, i) => {
-    refs.set(`P${i + 1}`, p.id);
-    const line = `P${i + 1} ${clip(p.name, 120)}${p.city ? ` [${p.city}]` : ""}`;
-    if (p.category === group) return [line];
-    group = p.category;
-    return [`# ${PRODUCT_CATEGORY_LABEL[p.category] ?? p.category}`, line];
-  });
+  adults: number; children: number; infants: number; startDate?: string;
+  days: SuggestDay[]; request?: string;
+  current: { dayNo?: number | null; name: string }[];
+  sheet: unknown;
+}): string {
   const days = o.days.map((d, i) => [
     `Day ${d.dayNo}: ${clip(d.title, 160) || "(no title)"}`,
     d.city && i < o.days.length - 1 ? `Overnight: ${d.city}` : "",
@@ -94,44 +32,32 @@ export function serviceAiInput(o: {
     d.content ? clip(d.content, 2000) : "",
   ].filter(Boolean).join("\n"));
   const byLine = new Map<string, (number | null)[]>();
-  for (const l of o.current) byLine.set(clip(l.name, 120), [...(byLine.get(clip(l.name, 120)) ?? []), l.dayNo]);
+  for (const l of o.current) byLine.set(clip(l.name, 120), [...(byLine.get(clip(l.name, 120)) ?? []), l.dayNo ?? null]);
   const current = [...byLine].map(([name, ds]) => `${name}: ${ds.includes(null) ? "whole trip" : `day ${ds.join(", ")}`}`);
-  const text = [
-    "<catalog>",
-    catalog.join("\n") || "(empty)",
-    "</catalog>",
-    `<program travellers="${o.adults} adults, ${o.children} children">`,
-    days.join("\n"),
-    "</program>",
-    "<already_selected>",
-    current.join("\n") || "(none)",
-    "</already_selected>",
+  return [
+    `<price_sheet>\n${JSON.stringify(o.sheet)}\n</price_sheet>`,
+    `<program travellers="${o.adults} adults, ${o.children} children, ${o.infants} infants" arrival="${o.startDate || "not set"}">\n${days.join("\n")}\n</program>`,
+    ...(o.request?.trim() ? [`<customer_request>\n${o.request.trim()}\n</customer_request>`] : []),
+    `<already_selected>\n${current.join("\n") || "(none)"}\n</already_selected>`,
   ].join("\n");
-  return { text, refs };
 }
 
-/** Kế hoạch AI → mã thật, ngày hợp lệ (trống = cả tour), gộp dịch vụ lặp, bỏ mục thiếu rỗng */
-export function readServicePlan(raw: RawServicePlan, refs: Map<string, string>, nDays: number): { picks: ServicePick[]; missing: MissingItem[] } {
-  const by = new Map<string, ServicePick>();
-  for (const s of raw.services ?? []) {
-    const id = refs.get(s.product?.trim());
-    if (!id) continue;
-    const days = [...new Set((s.days ?? []).filter((d) => Number.isInteger(d) && d >= 1 && d <= nDays))].sort((a, b) => a - b);
-    if ((s.days ?? []).length && !days.length) continue; // chỉ toàn ngày sai
-    const cur = by.get(id);
-    if (cur) {
-      cur.days = cur.days.length && days.length ? [...new Set([...cur.days, ...days])].sort((a, b) => a - b) : [];
-      continue;
-    }
-    const reason = clip(s.reason ?? undefined, 160);
-    by.set(id, { productId: id, days, ...(reason ? { reason } : {}) });
+const keyOf = (l: { productId?: string | null; name: string }) => l.productId || `~${l.name}`;
+
+/** Dòng AI thêm so với lúc bấm nút, gom theo dịch vụ, xếp theo ngày. Dòng sales đã có thì bỏ qua, kể cả khi số lượng tự tính đổi theo */
+export function pickNewLines(before: { productId?: string | null; name: string; dayNo?: number | null }[], after: SuggestLine[], nDays: number): ServicePick[] {
+  const had = new Set(before.map((l) => `${keyOf(l)}|${l.dayNo ?? ""}`)), by = new Map<string, ServicePick>();
+  for (const l of after) {
+    const key = keyOf(l);
+    if (had.has(`${key}|${l.dayNo ?? ""}`)) continue;
+    const p = by.get(key) ?? { key, name: l.name, category: l.category, days: [], lines: [], cost: 0 };
+    p.lines.push(l);
+    p.days = [...new Set([...p.days, ...(l.dayNo ? lineDays(l as Parameters<typeof lineDays>[0], nDays) : [])])].sort((x, y) => x - y);
+    p.cost += Math.round(l.quantity * l.times * l.unitCost);
+    if (!(l.unitCost > 0)) p.noPrice = true;
+    by.set(key, p);
   }
-  const missing = (raw.missing ?? [])
-    .map((m) => ({ day: m.day && m.day >= 1 && m.day <= nDays ? m.day : undefined, item: clip(m.item, 160) }))
-    .filter((m) => m.item)
-    .slice(0, 30)
-    .map((m) => (m.day ? m : { item: m.item }));
-  return { picks: [...by.values()], missing };
+  return [...by.values()].sort((x, y) => (x.days[0] ?? 999) - (y.days[0] ?? 999));
 }
 
 /**

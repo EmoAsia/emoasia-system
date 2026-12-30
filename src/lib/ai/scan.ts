@@ -12,7 +12,7 @@ export class ScanError extends Error {}
 
 export type ScanFile = { kind: "image"; jpeg: Buffer } | { kind: "pdf"; data: Buffer };
 /** `thinking`: phần token ra dùng để suy nghĩ (đã nằm trong `output`) — xem mức effort có đáng tiền không */
-export interface ScanUsage { input: number; output: number; thinking?: number }
+export interface ScanUsage { input: number; output: number; thinking?: number; /** Phần `input` đọc từ cache (rẻ hơn) — chỉ nút gọi nhiều lượt */ cached?: number }
 
 type Effort = "low" | "medium" | "high";
 
@@ -22,13 +22,28 @@ type Effort = "low" | "medium" | "high";
  */
 export const aiKey = (...parts: string[]) => createHash("sha256").update(parts.join("\u0000")).digest("hex").slice(0, 32);
 
+/** Client dùng chung; chưa có khoá thì báo thẳng */
+export function aiClient() {
+  if (!hasClaudeKey()) throw new ScanError("Chưa có khoá Claude API (Quản trị › Tích hợp)");
+  return new Anthropic({ timeout: 50_000, maxRetries: 1 });
+}
+
+/** Lỗi gọi API → câu nói thẳng cho người dùng. Chỉ ghi loại lỗi, không ghi nội dung gửi đi */
+export function aiError(e: unknown, tag: string, failed: string): ScanError {
+  if (e instanceof ScanError) return e;
+  console.error(tag, e instanceof Anthropic.APIError ? `${e.status} ${e.type ?? e.name}` : (e as Error).name);
+  if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return new ScanError("Khoá Claude API không dùng được, báo Quản trị");
+  if (e instanceof Anthropic.RateLimitError) return new ScanError("Claude API đang quá tải hoặc hết hạn mức, thử lại sau ít phút");
+  if (e instanceof Anthropic.BadRequestError) return new ScanError("Claude API từ chối yêu cầu (hoặc tài khoản hết tiền), báo Quản trị nếu lặp lại");
+  return new ScanError(failed);
+}
+
 async function call<S extends z.ZodType>(o: {
   model: string; system?: string; content: Anthropic.MessageParam["content"]; schema: S; effort: Effort; maxTokens: number;
   /** Tên trong log server + câu báo khi AI không đọc được */
   tag: string; failed: string;
 }): Promise<{ out: z.infer<S>; usage: ScanUsage }> {
-  if (!hasClaudeKey()) throw new ScanError("Chưa có khoá Claude API (Quản trị › Tích hợp)");
-  const client = new Anthropic({ timeout: 50_000, maxRetries: 1 });
+  const client = aiClient();
   try {
     const r = await client.messages.parse({
       model: o.model,
@@ -44,13 +59,7 @@ async function call<S extends z.ZodType>(o: {
       usage: { input: r.usage.input_tokens, output: r.usage.output_tokens, ...(thinking === undefined ? {} : { thinking }) },
     };
   } catch (e) {
-    if (e instanceof ScanError) throw e;
-    // Chỉ ghi loại lỗi, không ghi nội dung gửi đi
-    console.error(o.tag, e instanceof Anthropic.APIError ? `${e.status} ${e.type ?? e.name}` : (e as Error).name);
-    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) throw new ScanError("Khoá Claude API không dùng được, báo Quản trị");
-    if (e instanceof Anthropic.RateLimitError) throw new ScanError("Claude API đang quá tải hoặc hết hạn mức, thử lại sau ít phút");
-    if (e instanceof Anthropic.BadRequestError) throw new ScanError("Claude API từ chối yêu cầu (hoặc tài khoản hết tiền), báo Quản trị nếu lặp lại");
-    throw new ScanError(o.failed);
+    throw aiError(e, o.tag, o.failed);
   }
 }
 
