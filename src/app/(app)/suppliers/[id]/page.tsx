@@ -24,7 +24,7 @@ import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import { isLive } from "@/lib/domain/finance/txn";
 import { parseMonth } from "@/lib/domain/period";
 import { outstandingBySupplier, statementPeriod, supplierOverpaid, supplierStatement } from "@/lib/domain/supplier-ledger";
-import { chipCls, ListBox, Metric, MetricRow, Section } from "@/components/lean";
+import { chipCls, LINE_BOX, ListBox, Metric, MetricRow, Section } from "@/components/lean";
 import { MonthPicker } from "@/components/month-picker";
 import { fundOptionsOf, prepaidFunds } from "@/lib/data/funds";
 import { SupplierRefundList } from "../../_trip/supplier-refunds";
@@ -159,7 +159,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
         }
       />
       <PageBody>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
+        <div className={cn(LINE_BOX, "flex flex-wrap items-center gap-2 text-sm")}>
           <span className="font-mono text-muted-foreground">{s.code}</span>
           <StatusBadge s={status} />
           {types.map((t) => <ToneBadge key={t} t="gray">{SUPPLIER_TYPE_LABEL[t]}</ToneBadge>)}
@@ -248,7 +248,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
                 <CardContent className="px-0"><OptionsGrid supplierId={s.id} category={g.category} noun={g.noun} options={g.options} slots={g.slots} cells={g.cells} dups={g.dups} years={pillYears} year={year} canEdit={rates} allowUsd /></CardContent>
               </Card>
             ))}
-            {autoCount > 0 && <p className="text-sm text-muted-foreground">{autoCount} dịch vụ xe theo tuyến tính từ biểu giá. {showTransport && <Link href={tariffHref(s.id)} className="font-medium text-primary hover:underline">Mở biểu giá xe</Link>}</p>}
+            {autoCount > 0 && <p className={cn(LINE_BOX, "text-sm text-muted-foreground")}>{autoCount} dịch vụ xe theo tuyến tính từ biểu giá. {showTransport && <Link href={tariffHref(s.id)} className="font-medium text-primary hover:underline">Mở biểu giá xe</Link>}</p>}
             {(priceRows.length > 0 || (roomGrids.length === 0 && !autoCount)) && <>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <YearPills years={[thisYear, thisYear + 1]} year={rateYear} query="tab=services" />
@@ -347,7 +347,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
               </Section>
             )}
             <SupplierRefundList d={d} user={user} rows={over} funds={fundOptionsOf(d)} today={today} showBooking />
-            <Section title="Còn phải trả" count={<>{money(owed?.total ?? 0)}đ · {items.length} khoản{items[0]?.dueDate && ` · hạn sớm nhất ${dmy(items[0].dueDate)}`}</>} info="Hạn theo điều khoản thanh toán của NCC; hạn cọc nhập ở dịch vụ được ưu tiên tới khi đã trả đủ cọc. Xem từng khoản ở Trả nhà cung cấp."
+            <Section className={cn(LINE_BOX, "[&>div]:mb-0")} title="Còn phải trả" count={<>{money(owed?.total ?? 0)}đ · {items.length} khoản{items[0]?.dueDate && ` · hạn sớm nhất ${dmy(items[0].dueDate)}`}</>} info="Hạn theo điều khoản thanh toán của NCC; hạn cọc nhập ở dịch vụ được ưu tiên tới khi đã trả đủ cọc. Xem từng khoản ở Trả nhà cung cấp."
               action={items.length > 0 && <Button asChild size="sm" variant="outline"><Link href={`/operations/payables?open=${s.id}${canManageFinance(user) ? "" : "&all=1"}`}>{canManageFinance(user) ? "Trả NCC" : "Đề nghị thanh toán"}</Link></Button>} />
             <Section title="Đối chiếu" info="Phát sinh theo ngày dùng dịch vụ (không gồm dịch vụ huỷ, NCC từ chối); đã trả gồm cọc, tiền guide trả hộ và trừ vào trả trước, trừ tiền NCC hoàn. Nợ âm: NCC đang giữ tiền của công ty."
               action={

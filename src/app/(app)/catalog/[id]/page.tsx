@@ -1,3 +1,4 @@
+import { LINE_BOX } from "@/components/lean";
 import { asksCabinUnit, cabinUnit, cabinUnitNo } from "@/lib/domain/cabin-price";
 import { catalogData } from "@/lib/data/repo";
 import Link from "next/link";
@@ -105,7 +106,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
         actions={manage && !p.transportFee ? <ProductDialog p={p} suppliers={d.suppliers.map(({ id, name, active }) => ({ id, name, active }))} cities={cities} /> : undefined}
       />
       <PageBody>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
+        <div className={cn(LINE_BOX, "flex flex-wrap items-center gap-2 text-sm")}>
           {p.code && <span className="font-mono text-muted-foreground">{p.code}</span>}
           <ToneBadge t="blue">{PRODUCT_CATEGORY_LABEL[p.category]}</ToneBadge>
           {p.region && <ToneBadge t="gray">{REGION_LABEL[p.region]}</ToneBadge>}

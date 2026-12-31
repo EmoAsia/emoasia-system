@@ -16,6 +16,7 @@ export function LeaveYear({ cal, book, year, today, href }: { cal: WorkCalendar;
   const official = book.employee.probationEnd && book.employee.probationEnd >= `${year}-01-01` && !rule.probationLeave;
   return (
     <Section
+      box={months.length === 0}
       title={`Phép năm ${year}`}
       info={<>Mỗi tháng cộng {dayNum(rule.leavePerMonth)} ngày{official ? `, từ khi hết thử việc ${fmtDate(book.employee.probationEnd)}` : ""}{rule.seniorityYears ? `; đủ mỗi ${rule.seniorityYears} năm làm việc thêm 1 ngày / năm` : ""}. Chỉ dùng được phép đã cộng. Phép chưa dùng tự chuyển sang năm sau, dùng tới hết {fmtDate(expiryOf(cal.settings, year + 1))}. Tháng sau là dự kiến theo đơn đã duyệt.</>}
       action={years.length > 1 && years.map((y) => <Link key={y} href={href(y)} scroll={false} className={cn("px-1 text-sm", y === year ? "font-semibold" : "text-muted-foreground hover:underline")}>{y}</Link>)}

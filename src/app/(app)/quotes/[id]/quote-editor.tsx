@@ -1514,7 +1514,7 @@ export function QuoteEditor({
     <div className="space-y-4">
       {/* Thanh công cụ */}
       {tourMode ? (
-        <div className="z-10 -mx-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-background/95 px-4 py-3 backdrop-blur md:sticky md:top-[6.5rem] md:-mx-6 md:px-6">
+        <div className="z-10 -mx-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-card/95 px-4 py-3 backdrop-blur md:sticky md:top-[6.5rem] md:-mx-6 md:px-6">
           <div className="min-w-0 flex-1 max-sm:basis-full">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <h1 className={cn("min-w-0 truncate text-xl font-semibold tracking-tight", !h.title && "text-muted-foreground italic")}>{h.title || "Chưa có tên tour"}</h1>
@@ -1881,7 +1881,7 @@ export function QuoteEditor({
 function LockedBar({ quote, canRevise, pending, onNewRv }: { quote: Quote; canRevise: boolean; pending: boolean; onNewRv: () => void }) {
   const views = quote.viewCount ?? 0;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-muted/40 px-4 py-2 text-sm">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card px-4 py-2 text-sm">
       {quote.sentAt && <span className="text-muted-foreground">Gửi khách {fmtDateTime(quote.sentAt)}</span>}
       {quote.status !== "DRAFT" && (views > 0 ? (
         <span className="text-emerald-700 dark:text-emerald-300">Khách mở {views} lần{quote.lastViewedAt && <> · lần cuối {fmtDateTime(quote.lastViewedAt)}</>}</span>

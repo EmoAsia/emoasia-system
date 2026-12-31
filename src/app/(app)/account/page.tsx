@@ -1,4 +1,5 @@
-import { ListBox, Pill, Section } from "@/components/lean";
+import { cn } from "@/lib/utils";
+import { LINE_BOX, ListBox, Pill, Section } from "@/components/lean";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { ChangePasswordForm } from "@/app/change-password/form";
 import { listSessions } from "@/lib/auth/session";
@@ -21,7 +22,7 @@ export default async function AccountPage() {
     <>
       <PageHeader title="Mật khẩu & thiết bị" />
       <PageBody>
-        {imp && <p className="text-sm text-muted-foreground">Không xem được khi đang đăng nhập thay người dùng.</p>}
+        {imp && <p className={cn(LINE_BOX, "text-sm text-muted-foreground")}>Không xem được khi đang đăng nhập thay người dùng.</p>}
         {!imp && (
           <Section
             title="Thiết bị đang đăng nhập"

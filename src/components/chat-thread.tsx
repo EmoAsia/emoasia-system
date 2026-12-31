@@ -230,7 +230,7 @@ export function ChatThread({
 
   let lastDay = "";
   return (
-    <div className={cn("flex min-w-0 flex-col", fill ? "h-full min-h-0" : "rounded-lg border")}>
+    <div className={cn("flex min-w-0 flex-col", fill ? "h-full min-h-0" : "rounded-xl border bg-card")}>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
         <div className="flex min-w-0 items-center gap-2 text-sm">
           {headerStart}

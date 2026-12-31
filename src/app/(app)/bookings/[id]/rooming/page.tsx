@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LINE_BOX } from "@/components/lean";
 import { InfoTip } from "@/components/info-tip";
 import { bookingUrl } from "@/lib/trip-nav";
 import { notFound } from "next/navigation";
@@ -41,7 +42,7 @@ export default async function RoomingPage({ params }: { params: Promise<{ id: st
             {travellers.length === 0 ? <p className="text-sm text-muted-foreground">Chưa có danh sách đoàn — thêm khách ở tab <Link href={bookingUrl(b, "travellers")} className="underline">Danh sách khách</Link>.</p> : <RoomEditor bookingId={b.id} travellers={travellers} canEdit={edit} />}
           </CardContent>
         </Card>
-        {hotels.length === 0 && <p className="text-sm text-muted-foreground">{b.opsStatus === "NOT_SENT" ? "Rooming list theo từng khách sạn có sau khi điều hành nhập dịch vụ khách sạn / tàu." : "Booking chưa có dịch vụ khách sạn / tàu."}</p>}
+        {hotels.length === 0 && <p className={cn(LINE_BOX, "text-sm text-muted-foreground")}>{b.opsStatus === "NOT_SENT" ? "Rooming list theo từng khách sạn có sau khi điều hành nhập dịch vụ khách sạn / tàu." : "Booking chưa có dịch vụ khách sạn / tàu."}</p>}
         {hotels.map((h) => {
           // Tàu bán theo khách thì không có số phòng để so
           const booked = hotelRooms(h)?.rooms;

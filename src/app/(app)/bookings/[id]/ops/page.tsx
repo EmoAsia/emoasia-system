@@ -18,7 +18,7 @@ import { NoteCell, NumberCell, StatusCell, DateCell, OpsTodo, PayeeCell, RefCell
 import { AddServiceMenu, PaySelectAll, PaySelectBar, PaySelectBox, PaySelectProvider, type PayPick } from "./pay-select";
 import { ServiceRowMenu } from "./row-menu";
 import { OpsStatusBadge } from "@/components/status-badge";
-import { Meter, Pill } from "@/components/lean";
+import { LINE_BOX, Meter, Pill } from "@/components/lean";
 import { SVC_TONE } from "./service-tone";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -346,10 +346,10 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             {b.customerName} · {fmtDate(b.startDate)} → {fmtDate(b.endDate)} · {partyShort(b)} · Sales: {users.get(b.salesId)?.name}
           </span>
         </div>
-        {b.opsStatus === "NOT_SENT" && <p className="text-sm text-amber-700">Sales chưa gửi booking cho điều hành.</p>}
-        {b.opsStatus === "COMPLETED" && <p className="text-sm text-emerald-700">Đã hoàn tất tour ngày {fmtDate(b.opsCompletedAt)} bởi {users.get(b.opsCompletedById ?? "")?.name} — giá bán và chi phí đã khoá.</p>}
-        {b.status === "CANCELLED" && b.opsStatus === "IN_PROGRESS" && <p className="text-sm text-rose-700 print:hidden">Booking đã huỷ {fmtDate(b.cancelledAt)}{b.cancelReason && ` · ${CANCEL_REASON_LABEL[b.cancelReason]}`}{b.cancelNote && `: ${b.cancelNote}`}. {todo.length ? "Huỷ từng dịch vụ với NCC ở danh sách dưới." : "Đã xử lý xong với NCC, bấm Hoàn tất tour để khoá số."}</p>}
-        {b.status !== "CANCELLED" && b.opsStatus === "IN_PROGRESS" && f.ended && <p className="text-sm text-amber-700 print:hidden">Tour đã kết thúc, chưa hoàn tất.</p>}
+        {b.opsStatus === "NOT_SENT" && <p className={cn(LINE_BOX, "text-sm text-amber-700")}>Sales chưa gửi booking cho điều hành.</p>}
+        {b.opsStatus === "COMPLETED" && <p className={cn(LINE_BOX, "text-sm text-emerald-700")}>Đã hoàn tất tour ngày {fmtDate(b.opsCompletedAt)} bởi {users.get(b.opsCompletedById ?? "")?.name} — giá bán và chi phí đã khoá.</p>}
+        {b.status === "CANCELLED" && b.opsStatus === "IN_PROGRESS" && <p className={cn(LINE_BOX, "text-sm text-rose-700 print:hidden")}>Booking đã huỷ {fmtDate(b.cancelledAt)}{b.cancelReason && ` · ${CANCEL_REASON_LABEL[b.cancelReason]}`}{b.cancelNote && `: ${b.cancelNote}`}. {todo.length ? "Huỷ từng dịch vụ với NCC ở danh sách dưới." : "Đã xử lý xong với NCC, bấm Hoàn tất tour để khoá số."}</p>}
+        {b.status !== "CANCELLED" && b.opsStatus === "IN_PROGRESS" && f.ended && <p className={cn(LINE_BOX, "text-sm text-amber-700 print:hidden")}>Tour đã kết thúc, chưa hoàn tất.</p>}
 
         {todo.length > 0 && (
           <section className="space-y-2 print:hidden" aria-labelledby="ncc-todo">
@@ -360,7 +360,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
               </h2>
               {editable && cancels.length > 1 && <ResolveAllCancelButton bookingId={b.id} items={cancels.map((s) => ({ id: s.id, name: s.description, suggest: cancelFee(s) }))} />}
             </div>
-            <ul className="divide-y rounded-lg border text-sm">
+            <ul className="divide-y rounded-xl border bg-card text-sm">
               {todo.map((s) => {
                 const det = (s.pendingDetail ?? {}) as PendingDetail;
                 const changes = FORM_FIELDS.filter((k) => k in det).map((k) => `${FIELD_LABEL[k]}: ${fmtField(k, s, det)}`);

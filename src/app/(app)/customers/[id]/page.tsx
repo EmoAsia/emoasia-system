@@ -106,8 +106,8 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           <Metric label="Booking" value={booked} hint={booked > 1 && !c.agency ? "Khách quay lại" : undefined} info="Không tính booking huỷ" />
           <Metric label="Doanh thu" value={money(rows.reduce((t, x) => t + x.price, 0))} />
         </MetricRow>
-        <div className="mt-4 grid gap-x-10 gap-y-8 lg:grid-cols-3">
-          <Section title="Thông tin">
+        <div className="mt-4 grid items-start gap-x-4 gap-y-6 lg:grid-cols-3">
+          <Section box title="Thông tin">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
               {([
                 ["Phone", <Contact key="p" kind="phone" value={c.phone} />],
@@ -120,7 +120,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               ))}
             </dl>
           </Section>
-          <Section title="Chuyến đi" count={rows.length || undefined} className="lg:col-span-2">
+          <Section box={rows.length === 0} title="Chuyến đi" count={rows.length || undefined} className="lg:col-span-2">
             {rows.length === 0 ? (
               <p className="text-sm text-muted-foreground">Chưa có chuyến nào.</p>
             ) : (

@@ -147,8 +147,9 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
         <TripOverviewDays b={b} />
 
         {/* Khách · Chuyến đi */}
-        <div className="grid gap-x-10 gap-y-7 pt-1 @2xl:grid-cols-2">
+        <div className="grid gap-x-4 gap-y-6 pt-1 @2xl:grid-cols-2">
           <Section
+            box
             title={<span className="flex items-center gap-2">Khách {returning && <Pill tone={returning.tone}>{returning.text}</Pill>}</span>}
             action={
               <>
@@ -168,7 +169,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
               ["Điều hành", b.opsOwnerId ? users.get(b.opsOwnerId)?.name : <span className="text-muted-foreground">{b.opsStatus === "NOT_SENT" ? "Chưa gửi" : "Chưa gán"}</span>],
             ]} />
           </Section>
-          <Section title="Chuyến đi">
+          <Section box title="Chuyến đi">
             <Dl rows={[
               ["Khách", <>{partyText(b)}<span className="text-muted-foreground"> · {travellers}/{headCount(b)} trong danh sách</span></>],
               ["Bay đến", arr ? `${arr.flightNo} ${arr.depAirport}→${arr.arrAirport} · ${ddmm(arr.arrDate)} ${arr.arrTime ?? ""}` : <span className="text-muted-foreground">Chưa có</span>],
@@ -183,7 +184,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
         </div>
 
         {/* Tài liệu: chip */}
-        <Section title="Tài liệu" count={chipCount || undefined} info="Link file trên Drive (chương trình, vé, invoice…), invoice và revision chính của booking">
+        <Section box title="Tài liệu" count={chipCount || undefined} info="Link file trên Drive (chương trình, vé, invoice…), invoice và revision chính của booking">
           <div id="docs" className="flex flex-wrap gap-2">
             {showQuotes && mainQuote && (
               <Link href={bookingQuoteUrl(b, mainQuote.revision)} className={chip}>

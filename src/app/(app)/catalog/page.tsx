@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { LINE_BOX } from "@/components/lean";
 import { cabinUnit } from "@/lib/domain/cabin-price";
 import { Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -136,7 +138,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
           {/* Chỉ dựng tab đang mở (tab khác tải khi bấm — UrlTabs navigate) */}
           {byTab && (
             <TabsContent value={tab} className="space-y-3">
-              {manage && untagged > 0 && <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"><span><b>{untagged}</b> {tab === "hotels" ? "khách sạn" : "tàu"} chưa gắn thành phố</span><AutoTagCitiesButton /></div>}
+              {manage && untagged > 0 && <div className={cn(LINE_BOX, "flex flex-wrap items-center gap-2 text-sm text-muted-foreground")}><span><b>{untagged}</b> {tab === "hotels" ? "khách sạn" : "tàu"} chưa gắn thành phố</span><AutoTagCitiesButton /></div>}
               <RoomRatesTable key={`${tab}-${initialQ ?? ""}`} groups={packRows(roomGroups)} rooms={packRows(roomRows)} noun={tab === "hotels" ? "khách sạn" : "tàu"} room={tab === "hotels" ? "loại phòng" : "loại cabin"}
                 others={others} initialQ={initialQ} shortYear={shortYear} supplierHref={canViewSuppliers(user)} copyYear={manage ? Number(today.slice(0, 4)) : undefined} />
             </TabsContent>
