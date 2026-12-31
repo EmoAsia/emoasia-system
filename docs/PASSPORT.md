@@ -25,6 +25,15 @@ Quyền: người sửa được danh sách khách (`canEditTravellers`). Mỗi 
 - Mỗi lần gọi đọc 5 file, `remaining` = còn lại. Không có thư mục đúng code tour thì trả `folders` gần giống để người dùng chọn.
 - Ngày cấp và middle name không có trong MRZ: soát lại trước khi đặt vé.
 
+### Từ chat Pancake (`source: "chat"`)
+
+`run_action { action: "fill_passports", args: { bookingId, source: "chat" } }` đọc ảnh / PDF **khách gửi** trong các hội thoại gắn với request của booking (`chatDocs`, `src/lib/data/chat-docs.ts`). Cùng cách kiểm MRZ, cùng quy tắc tự lưu, cũng chỉ trả số lượng; ảnh không gửi cho AI gọi và app không lưu ảnh. Cần thêm quyền xem chat (`canViewChat`).
+
+- Tin mới đọc trước, mỗi lần 5 ảnh. Chat không có tên file để lọc nên ảnh không phải hộ chiếu cũng tốn một lần đọc (không đọc lại lần hai); cả đoàn đã có số hộ chiếu thì dừng.
+- Khách quay lại: chỉ lấy tin từ lúc chuyến trước kết thúc phần chat (`chat_conversation_request.until`), để hộ chiếu người đi chuyến cũ không vào đoàn mới.
+- `reviewAt` = giờ gửi (UTC) của tin có hộ chiếu cần xem: mở mục Chat, lưu ảnh rồi tải lên ở nút Đọc hộ chiếu (nút này chưa lấy ảnh từ chat).
+- `unavailable` = link ảnh Facebook hết hạn hoặc không mở được: tải lại lịch sử chat, link mới thì app thử lại.
+
 ## Vé máy bay
 
 Booking › Danh sách khách › Chuyến bay › **Đọc vé**: cùng cách lấy file, hàng đợi, Đọc lại như hộ chiếu (`travellers/doc-scan.tsx`, `src/lib/data/scan-route.ts`), cùng cờ `passportScan`.
