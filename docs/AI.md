@@ -43,3 +43,9 @@ select action, detail->>'model' as model, count(*), round(avg((detail->>'input')
 - `set_quote_services` nhận `startDate`, `numDays`: báo giá của request chưa có ngày / số ngày không phải gửi lại cả bản qua `save_quote`.
 - `price_sheet` tìm theo loại phòng (`family da nang`), không trả dòng phụ thu / giường tập thể như một phòng; tuyến ít dùng đi tới nơi ngoài chương trình chỉ ghi mã nơi.
 - 6 vòng, 79 ca (12/2026). Từ vòng 3 giá thường lệch báo giá thật của sales trong khoảng 12%. Chạy lại khi sửa prompt / công cụ: lấy tình huống từ chat, giấu giá sales với phiên thử, so sau. Danh mục còn thiếu: Nha Trang, Đà Lạt – Mũi Né (vé, chặng xe), Hà Giang (khách sạn, vé, tour mẫu).
+
+## Báo giá trọn chuỗi: một lần bấm và cờ riêng (12/2026)
+
+- *Tạo và báo giá bằng AI* ở Pancake Leads tự đọc chat điền ô còn trống (`aiFill(true)`, không đọc lại khi đã đọc), rồi tạo request và báo giá. Thiếu ngày đến / số khách / số ngày thì dừng, chưa tạo request.
+- Cờ `aiQuote` (`aiQuoteEnabled`, cần cả `aiAssist`): bật / tắt riêng nút này và *Báo giá bằng AI* ở request; server cũng kiểm. Kết quả đã chạy vẫn xem được khi tắt.
+- Thẻ kết quả ghi số khách, ngày đi, số ngày ở dòng đầu để thấy ngay AI đọc đúng chưa.

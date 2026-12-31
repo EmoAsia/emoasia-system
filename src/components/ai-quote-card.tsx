@@ -97,6 +97,7 @@ export function AiQuoteCard({ run, requestId, onChange }: { run: AiQuoteView; re
         Báo giá RV{q.revision}
         <span className="ml-auto rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{q.draft ? "Nháp" : "Đã khoá"}</span>
       </p>
+      <p>{q.trip}</p>
       {q.price && (
         <dl className="grid auto-cols-fr grid-flow-col gap-2">
           {([["Người lớn", q.price.adult], ["Trẻ em", q.price.child], ["Cả đoàn", q.price.total]] as const).filter(([, v]) => v !== undefined).map(([l, v]) => (

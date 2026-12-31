@@ -12,7 +12,7 @@ import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { messageVars, needsBooking, renderTemplate } from "@/lib/domain/message";
 import { clientName } from "@/lib/domain/user-name";
 import { aiQuoteStatus } from "@/app/actions/ai-quote";
-import { aiAssistEnabled, chatReplyEnabled, quotesEnabled } from "@/lib/features";
+import { aiAssistEnabled, aiQuoteEnabled, chatReplyEnabled, quotesEnabled } from "@/lib/features";
 import { hasClaudeKey } from "@/lib/ai/scan";
 import { IGNORE_REASON_LABEL, avatarTone, initials, isIgnoreReason, neighbors, relTime, type IgnoreReason } from "@/lib/inbox";
 import { refreshAdNames } from "@/lib/integrations/ads";
@@ -157,7 +157,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         customerNotes: thread.customerNotes,
         aiFill: open && aiAssistEnabled(d.settings) && hasClaudeKey(),
         aiReply: aiAssistEnabled(d.settings) && hasClaudeKey(),
-        aiQuote: open && quotesEnabled(d.settings) && aiAssistEnabled(d.settings) && hasClaudeKey() && canViewTours(user),
+        aiQuote: open && quotesEnabled(d.settings) && aiQuoteEnabled(d.settings) && hasClaudeKey() && canViewTours(user),
         run: linked && !linked.bookingId && quotesEnabled(d.settings) && canViewQuotes(user, linked) ? (await aiQuoteStatus(linked.id)).run : undefined,
         // Chuyến trước của chính hội thoại này đã có khung riêng
         match: match && { ...match, trips: match.trips.filter((t) => t.requestId !== linked?.id) },

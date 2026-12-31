@@ -42,7 +42,7 @@ const pricing = () => [
 beforeAll(async () => {
   process.env.ANTHROPIC_API_KEY = "test";
   const q = (await sql()).query;
-  await q("UPDATE app.setting SET value = jsonb_set(jsonb_set(value, '{features,aiAssist}', 'true'), '{features,quotes}', 'true')");
+  await q("UPDATE app.setting SET value = jsonb_set(jsonb_set(jsonb_set(value, '{features,aiAssist}', 'true'), '{features,aiQuote}', 'true'), '{features,quotes}', 'true')");
   admin = (await dbWithCatalog()).users.find((u) => u.role === "ADMIN")!.id;
   const hn = (await citiesData()).find((x) => x.code === "HANOI")!;
   const add = async (name: string, category: string, unit: string, cost: number, quoteSort: number | null) => {
@@ -107,6 +107,13 @@ describe("báo giá bằng AI trọn chuỗi", () => {
     expect(seen.map((x) => /<previous_draft>\n(.*)\n/.exec(x)?.[1])).toEqual([undefined, undefined, "Hi again"]);
   });
 
+  it("cờ riêng: tắt thì không chạy được dù aiAssist còn bật; bật lại là dùng tiếp", async () => {
+    const id = await newRequest({}), q = (await sql()).query, flag = (on: boolean) => q(`UPDATE app.setting SET value = jsonb_set(value, '{features,aiQuote}', '${on}')`);
+    await flag(false);
+    expect((await as(() => startAiQuote(id))).error).toMatch(/đang tắt/);
+    await flag(true);
+    expect((await as(() => startAiQuote(id))).error ?? "").not.toMatch(/đang tắt/);
+  });
   it("thiếu thông tin thì không chạy; bấm Dừng thì không làm tiếp; dịch vụ chưa có giá thì tin không ghi số tiền", async () => {
     expect((await as(async () => startAiQuote(await newRequest({ travelStart: null, days: null })))).error).toBe("Chưa báo giá được, thiếu ngày đến, số ngày hoặc tour mẫu");
     expect((await as(async () => startAiQuote(await newRequest({ pax: 2 }), { childAges: [5, 3] }))).error).toMatch(/nhiều hơn số trẻ/);

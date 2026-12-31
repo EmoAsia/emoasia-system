@@ -83,6 +83,15 @@ export function FeaturesForm({ s }: { s: Settings }) {
             </span>
           </label>
           <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
+            <input type="checkbox" name="featureAiQuote" className="mt-1" defaultChecked={s.features?.aiQuote === true} />
+            <span>
+              <b>Báo giá trọn chuỗi bằng AI</b> (feature flag)
+              <span className="block text-xs text-muted-foreground">
+                Bật: nút Tạo và báo giá bằng AI ở Pancake Leads (đọc chat, tạo request, lên chương trình, tính giá, soạn tin nháp) và nút Báo giá bằng AI ở request chưa có báo giá. Cần bật cả Dùng AI ở Pancake chat và báo giá, và Báo giá &amp; chương trình. Khoảng 0,25 USD mỗi lần, tối đa 40 lần / người / 24 giờ. Không gửi gì cho khách. Tắt: ẩn nút, báo giá đã làm vẫn giữ.
+              </span>
+            </span>
+          </label>
+          <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
             <input type="checkbox" name="featureMcp" className="mt-1" defaultChecked={s.features?.mcp === true} />
             <span>
               <b>Kết nối AI qua MCP (Claude / ChatGPT)</b> (feature flag)

@@ -47,3 +47,9 @@ export const tasksEnabled = (s: Pick<Settings, "features"> | undefined) => s?.fe
  * Mặc định TẮT.
  */
 export const aiAssistEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.aiAssist === true;
+
+/**
+ * aiQuote: nút báo giá trọn chuỗi bằng AI (Tạo và báo giá bằng AI ở Pancake Leads, Báo giá bằng AI ở request) — tốn nhiều hơn các nút AI khác
+ * nên bật / tắt riêng. Cần bật cả aiAssist. Mặc định TẮT; kết quả các lần đã chạy vẫn xem được.
+ */
+export const aiQuoteEnabled = (s: Pick<Settings, "features"> | undefined) => aiAssistEnabled(s) && s?.features?.aiQuote === true;
