@@ -536,8 +536,8 @@ export function RequestsTable({
     ...(showQuotes ? [] : ["quoteState"]), ...(canMessage ? [] : ["contact"]),
     ...(tab === "lost" ? ["status", "nextFollowUpAt", "bookingNo"] : tab === "won" ? ["status", "nextFollowUpAt", "lostCode"] : mixed(tab) ? ["lostCode"] : ["lostCode", "bookingNo"]),
   ]);
-  // Người dùng chốt 12/2026: Ngày nhận, Ref package ngay sau sales; Việc tiếp đứng trước Nguồn
-  const ORDER = ["customerName", "salesId", "receivedAt", "package", "lostCode", "quoteState", "travel", "pax", "status", "followUps", "route", "nextFollowUpAt", "source", "channel", "bookingNo", "contact", "adId"];
+  // Người dùng chốt 12/2026: Ngày nhận, Ref package ngay sau sales; Việc tiếp, Báo giá đứng trước Nguồn
+  const ORDER = ["customerName", "salesId", "receivedAt", "package", "lostCode", "travel", "pax", "status", "followUps", "route", "nextFollowUpAt", "quoteState", "source", "channel", "bookingNo", "contact", "adId"];
   const colId = (c: ColumnDef<RequestRow, unknown>) => (c as { accessorKey?: string }).accessorKey ?? c.id ?? "";
   const cols = columns.filter((c) => !hide.has(colId(c))).sort((a, b) => ORDER.indexOf(colId(a)) - ORDER.indexOf(colId(b)));
   const has = (id: string) => !hide.has(id);
