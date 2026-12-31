@@ -45,6 +45,7 @@ Khi vai trò được **Ghi**, ngoài 3 tool ghi riêng (`create_request`, `add_
   có `query` thì tìm trong DB bằng `chatSearchSql` như ô tìm của trang, mọi trạng thái trừ khi nêu `status`) và `get_chat` (tin nhắn theo `conversationId` hoặc mọi hội thoại gắn 1 request, tối đa 300 tin gần nhất).
   Quyền như giao diện: `chatLeadScope` (Quản lý: mọi hội thoại; Sales: hội thoại Pancake gán cho mình + chat của chuyến mình phụ trách), chat đã gắn request theo `canViewChat`;
   Marketing không xem. Không trả SĐT / email khách; số điện thoại / email trong nội dung tin bị che (`maskContacts`). Test `tests/mcp-chat.test.ts`.
+- Hộ chiếu: `fill_passports` cho **app** đọc ảnh ở Drive hoặc trong chat Pancake (`source: "chat"`) rồi lưu vào danh sách đoàn; AI chỉ nhận số lượng — [PASSPORT.md](PASSPORT.md). `get_chat` vẫn chỉ trả loại tệp, không trả link ảnh.
 - Thêm thao tác mới: viết spec trong `action-specs.ts` + 1 dòng trong `RUN` (`actions.ts`); test `tests/mcp-actions.test.ts`.
 
 ## Bật / tắt

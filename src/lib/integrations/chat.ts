@@ -49,7 +49,7 @@ function attachmentsOf(v: unknown): ChatMessageView["attachments"] {
     .map((a) => {
       const o = (a ?? {}) as Record<string, unknown>;
       const payload = (o.payload ?? {}) as Record<string, unknown>;
-      const url = str(o.url) ?? str(payload.url) ?? str(o.preview_url) ?? str(o.image_data && (o.image_data as Record<string, unknown>).url);
+      const url = str(o.url) ?? str(payload.url) ?? str(o.file_url) ?? str(o.preview_url) ?? str(o.image_data && (o.image_data as Record<string, unknown>).url);
       return { type: str(o.type), url: url && /^https:\/\//.test(url) ? url : undefined, name: str(o.name) ?? str(o.title) };
     })
     .filter((a) => a.url || a.name || a.type);
