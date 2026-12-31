@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTourCode, checkTourCode, fullNameToken, isAutoTourCode, nameToken, parseTourCode, salesTag } from "@/lib/domain/code";
+import { buildTourCode, checkTourCode, codeTakenError, fullNameToken, isAutoTourCode, nameToken, parseTourCode, salesTag } from "@/lib/domain/code";
 import { bookingCommission, changeRates, visibleCommission, DEFAULT_KPI_TIERS, kpiRevenue, kpiTier } from "@/lib/domain/commission";
 import { bookingFinance, canCompleteOps, minMarginFor } from "@/lib/domain/finance";
 import type { Booking, OpsService, Settings, User } from "@/lib/domain/types";
@@ -49,6 +49,17 @@ describe("code tour", () => {
     expect(parseTourCode("081226ANANNALEE", "Ms. Anna Lee")).toEqual({ tag: "AN", name: "ANNALEE" });
     expect(parseTourCode("081226ANANNA", "Ms. Anna Lee")).toEqual({ tag: "AN", name: "ANNA" });
     expect(parseTourCode("code cũ")).toBeUndefined();
+  });
+  it("trùng code request / booking khác thì báo, trừ chính chuyến đó và chuyến đã huỷ", () => {
+    const d = {
+      requests: [{ id: "r1", code: "081226S5ALICE", bookingId: "b1" }, { id: "r2", code: "NAS5BOB" }, { id: "r3", code: "090127S5CARA", bookingId: "b3" }],
+      bookings: [{ id: "b1", code: "081226S5ALICE", status: "ACTIVE" }, { id: "b3", code: "090127S5CARA", status: "CANCELLED" }],
+    };
+    expect(codeTakenError(d, " nas5bob ")).toContain("request khác");
+    expect(codeTakenError(d, "081226S5ALICE")).toContain("booking khác");
+    expect(codeTakenError(d, "NAS5BOB", { requestId: "r2" })).toBeUndefined();
+    expect(codeTakenError(d, "081226S5ALICE", { requestId: "r1", bookingId: "b1" })).toBeUndefined();
+    expect([codeTakenError(d, "090127S5CARA"), codeTakenError(d, undefined), codeTakenError(d, "NAS5BOBLEE")]).toEqual([undefined, undefined, undefined]);
   });
   it("tag sales", () => {
     expect(salesTag({ salesCode: "sales_5" })).toBe("S5");

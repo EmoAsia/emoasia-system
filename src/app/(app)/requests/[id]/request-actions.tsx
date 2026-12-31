@@ -173,7 +173,7 @@ function EditRequestFields({ e, r, canAssign, sales, sources, partners, tours }:
           ) : (
             <Field label="Ref package" htmlFor="refPackage"><Input id="refPackage" name="refPackage" defaultValue={r.refPackage} /></Field>
           )}
-          <TourCodeField code={code} />
+          <TourCodeField code={code} error={e.code} />
           <Field label="Notes của khách" htmlFor="customerNotes" className="sm:col-span-2"><Textarea id="customerNotes" name="customerNotes" rows={2} defaultValue={r.customerNotes} /></Field>
         </>
   );
@@ -477,6 +477,7 @@ export function AssignSalesSelect({ requestId, value, options, className }: { re
         start(async () => {
           const r = await assignRequestSales(requestId, e.target.value || null);
           if (r.error) toast.error(r.error);
+          else if (r.notice) toast.warning(`Đã chia sales. ${r.notice}`);
           else toast.success("Đã chia sales");
         })
       }

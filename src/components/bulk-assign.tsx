@@ -15,7 +15,7 @@ export function BulkAssign({ ids, label, options, run, consequence, onDone }: {
   /** "Chia sales" / "Giao điều hành" */
   label: string;
   options: { value: string; label: string }[];
-  run: (id: string, personId: string) => Promise<{ error?: string }>;
+  run: (id: string, personId: string) => Promise<{ error?: string; notice?: string }>;
   /** Câu báo hậu quả khi xác nhận, vd. "Người nhận được thông báo cho từng booking." */
   consequence?: string;
   onDone: () => void;
@@ -43,14 +43,15 @@ export function BulkAssign({ ids, label, options, run, consequence, onDone }: {
           if (!(await confirmDialog(`${label} ${ids.length} dòng cho ${name}?${consequence ? `\n${consequence}` : ""}`, "Giao"))) return;
           start(async () => {
             let ok = 0;
-            const errs: string[] = [];
+            const errs: string[] = [], notes: string[] = [];
             for (const id of ids) {
               const r = await run(id, who);
               if (r.error) errs.push(r.error);
-              else ok++;
+              else { ok++; if (r.notice) notes.push(r.notice); }
             }
             router.refresh();
             if (ok) toast.success(`Đã ${label.toLowerCase()} ${ok} dòng cho ${name}`);
+            if (notes.length) toast.warning([...new Set(notes)].join("; "));
             if (errs.length) toast.error(`${errs.length} dòng không đổi được: ${[...new Set(errs)].join("; ")}`);
             setWho("");
             onDone();

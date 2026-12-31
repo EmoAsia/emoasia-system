@@ -148,7 +148,7 @@ describe("chờ trả lời + báo sales", () => {
   it("chat đã gắn: sales phụ trách thấy hội thoại, có dấu chờ, nhận 1 thông báo dù khách nhắn nhiều tin", async () => {
     const c = await say("wait1", "hi", { at: ago(30) });
     await say("wait1", "Hello!", { at: ago(29), from: staff });
-    const made = await createLeadFromChat(c, {}, fd({ customerName: "Guest wait1", salesId: sales.id }));
+    const made = await createLeadFromChat(c, {}, fd({ code: "TEST-WAIT1", customerName: "Guest wait1", salesId: sales.id }));
     const before = await chatLeadPulse(today, sales.id);
     await q("UPDATE app.chat_conversation SET handled_at = $2::timestamptz WHERE id = $1", [c, ago(28)]);
     await say("wait1", "Hello??", { at: ago(5) });
@@ -223,7 +223,7 @@ describe("gắn chat vào request", () => {
     for (let i = 0; i < 5; i++) {
       const conv = { customer_id: `pc-both-${i}` };
       const x = await say(`both-in-${i}`, "Hi", { conv }), y = await say(`both-cm-${i}`, "Price?", { conv: { ...conv, type: "COMMENT" } });
-      const form = () => fd({ customerName: `Both Guest ${i}`, salesId: sales.id, phone: `+61 400 800 10${i}` });
+      const form = () => fd({ code: `TEST-BOTH-${i}`, customerName: `Both Guest ${i}`, salesId: sales.id, phone: `+61 400 800 10${i}` });
       const res = await Promise.all([createLeadFromChat(x, {}, form()), createLeadFromChat(y, {}, form())]);
       expect(res.map((r) => !!r.ok).sort()).toEqual([false, true]);
       const id = res.find((r) => r.ok)!.requestId;
@@ -233,7 +233,7 @@ describe("gắn chat vào request", () => {
 
   it("2 người cùng tạo request từ 1 hội thoại → chỉ 1 được", async () => {
     const c = await say("race1", "hi");
-    const out = await Promise.all([1, 2].map(() => createLeadFromChat(c, {}, fd({ customerName: "Guest race1", salesId: sales.id }))));
+    const out = await Promise.all([1, 2].map(() => createLeadFromChat(c, {}, fd({ code: "TEST-RACE1", customerName: "Guest race1", salesId: sales.id }))));
     expect(out.filter((x) => x.ok)).toHaveLength(1);
     expect(out.find((x) => !x.ok)?.error).toMatch(/đã được|xử lý/);
   });

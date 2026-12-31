@@ -270,6 +270,14 @@ describe("request ↔ booking", () => {
     const old = await mk(first.replace(/^NA(.+)TESS$/, "NA-$1-TESS-6D-4P"));
     await actAs(admin, () => QR.assignRequestSales(old, sales2));
     expect((await req(old)).code).toBe(second);
+    // Trùng code request khác: không cho lưu; ô khác của request có code trùng từ trước vẫn sửa được
+    const dup = await mk(null);
+    expect(await actAs(admin, () => QR.assignRequestSales(dup, sales2))).toMatchObject({ ok: true, notice: expect.stringContaining("đã dùng cho request khác") });
+    expect(await req(dup)).toMatchObject({ salesId: sales2 });
+    expect(await actAs(admin, async () => QR.updateRequest(dup, {}, reqForm(await req(dup), { code: second })))).toMatchObject({ fieldErrors: { code: expect.any(String) } });
+    expect((await req(dup)).code).toBeFalsy();
+    await q("UPDATE app.request SET code = $1 WHERE id = $2", [second, dup]);
+    expect(await actAs(admin, async () => QR.updateRequest(dup, {}, reqForm(await req(dup), { customerNotes: "ăn chay" })))).toMatchObject({ ok: true });
     const c = await mk("CODE-TU-DAT");
     await actAs(admin, () => QR.assignRequestSales(c, sales2));
     expect((await req(c)).code).toBe("CODE-TU-DAT");

@@ -226,7 +226,7 @@ export function NewRequestDialog({
               <Input id="refPackage" name="refPackage" placeholder="5D4N" />
             </Field>
           )}
-          <TourCodeField code={code} />
+          <TourCodeField code={code} error={e.code} />
           <Field label="Notes của khách" htmlFor="customerNotes" className="sm:col-span-2">
             <Textarea id="customerNotes" name="customerNotes" rows={2} placeholder="Hanoi - Sapa - Halong…" value={notes} onChange={(ev) => setNotes(ev.target.value)} />
           </Field>

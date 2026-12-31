@@ -144,6 +144,23 @@ export function normalizeBookingNo(s: string): string | undefined {
 /** So code tour không phân biệt hoa thường / khoảng trắng đầu cuối (giống unique index trong DB) */
 export const codeEq = (a?: string | null, b?: string | null) => !!a && !!b && a.trim().toUpperCase() === b.trim().toUpperCase();
 
+/**
+ * Trùng code thì không cho lưu: báo lỗi nếu code đang thuộc request / booking khác, undefined = dùng được.
+ * Request và booking của cùng một chuyến dùng chung code. Booking huỷ trả lại code (cả request của nó).
+ * Chỉ gọi khi code thật sự đổi: dữ liệu cũ có code trùng vẫn phải sửa được ô khác.
+ */
+export function codeTakenError(
+  d: { requests: { id: string; code?: string | null; bookingId?: string }[]; bookings: { id: string; code: string; status: string }[] },
+  code: string | null | undefined,
+  own: { requestId?: string; bookingId?: string } = {},
+): string | undefined {
+  const b = d.bookings.find((x) => x.id !== own.bookingId && x.status !== "CANCELLED" && codeEq(x.code, code));
+  if (b) return `Code ${b.code} đã dùng cho booking khác`;
+  const hits = d.requests.filter((x) => x.id !== own.requestId && codeEq(x.code, code) && !(own.bookingId && x.bookingId === own.bookingId));
+  const r = hits.find((x) => !x.bookingId || d.bookings.find((y) => y.id === x.bookingId)?.status !== "CANCELLED");
+  return r ? `Code ${r.code} đã dùng cho request khác` : undefined;
+}
+
 /** Tìm booking theo số booking hoặc code tour (bỏ booking huỷ nếu có bản đang chạy cùng code) */
 export function findBookingByRef<T extends { bookingNo: string; code: string; status: string }>(
   bookings: T[],

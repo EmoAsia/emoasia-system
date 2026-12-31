@@ -106,8 +106,8 @@ describe("chốt request", () => {
   it("tạo booking trực tiếp trùng code cùng lúc → báo lỗi ở ô code, không để lại request ẩn", async () => {
     const f = () => fd({ ...bookingFields("FIX-DIRECT"), customerName: "Mr. Trực Tiếp", source: "Website", salesId: sales.id });
     const out = await Promise.all([settle(createDirectBooking({}, f())), settle(createDirectBooking({}, f()))]);
-    expect(out).toContainEqual({ fieldErrors: { code: "Code đã được dùng cho booking khác" } });
-    expect(await q("SELECT status FROM app.request WHERE customer_name = 'Mr. Trực Tiếp'")).toEqual([{ status: "WON" }]);
+    expect(out).toContainEqual({ fieldErrors: { code: expect.stringMatching(/dùng cho (booking|request) khác/) } });
+    expect(await q("SELECT status, code FROM app.request WHERE customer_name = 'Mr. Trực Tiếp'")).toEqual([{ status: "WON", code: "FIX-DIRECT" }]);
   });
   it("nối request ↔ booking cùng lúc với booking khác → chỉ 1 nối được", async () => {
     const id = await request();
