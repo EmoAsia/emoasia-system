@@ -22,6 +22,7 @@ import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { isUndatedCode } from "@/lib/domain/code";
 import { addDays, fmtDate } from "@/lib/domain/dates";
 import { pricesInBooking, sellingPriceRaw } from "@/lib/domain/finance/price";
 import { paxText } from "@/lib/domain/pax-range";
@@ -265,11 +266,11 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
   const [name, setName] = useState(r.customerName);
   const [start, setStart] = useState<string>(fromQuote?.startDate ?? r.travelStart ?? "");
   const [end, setEnd] = useState<string>(fromQuote?.endDate ?? (r.travelStart && r.days ? addDays(r.travelStart, r.days - 1) : ""));
-  // Code của request chưa sửa tay → tính lại theo tên / ngày lúc chốt; đã sửa tay → giữ, chỉ gợi ý
+  // Code của request chưa sửa tay, hoặc chưa có ngày (NA…) → tính lại theo tên / ngày lúc chốt; đã sửa tay → giữ, chỉ gợi ý
   const code = useTourCode(
     { name, sales: owner, start },
     r.code,
-    isSuggestedCode(r.code, { name: r.customerName, sales: owner, start: r.travelStart, days: r.days, pax: r.pax }),
+    isUndatedCode(r.code) || isSuggestedCode(r.code, { name: r.customerName, sales: owner, start: r.travelStart, days: r.days, pax: r.pax }),
   );
   // Giá theo cỡ nhóm: số khách lúc chốt khớp 1 cỡ nhóm của báo giá → gợi ý giá của cỡ đó
   const optionsOf = (x?: QuoteForBooking) => (x ? [{ pax: x.adults + x.children, landTourVN: x.landTourVN, landTourIntl: x.landTourIntl, airfare: x.airfare }, ...(x.tiers ?? [])] : []);

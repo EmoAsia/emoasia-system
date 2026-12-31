@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTourCode, checkTourCode, codeTakenError, fullNameToken, isAutoTourCode, nameToken, parseTourCode, salesTag } from "@/lib/domain/code";
+import { buildTourCode, checkTourCode, bookingCodeError, codeTakenError, isUndatedCode, fullNameToken, isAutoTourCode, nameToken, parseTourCode, salesTag } from "@/lib/domain/code";
 import { bookingCommission, changeRates, visibleCommission, DEFAULT_KPI_TIERS, kpiRevenue, kpiTier } from "@/lib/domain/commission";
 import { bookingFinance, canCompleteOps, minMarginFor } from "@/lib/domain/finance";
 import type { Booking, OpsService, Settings, User } from "@/lib/domain/types";
@@ -60,6 +60,11 @@ describe("code tour", () => {
     expect(codeTakenError(d, "NAS5BOB", { requestId: "r2" })).toBeUndefined();
     expect(codeTakenError(d, "081226S5ALICE", { requestId: "r1", bookingId: "b1" })).toBeUndefined();
     expect([codeTakenError(d, "090127S5CARA"), codeTakenError(d, undefined), codeTakenError(d, "NAS5BOBLEE")]).toEqual([undefined, undefined, undefined]);
+  });
+  it("booking: code phải rõ ngày đến", () => {
+    expect(["NAS7GRACE", "NA0427S7GRACE", "NA061027S7Grace", "NA0427-S7-GRACE-5D-2P", "na-s7-grace-0D-0P", "081226S5NANCY", "081226-S5-NANCY-6D-7P", undefined].map(isUndatedCode)).toEqual([true, true, true, true, true, false, false, false]);
+    const d = { requests: [], bookings: [{ id: "b1", code: "081226S5ALICE", status: "ACTIVE" }] };
+    expect(["NA0427S7GRACE", "081226S5ALICE", "081226S5BOB"].map((c) => bookingCodeError(d, c))).toEqual([expect.stringContaining("ngày đến"), expect.stringContaining("booking khác"), undefined]);
   });
   it("tag sales", () => {
     expect(salesTag({ salesCode: "sales_5" })).toBe("S5");

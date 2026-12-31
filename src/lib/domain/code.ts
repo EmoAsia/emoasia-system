@@ -144,6 +144,18 @@ export function normalizeBookingNo(s: string): string | undefined {
 /** So code tour không phân biệt hoa thường / khoảng trắng đầu cuối (giống unique index trong DB) */
 export const codeEq = (a?: string | null, b?: string | null) => !!a && !!b && a.trim().toUpperCase() === b.trim().toUpperCase();
 
+/** Code chưa rõ ngày đến (NA…, NA0427…), cả hai kiểu — chỉ dùng cho request */
+export const isUndatedCode = (code?: string | null) => {
+  const up = (code ?? "").trim().toUpperCase();
+  return /^NA[\d-]/.test(up) || (up.startsWith("NA") && CODE_RE.test(up));
+};
+
+/** Lỗi khi đặt code cho booking: phải rõ ngày đến và không trùng */
+export function bookingCodeError(d: Parameters<typeof codeTakenError>[0], code: string, own: { requestId?: string; bookingId?: string } = {}): string | undefined {
+  if (isUndatedCode(code)) return "Code booking phải có ngày đến, vd. 081226S5ALICE";
+  return codeTakenError(d, code, own);
+}
+
 /**
  * Trùng code thì không cho lưu: báo lỗi nếu code đang thuộc request / booking khác, undefined = dùng được.
  * Request và booking của cùng một chuyến dùng chung code. Booking huỷ trả lại code (cả request của nó).

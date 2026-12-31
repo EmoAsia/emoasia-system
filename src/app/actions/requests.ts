@@ -22,7 +22,7 @@ import { writeNewRequest } from "@/lib/data/trip-writes";
 import { deleteFollowUpEntry, lockRequest, newBatch, saveState, writeFollowUp } from "@/lib/data/request-state";
 import { notifyBookingSales, notifyOps, notifyRequestAssigned, notifySales, notifySharedCustomer } from "@/lib/data/trip-notify";
 import { closedAtError, defaultCutOff, holdError, isHolding } from "@/lib/domain/booking-state";
-import { buildTourCode, codeEq, codeTakenError, isAutoTourCode, salesTag } from "@/lib/domain/code";
+import { bookingCodeError, buildTourCode, codeEq, codeTakenError, isAutoTourCode, salesTag } from "@/lib/domain/code";
 import { customerPatch, searchCustomers, tripProfilePatch, withoutContactConflicts } from "@/lib/domain/customer";
 import {
   canSeeCustomer, conflictNotice, customerChoice, customerOption, duplicateCustomerError, matchCustomer, openTripSales, resolveCustomer, visibleCustomerIds,
@@ -485,7 +485,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
     const sp = await getUser(v.supportSalesId);
     if (!sp || !isSalesTeam(sp)) return { fieldErrors: { supportSalesId: "Người này không thuộc team Sales" } };
   }
-  const taken = codeTakenError(await db(), v.code, { requestId: r.id });
+  const taken = bookingCodeError(await db(), v.code, { requestId: r.id });
   if (taken) return { fieldErrors: { code: taken } };
   const d0 = await withQuotes(await dbWithCatalog(), [v.quoteId]);
   const settings = channelSettings(d0.settings, r.channel), d = { ...d0, settings };
@@ -617,7 +617,7 @@ export async function createDirectBooking(_: FormState, form: FormData): Promise
   const badDate = closedAtError(v.closedAt, todayISO(), can(user, "booking.edit_any"));
   if (badDate) return { fieldErrors: { closedAt: badDate } };
   const d = await db();
-  const taken = codeTakenError(d, v.code);
+  const taken = bookingCodeError(d, v.code);
   if (taken) return { fieldErrors: { code: taken } };
   const salesId = can(user, "request.assign") && v.salesId ? v.salesId : user.id;
   const sales = await getUser(salesId);

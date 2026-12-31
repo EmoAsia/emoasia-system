@@ -2,7 +2,7 @@
 
 import { channelFields, partnerSellField, readChannel } from "@/lib/channel-field";
 import { SALE_FIELDS, closedAtError, fxDriftText, isHolding, saleLock } from "@/lib/domain/booking-state";
-import { codeEq, codeTakenError } from "@/lib/domain/code";
+import { bookingCodeError, codeEq } from "@/lib/domain/code";
 import { stripThousands } from "@/lib/domain/money-text";
 import { notifyUnverifiedPay, unverifiedBankSuppliers } from "@/lib/data/supplier-pay-guard";
 import { nationalityField } from "@/lib/nationality-field";
@@ -206,7 +206,7 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
     if (!canChangeCode(user, b)) return { fieldErrors: { code: "Code đã khoá sau khi gửi điều hành" } };
     // Sau khi gửi điều hành chỉ đổi qua "Đổi code" ở Phiếu điều tour (có báo sales / nhắc NCC)
     if (b.opsStatus !== "NOT_SENT") return { fieldErrors: { code: "Đã gửi điều hành — đổi code ở Phiếu điều tour" } };
-    const taken = codeEq(v.code, b.code) ? undefined : codeTakenError(await db(), v.code, { bookingId: b.id, requestId: b.requestId });
+    const taken = codeEq(v.code, b.code) ? undefined : bookingCodeError(await db(), v.code, { bookingId: b.id, requestId: b.requestId });
     if (taken) return { fieldErrors: { code: taken } };
   }
   // Hoa hồng đã chốt lúc hoàn tất tour: đổi sales hỗ trợ sẽ chuyển / xoá phần đã chốt của người cũ
@@ -721,7 +721,7 @@ export async function changeBookingCode(bookingId: string, _: FormState, form: F
   const code = String(form.get("code") ?? "").trim();
   if (code.length < 5) return { fieldErrors: { code: "Nhập code" } };
   if (code === b.code) return { ok: true };
-  const taken = codeEq(code, b.code) ? undefined : codeTakenError(await db(), code, { bookingId: b.id, requestId: b.requestId });
+  const taken = codeEq(code, b.code) ? undefined : bookingCodeError(await db(), code, { bookingId: b.id, requestId: b.requestId });
   if (taken) return { fieldErrors: { code: taken } };
   const query = await q();
   await updateRow(query, "booking", b.id, { code });
