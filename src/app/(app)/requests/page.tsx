@@ -1,7 +1,7 @@
 import { partnerOptions } from "@/lib/data/customers";
 import { holdLate, holdText, isHolding } from "@/lib/domain/booking-state";
 import { quotesEnabled } from "@/lib/features";
-import { tourOptions } from "@/lib/data/tours";
+import { tourNames, tourOptions } from "@/lib/data/tours";
 import { notFound } from "next/navigation";
 import { leadUrl } from "@/lib/trip-nav";
 import { PageBody, PageHeader } from "@/components/page-header";
@@ -10,7 +10,7 @@ import { fmtDate, todayISO, vnDay } from "@/lib/domain/dates";
 import { quoteBadge } from "@/lib/domain/quote";
 import { canEditRequest } from "@/lib/rbac";
 import { noReplyStreak } from "@/lib/domain/follow-up";
-import { can, canLinkTrips, canMessageCustomer, canSeeRequest, canViewQuotes, canViewRequests, isSalesTeam, chatLeadScope } from "@/lib/rbac";
+import { can, canLinkTrips, canMessageCustomer, canSeeRequest, canViewQuotes, canViewRequests, canViewTours, isSalesTeam, chatLeadScope } from "@/lib/rbac";
 import Link from "next/link";
 import { Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -46,6 +46,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
   const showQuotes = quotesEnabled(d.settings) && user.role !== "MARKETING";
 
   const partners = partnerOptions(d), partnerName = new Map(partners.map((p) => [p.id, p.name]));
+  const tours = d.requests.some((r) => r.tourProductId) ? await tourNames() : new Map<string, string>();
   const bookingById = new Map(d.bookings.map((b) => [b.id, b]));
   const rows: Omit<RequestRow, "href">[] = d.requests
     .filter((r) => canSeeRequest(user, r))
@@ -73,6 +74,9 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
       paxMax: r.paxMax ?? null,
       days: r.days ?? null,
       route: r.customerNotes ?? "",
+      tourId: r.tourProductId ?? "",
+      tour: tours.get(r.tourProductId ?? "") ?? "",
+      refPackage: r.refPackage?.trim() ?? "",
       source: r.source ?? "",
       channel: r.channel ?? "B2C",
       partnerId: r.partnerId ?? "",
@@ -137,7 +141,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
       />
       <PageBody>
         {view === "board" ? <BoardView viewSwitch={viewSwitch} user={user} rows={rows} today={today} s={sp.s ?? ""} c={sp.c ?? ""} partners={partners} salesOptions={salesOptions} /> : (
-        <RequestsTable viewSwitch={viewSwitch} packed={packRows(rows)} today={today} meId={user.id} salesOptions={salesOptions} sources={d.settings.requestSources} partners={partners} showSales={can(user, "request.view_all")} showAds={user.role === "MARKETING"} showQuotes={showQuotes} canMessage={canMessageCustomer(user)} assignSales={can(user, "request.assign") ? salesOptions : undefined} />
+        <RequestsTable viewSwitch={viewSwitch} packed={packRows(rows)} today={today} meId={user.id} salesOptions={salesOptions} sources={d.settings.requestSources} partners={partners} showSales={can(user, "request.view_all")} showAds={user.role === "MARKETING"} showQuotes={showQuotes} linkTours={canViewTours(user)} canMessage={canMessageCustomer(user)} assignSales={can(user, "request.assign") ? salesOptions : undefined} />
         )}
       </PageBody>
     </>
