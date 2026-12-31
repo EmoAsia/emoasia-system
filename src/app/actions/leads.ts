@@ -81,7 +81,7 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
   // Sales tự nhận lead của mình: request giao cho chính mình
   const sales = scope === "MINE" ? user : await getUser(v.salesId);
   if (!sales || (scope === "ALL" && !isSalesTeam(sales))) return { fieldErrors: { salesId: "Sales không hợp lệ (cần thuộc team Sales)" } };
-  const code = manualCode ?? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax });
+  const code = manualCode ?? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName });
   const d = await db();
   const choice = customerChoice(form);
   if (choice.customerId && !canSeeCustomer(user, choice.customerId, d)) return { error: "Không tìm thấy khách hàng đã chọn" };

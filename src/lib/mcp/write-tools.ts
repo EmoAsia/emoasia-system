@@ -119,7 +119,7 @@ export async function createRequest(c: ToolCtx, tx: Tx, a: CreateRequestArgs) {
     travelStart: a.travelStart, travelDateText: a.travelDateText?.trim() || undefined, pax: a.pax, paxMax: a.pax && a.paxMax && a.paxMax > a.pax ? a.paxMax : undefined, days: a.days,
     refPackage: a.refPackage?.trim() || undefined, customerNotes: a.customerNotes?.trim() || undefined,
   };
-  const code = sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: customerName, days: v.days, pax: v.pax }) : undefined;
+  const code = sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: customerName }) : undefined;
   let customer: string | undefined;
   const id = await tx(async (q) => {
     // Trùng SĐT / email: gắn khách cũ, trả tên khách đó để AI báo lại người dùng

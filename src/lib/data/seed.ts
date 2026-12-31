@@ -163,7 +163,7 @@ export function createSeed(today = todayISO()): DB {
   const received = addDays(today, -21);
   const customer: Customer = { id: id("cus"), name, phone: "+61 412 555 018", phoneKey: phoneKey("+61 412 555 018"), email: "emma.carter@example.com", nationality: "Australia", note: "Kỷ niệm ngày cưới tháng 5; chồng dị ứng hải sản có vỏ" };
   db.customers.push(customer);
-  const code = buildTourCode({ start, tag: salesTag(ADMIN), name, days: 4, pax });
+  const code = buildTourCode({ start, tag: salesTag(ADMIN), name });
   const lead: Lead = {
     id: id("req"), code, salesId: me, customerId: customer.id, customerName: name, phone: customer.phone, email: customer.email, nationality: "Australia",
     refPackage: "4D3N", travelStart: start, receivedAt: received, pax, days: 4, customerNotes: "Hanoi - Ninh Binh - Lan Ha Bay",
@@ -267,7 +267,7 @@ export function createSeed(today = todayISO()): DB {
       id: id("svc"), bookingId: b.id, quoteLineId: l.id, category: PRODUCT_TO_SERVICE[l.category], region: "Hà Nội", supplierName: sup?.name ?? prod?.name,
       description: l.name, date: d, checkOut: l.unit === "ROOM_NIGHT" ? addDays(d, l.times) : undefined,
       unitPrice: l.unitCost, quantity: l.quantity * l.times,
-      status: status[k] ?? "PENDING", bookingRef: code.split("-").slice(0, 3).join("-"),
+      status: status[k] ?? "PENDING", bookingRef: code,
       confirmedAt: (status[k] ?? "PENDING") === "BOOKED" ? at(addDays(confirmed, 3)) : undefined,
     } as OpsService);
   });

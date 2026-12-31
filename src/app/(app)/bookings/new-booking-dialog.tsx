@@ -21,7 +21,6 @@ import { BookingCurrencyFields, usePriceConvert } from "@/components/booking-cur
 import type { BookingCurrency } from "@/lib/domain/types";
 import { TourCodeField, useTourCode, type CodeSales } from "@/components/tour-code-field";
 import { BookingDatesFields } from "@/components/travel-dates-fields";
-import { diffDays } from "@/lib/domain/dates";
 
 type SalesOpt = { id: string; name: string } & CodeSales;
 
@@ -75,8 +74,6 @@ function NewBookingFields({ e, sources, partners, sales, me, meTag, canAssign, t
     name,
     sales: canAssign ? sales.find((s) => s.id === salesId) : meTag,
     start,
-    days: start && end && end >= start ? diffDays(start, end) + 1 : 0,
-    pax: guests.pax,
   });
   const [vn, setVn] = useState("");
   const [intl, setIntl] = useState("");

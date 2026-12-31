@@ -8,7 +8,7 @@ import { NationalitySelect } from "@/components/nationality-select";
 import { BookingDatesFields } from "@/components/travel-dates-fields";
 import { TourCodeField, useTourCode, type CodeSales } from "@/components/tour-code-field";
 import { saleLock } from "@/lib/domain/booking-state";
-import { diffDays, fmtDate } from "@/lib/domain/dates";
+import { fmtDate } from "@/lib/domain/dates";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Pencil, Send } from "lucide-react";
@@ -281,9 +281,8 @@ function EditBookingCore({ b, e, owner, codeLocked, closedAtHint, dateLocked }: 
   const [start, setStart] = useState(b.startDate);
   const [end, setEnd] = useState(b.endDate);
   const guests = useGuests(b);
-  const daysOf = (s?: string, en?: string) => (s && en && en >= s ? diffDays(s, en) + 1 : 0);
-  // Code đang có giữ nguyên: đổi tên / ngày / số khách chỉ hiện gợi ý + nút "Theo gợi ý" (không tự đổi code đã dùng)
-  const code = useTourCode({ name, sales: owner, start, days: daysOf(start, end), pax: guests.pax }, b.code);
+  // Code đang có giữ nguyên: đổi tên / ngày chỉ hiện gợi ý + nút "Theo gợi ý" (không tự đổi code đã dùng)
+  const code = useTourCode({ name, sales: owner, start }, b.code);
   const sent = b.opsStatus !== "NOT_SENT";
   return (
     <>

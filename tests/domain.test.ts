@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTourCode, checkTourCode, nameToken, salesTag } from "@/lib/domain/code";
+import { buildTourCode, checkTourCode, fullNameToken, isAutoTourCode, nameToken, parseTourCode, salesTag } from "@/lib/domain/code";
 import { bookingCommission, changeRates, visibleCommission, DEFAULT_KPI_TIERS, kpiRevenue, kpiTier } from "@/lib/domain/commission";
 import { bookingFinance, canCompleteOps, minMarginFor } from "@/lib/domain/finance";
 import type { Booking, OpsService, Settings, User } from "@/lib/domain/types";
@@ -35,9 +35,19 @@ describe("code tour", () => {
     expect(nameToken("Mr. Đức")).toBe("DUC");
   });
   it("sinh code đúng định dạng sheet", () => {
-    expect(buildTourCode({ start: "2026-12-08", tag: "S5", name: "Ms. Alice Walker", days: 6, pax: 7 })).toBe("081226-S5-ALICE-6D-7P");
-    expect(buildTourCode({ month: "2027-02", tag: "S2", name: "Bella Stone", days: 5, pax: 5 })).toBe("NA0227-S2-BELLA-5D-5P");
-    expect(buildTourCode({ tag: "AN", name: "Mr. David", days: 6, pax: 2 })).toBe("NA-AN-DAVID-6D-2P");
+    expect(buildTourCode({ start: "2026-12-08", tag: "S5", name: "Ms. Alice Walker" })).toBe("081226S5ALICEWALKER");
+    expect(buildTourCode({ month: "2027-02", tag: "S2", name: "Bella Stone" })).toBe("NA0227S2BELLASTONE");
+    expect(buildTourCode({ tag: "AN", name: "Mr. David" })).toBe("NAANDAVID");
+    expect(["Mr.John Smith / Mr. Bob Lee", "Đào Thị Lan", "Ann-Marie O'Neil", "Mr."].map(fullNameToken)).toEqual(["JOHNSMITH", "DAOTHILAN", "ANNMARIEONEIL", "GUEST"]);
+  });
+  it("nhận code app sinh ở cả kiểu cũ và mới, tách được cả hai kiểu", () => {
+    const i = { start: "2026-12-08", tag: "S5", name: "Ms. Alice Walker", days: 6, pax: 7 };
+    expect(["081226S5ALICEWALKER", "081226-S5-ALICE-6D-7P", "081226S5ALICE", undefined].map((c) => isAutoTourCode(c, i))).toEqual([true, true, false, false]);
+    expect(parseTourCode("081226-S5-ALICE-6D-7P")).toEqual({ tag: "S5", name: "ALICE", days: 6, pax: 7 });
+    expect(parseTourCode("081226S5ALICEWALKER")).toEqual({ tag: "S5", name: "ALICEWALKER" });
+    expect(parseTourCode("081226ANANNALEE", "Ms. Anna Lee")).toEqual({ tag: "AN", name: "ANNALEE" });
+    expect(parseTourCode("081226ANANNA", "Ms. Anna Lee")).toEqual({ tag: "AN", name: "ANNA" });
+    expect(parseTourCode("code cũ")).toBeUndefined();
   });
   it("tag sales", () => {
     expect(salesTag({ salesCode: "sales_5" })).toBe("S5");
@@ -45,6 +55,8 @@ describe("code tour", () => {
   });
   it("phát hiện code lệch như dữ liệu cũ", () => {
     expect(checkTourCode("081226-S5-ALICE-6D-7P", { start: "2026-12-08", days: 6, pax: 7 })).toEqual([]);
+    expect(["081226S5ALICEWALKER", "NA0427S7GRACE", "NA061027S7Grace", "081226ANANNALEE"].flatMap((c) => checkTourCode(c, { start: c.startsWith("NA") ? undefined : "2026-12-08", days: 6, pax: 7 }))).toEqual([]);
+    expect(checkTourCode("081226S5ALICEWALKER", { start: "2026-12-09" })).toEqual(["DATE_MISMATCH"]);
     expect(checkTourCode("240127-FELIX-S5-7D-2P")).toEqual(["FORMAT"]);
     expect(checkTourCode("111126-S3 ANNA-5D-5P")).toEqual(["FORMAT"]);
     expect(checkTourCode("061126-S2-CINDY-7D-5P", { start: "2026-11-04" })).toEqual(["DATE_MISMATCH"]);

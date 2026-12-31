@@ -132,7 +132,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     const days = Math.max(...s.plan.map((x) => x.day));
     const end = addDays(start, days - 1);
     const customer = mkCustomer(s);
-    const code = buildTourCode({ start, tag: salesTag(s.sales), name: s.name, days, pax });
+    const code = buildTourCode({ start, tag: salesTag(s.sales), name: s.name });
     const lead: Lead = {
       id: id("req"), code, salesId: s.sales.id, customerId: customer.id, customerName: s.name, phone: s.phone, email: s.email, nationality: s.nationality,
       travelStart: start, receivedAt: T(s.received), pax, days, source: s.source, status: "WON", quoteSentAt: T(s.received + 1), legacySource: "2026",
@@ -153,7 +153,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
         id: id("svc"), bookingId: "", category: PRODUCT_TO_SERVICE[p.category], region: p.region === "CENTRAL" ? "Đà Nẵng" : "Hà Nội",
         supplierId: sup?.id, supplierName: sup?.name ?? p.name, description: p.vehicle ? `${p.name} · ${p.vehicle}` : p.name, date: d,
         checkOut: step.nights ? addDays(d, step.nights) : undefined, unitPrice: cost, quantity: qtyFor(p, pax, step.nights), status,
-        bookingRef: code.split("-").slice(0, 3).join("-"), productId: p.id,
+        bookingRef: code, productId: p.id,
         confirmedAt: status === "BOOKED" ? at(T(Math.min(s.closed + 3, 0))) : undefined,
       };
     });
@@ -437,7 +437,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   {
     const start = monthDay(5, 10);
     const b: Booking = {
-      id: id("bkg"), bookingNo: nextBookingNo(db.bookings.map((x) => x.bookingNo), start), code: buildTourCode({ start, tag: salesTag(U.sales2), name: "Mr. Peter Novak", days: 5, pax: 2 }), salesId: U.sales2.id, customerName: "Mr. Peter Novak",
+      id: id("bkg"), bookingNo: nextBookingNo(db.bookings.map((x) => x.bookingNo), start), code: buildTourCode({ start, tag: salesTag(U.sales2), name: "Mr. Peter Novak" }), salesId: U.sales2.id, customerName: "Mr. Peter Novak",
       nationality: "Czech Republic", adults: 2, children: 0, closedAt: addDays(start, -40), startDate: start, endDate: addDays(start, 4), status: "ACTIVE",
       landTourVN: 42_000_000, landTourIntl: 0, airfare: 0, opsStatus: "COMPLETED", opsCompletedAt: addDays(start, 6),
     };

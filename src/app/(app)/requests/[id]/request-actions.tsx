@@ -22,11 +22,11 @@ import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { addDays, diffDays, fmtDate } from "@/lib/domain/dates";
+import { addDays, fmtDate } from "@/lib/domain/dates";
 import { pricesInBooking, sellingPriceRaw } from "@/lib/domain/finance/price";
-import { paxOf, paxText } from "@/lib/domain/pax-range";
+import { paxText } from "@/lib/domain/pax-range";
 import { stateAfter } from "@/lib/domain/request-list";
-import { TourCodeField, suggestTourCode, useTourCode, type CodeSales } from "@/components/tour-code-field";
+import { TourCodeField, isSuggestedCode, useTourCode, type CodeSales } from "@/components/tour-code-field";
 import { DOCUMENT_KIND_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { DOCUMENT_KINDS, type BookingCurrency, type Lead, type RequestStatus } from "@/lib/domain/types";
 import { money, moneyCur } from "@/lib/format";
@@ -106,7 +106,7 @@ export function EditRequestDialog({
   );
 }
 
-/** Ô nhập của form sửa request: code tour chạy theo tên / sales / ngày đến / số ngày / số khách nếu code hiện tại chưa sửa tay */
+/** Ô nhập của form sửa request: code tour chạy theo tên / sales / ngày đến nếu code hiện tại chưa sửa tay */
 function EditRequestFields({ e, r, canAssign, sales, sources, partners, tours }: { partners: Partner[]; e: Record<string, string | undefined>; r: Lead; canAssign: boolean; sales: SalesWithTag[]; sources: string[]; tours?: TourOption[] }) {
   const [name, setName] = useState(r.customerName);
   const [salesId, setSalesId] = useState(r.salesId ?? "");
@@ -117,12 +117,12 @@ function EditRequestFields({ e, r, canAssign, sales, sources, partners, tours }:
   const ch = useChannel(r);
   const s = sales.find((x) => x.id === salesId);
   // Code đang có giữ nguyên (đổi ô khác chỉ hiện gợi ý + nút "Theo gợi ý"); request chưa có code thì chạy theo các ô
-  const code = useTourCode({ name, sales: s, start, days: Number(days) || 0, pax: paxOf(pax) }, r.code);
-  const autoCode = suggestTourCode({ name: r.customerName, sales: sales.find((x) => x.id === r.salesId), start: r.travelStart, days: r.days, pax: r.pax });
+  const code = useTourCode({ name, sales: s, start }, r.code);
+  const wasAuto = isSuggestedCode(r.code, { name: r.customerName, sales: sales.find((x) => x.id === r.salesId), start: r.travelStart, days: r.days, pax: r.pax });
   // Chuyển sales mà code chưa ai sửa tay → code chạy theo tag của sales mới
   const pickSales = (id: string) => {
     setSalesId(id);
-    if (r.code === autoCode && code.value === r.code) code.reset();
+    if (wasAuto && code.value === r.code) code.reset();
   };
   // Giá trị lúc mở form: server chỉ ghi ô người dùng đổi, không đè lên phần người khác vừa sửa
   const [was] = useState(() => JSON.stringify({
@@ -265,11 +265,11 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
   const [name, setName] = useState(r.customerName);
   const [start, setStart] = useState<string>(fromQuote?.startDate ?? r.travelStart ?? "");
   const [end, setEnd] = useState<string>(fromQuote?.endDate ?? (r.travelStart && r.days ? addDays(r.travelStart, r.days - 1) : ""));
-  // Code của request chưa sửa tay → tính lại theo ngày / số khách lúc chốt; đã sửa tay → giữ, chỉ gợi ý
+  // Code của request chưa sửa tay → tính lại theo tên / ngày lúc chốt; đã sửa tay → giữ, chỉ gợi ý
   const code = useTourCode(
-    { name, sales: owner, start, days: start && end && end >= start ? diffDays(start, end) + 1 : 0, pax: paxNow },
+    { name, sales: owner, start },
     r.code,
-    suggestTourCode({ name: r.customerName, sales: owner, start: r.travelStart, days: r.days, pax: r.pax }),
+    isSuggestedCode(r.code, { name: r.customerName, sales: owner, start: r.travelStart, days: r.days, pax: r.pax }),
   );
   // Giá theo cỡ nhóm: số khách lúc chốt khớp 1 cỡ nhóm của báo giá → gợi ý giá của cỡ đó
   const optionsOf = (x?: QuoteForBooking) => (x ? [{ pax: x.adults + x.children, landTourVN: x.landTourVN, landTourIntl: x.landTourIntl, airfare: x.airfare }, ...(x.tiers ?? [])] : []);

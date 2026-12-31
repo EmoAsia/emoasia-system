@@ -22,7 +22,7 @@ import { writeNewRequest } from "@/lib/data/trip-writes";
 import { deleteFollowUpEntry, lockRequest, newBatch, saveState, writeFollowUp } from "@/lib/data/request-state";
 import { notifyBookingSales, notifyOps, notifyRequestAssigned, notifySales, notifySharedCustomer } from "@/lib/data/trip-notify";
 import { closedAtError, defaultCutOff, holdError, isHolding } from "@/lib/domain/booking-state";
-import { buildTourCode, codeEq, salesTag } from "@/lib/domain/code";
+import { buildTourCode, codeEq, isAutoTourCode, salesTag } from "@/lib/domain/code";
 import { customerPatch, searchCustomers, tripProfilePatch, withoutContactConflicts } from "@/lib/domain/customer";
 import {
   canSeeCustomer, conflictNotice, customerChoice, customerOption, duplicateCustomerError, matchCustomer, openTripSales, resolveCustomer, visibleCustomerIds,
@@ -108,7 +108,7 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
   const salesId = can(user, "request.assign") ? v.salesId : user.id;
   const sales = await getUser(salesId);
   if (sales && sales.id !== user.id && !isSalesTeam(sales)) return { fieldErrors: { salesId: "Người này không thuộc team Sales" } };
-  const code = v.code ?? (sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax }) : undefined);
+  const code = v.code ?? (sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName }) : undefined);
   const s = await sql();
   // Gắn khách hàng: chọn khách có sẵn → dùng khách đó (cập nhật hồ sơ); không chọn → trùng SĐT/email dùng khách cũ, ngược lại tạo mới
   const d = await db();
@@ -148,7 +148,7 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
 /** Code của request đang đúng bằng code app sinh theo sales hiện tại (chưa ai sửa tay) */
 async function isAutoCode(r: Pick<Lead, "code" | "salesId" | "travelStart" | "customerName" | "days" | "pax">): Promise<boolean> {
   const owner = r.salesId ? await getUser(r.salesId) : undefined;
-  return !!owner && codeEq(r.code, buildTourCode({ start: r.travelStart, tag: salesTag(owner), name: r.customerName, days: r.days, pax: r.pax }));
+  return !!owner && isAutoTourCode(r.code, { start: r.travelStart, tag: salesTag(owner), name: r.customerName, days: r.days, pax: r.pax });
 }
 
 /**
@@ -189,7 +189,7 @@ export async function updateRequest(id: string, _: FormState, form: FormData): P
   const own = changed("code") ? v.code : r.code;
   const typed = own === r.code && salesId !== r.salesId && (await isAutoCode(r)) ? undefined : own;
   const sales = !typed && salesId ? await getUser(salesId) : undefined;
-  const code = typed ?? (sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax }) : undefined);
+  const code = typed ?? (sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName }) : undefined);
   const { tours } = v.tourProductId || r.tourProductId ? await toursData() : { tours: [] };
   if (v.tourProductId && !tours.some((t) => t.id === v.tourProductId)) return { fieldErrors: { tourProductId: "Không tìm thấy tour" } };
 
@@ -257,7 +257,7 @@ export async function assignRequestSales(id: string, salesId: string | null): Pr
   if ((salesId ?? null) === (r.salesId ?? null)) return { ok: true };
   const sales = salesId ? await getUser(salesId) : undefined;
   if (salesId && (!sales?.active || (sales.id !== user.id && !isSalesTeam(sales)))) return { error: "Người này không thuộc team Sales" };
-  const code = sales && (!r.code || (await isAutoCode(r))) ? buildTourCode({ start: r.travelStart, tag: salesTag(sales), name: r.customerName, days: r.days, pax: r.pax }) : r.code;
+  const code = sales && (!r.code || (await isAutoCode(r))) ? buildTourCode({ start: r.travelStart, tag: salesTag(sales), name: r.customerName }) : r.code;
   await (await sql()).tx(async (q) => {
     await updateRow(q, "request", id, { salesId: salesId ?? null, code });
     await notifyRequestAssigned(q, user, salesId, { id, customerName: r.customerName, code }, "", r.salesId);

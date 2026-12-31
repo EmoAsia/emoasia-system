@@ -6,7 +6,6 @@ import { TourPackageField, type TourOption } from "./tour-package-field";
 import { NationalitySelect } from "@/components/nationality-select";
 import { useActionState, useRef, useState, type ReactNode } from "react";
 import { keepValues } from "@/components/action-dialog";
-import { paxOf } from "@/lib/domain/pax-range";
 import { CustomerField, useCustomerForm } from "@/components/customer-form";
 import type { CustomerOption } from "@/components/customer-picker";
 import { MessageSquare, Plus, X } from "lucide-react";
@@ -109,7 +108,7 @@ export function NewRequestDialog({
   useFocusError(formRef, state.fieldErrors);
 
   const s = canAssign ? sales.find((x) => x.id === salesId) : me;
-  const code = useTourCode({ name, sales: s, start, days: Number(days) || 0, pax: paxOf(pax) });
+  const code = useTourCode({ name, sales: s, start });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

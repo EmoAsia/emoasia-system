@@ -258,14 +258,18 @@ describe("request ↔ booking", () => {
     const a = await mk(null);
     await actAs(admin, async () => QR.updateRequest(a, {}, reqForm(await req(a), { code: "" })));
     const first = (await req(a)).code!;
-    expect(first).toMatch(/^NA-.+-TESS-6D-4P$/);
+    expect(first).toMatch(/^NA.+TESSAUDIT$/);
     await actAs(admin, () => QR.assignRequestSales(a, sales2));
     const second = (await req(a)).code!;
-    expect(second).toMatch(/^NA-.+-TESS-6D-4P$/);
+    expect(second).toMatch(/^NA.+TESSAUDIT$/);
     expect(second).not.toBe(first);
     // Qua form Sửa request cũng vậy
     await actAs(admin, async () => QR.updateRequest(a, {}, reqForm(await req(a), { salesId: sales })));
     expect((await req(a)).code).toBe(first);
+    // Code kiểu cũ do app sinh (chưa sửa tay): chuyển sales thì thành kiểu mới
+    const old = await mk(first.replace(/^NA(.+)TESSAUDIT$/, "NA-$1-TESS-6D-4P"));
+    await actAs(admin, () => QR.assignRequestSales(old, sales2));
+    expect((await req(old)).code).toBe(second);
     const c = await mk("CODE-TU-DAT");
     await actAs(admin, () => QR.assignRequestSales(c, sales2));
     expect((await req(c)).code).toBe("CODE-TU-DAT");
