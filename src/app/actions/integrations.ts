@@ -8,7 +8,9 @@ import { audit } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { matchStaffByName, pancakeCheckUrl, pancakeUsersUrl, parsePageUsers, redactToken, type PancakeStaff } from "@/lib/integrations/pancake";
+import { pauseHistory, startHistory } from "@/lib/integrations/history-job";
 import { channelToken } from "@/lib/integrations/store";
+import { todayISO } from "@/lib/domain/dates";
 import { forbidWhileImpersonating, requireUser } from "@/lib/session";
 
 type Result = { ok?: boolean; error?: string; fieldErrors?: Record<string, string> };
@@ -79,6 +81,31 @@ export async function checkChannel(id: string): Promise<Result> {
   await audit(a.me.id, "integration", id, "check", { ok });
   revalidatePath("/admin/integrations");
   return ok ? { ok: true } : { error: err ?? "Không kết nối được" };
+}
+
+/** Tải chat cũ từ ngày đã chọn (chạy nền, `history-job.ts`); đang dở / đã xong thì đi tiếp từ chỗ đã tới */
+export async function startChatHistory(id: string, _: Result, form: FormData): Promise<Result> {
+  const a = await admin();
+  if ("error" in a) return { error: a.error };
+  const from = String(form.get("from") ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || Number.isNaN(Date.parse(from)) || from < "2015-01-01" || from >= todayISO()) return { fieldErrors: { from: "Chọn ngày trước hôm nay" } };
+  try {
+    if (!(await channelToken(id))) return { error: "Trang chưa có token" };
+  } catch {
+    return { error: "Không giải mã được token ở môi trường này (chỉ bản production có khoá)" };
+  }
+  await startHistory(id, `${from}T00:00:00+07:00`, a.me.id);
+  await audit(a.me.id, "integration", id, "history_start", { from });
+  revalidatePath("/admin/integrations");
+  return { ok: true };
+}
+
+export async function pauseChatHistory(id: string): Promise<Result> {
+  const a = await admin();
+  if ("error" in a) return { error: a.error };
+  if (await pauseHistory(id)) await audit(a.me.id, "integration", id, "history_pause");
+  revalidatePath("/admin/integrations");
+  return { ok: true };
 }
 
 /** Tạo (lại) URL webhook — mã bí mật chỉ hiện 1 lần, DB chỉ lưu bản băm */
