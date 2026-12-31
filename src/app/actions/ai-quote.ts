@@ -9,7 +9,9 @@ import { hasClaudeKey } from "@/lib/ai/scan";
 import { requestOrigin } from "@/lib/auth/origin";
 import { quotesOn } from "@/lib/data/features";
 import { agesInNotes, missingForQuote, samePrice, splitGuests, type AiQuotePrice, type AiQuoteStatus } from "@/lib/domain/ai-quote";
-import { aiAssistEnabled } from "@/lib/features";
+import { addDays, fmtDate } from "@/lib/domain/dates";
+import { partyBrief } from "@/lib/domain/guests";
+import { aiQuoteEnabled } from "@/lib/features";
 import { ScanError } from "@/lib/ai/scan";
 import { canEditQuotes, canViewQuotes } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -24,6 +26,8 @@ export interface AiQuoteView {
   id: string; status: AiQuoteStatus; step: number; error?: string;
   /** Bản nháp đã tạo (có từ bước 1); bị xoá thì không còn */
   quote?: {
+    /** "4 khách · 24/04 – 27/04/2027 · 4 ngày": để thấy ngay AI đọc đúng số khách, ngày đi chưa */
+    trip: string;
     id: string; revision: number; href: string; draft: boolean; price?: AiQuotePrice; cost: number; marginLand: number;
     days: { dayNo: number; title: string; city?: string }[];
   };
@@ -56,7 +60,7 @@ export async function startAiQuote(requestId: string, o: { conversationId?: stri
   if ("error" in m) return { error: m.error };
   const { user, d, r } = m;
   if (!(await quotesOn())) return { error: "Báo giá đang tắt" };
-  if (!aiAssistEnabled(d.settings)) return { error: "Dùng AI đang tắt (Quản trị › Tính năng)" };
+  if (!aiQuoteEnabled(d.settings)) return { error: "Báo giá trọn chuỗi bằng AI đang tắt (Quản trị › Tính năng)" };
   if (!hasClaudeKey()) return { error: "Chưa có khoá Claude API (Quản trị › Tích hợp)" };
   if (r.bookingId) return { error: "Request đã có booking, soạn chương trình ở booking" };
   const missing = missingForQuote(r);
@@ -80,6 +84,9 @@ export async function startAiQuote(requestId: string, o: { conversationId?: stri
   return { ok: true };
 }
 
+const tripLine = (q: { adults: number; children: number; infants?: number; startDate?: string }, days: number) =>
+  [partyBrief(q), q.startDate && days > 1 ? `${fmtDate(q.startDate)} – ${fmtDate(addDays(q.startDate, days - 1))}` : fmtDate(q.startDate), days ? `${days} ngày` : ""].filter((x) => x && x !== "—").join(" · ");
+
 async function view(run: AiQuoteRun): Promise<AiQuoteView> {
   const d = await withQuotes(await db(), [run.quoteId]);
   const q = d.quotes.find((x) => x.id === run.quoteId);
@@ -88,6 +95,7 @@ async function view(run: AiQuoteRun): Promise<AiQuoteView> {
   return {
     id: run.id, status: run.status, step: run.step, error: run.error,
     quote: q && {
+      trip: tripLine(q, d.quoteDays.filter((x) => x.quoteId === q.id).length),
       id: q.id, revision: q.revision, href: quoteHref(q), draft: q.status === "DRAFT", price, cost: q.totalCost, marginLand: q.marginLand,
       days: d.quoteDays.filter((x) => x.quoteId === q.id).sort((a, b) => a.dayNo - b.dayNo).map((x, i, all) => ({ dayNo: x.dayNo, title: x.title ?? "", city: i < all.length - 1 ? cities.find((c) => c.id === x.cityId)?.nameVi : undefined })),
     },

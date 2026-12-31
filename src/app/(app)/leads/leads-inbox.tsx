@@ -2,6 +2,7 @@
 
 import { paxOf } from "@/lib/domain/pax-range";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -532,6 +533,8 @@ function LeadPanel({ d, sales, sources, selfOnly, tours, ai }: { d: LeadDetail; 
   /** Ô tour mẫu không điều khiển: đổi key để chọn tour AI gợi ý (giữ chữ Ref package đang có) */
   const [tourPick, setTourPick] = useState({ key: 0, id: "", ref: d.tagRef ?? "" });
   const [aiPending, setAiPending] = useState(false);
+  /** Đã đọc chat bằng AI cho lần mở này: bấm báo giá không đọc lại, giữ chỗ sales vừa sửa */
+  const aiRead = useRef(false);
   const [source, setSource] = useState(d.defaultSource);
   const [note, setNote] = useState("");
   const [moreOpen, setMoreOpen] = useState(false);
@@ -549,11 +552,14 @@ function LeadPanel({ d, sales, sources, selfOnly, tours, ai }: { d: LeadDetail; 
     start(async () => {
       setError(undefined);
       if (quote) {
+        // Một lần bấm: chưa đọc chat thì AI điền các ô trống trước, rồi đi tiếp bằng form vừa điền
+        const read = d.aiFill && !aiRead.current ? await aiFill(true) : undefined;
+        if (formRef.current) fd = new FormData(formRef.current);
         const missing = missingForQuote({
-          travelStart: String(fd.get("travelStart") ?? ""), pax: paxOf(pax) || undefined, days: Number(days) || undefined,
+          travelStart: String(fd.get("travelStart") ?? ""), pax: paxOf(String(fd.get("pax") ?? "")) || undefined, days: Number(fd.get("days")) || undefined,
           tourProductId: String(fd.get("tourProductId") ?? ""), customerNotes: String(fd.get("customerNotes") ?? ""), refPackage: String(fd.get("refPackage") ?? ""),
         });
-        if (missing.length) return setError(`Chưa báo giá được, thiếu ${missing.join(", ")}`);
+        if (missing.length) return setError(read?.error ? `${read.error}. Còn thiếu ${missing.join(", ")}` : `Chưa báo giá được, ${d.aiFill ? "khách chưa nói" : "thiếu"} ${missing.join(", ")}`);
       }
       const res = await createLeadFromChat(d.id, {}, fd);
       if (res.fieldErrors) return setErrors(res.fieldErrors);
@@ -614,12 +620,14 @@ function LeadPanel({ d, sales, sources, selfOnly, tours, ai }: { d: LeadDetail; 
    * Dùng AI: điền càng nhiều ô càng tốt — chỉ ô còn trống (tên Facebook / nguồn / notes điền sẵn chưa sửa thì được thay);
    * SĐT / email lấy thẳng từ chat (không qua AI) khi chỉ có đúng một; người dùng xem lại rồi mới Tạo request; Hoàn tác trả về như trước
    */
-  const aiFill = async () => {
+  const aiFill = async (quiet = false): Promise<{ error?: string } | undefined> => {
+    const fail = (error: string) => { if (!quiet) setError(error); return { error }; };
     setError(undefined);
     setAiPending(true);
     try {
       const res = await aiFillLead(d.id);
-      if (res.error || !res.fill) return setError(res.error ?? "AI không đọc được, thử lại");
+      if (res.error || !res.fill) return fail(res.error ?? "AI không đọc được, thử lại");
+      aiRead.current = true;
       const f = formRef.current ? new FormData(formRef.current) : undefined;
       const now = {
         customerName: name, nationality: String(f?.get("nationality") ?? ""), pax, travelStart, days, customerNotes: notes,
@@ -639,7 +647,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours, ai }: { d: LeadDetail; 
           filled.push("số ngày (theo Ref package)");
         }
       }
-      if (!filled.length) return void toast("AI không tìm thêm được thông tin cho các ô còn trống");
+      if (!filled.length) { if (!quiet) toast("AI không tìm thêm được thông tin cho các ô còn trống"); return; }
       const apply = (p: typeof patch, tour: { id: string; ref: string } | undefined) => {
         if (p.customerName !== undefined) setName(p.customerName);
         if (p.nationality !== undefined) setNationality(p.nationality);
@@ -655,10 +663,14 @@ function LeadPanel({ d, sales, sources, selfOnly, tours, ai }: { d: LeadDetail; 
         if (tour) setTourPick((t) => ({ key: t.key + 1, ...tour }));
         if (p.phone !== undefined || p.email !== undefined) void check(p.phone ?? phone, p.email ?? email);
       };
-      setByAi(new Set(Object.keys(patch)));
-      apply(patch, pickedTour && { id: pickedTour.id, ref: refNow.trim() || durationCode(pickedTour.durationDays) });
+      // flushSync: Tạo và báo giá bằng AI đọc lại form ngay sau khi điền
+      flushSync(() => {
+        setByAi(new Set(Object.keys(patch)));
+        apply(patch, pickedTour && { id: pickedTour.id, ref: refNow.trim() || durationCode(pickedTour.durationDays) });
+      });
       // Ô nằm trong "Thêm chi tiết" vừa được điền → mở ra cho thấy
       if ((patch.note !== undefined && !unclearItems(patch.note).length) || (patch.source !== undefined && !d.adId)) setMoreOpen(true);
+      if (quiet) return;
       const undo = Object.fromEntries(Object.keys(patch).map((k) => [k, now[k as keyof typeof now]])) as typeof patch;
       toast.success(`AI đã điền ${filled.join(", ")}`, {
         description: pickedTour ? `Tour mẫu: ${pickedTour.name}${res.fill.tourReason ? ` (${res.fill.tourReason})` : ""}. Kiểm tra lại trước khi tạo request` : "Kiểm tra lại trước khi tạo request",
@@ -668,7 +680,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours, ai }: { d: LeadDetail; 
         action: { label: "Hoàn tác", onClick: () => { setByAi(new Set()); apply(undo, pickedTour && { id: now.tourProductId ?? "", ref: refNow }); } },
       });
     } catch {
-      setError("Không đọc được, thử lại");
+      return fail("Không đọc được, thử lại");
     } finally {
       setAiPending(false);
     }
@@ -781,7 +793,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours, ai }: { d: LeadDetail; 
 
             {d.aiFill && (
               <div className="flex items-center gap-1">
-                <Button type="button" size="sm" variant="outline" onClick={aiFill} disabled={pending || aiPending}>
+                <Button type="button" size="sm" variant="outline" onClick={() => aiFill()} disabled={pending || aiPending}>
                   <Sparkles /> {aiPending ? "AI đang đọc chat…" : "AI tạo request"}
                 </Button>
                 <InfoTip>AI đọc đoạn chat của đợt này (đã che email, số điện thoại) rồi điền các ô còn trống: tên (thay tên Facebook nếu khách tự xưng tên khác), quốc tịch, số khách, ngày đi, số ngày, notes của khách (đủ ý, theo nhóm), tour mẫu (chỉ khi khớp rõ), nguồn (khi khách nói biết công ty từ đâu), ghi chú nội bộ (thông tin còn thiếu để báo giá). SĐT / email lấy thẳng từ chat khi chỉ có đúng một. Xem lại trước khi tạo request.</InfoTip>
@@ -861,9 +873,9 @@ function LeadPanel({ d, sales, sources, selfOnly, tours, ai }: { d: LeadDetail; 
             {d.aiQuote && (
               <div className="flex items-center gap-1">
                 <Button type="button" className="flex-1" disabled={pending || aiPending} onClick={() => formRef.current && create(new FormData(formRef.current), true)}>
-                  <Sparkles /> {pending ? "Đang xử lý…" : "Tạo và báo giá bằng AI"}
+                  <Sparkles /> {aiPending ? "AI đang đọc chat…" : pending ? "Đang xử lý…" : "Tạo và báo giá bằng AI"}
                 </Button>
-                <InfoTip>Tạo request, rồi AI lên chương trình từ tour mẫu, tính giá và soạn tin (1–3 phút, mở khách khác vẫn chạy). Kết quả là báo giá nháp và tin nháp: không gửi gì cho khách. Cần ngày đến, số khách, số ngày hoặc tour mẫu.</InfoTip>
+                <InfoTip>AI đọc chat điền các ô còn trống (ô đã ghi giữ nguyên), tạo request, lên chương trình từ tour mẫu, tính giá và soạn tin (1–3 phút, mở khách khác vẫn chạy). Khách chưa nói ngày đến, số khách hoặc số ngày thì dừng để bổ sung, chưa tạo request. Kết quả là báo giá nháp và tin nháp: không gửi gì cho khách.</InfoTip>
               </div>
             )}
             <Button type="submit" variant={d.aiQuote ? "outline" : "default"} className="w-full" disabled={pending}>

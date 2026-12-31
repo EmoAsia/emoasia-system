@@ -1,6 +1,6 @@
 import { partnerOptions } from "@/lib/data/customers";
 import { ChannelTag } from "@/components/channel-tag";
-import { aiAssistEnabled, quotesEnabled } from "@/lib/features";
+import { aiAssistEnabled, aiQuoteEnabled, quotesEnabled } from "@/lib/features";
 import { quotesForBooking } from "@/lib/quote-booking";
 import { tourOptions, toursData } from "@/lib/data/tours";
 import { bookingMoneyVars } from "@/lib/data/trip-message";
@@ -418,7 +418,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
               <TabsContent value="quotes" className="space-y-4">
                 {programDoc && <ProgramDocCard doc={programDoc} />}
                 {aiQuoteOn && activeTab === "quotes" && (quotes.length === 0 || (aiRun && aiRun.status !== "STOPPED" && (aiRun.status !== "DONE" || aiRun.quote?.draft))) && (
-                  <AiQuoteStart requestId={r.id} initial={aiRun} canStart={quotes.length === 0} />
+                  <AiQuoteStart requestId={r.id} initial={aiRun} canStart={quotes.length === 0 && aiQuoteEnabled(d.settings)} />
                 )}
                 <QuotesCard
                   quotes={quotes}
