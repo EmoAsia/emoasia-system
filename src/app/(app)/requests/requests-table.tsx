@@ -51,6 +51,11 @@ export interface RequestRow {
   days: number | null;
   /** Notes của khách */
   route: string;
+  /** Tour mẫu đã chọn ở ô Ref package */
+  tourId: string;
+  tour: string;
+  /** Chữ tự do ở ô Ref package (vd. 5D4N) */
+  refPackage: string;
   source: string;
   channel: Channel;
   partnerId: string;
@@ -95,7 +100,7 @@ export interface RequestRow {
   noReplyStreak: number;
 }
 
-const searchText = (r: RequestRow) => `${r.customerName} ${r.code} ${r.phone} ${r.email} ${r.route} ${r.bookingNo} ${r.bookingCode} ${r.adId} ${r.partner}`;
+const searchText = (r: RequestRow) => `${r.customerName} ${r.code} ${r.phone} ${r.email} ${r.route} ${r.bookingNo} ${r.bookingCode} ${r.adId} ${r.partner} ${r.tour} ${r.refPackage}`;
 const dm = (d: string) => fmtDate(d).slice(0, 5);
 
 const TABS = [
@@ -264,6 +269,19 @@ function NotesCell({ text }: { text: string }) {
   );
 }
 
+/** Ref package: tên tour mẫu, dưới là chữ tự do; chưa chọn tour thì chỉ có chữ tự do */
+function PackageCell({ r, link }: { r: RequestRow; link: boolean }) {
+  const text = r.tour || r.refPackage;
+  if (!text) return <span className="text-muted-foreground">—</span>;
+  const cls = "line-clamp-2 whitespace-normal";
+  return (
+    <div className="w-44" title={[r.tour, r.refPackage].filter(Boolean).join(" · ")}>
+      {r.tour && link ? <Link href={`/tours/${r.tourId}`} className={cn(cls, "hover:underline")}>{r.tour}</Link> : <div className={cls}>{text}</div>}
+      {r.tour && r.refPackage && r.refPackage !== r.tour && <div className="truncate text-xs text-muted-foreground">{r.refPackage}</div>}
+    </div>
+  );
+}
+
 function LostCell({ r }: { r: RequestRow }) {
   return (
     <div className="w-44 sm:w-56">
@@ -298,6 +316,7 @@ function RequestCard({ r, today, showSales, showQuotes, canMessage, salesOptions
         </div>
       )}
       <div className="text-muted-foreground">{[travel || "Chưa rõ ngày đến", r.pax ? `${paxText(r)} khách` : "", r.days ? `${r.days} ngày` : ""].filter(Boolean).join(" · ")}</div>
+      {(r.tour || r.refPackage) && <div className="truncate text-xs text-muted-foreground">Ref package: {[r.tour, r.refPackage !== r.tour && r.refPackage].filter(Boolean).join(" · ")}</div>}
       {r.route.trim() && <div className="line-clamp-2 text-xs break-words text-muted-foreground">{r.route}</div>}
       {quote && <Link href={`/quotes/${r.quoteId}`} className="block truncate text-primary hover:underline">{quote}</Link>}
       <div className="flex min-h-7 items-center justify-between gap-3 border-t pt-2 text-xs text-muted-foreground">
@@ -322,7 +341,10 @@ export function RequestsTable({
   assignSales,
   showAds = false,
   viewSwitch,
+  linkTours,
 }: {
+  /** Mở được trang tour mẫu */
+  linkTours: boolean;
   viewSwitch: React.ReactNode;
   /** Mã quảng cáo: Marketing cần, người khác mở ở nút Cột */
   showAds?: boolean;
@@ -454,6 +476,13 @@ export function RequestsTable({
       },
     },
     {
+      id: "package",
+      accessorFn: (r) => r.tour || r.refPackage,
+      header: "Ref package",
+      meta: { label: "Ref package · tour mẫu" },
+      cell: ({ row }) => <PackageCell r={row.original} link={linkTours} />,
+    },
+    {
       accessorKey: "route",
       header: "Notes",
       meta: { label: "Notes của khách" },
@@ -507,8 +536,8 @@ export function RequestsTable({
     ...(showQuotes ? [] : ["quoteState"]), ...(canMessage ? [] : ["contact"]),
     ...(tab === "lost" ? ["status", "nextFollowUpAt", "bookingNo"] : tab === "won" ? ["status", "nextFollowUpAt", "lostCode"] : mixed(tab) ? ["lostCode"] : ["lostCode", "bookingNo"]),
   ]);
-  // Ngày nhận ngay sau sales (người dùng chốt 12/2026), rồi tới việc tiếp và báo giá: màn 1280px vẫn thấy mà không phải kéo ngang
-  const ORDER = ["customerName", "salesId", "receivedAt", "nextFollowUpAt", "lostCode", "quoteState", "travel", "pax", "status", "followUps", "route", "source", "channel", "bookingNo", "contact", "adId"];
+  // Người dùng chốt 12/2026: Ngày nhận, Ref package ngay sau sales; Việc tiếp đứng trước Nguồn
+  const ORDER = ["customerName", "salesId", "receivedAt", "package", "lostCode", "quoteState", "travel", "pax", "status", "followUps", "route", "nextFollowUpAt", "source", "channel", "bookingNo", "contact", "adId"];
   const colId = (c: ColumnDef<RequestRow, unknown>) => (c as { accessorKey?: string }).accessorKey ?? c.id ?? "";
   const cols = columns.filter((c) => !hide.has(colId(c))).sort((a, b) => ORDER.indexOf(colId(a)) - ORDER.indexOf(colId(b)));
   const has = (id: string) => !hide.has(id);

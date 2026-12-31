@@ -50,6 +50,12 @@ export async function tourOptions() {
   return (await toursData()).tours.map((t) => ({ id: t.id, name: t.name, code: t.code, durationDays: t.durationDays, active: t.active, channels: t.channels }));
 }
 
+/** Tên tour mẫu theo id, cả tour đã ngưng (danh sách request chỉ cần tên) */
+export async function tourNames(): Promise<Map<string, string>> {
+  const rows = await (await sql()).query<{ id: string; name: string }>("SELECT id, name FROM app.tour_product");
+  return new Map(rows.map((t) => [t.id, t.name]));
+}
+
 /** Tour mẫu đang dùng (kèm ngày + dịch vụ) — để chèn ngày vào báo giá / tour khác */
 export async function tourBlocksData() {
   const d = await toursData();
