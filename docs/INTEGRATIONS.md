@@ -64,6 +64,11 @@ Mọi thao tác ghi `audit_log` (entity `integration`), không ghi token.
 
 - **SĐT / email**: lấy từ `phone_info` của Pancake hoặc dò trong tin của khách (`findPhones` — bỏ ngày tháng, khoảng ngày, số tiền trước khi dò; số không có `+` chỉ nhận khi bắt đầu bằng 0 hoặc dài 9–12 số). Số có mã nước thay số đoán không có mã nước. Chỉ là gợi ý, người tạo request kiểm tra lại.
 - **Webhook im lặng** (`catch-up.ts`): trang đang bật không nhận sự kiện quá 6 giờ ban ngày (8–22h) → dải cảnh báo ở `/leads`; quá 1 ngày → cron báo Quản trị + Sales Manager. Mở `/leads` khi webhook im quá 30 phút: app hỏi API danh sách hội thoại (`GET v2/…/conversations?since=`, 15 phút / lần / trang) và tải tin bị lỡ — cần token nên chỉ chạy ở production.
+- **Tải chat cũ** (`history-job.ts`, db/0220; Quản trị › Tích hợp › *Tải chat cũ*, chọn Từ ngày): tải tin cũ của hội thoại đang có trước, rồi lật danh sách hội thoại (`GET v2/…/conversations?order_by=updated_at&last_conversation_id=`, 60 / trang, mới → cũ) thêm cái chưa có, tối đa 300 tin / hội thoại.
+  - Chạy nền từng đợt 50 giây sau webhook và khi mở trang Tích hợp (Vercel chỉ có cron hằng ngày); `lease_until` giữ một nơi chạy / trang. Dừng / chạy tiếp được; chọn ngày xa hơn thì đi tiếp từ chỗ đã tới (`cursor_at`, `anchors`).
+  - Khách nhắn lần cuối quá 7 ngày: `IGNORED` + `ignored_reason = 'OLD'` (*Chat cũ*), không báo ai, không tính vào Mới; khách nhắn thêm thì về Mới. Trong 7 ngày: vào Mới.
+  - Hội thoại lỗi 5 lần thì bỏ qua; lỗi liên tiếp thì nghỉ 5 phút, 12 lần thì dừng (Lỗi). Database tới 400 MB thì tự dừng (Supabase Free giới hạn 500 MB; nâng gói thì đặt biến `CHAT_HISTORY_MAX_DB_MB`).
+  - Tìm theo nội dung tin dùng chỉ mục `chat_message_body_trgm` (`pg_trgm`, chỉ có trên Supabase).
 - **Gắn hội thoại vào request đi qua một hàm** `attachChat` (`src/lib/data/chat-writes.ts`): khoá dòng, lịch sử chuyến, điền ô còn trống (SĐT, email, Ads ID), báo sales phụ trách; nơi gọi ghi `audit_log` entity `request` (`chat.link` / `chat.unlink`).
 - Mọi thao tác ghi `audit_log`. Không tự tạo request; comment cũng tạo bằng tay. Nút "Mở trên Pancake" dựng link `pancake.vn/<page_id>?c_id=<id hội thoại>`.
 - **Gỡ trang**: trang đã có hội thoại chỉ *Ngừng dùng* (bỏ token + URL webhook, giữ chat); xoá hẳn chỉ khi chưa có hội thoại nào (DB chặn thêm bằng khoá ngoại).

@@ -48,6 +48,14 @@ export function pancakeConversationsUrl(pageId: string, token: string, sinceSec:
   u.searchParams.set("until", String(untilSec));
   return u.toString();
 }
+/** GET danh sách hội thoại đi từ mới về cũ, 60 / trang; `lastId` = hội thoại cuối trang trước → trang kế (API v2) */
+export function pancakeConversationPageUrl(pageId: string, token: string, lastId?: string) {
+  const u = new URL(`${PANCAKE_API}/v2/pages/${encodeURIComponent(pageId)}/conversations`);
+  u.searchParams.set("page_access_token", token);
+  u.searchParams.set("order_by", "updated_at");
+  if (lastId) u.searchParams.set("last_conversation_id", lastId);
+  return u.toString();
+}
 /** URL kiểm tra kết nối: hội thoại trong 1 phút gần nhất (nhẹ) */
 export const pancakeCheckUrl = (pageId: string, token: string, nowSec = Math.floor(Date.now() / 1000)) => pancakeConversationsUrl(pageId, token, nowSec - 60, nowSec);
 
