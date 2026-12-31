@@ -69,7 +69,7 @@ export function TourCodeField({
       label={label}
       htmlFor={id}
       error={error}
-      info="Tự chạy theo tên khách, sales, ngày đến (vd. 081226S5ALICEWALKER); code kiểu cũ vẫn dùng được. Sửa tay được, xoá trắng để chạy lại."
+      info="Tự chạy theo tên khách, sales, ngày đến (vd. 081226S5ALICE); code kiểu cũ vẫn dùng được. Sửa tay được, xoá trắng để chạy lại."
       hint={
         differs
           ? `Gợi ý: ${code.suggested}`

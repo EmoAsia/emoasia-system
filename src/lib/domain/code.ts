@@ -1,7 +1,7 @@
 import type { ISODate, User } from "./types";
 
 /**
- * Code tour viết liền: {DDMMYY ngày đến | NA+MMYY | NA}{tag}{HỌTÊN}, vd: 081226S5ALICEWALKER, NA0227S2BELLASTONE
+ * Code tour viết liền: {DDMMYY ngày đến | NA+MMYY | NA}{tag}{TÊN}, vd: 081226S5ALICE, NA0227S2BELLA
  * Kiểu cũ (trước 31/12/2026) vẫn dùng được: 081226-S5-ALICE-6D-7P
  * Code chỉ để hiển thị/tìm kiếm — không dùng làm khoá quan hệ.
  */
@@ -24,6 +24,7 @@ export function nameToken(name: string): string {
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .replace(/đ/gi, "d")
+    .replace(/\b(mr|mrs|ms|miss|mx|dr|atty)\./gi, " ")
     .split(/[\s,]+/)
     .filter(Boolean)
     .filter((w) => !TITLES.test(w));
@@ -31,7 +32,7 @@ export function nameToken(name: string): string {
   return (first || "GUEST").toUpperCase();
 }
 
-/** "Ms. Alice Walker / Mr. Bob" → "ALICEWALKER": cả họ tên người đầu tiên, viết liền */
+/** "Ms. Alice Walker / Mr. Bob" → "ALICEWALKER": cả họ tên người đầu tiên, viết liền. Chỉ để nhận ra code / thư mục ghi cả họ tên */
 export function fullNameToken(name: string): string {
   const first = name.split(/[/&+(;,]/).find((x) => x.trim()) ?? "";
   const words = first
@@ -66,7 +67,7 @@ function datePrefix(i: TourCodeInput): string {
 }
 
 export function buildTourCode(i: TourCodeInput): string {
-  return `${datePrefix(i)}${i.tag}${fullNameToken(i.name)}`;
+  return `${datePrefix(i)}${i.tag}${nameToken(i.name)}`;
 }
 
 /** Code đúng bằng code app tự sinh (kiểu mới hoặc kiểu cũ) = chưa ai sửa tay */

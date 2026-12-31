@@ -32,17 +32,18 @@ describe("code tour", () => {
   it("bỏ danh xưng, dấu, lấy chữ đầu", () => {
     expect(nameToken("Ms. Alice Walker")).toBe("ALICE");
     expect(nameToken("Thảo Vy")).toBe("THAO");
+    expect(nameToken("Mr.John Smith")).toBe("JOHN");
     expect(nameToken("Mr. Đức")).toBe("DUC");
   });
   it("sinh code đúng định dạng sheet", () => {
-    expect(buildTourCode({ start: "2026-12-08", tag: "S5", name: "Ms. Alice Walker" })).toBe("081226S5ALICEWALKER");
-    expect(buildTourCode({ month: "2027-02", tag: "S2", name: "Bella Stone" })).toBe("NA0227S2BELLASTONE");
+    expect(buildTourCode({ start: "2026-12-08", tag: "S5", name: "Ms. Alice Walker" })).toBe("081226S5ALICE");
+    expect(buildTourCode({ month: "2027-02", tag: "S2", name: "Bella Stone" })).toBe("NA0227S2BELLA");
     expect(buildTourCode({ tag: "AN", name: "Mr. David" })).toBe("NAANDAVID");
     expect(["Mr.John Smith / Mr. Bob Lee", "Đào Thị Lan", "Ann-Marie O'Neil", "Mr."].map(fullNameToken)).toEqual(["JOHNSMITH", "DAOTHILAN", "ANNMARIEONEIL", "GUEST"]);
   });
   it("nhận code app sinh ở cả kiểu cũ và mới, tách được cả hai kiểu", () => {
     const i = { start: "2026-12-08", tag: "S5", name: "Ms. Alice Walker", days: 6, pax: 7 };
-    expect(["081226S5ALICEWALKER", "081226-S5-ALICE-6D-7P", "081226S5ALICE", undefined].map((c) => isAutoTourCode(c, i))).toEqual([true, true, false, false]);
+    expect(["081226S5ALICE", "081226-S5-ALICE-6D-7P", "081226S5ALICEWALKER", undefined].map((c) => isAutoTourCode(c, i))).toEqual([true, true, false, false]);
     expect(parseTourCode("081226-S5-ALICE-6D-7P")).toEqual({ tag: "S5", name: "ALICE", days: 6, pax: 7 });
     expect(parseTourCode("081226S5ALICEWALKER")).toEqual({ tag: "S5", name: "ALICEWALKER" });
     expect(parseTourCode("081226ANANNALEE", "Ms. Anna Lee")).toEqual({ tag: "AN", name: "ANNALEE" });
