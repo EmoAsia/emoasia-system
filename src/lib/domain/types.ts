@@ -22,7 +22,7 @@ export type Team = (typeof TEAMS)[number];
 
 export type LoginMethod = "google" | "password";
 
-/** Tỷ lệ hoa hồng của booking chốt trước ngày `before` (0.08 = 8%) */
+/** Tỷ lệ hoa hồng của tour về trước ngày `before` (0.08 = 8%) */
 export interface RateChange { before: string; solo: number; main: number; support: number }
 
 export interface User {
@@ -41,7 +41,7 @@ export interface User {
   rateSolo: number;
   ratePairMain: number;
   ratePairSub: number;
-  /** Tỷ lệ cũ, xếp theo ngày tăng dần: booking chốt trước `before` dùng dòng đó. Đọc qua `ratesAt` */
+  /** Tỷ lệ cũ, xếp theo ngày tăng dần: tour về trước `before` dùng dòng đó. Đọc qua `ratesAt` */
   rateHistory?: RateChange[];
   /** KPI doanh thu bắt buộc / tháng (VND) */
   kpiTarget: number;

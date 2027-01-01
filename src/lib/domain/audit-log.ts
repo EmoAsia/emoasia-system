@@ -41,6 +41,7 @@ const TEXT: Record<string, string> = {
   "app_user.create": "Tạo tài khoản",
   "app_user.temp_password_set": "Đặt mật khẩu tạm",
   "app_user.signed_out_everywhere": "Đăng xuất khỏi mọi thiết bị",
+  "app_user.commission_rates": "Sửa tỷ lệ hoa hồng",
   "app_user.email_handover": "Đổi người giữ email",
   "setting.features": "Bật / tắt tính năng",
   "setting.ai_access": "Đổi quyền AI theo vai trò",

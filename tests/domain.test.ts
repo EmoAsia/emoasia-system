@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildTourCode, checkTourCode, nameToken, salesTag } from "@/lib/domain/code";
-import { bookingCommission, changeRates, visibleCommission, DEFAULT_KPI_TIERS, kpiRevenue, kpiTier } from "@/lib/domain/commission";
+import { bookingCommission, periodsToRates, ratePeriodError, ratePeriods, ratesAt, visibleCommission, DEFAULT_KPI_TIERS, kpiRevenue, kpiTier } from "@/lib/domain/commission";
 import { bookingFinance, canCompleteOps, minMarginFor } from "@/lib/domain/finance";
 import type { Booking, OpsService, Settings, User } from "@/lib/domain/types";
 
@@ -70,20 +70,28 @@ describe("tài chính & hoa hồng — đối chiếu số liệu sheet Manage B
     expect(c.month).toBe("2025-12");
   });
 
-  it("đổi tỷ lệ: booking chốt trước giữ tỷ lệ cũ, chốt sau theo tỷ lệ mới; chọn lùi ngày = sửa lại", () => {
-    const u = users.get("s5")!; // 8 / 5 / 3
-    const raised: User = { ...u, rateSolo: 0.1, rateHistory: changeRates(u, { solo: 0.1, main: 0.05, support: 0.03 }, "2026-07-01") };
-    const amount = (x: User, closedAt: string) => {
-      const b = booking({ salesId: "s5", landTourVN: 20_000_000, closedAt, endDate: "2026-12-15" });
-      return Math.round(bookingCommission(b, bookingFinance(b, [svc(10_000_000)], [], [], settings, "2026-11-30"), new Map([[x.id, x]])).main.amount);
+  it("bảng tỷ lệ: theo ngày tour kết thúc, không theo ngày chốt; khoảng không có dòng nào = 0", () => {
+    const r = (solo: number, from?: string, to?: string) => ({ solo, main: 0.05, support: 0.03, ...(from ? { from } : {}), ...(to ? { to } : {}) });
+    const ps = [r(0.07, "2027-01-01"), r(0.08, undefined, "2026-07-31")]; // nghỉ 31/07, người mới từ 01/01
+    const u: User = { ...users.get("s5")!, ...periodsToRates(ps) };
+    const amount = (endDate: string) => {
+      const b = booking({ salesId: "s5", landTourVN: 20_000_000, closedAt: "2026-05-01", endDate });
+      return Math.round(bookingCommission(b, bookingFinance(b, [svc(10_000_000)], [], [], settings, "2026-11-30"), new Map([[u.id, u]])).main.amount);
     };
-    expect([amount(raised, "2026-06-30"), amount(raised, "2026-07-01")]).toEqual([800_000, 1_000_000]);
-    const again: User = { ...raised, rateSolo: 0.12, rateHistory: changeRates(raised, { solo: 0.12, main: 0.05, support: 0.03 }, "2026-09-01") };
-    expect(["2026-06-30", "2026-08-31", "2026-09-01"].map((d) => amount(again, d))).toEqual([800_000, 1_000_000, 1_200_000]);
-    // nhập nhầm 12, sửa thành 11 cùng ngày áp dụng: không thêm mốc thừa
-    expect(changeRates(again, { solo: 0.11, main: 0.05, support: 0.03 }, "2026-09-01")).toEqual(again.rateHistory);
-    // trả về tỷ lệ gốc từ mốc đầu: hết lịch sử
-    expect(changeRates(again, { solo: 0.08, main: 0.05, support: 0.03 }, "2026-07-01")).toEqual([]);
+    expect(["2026-07-31", "2026-08-01", "2026-12-31", "2027-01-01"].map(amount)).toEqual([800_000, 0, 0, 700_000]);
+    expect([ratesAt(u, "2026-07-31").support, ratesAt(u, "2026-08-01").support]).toEqual([0.03, 0]);
+    expect(ratePeriods(u)).toEqual([ps[1], ps[0]]);
+  });
+
+  it("bảng tỷ lệ: lưu rồi đọc lại đúng các dòng; báo ngược ngày, chồng ngày", () => {
+    const x = { solo: 0.08, main: 0.05, support: 0.03 }, y = { solo: 0.07, main: 0.05, support: 0.02 };
+    for (const ps of [[], [x], [{ ...x, to: "2026-10-31" }, { ...y, from: "2026-11-01" }], [{ ...x, from: "2026-03-01", to: "2026-03-31" }], [{ ...x, from: "2026-01-01", to: "2026-01-31" }, { ...y, from: "2026-03-01", to: "2026-03-01" }]])
+      expect(ratePeriods(periodsToRates(ps))).toEqual(ps);
+    expect(periodsToRates([{ solo: 0, main: 0, support: 0 }])).toEqual({ rateSolo: 0, ratePairMain: 0, ratePairSub: 0, rateHistory: [] });
+    expect(ratePeriodError([{ ...x, to: "2026-10-31" }, { ...y, from: "2026-11-01" }])).toBeUndefined();
+    expect(ratePeriodError([{ ...x, to: "2026-07-31" }, y])).toBe("hai dòng chồng ngày"); // sheet từng cộng thành 16%
+    expect(ratePeriodError([x, { ...y, from: "2026-11-01" }])).toBe("hai dòng chồng ngày");
+    expect(ratePeriodError([{ ...x, from: "2026-02-01", to: "2026-01-01" }])).toBe("Đến ngày trước Từ ngày");
   });
 
   it("Booking mẫu 2 (cặp đôi s2 + s5): 593.399 và 356.039,64", () => {

@@ -7,8 +7,7 @@ import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { patchSettings as store } from "@/lib/data/settings-store";
 import { sql } from "@/lib/data/sql";
 import { openWork, openWorkText } from "@/lib/domain/open-work";
-import { changeRates } from "@/lib/domain/commission";
-import { addDays, todayISO } from "@/lib/domain/dates";
+import { todayISO } from "@/lib/domain/dates";
 import { stripThousands } from "@/lib/domain/money-text";
 import { PROFIT_RATES, ROLES, TEAMS } from "@/lib/domain/types";
 import { normVehicleRules, vehicleRulesError, type VehicleRule } from "@/lib/domain/quote-auto";
@@ -50,10 +49,6 @@ const UserSchema = z
     salesCode: opt,
     codeTag: opt,
     whatsapp: opt,
-    rateSolo: pct,
-    ratePairMain: pct,
-    ratePairSub: pct,
-    ratesFrom: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/, "Ngày không hợp lệ").optional(),
     kpiTarget: numIn("Nhập số không âm", 0, 1e13),
     google: z.string().optional(),
     password: z.string().optional(),
@@ -79,9 +74,6 @@ export async function saveUser(userId: string | null, _: FormState, form: FormDa
     salesCode: v.salesCode,
     codeTag: v.codeTag,
     whatsapp: v.whatsapp,
-    rateSolo: v.rateSolo / 100,
-    ratePairMain: v.ratePairMain / 100,
-    ratePairSub: v.ratePairSub / 100,
     kpiTarget: v.kpiTarget,
     loginMethods: [v.google ? "google" : null, v.password ? "password" : null].filter(Boolean) as ("google" | "password")[],
     teams: TEAMS.filter((t) => form.get(`team_${t}`)),
@@ -95,11 +87,8 @@ export async function saveUser(userId: string | null, _: FormState, form: FormDa
     if (u.id === me.id && data.role !== "ADMIN" && !d.users.some((x) => x.id !== me.id && x.active && x.role === "ADMIN"))
       return { fieldErrors: { role: "Bạn là Quản trị duy nhất — đặt người khác làm Quản trị trước" }, error: "Không thể tự bỏ quyền Quản trị duy nhất" };
     const query = (await sql()).query;
-    // Đổi tỷ lệ: booking đã chốt giữ tỷ lệ cũ, mặc định áp từ booking chốt ngày mai
-    const rates = { solo: data.rateSolo, main: data.ratePairMain, support: data.ratePairSub }, was = { solo: u.rateSolo, main: u.ratePairMain, support: u.ratePairSub };
-    const from = rates.solo !== was.solo || rates.main !== was.main || rates.support !== was.support ? v.ratesFrom || addDays(todayISO(), 1) : undefined;
-    await updateRow(query, "app_user", u.id, { ...nullify(data, ["nickname", "salesCode", "codeTag", "whatsapp"]), ...(from ? { rateHistory: JSON.stringify(changeRates(u, rates, from)) } : {}) });
-    await audit(me.id, "app_user", u.id, "update", { role: data.role, teams: data.teams, active: data.active, loginMethods: data.loginMethods, ...(from ? { rates: { from: was, to: rates, closedFrom: from } } : {}) });
+    await updateRow(query, "app_user", u.id, nullify(data, ["nickname", "salesCode", "codeTag", "whatsapp"]));
+    await audit(me.id, "app_user", u.id, "update", { role: data.role, teams: data.teams, active: data.active, loginMethods: data.loginMethods });
     if (!data.active) {
       // khoá → mất quyền ngay
       await revokeUserSessions(u.id);
@@ -110,7 +99,8 @@ export async function saveUser(userId: string | null, _: FormState, form: FormDa
       if (u.id !== me.id) await revokeUserApiTokens(query, u.id, me.id);
     }
   } else {
-    const id = await insertRow((await sql()).query, "app_user", data);
+    // Sales mới theo mức chuẩn (DESIGN 5.3); mức khác, mốc ngày: bảng Tỷ lệ hoa hồng
+    const id = await insertRow((await sql()).query, "app_user", { ...data, ...(data.teams.includes("SALES") ? { rateSolo: 0.08, ratePairMain: 0.05, ratePairSub: 0.03 } : {}) });
     await audit(me.id, "app_user", id, "create", { email: data.email, role: data.role });
   }
   revalidatePath("/admin/users");
