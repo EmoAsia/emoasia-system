@@ -213,7 +213,10 @@ describe("lịch làm việc", () => {
     await saveSaturdays(empId, next, p.dates.slice(0, p.need));
     as(admin);
     await saveHoliday(null, {}, form({ name: "Lễ thử", dateFrom: p.dates.at(-1)!, paid: "on" }));
-    expect((await plan(next)).picked).toBeUndefined();
+    // Tháng có Tết: thêm 1 ngày lễ là không còn thứ 7 nào phải đi làm → không cần đăng ký
+    const after = await plan(next);
+    expect(after.need).toBeLessThan(p.need);
+    expect(after.picked).toEqual(after.need ? undefined : []);
     await q("DELETE FROM app.holiday WHERE name = 'Lễ thử'");
   });
   it("chỉ Quản lý sửa ngày lễ, quy định, ghi làm ngày lễ", async () => {

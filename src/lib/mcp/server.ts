@@ -290,11 +290,11 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
       {
         title: "Nội dung chat",
         description:
-          "Tin nhắn của một hội thoại Pancake (conversationId từ list_leads, hoặc ?c= trên link /leads) hoặc mọi hội thoại đã gắn một request (requestIdOrCode). SĐT / email trong tin bị che.",
+          "Tin nhắn của một hội thoại Pancake (conversationId từ list_leads, hoặc ?c= trên link /leads) hoặc mọi hội thoại đã gắn một request (requestIdOrCode), kèm tag Pancake. Hội thoại chưa có tin cũ thì app tự tải từ Pancake trước. SĐT / email trong tin bị che.",
         inputSchema: {
           conversationId: z.string().max(100).optional(),
           requestIdOrCode: z.string().max(100).optional(),
-          maxMessages: z.number().int().min(1).max(300).optional().describe("Số tin gần nhất (mặc định 100)"),
+          maxMessages: z.number().int().min(1).max(300).optional().describe("Số tin gần nhất (mặc định 300)"),
         },
         annotations: READ,
       },

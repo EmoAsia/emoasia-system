@@ -387,7 +387,7 @@ describe("trang Pancake", () => {
 
   it("dọn sự kiện webhook cũ, giữ sự kiện lỗi lâu hơn", async () => {
     const ev = async (k: string, days: number, v: Record<string, unknown> = {}) => { const id = await insert("chat_event", { channelId: ch, eventType: "x", dedupeKey: k, payload: {}, processedAt: new Date(), ...v }); await q("UPDATE app.chat_event SET received_at = now() - $2::int * interval '1 day' WHERE id = $1", [id, days]); };
-    await ev("old-ok", 40); await ev("old-err", 40, { error: "boom" }); await ev("old-old", 100, { error: "boom" }); await ev("new-ok", 5);
+    await ev("old-ok", 40); await ev("old-err", 40, { error: "boom" }); await ev("old-old", 100, { error: "boom" }); await ev("old-5", 5); await ev("new-ok", 0);
     await runDailyJobs();
     expect((await q("SELECT dedupe_key AS k FROM app.chat_event WHERE dedupe_key ~ '^(old|new)-' ORDER BY 1")).map((x) => x.k)).toEqual(["new-ok", "old-err"]);
   });
