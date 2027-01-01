@@ -1,7 +1,8 @@
 import "server-only";
 import { sql, type Query } from "../data/sql";
 import { fetchPancakeMessages, storeMessages } from "./fetch-history";
-import { pancakeConversationPageUrl, parseConversationsResponse, redactToken } from "./pancake";
+import { nextConversationPage } from "./conversation-pages";
+import { redactToken } from "./pancake";
 import { upsertConversation } from "./process";
 import { channelToken } from "./store";
 
@@ -21,7 +22,7 @@ const MAX_FAILS = 12;
 /** Khách nhắn trong từng này ngày thì vẫn là việc cần xử lý (tab Mới), lâu hơn là chat cũ */
 const RECENT = "interval '7 days'";
 /** Supabase gói Free giới hạn 500 MB, quá thì database chỉ còn đọc: dừng trước ngưỡng. Nâng gói thì đặt CHAT_HISTORY_MAX_DB_MB */
-const maxDbMb = () => Number(process.env.CHAT_HISTORY_MAX_DB_MB) || 400;
+export const maxDbMb = () => Number(process.env.CHAT_HISTORY_MAX_DB_MB) || 400;
 
 export type HistoryStatus = "RUNNING" | "PAUSED" | "DONE" | "ERROR";
 export interface HistoryJob {
@@ -80,6 +81,8 @@ export async function runChatHistory(opts: { budgetMs?: number; gapMs?: number }
     `UPDATE app.chat_history_job SET lease_until = now() + ${LEASE}, updated_at = now()
       WHERE channel_id = (SELECT j.channel_id FROM app.chat_history_job j JOIN app.integration_channel c ON c.id = j.channel_id
                            WHERE j.status = 'RUNNING' AND j.next_at <= now() AND (j.lease_until IS NULL OR j.lease_until < now()) AND c.active AND c.token_enc IS NOT NULL
+                             -- Danh bạ chạy trước, hai việc cùng gọi dễ quá 5 lần / giây
+                             AND NOT EXISTS (SELECT 1 FROM app.chat_directory_job x WHERE x.channel_id = j.channel_id AND x.status = 'RUNNING' AND x.next_at <= now())
                            ORDER BY j.updated_at LIMIT 1 FOR UPDATE OF j SKIP LOCKED)
       RETURNING channel_id, ${ts("from_at")} AS from_at, ${ts("cursor_at")} AS cursor_at, anchors, listed`,
   );
@@ -117,7 +120,7 @@ export async function runChatHistory(opts: { budgetMs?: number; gapMs?: number }
           await s.query("UPDATE app.chat_history_job SET status = 'DONE' WHERE channel_id = $1::uuid AND status = 'RUNNING'", [id]);
           break;
         }
-        await listPage(job, ch);
+        await listPage(job, ch, gap);
         await sleep(gap);
         continue;
       }
@@ -159,46 +162,24 @@ async function settle(conversationId: string): Promise<void> {
   );
 }
 
-/** Lật một trang danh sách (60 hội thoại, mới → cũ), thêm hội thoại app chưa có */
-async function listPage(job: JobRow, ch: Channel): Promise<void> {
+/** Lật một trang danh sách, thêm hội thoại app chưa có */
+async function listPage(job: JobRow, ch: Channel, gapMs: number): Promise<void> {
   const s = await sql();
-  const anchors = Array.isArray(job.anchors) ? job.anchors.map(String) : [];
-  let list: NonNullable<ReturnType<typeof parseConversationsResponse>> | undefined;
-  // Hội thoại làm mốc vừa có tin mới thì nhảy lên đầu danh sách, trang kế thành trang mới nhất → thử mốc khác
-  for (const last of anchors.length ? anchors : [undefined]) {
-    const res = await fetch(pancakeConversationPageUrl(ch.pageId, ch.token, last), { signal: AbortSignal.timeout(20_000), cache: "no-store" });
-    if (!res.ok) throw new Error(`Pancake trả lỗi HTTP ${res.status}`);
-    const body = await res.json().catch(() => null);
-    const got = parseConversationsResponse(body, ch.pageId);
-    if (!got) throw new Error(`Pancake trả lỗi: ${String((body as { message?: unknown } | null)?.message ?? "không có danh sách hội thoại").slice(0, 200)}`);
-    if (!got.length || !job.cursor_at || Math.min(...got.map((x) => Date.parse(x.updatedAt))) <= Date.parse(job.cursor_at)) {
-      list = got;
-      break;
-    }
-    await sleep(GAP_MS);
-  }
-  if (!list) throw new Error("Không lật được trang kế của danh sách hội thoại Pancake");
-  const from = Date.parse(job.from_at);
-  const sorted = [...list].sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
-  const wanted = sorted.filter((x) => Date.parse(x.updatedAt) >= from);
+  const { items, next, cursorAt, end } = await nextConversationPage(job, ch, gapMs);
   const known = new Set((await s.query<{ external_id: string }>(
     "SELECT external_id FROM app.chat_conversation WHERE channel_id = $1::uuid AND external_id = ANY($2::text[])",
-    [job.channel_id, wanted.map((x) => x.conversation.externalId)],
+    [job.channel_id, items.map((x) => x.conversation.externalId)],
   )).map((r) => r.external_id));
-  const fresh = wanted.filter((x) => !known.has(x.conversation.externalId));
-  // Mốc chỉ lấy trong khoảng đã thêm: lần sau chọn ngày xa hơn thì phần còn lại của trang này không bị sót
-  const next = [...new Set([...wanted.map((x) => x.conversation.externalId), ...anchors])].slice(0, 8);
-  // Hết danh sách: trang trống, đã quá ngày cần lấy, hoặc vẫn đúng các mốc cũ
-  const listed = !sorted.length || Date.parse(sorted[0].updatedAt) < from || next[0] === anchors[0];
+  const fresh = items.filter((x) => !known.has(x.conversation.externalId));
   await s.tx(async (q) => {
     let n = 0;
     for (const x of fresh) if (await addOld(q, job.channel_id, x)) n++;
     await q(
       `UPDATE app.chat_history_job SET added = added + $2, cursor_at = LEAST(cursor_at, $3::timestamptz), anchors = $4::jsonb, listed = $5, fails = 0, last_error = NULL WHERE channel_id = $1::uuid`,
-      [job.channel_id, n, wanted[0]?.updatedAt ?? null, JSON.stringify(next), listed],
+      [job.channel_id, n, cursorAt ?? null, JSON.stringify(next), end],
     );
   });
-  Object.assign(job, { listed, anchors: next, cursor_at: wanted[0]?.updatedAt ?? job.cursor_at });
+  Object.assign(job, { listed: end, anchors: next, cursor_at: cursorAt ?? job.cursor_at });
 }
 
 /** Hội thoại cũ vào thẳng tab Bỏ qua, lý do Chat cũ: không báo ai, không tính là lead mới. Webhook vừa tạo trước đó thì giữ nguyên */

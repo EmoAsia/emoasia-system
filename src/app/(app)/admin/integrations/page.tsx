@@ -10,6 +10,7 @@ import { AiModelsForm } from "./ai-models-form";
 import { serviceAccountEmail } from "@/lib/google/service-account";
 import { sql } from "@/lib/data/sql";
 import { after } from "next/server";
+import { directoryJobs, runChatDirectory } from "@/lib/integrations/directory";
 import { historyJobs, runChatHistory } from "@/lib/integrations/history-job";
 import { listChannels } from "@/lib/integrations/store";
 import { listPancakeStaff } from "@/lib/integrations/staff";
@@ -29,8 +30,8 @@ export const maxDuration = 120;
 export default async function AdminIntegrationsPage() {
   const user = await requireUser();
   if (!isAdmin(user)) notFound();
-  const [channels, { staff, unknownIds }, d, jobs] = await Promise.all([listChannels(), listPancakeStaff(), db(), historyJobs()]);
-  if (jobs.some((j) => j.status === "RUNNING")) after(() => runChatHistory().catch(() => 0));
+  const [channels, { staff, unknownIds }, d, jobs, dirs] = await Promise.all([listChannels(), listPancakeStaff(), db(), historyJobs(), directoryJobs()]);
+  if ([...jobs, ...dirs].some((j) => j.status === "RUNNING")) after(() => runChatDirectory().catch(() => 0).then(() => runChatHistory()).catch(() => 0));
   const users = d.users.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name })).sort((a, b) => a.name.localeCompare(b.name, "vi"));
   // Sales chưa ghép không thấy hội thoại được gán cho mình ở Pancake Leads
   const mapped = new Set(staff.map((s) => s.userId));
@@ -52,7 +53,7 @@ export default async function AdminIntegrationsPage() {
             <CardTitle>Pancake (chat Facebook / Instagram…)<InfoTip>Nối trang trên Pancake để nhận tin nhắn / comment mới qua webhook. Token được mã hoá.</InfoTip></CardTitle>
             <CardAction><ChannelDialog canStoreToken={canStoreToken} /></CardAction>
           </CardHeader>
-          <CardContent><IntegrationsPanel channels={channels} jobs={jobs} canStoreToken={canStoreToken} /></CardContent>
+          <CardContent><IntegrationsPanel channels={channels} jobs={jobs} dirs={dirs} canStoreToken={canStoreToken} /></CardContent>
         </Card>
         <Card>
           <CardHeader>

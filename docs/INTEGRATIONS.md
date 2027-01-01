@@ -69,6 +69,7 @@ Mọi thao tác ghi `audit_log` (entity `integration`), không ghi token.
   - Khách nhắn lần cuối quá 7 ngày: `IGNORED` + `ignored_reason = 'OLD'` (*Chat cũ*), không báo ai, không tính vào Mới; khách nhắn thêm thì về Mới. Trong 7 ngày: vào Mới.
   - Hội thoại lỗi 5 lần thì bỏ qua; lỗi liên tiếp thì nghỉ 5 phút, 12 lần thì dừng (Lỗi). Database tới 400 MB thì tự dừng (Supabase Free giới hạn 500 MB; nâng gói thì đặt biến `CHAT_HISTORY_MAX_DB_MB`).
   - Tìm theo nội dung tin dùng chỉ mục `chat_message_body_trgm` (`pg_trgm`, chỉ có trên Supabase).
+- **Danh bạ hội thoại** (`directory.ts`, db/0221; Quản trị › Tích hợp › *Tải danh bạ*): tên + mã hội thoại cũ chưa có trong app, không kèm tin (API Pancake không tìm được theo tên). Chạy như tải chat cũ và chạy trước nó. MCP `list_leads` trả mục `onPancake`, `get_chat` nhận `pancakeRef` (mã hoặc link Pancake) → `openPancakeChat` tải đúng cuộc đó; Sales chỉ hội thoại Pancake gán cho mình. *Gắn chat Pancake* bằng link cũng dùng hàm này.
 - **Gắn hội thoại vào request đi qua một hàm** `attachChat` (`src/lib/data/chat-writes.ts`): khoá dòng, lịch sử chuyến, điền ô còn trống (SĐT, email, Ads ID), báo sales phụ trách; nơi gọi ghi `audit_log` entity `request` (`chat.link` / `chat.unlink`).
 - Mọi thao tác ghi `audit_log`. Không tự tạo request; comment cũng tạo bằng tay. Nút "Mở trên Pancake" dựng link `pancake.vn/<page_id>?c_id=<id hội thoại>`.
 - **Gỡ trang**: trang đã có hội thoại chỉ *Ngừng dùng* (bỏ token + URL webhook, giữ chat); xoá hẳn chỉ khi chưa có hội thoại nào (DB chặn thêm bằng khoá ngoại).

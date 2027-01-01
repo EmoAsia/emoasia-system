@@ -88,6 +88,23 @@ describe("list_leads", () => {
 });
 
 describe("get_chat", () => {
+  it("chưa có trong app: tìm theo tên ra danh bạ Pancake, pancakeRef thì tải về đọc; Sales chỉ trong phạm vi của mình", async () => {
+    const seen: (string | undefined)[] = [];
+    const P: ChatLoaders = {
+      ...L, leads: async () => [],
+      pancake: {
+        search: async (_, mine) => { seen.push(mine); return { total: 1, hits: [{ ref: "p_9", name: "Guest Old", type: "INBOX", channelName: "Fanpage", lastAt: "2026-05-02T00:00:00Z" }], coverage: { from: "2026-01-01", done: true } }; },
+        open: async (ref, mine) => { seen.push(mine); return ref === "p_9" ? { id: C1 } : { error: "Không đọc được" }; },
+      },
+    };
+    expect(await listLeads(ctx(admin), P, { query: "guest old" })).toMatchObject({ total: 0, onPancake: { total: 1, results: [{ pancakeRef: "p_9" }] } });
+    expect((await listLeads(ctx(admin), P, {})).onPancake).toBeUndefined();
+    expect(await getChat(ctx(sales), P, { pancakeRef: "p_9" })).toMatchObject({ conversationId: C1 });
+    expect(seen).toEqual([undefined, sales.id]);
+    await expect(getChat(ctx(admin), P, { pancakeRef: "x" })).rejects.toThrow("Không đọc được");
+    await expect(getChat(ctx(marketing), P, { pancakeRef: "p_9" })).rejects.toBeInstanceOf(ToolError);
+    await expect(getChat(ctx(other), P, { pancakeRef: "p_9" })).rejects.toBeInstanceOf(ToolError);
+  });
   it("chưa có tin cũ: tải từ Pancake rồi đọc lại; đã tải rồi hoặc không có quyền thì không gọi", async () => {
     const old = { id: "m0", fromCustomer: true, body: "Old message", attachments: [], sentAt: "2026-10-01T01:00:00Z" } as never;
     const called: string[] = [];

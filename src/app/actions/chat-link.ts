@@ -7,10 +7,8 @@ import { ChatTaken, attachChat } from "@/lib/data/chat-writes";
 import { audit, db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
 import type { Booking, Lead, User } from "@/lib/domain/types";
-import { fetchPancakeMessages, storeMessages } from "@/lib/integrations/fetch-history";
+import { openPancakeChat } from "@/lib/integrations/directory";
 import { chatPrefill, defaultChatSource, findLinkableChats, type ChatPrefill, type LinkableChat } from "@/lib/integrations/link";
-import { parsePancakeConversationRef } from "@/lib/integrations/pancake";
-import { channelToken } from "@/lib/integrations/store";
 import { mayHandleChat } from "@/lib/integrations/leads";
 import { samePhone } from "@/lib/domain/customer";
 import { can, canLinkChat, canSeeBooking, canSeeTrip, chatLeadScope } from "@/lib/rbac";
@@ -189,38 +187,12 @@ export async function importChatToRequest(requestId: string, input: string): Pro
   const user = await requireUser();
   const { r, b } = await trip(requestId);
   if (!r || !canLinkChat(user, r, b)) return { error: "Bạn không có quyền gắn chat cho chuyến đi này" };
-  const ref = parsePancakeConversationRef(input);
-  if (!ref) return { error: "Không đọc được link / mã hội thoại Pancake" };
+  const got = await openPancakeChat(input);
+  if ("error" in got) return got;
+  if (got.added === undefined) return attach(got.id, r.id, true);
   const s = await sql();
-  const channels = await s.query<{ id: string; page_id: string; name: string }>("SELECT id, page_id, name FROM app.integration_channel WHERE active");
-  const ch = ref.pageId ? channels.find((x) => x.page_id === ref.pageId) : channels.length === 1 ? channels[0] : undefined;
-  if (!ch) return { error: ref.pageId ? `Trang Pancake ${ref.pageId} chưa được nối (Quản trị › Tích hợp)` : "Không biết hội thoại thuộc trang nào — dán link đầy đủ từ Pancake" };
-
-  const [existing] = await s.query<{ id: string }>("SELECT id FROM app.chat_conversation WHERE channel_id = $1::uuid AND external_id = $2", [ch.id, ref.conversationId]);
-  if (existing) return attach(existing.id, r.id, true);
-
-  let tok: { pageId: string; token: string } | null;
-  try {
-    tok = await channelToken(ch.id);
-  } catch {
-    return { error: "Không giải mã được token ở môi trường này (chỉ bản production có khoá)" };
-  }
-  if (!tok) return { error: "Trang Pancake chưa có token — Quản trị nhập ở Quản trị › Tích hợp" };
-  const got = await fetchPancakeMessages(tok, ref.conversationId);
-  if ("error" in got) return { error: got.status === 404 || got.status === 400 ? "Pancake không tìm thấy hội thoại này" : got.error };
-  if (got.messages.length === 0) return { error: "Pancake không trả tin nào cho hội thoại này — kiểm tra lại link" };
-
-  const firstCustomer = got.messages.filter((m) => m.fromCustomer).sort((a, c) => a.sentAt.localeCompare(c.sentAt))[0];
-  // Hội thoại inbox: mã = <page_id>_<id khách>; khác → comment
-  const type = ref.conversationId.startsWith(`${ch.page_id}_`) ? "INBOX" : "COMMENT";
-  const [row] = await s.query<{ id: string }>(
-    `INSERT INTO app.chat_conversation (channel_id, external_id, type, customer_name) VALUES ($1::uuid, $2, $3, $4) ON CONFLICT (channel_id, external_id) DO NOTHING RETURNING id`,
-    [ch.id, ref.conversationId, type, firstCustomer?.senderName ?? null],
-  );
-  if (!row) return { error: "Hội thoại vừa được thêm — thử lại" };
-  const added = await storeMessages(row.id, got.messages);
-  const { filled } = await s.tx((q) => attachChat(q, user, { conversationId: row.id, requestId: r.id, status: "LINKED", from: "OPEN", fill: "all" }));
-  await audit(user.id, "request", r.id, "chat.link", { conversationId: row.id, name: firstCustomer?.senderName, channel: ch.name, imported: added, filled: filled.length ? filled : undefined });
+  const { filled } = await s.tx((q) => attachChat(q, user, { conversationId: got.id, requestId: r.id, status: "LINKED", from: "OPEN", fill: "all" }));
+  await audit(user.id, "request", r.id, "chat.link", { conversationId: got.id, name: got.name, channel: got.channel, imported: got.added, filled: filled.length ? filled : undefined });
   touch();
-  return { ok: true, added };
+  return { ok: true, added: got.added };
 }
