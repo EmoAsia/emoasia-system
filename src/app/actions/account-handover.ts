@@ -6,6 +6,7 @@ import { audit, db } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { isRetiredEmail, retiredEmail, seatWork } from "@/lib/domain/account-handover";
+import { periodsToRates, ratePeriods } from "@/lib/domain/commission";
 import { todayISO } from "@/lib/domain/dates";
 import { isAdmin, isSalesTeam } from "@/lib/rbac";
 import { forbidWhileImpersonating, requireUser } from "@/lib/session";
@@ -52,6 +53,8 @@ export async function handOverEmail(userId: string, _: FormState, form: FormData
   if (v.requestsTo === "new" && !isSalesTeam({ ...old, active: true })) return { fieldErrors: { requestsTo: "Tài khoản này không thuộc team Sales" } };
 
   const parked = retiredEmail(old.salesCode ? v.oldCode! : "", old.email, new Set(d.users.map((u) => u.email.toLowerCase())));
+  // Mức gần nhất của người cũ, không kèm mốc ngày: người cũ đã đặt Đến ngày (nghỉ việc) thì người mới không bị 0%
+  const last = ratePeriods(old).at(-1), rates = periodsToRates(last ? [{ ...last, from: undefined, to: undefined }] : []);
   const res = await (await sql()).tx(async (q) => {
     const [cur] = await q<{ email: string }>("SELECT lower(email) AS email FROM app.app_user WHERE id = $1 FOR UPDATE", [old.id]);
     if (cur?.email !== v.email) return null;
@@ -61,7 +64,7 @@ export async function handOverEmail(userId: string, _: FormState, form: FormData
     // Mật khẩu, WhatsApp, kết nối AI là của người cũ → không chép
     const newId = await insertRow(q, "app_user", {
       name: v.newName, nickname: v.nickname, email: old.email, role: old.role, teams: old.teams ?? [], salesCode: old.salesCode, codeTag: old.codeTag, whatsapp: v.whatsapp,
-      rateSolo: old.rateSolo, ratePairMain: old.ratePairMain, ratePairSub: old.ratePairSub, rateHistory: JSON.stringify(old.rateHistory ?? []), kpiTarget: old.kpiTarget, loginMethods: old.loginMethods, active: true,
+      ...rates, rateHistory: JSON.stringify(rates.rateHistory), kpiTarget: old.kpiTarget, loginMethods: old.loginMethods, active: true,
     });
     const staff = v.moveStaff ? await q<{ id: string }>("UPDATE app.pancake_staff SET user_id = $2, updated_at = now() WHERE user_id = $1 RETURNING id", [old.id, newId]) : [];
     const target = v.requestsTo === "new" ? newId : to?.id;

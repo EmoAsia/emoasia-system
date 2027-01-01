@@ -247,7 +247,7 @@ EA{YY năm khởi hành}-{NNNN đếm lại mỗi năm}    vd: EA26-0142
   - **Chốt**: tour đã kết thúc **và** trạng thái điều hành = *Điều xong*. Số tiền & tỷ lệ được lưu lại (snapshot) tại thời điểm chốt.
 - Kế toán **Quyết toán tour** sau khi hoàn tất → chụp lại lãi và số tiền hoa hồng theo tiền thực về, giữ tỷ lệ lúc chốt; đã trả lương rồi thì phần chênh bù trừ kỳ sau.
 - Sửa chi phí sau khi đã chốt → booking quay về *Tạm tính*, ghi audit log, báo Quản lý.
-- Tỷ lệ hiện tại: sales_2…9 = 8% / 5% / 3%; sales_ani = 3%; sales_1 = 0%. Tỷ lệ theo **ngày tour kết thúc** (01/2027, trước đó theo ngày chốt booking): đổi tỷ lệ có ngày áp dụng, tour về trước ngày đó giữ tỷ lệ cũ; người nghỉ việc đặt 0% từ ngày ngừng. Tour đã Hoàn tất giữ số đã chụp.
+- Tỷ lệ hiện tại: sales_2…9 = 8% / 5% / 3%; sales_ani = 3%; sales_1 = 0%. Tỷ lệ theo **ngày tour kết thúc** (01/2027, trước đó theo ngày chốt booking): sửa ở một bảng chung *Hoa hồng & KPI › Tỷ lệ hoa hồng* (Quản trị), mỗi dòng một giai đoạn Từ ngày – Đến ngày, không được chồng ngày; ngày không có dòng nào thì không có hoa hồng (sales nghỉ việc: điền Đến ngày). Tour đã Hoàn tất giữ số đã chụp.
 
 ### 5.3b Trạng thái điều hành (D11)
 | Trạng thái | Ý nghĩa | Ai chuyển |

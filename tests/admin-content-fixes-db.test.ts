@@ -19,6 +19,8 @@ import { sql } from "@/lib/data/sql";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import type { Role, User } from "@/lib/domain/types";
 import { actAs } from "@/lib/session";
+import { saveCommissionRates } from "@/app/actions/commission-rates";
+import { ratePeriods, ratesKey } from "@/lib/domain/commission";
 import { dbq } from "./db-quotes";
 
 const q = async <R = Record<string, unknown>,>(t: string, p?: unknown[]) => (await sql()).query<R>(t, p);
@@ -55,26 +57,35 @@ describe("Thông số kinh doanh", () => {
 
 describe("Người dùng", () => {
   const form = (u: User, o: Record<string, string> = {}) => fd({
-    name: u.name, email: u.email, role: u.role, rateSolo: "8", ratePairMain: "5", ratePairSub: "3", kpiTarget: "120.000.000", google: "on", active: "on", ...o,
+    name: u.name, email: u.email, role: u.role, kpiTarget: "120.000.000", google: "on", active: "on", ...o,
   });
-  it("hoa hồng / KPI: nhận dấu phẩy + dấu nghìn, ô trống báo lỗi (không ghi 0%)", async () => {
-    const s = await user("SALES");
-    expect(await as("ADMIN", () => S.saveUser(s.id, {}, form(s, { rateSolo: "7,5", team_SALES: "on" })))).toMatchObject({ ok: true });
-    expect((await q("SELECT rate_solo::float r, kpi_target::float k FROM app.app_user WHERE id = $1", [s.id]))[0]).toEqual({ r: 0.075, k: 120_000_000 });
-    const bad = await as("ADMIN", () => S.saveUser(s.id, {}, form(s, { rateSolo: "", kpiTarget: "abc" })));
-    expect(bad.fieldErrors).toEqual({ rateSolo: "Nhập số từ 0 đến 100", kpiTarget: "Nhập số không âm" });
+  it("KPI: nhận dấu nghìn, chữ báo lỗi; sửa người dùng không đụng tỷ lệ hoa hồng; sales mới theo mức chuẩn", async () => {
+    const s = await user("SALES"), rates = async (email: string) => (await q("SELECT rate_solo::float a, rate_pair_main::float b, rate_pair_sub::float c, kpi_target::float k FROM app.app_user WHERE email = $1", [email]))[0];
+    await q("UPDATE app.app_user SET rate_solo = 0.075, rate_pair_main = 0.05, rate_pair_sub = 0.02 WHERE id = $1", [s.id]);
+    expect(await as("ADMIN", () => S.saveUser(s.id, {}, form(s, { team_SALES: "on" })))).toMatchObject({ ok: true });
+    expect(await rates(s.email)).toEqual({ a: 0.075, b: 0.05, c: 0.02, k: 120_000_000 });
+    expect((await as("ADMIN", () => S.saveUser(s.id, {}, form(s, { kpiTarget: "abc" })))).fieldErrors).toEqual({ kpiTarget: "Nhập số không âm" });
+    await as("ADMIN", () => S.saveUser(null, {}, fd({ name: "Sales Mới", email: "moi@example.com", role: "SALES", kpiTarget: "0", google: "on", active: "on", team_SALES: "on" })));
+    expect(await rates("moi@example.com")).toMatchObject({ a: 0.08, b: 0.05, c: 0.03 });
   });
-  it("đổi tỷ lệ hoa hồng: mặc định áp cho tour về từ ngày mai, chọn được ngày; không đổi tỷ lệ thì không ghi mốc", async () => {
-    const s = await user("SALES"), hist = async () => (await q<{ h: unknown }>("SELECT rate_history AS h FROM app.app_user WHERE id = $1", [s.id]))[0].h;
+  it("bảng tỷ lệ hoa hồng: lưu từng giai đoạn, báo lỗi chồng ngày, không đè người vừa sửa, chỉ Quản trị", async () => {
+    const s = await user("SALES"), me = async () => (await db()).users.find((u) => u.id === s.id)!;
     await q("UPDATE app.app_user SET rate_solo = 0.08, rate_pair_main = 0.05, rate_pair_sub = 0.03, rate_history = '[]' WHERE id = $1", [s.id]);
-    await as("ADMIN", () => S.saveUser(s.id, {}, form(s, { team_SALES: "on" })));
-    expect(await hist()).toEqual([]);
-    await as("ADMIN", () => S.saveUser(s.id, {}, form(s, { team_SALES: "on", rateSolo: "10" })));
-    expect(await hist()).toEqual([{ before: addDays(todayISO(), 1), solo: 0.08, main: 0.05, support: 0.03 }]);
-    await as("ADMIN", () => S.saveUser(s.id, {}, form(s, { team_SALES: "on", rateSolo: "9", ratesFrom: "2026-01-01" })));
-    expect(await hist()).toEqual([{ before: "2026-01-01", solo: 0.08, main: 0.05, support: 0.03 }]);
-    expect((await as("ADMIN", () => S.saveUser(s.id, {}, form(s, { rateSolo: "7", ratesFrom: "mai" })))).fieldErrors?.ratesFrom).toBeTruthy();
-    expect((await db()).users.find((u) => u.id === s.id)?.rateHistory).toHaveLength(1);
+    const key0 = ratesKey(await me());
+    const row = (o: Record<string, string> = {}) => ({ userId: s.id, solo: "8", main: "5", support: "3", from: "", to: "", ...o });
+    const save = (rows: unknown[], seen = key0, role: Role = "ADMIN") => as(role, () => saveCommissionRates({}, fd({ rates: JSON.stringify(rows), seen: JSON.stringify({ [s.id]: seen }) })));
+    expect((await save([row({ to: "2026-10-31" }), row()])).fieldErrors?.rates).toContain("chồng ngày");
+    expect((await save([row({ solo: "" })])).fieldErrors?.rates).toBeTruthy();
+    expect((await save([row({ solo: "101" })])).fieldErrors?.rates).toBeTruthy();
+    expect((await save([], key0, "MANAGER")).error).toBeTruthy();
+    expect(ratesKey(await me())).toBe(key0);
+    expect(await save([row({ to: "2026-10-31" }), row({ solo: "7,5", support: "2", from: "2026-11-01" })])).toMatchObject({ ok: true });
+    expect(ratePeriods(await me())).toEqual([{ solo: 0.08, main: 0.05, support: 0.03, to: "2026-10-31" }, { solo: 0.075, main: 0.05, support: 0.02, from: "2026-11-01" }]);
+    expect((await save([row({ solo: "9" })])).fieldErrors?.rates).toContain("vừa có người khác sửa");
+    expect(await save([], ratesKey(await me()))).toMatchObject({ ok: true }); // xoá hết dòng = không có hoa hồng
+    expect(ratePeriods(await me())).toEqual([]);
+    expect(await q("SELECT 1 FROM app.audit_log WHERE entity_id = $1 AND action = 'commission_rates'", [s.id])).toHaveLength(2);
+    expect(await save([row()], "[]")).toMatchObject({ ok: true });
   });
   it("mẫu phụ lục hoa hồng nói đúng mốc app tính: ngày tour kết thúc (db/0222)", async () => {
     const [x] = await q<{ s: string }>("SELECT sections::text AS s FROM app.hr_contract_template WHERE kind = 'COMMISSION'");

@@ -2,7 +2,7 @@ import { isSale } from "./booking-state";
 import { addDays, monthOf } from "./dates";
 import { bookingToVnd, type BookingFinance } from "./finance";
 import { isSettled } from "./finance/settle";
-import type { Booking, ID, KpiTier, RateChange, User } from "./types";
+import type { Booking, ID, ISODate, KpiTier, RateChange, User } from "./types";
 
 export type CommissionState = "ESTIMATED" | "FINAL" | "NONE";
 
@@ -15,13 +15,44 @@ export function ratesAt(u: RateUser, endDate: string): Rates {
   return old ? { solo: old.solo, main: old.main, support: old.support } : { solo: u.rateSolo, main: u.ratePairMain, support: u.ratePairSub };
 }
 
-const sameRates = (a: Rates, b: Rates) => a.solo === b.solo && a.main === b.main && a.support === b.support;
+/** Một dòng của bảng Tỷ lệ hoa hồng: áp cho tour kết thúc trong [from, to]; trống = không giới hạn */
+export interface RatePeriod extends Rates { from?: ISODate; to?: ISODate }
 
-/** Lịch sử tỷ lệ sau khi đặt `next` cho tour về từ ngày `from`; chọn lùi ngày = sửa lại tỷ lệ đã nhập nhầm */
-export function changeRates(u: RateUser, next: Rates, from: string): RateChange[] {
-  const before = ratesAt(u, addDays(from, -1)), kept = (u.rateHistory ?? []).filter((h) => h.before < from);
-  return sameRates(before, next) ? kept : [...kept, { before: from, ...before }];
+const NO_RATES: Rates = { solo: 0, main: 0, support: 0 };
+const hasRates = (r: Rates) => r.solo > 0 || r.main > 0 || r.support > 0;
+const pick = ({ solo, main, support }: Rates): Rates => ({ solo, main, support });
+const byFrom = (ps: RatePeriod[]) => [...ps].sort((a, b) => (a.from ?? "").localeCompare(b.from ?? ""));
+
+/** Các giai đoạn có hoa hồng của một người, cũ trước; khoảng trống giữa hai dòng = không có hoa hồng */
+export function ratePeriods(u: RateUser): RatePeriod[] {
+  const h = [...(u.rateHistory ?? [])].sort((a, b) => a.before.localeCompare(b.before));
+  return [
+    ...h.map((x, i): RatePeriod => ({ ...pick(x), ...(i ? { from: h[i - 1].before } : {}), to: addDays(x.before, -1) })),
+    { solo: u.rateSolo, main: u.ratePairMain, support: u.ratePairSub, ...(h.length ? { from: h[h.length - 1].before } : {}) },
+  ].filter(hasRates);
 }
+
+/** Lỗi của các dòng một người: ngược ngày, chồng ngày (sheet cộng dồn tỷ lệ khi chồng) */
+export function ratePeriodError(ps: RatePeriod[]): string | undefined {
+  const xs = byFrom(ps);
+  if (xs.some((p) => p.from && p.to && p.to < p.from)) return "Đến ngày trước Từ ngày";
+  return xs.some((p, i) => i > 0 && (!p.from || !xs[i - 1].to || p.from <= xs[i - 1].to!)) ? "hai dòng chồng ngày" : undefined;
+}
+
+/** Ngược của `ratePeriods`: bảng đã kiểm → cột lưu trên tài khoản */
+export function periodsToRates(ps: RatePeriod[]): Required<RateUser> {
+  const rateHistory: RateChange[] = [];
+  let last: Rates = NO_RATES, free = ""; // free: ngày đầu chưa có dòng nào, "" = từ đầu
+  for (const p of byFrom(ps.filter(hasRates))) {
+    if (p.from && p.from > free) rateHistory.push({ before: p.from, ...NO_RATES });
+    last = p.to ? NO_RATES : pick(p);
+    if (p.to) rateHistory.push({ before: (free = addDays(p.to, 1)), ...pick(p) });
+  }
+  return { rateSolo: last.solo, ratePairMain: last.main, ratePairSub: last.support, rateHistory };
+}
+
+/** So hai bảng của một người có giống nhau không */
+export const ratesKey = (u: RateUser): string => JSON.stringify(ratePeriods(u).map((p) => [p.solo, p.main, p.support, p.from ?? "", p.to ?? ""]));
 
 export interface BookingCommission {
   /** Tháng nhận hoa hồng = tháng tour kết thúc (D5) */

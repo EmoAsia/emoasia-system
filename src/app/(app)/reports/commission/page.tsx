@@ -9,24 +9,28 @@ import { OpsStatusBadge, ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ratesAt } from "@/lib/domain/commission";
+import { ratePeriods, ratesAt, ratesKey } from "@/lib/domain/commission";
 import { fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { money, moneyShort, pct } from "@/lib/format";
 import { monthHref } from "@/lib/list-view";
-import { canManageBusinessSettings } from "@/lib/rbac";
+import { canManageBusinessSettings, isAdmin } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { canViewCommission, commissionReport } from "./_lib/data";
 import { KpiTiersDialog } from "./kpi-tiers";
+import { RatesDialog } from "./rate-table";
 
 export const metadata = { title: "Hoa hồng & KPI" };
 
 export default async function CommissionPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const user = await requireUser();
   if (!canViewCommission(user)) notFound();
-  const { month, today, kpiTiers, names, rows, sales } = await commissionReport(user, (await searchParams).m);
+  const { all, month, today, kpiTiers, names, rows, sales, users } = await commissionReport(user, (await searchParams).m);
   const sum = <T,>(xs: T[], n: (x: T) => number | null | undefined) => xs.reduce((t, x) => t + (n(x) ?? 0), 0);
   const notFinal = rows.filter((r) => r.c.state !== "FINAL").length, flagged = rows.filter((r) => r.finance.marginFlag === "HIGH").length;
+  const people = users.filter((u) => (all ? (u.teams ?? []).includes("SALES") || /^sales_/i.test(u.salesCode ?? "") : u.id === user.id))
+    .map((u) => ({ id: u.id, name: u.name, salesCode: u.salesCode, periods: ratePeriods(u), key: ratesKey(u) }))
+    .sort((a, b) => (a.salesCode ?? "~").localeCompare(b.salesCode ?? "~", "vi", { numeric: true }) || a.name.localeCompare(b.name, "vi"));
   const own = (n?: number) => (n === undefined ? "—" : money(n));
 
   return (
@@ -160,6 +164,37 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
                   </TableRow>
                 </TableFooter>
               )}
+            </Table>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Tỷ lệ hoa hồng<InfoTip>% trên lợi nhuận tour, theo ngày tour kết thúc. Solo: làm một mình. Chính / Phụ: booking có sales hỗ trợ. Ngày không có dòng nào thì không có hoa hồng. Tour đã Hoàn tất giữ số đã chốt.</InfoTip></CardTitle>
+            {isAdmin(user) && <CardAction><RatesDialog people={people} /></CardAction>}
+          </CardHeader>
+          <CardContent className="px-0">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="px-6">Sales</TableHead>
+                  <TableHead className="text-right">Solo</TableHead>
+                  <TableHead className="text-right">Chính</TableHead>
+                  <TableHead className="text-right">Phụ</TableHead>
+                  <TableHead>Từ ngày</TableHead>
+                  <TableHead className="pr-6">Đến ngày</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {people.flatMap((p) => (p.periods.length ? p.periods : [undefined]).map((x, i) => (
+                  <TableRow key={`${p.id}-${i}`} className={cn(x?.to && x.to < today && "text-muted-foreground")}>
+                    <TableCell className="px-6 whitespace-nowrap">{i === 0 && <><span className="font-medium text-foreground">{p.salesCode ?? p.name}</span>{p.salesCode && <span className="text-muted-foreground"> · {p.name}</span>}</>}</TableCell>
+                    {([x?.solo, x?.main, x?.support]).map((r, k) => <TableCell key={k} className="text-right tabular-nums">{pct((r ?? 0) * 100)}</TableCell>)}
+                    <TableCell className="tabular-nums">{x?.from ? fmtDate(x.from) : "—"}</TableCell>
+                    <TableCell className="pr-6 tabular-nums">{x?.to ? fmtDate(x.to) : "—"}</TableCell>
+                  </TableRow>
+                )))}
+              </TableBody>
             </Table>
           </CardContent>
         </Card>
