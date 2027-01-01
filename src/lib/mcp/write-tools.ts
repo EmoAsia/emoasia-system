@@ -2,7 +2,7 @@ import { newBatch, writeFollowUp } from "../data/request-state";
 import { emailMentions, type Mailer } from "../data/mention-email";
 import { writeInternalNote, writeNewRequest } from "../data/trip-writes";
 import { notifyRequestAssigned, notifySharedCustomer } from "../data/trip-notify";
-import { buildTourCode, codeTakenError, salesTag } from "../domain/code";
+import { autoTourCode, codeTakenError, salesTag } from "../domain/code";
 import { normalizeNationality } from "../domain/countries";
 import { openTripSales, resolveCustomer } from "../data/customers";
 import type { Query } from "../data/sql";
@@ -121,7 +121,7 @@ export async function createRequest(c: ToolCtx, tx: Tx, a: CreateRequestArgs) {
     travelStart: a.travelStart, travelDateText: a.travelDateText?.trim() || undefined, pax: a.pax, paxMax: a.pax && a.paxMax && a.paxMax > a.pax ? a.paxMax : undefined, days: a.days,
     refPackage: a.refPackage?.trim() || undefined, customerNotes: a.customerNotes?.trim() || undefined,
   };
-  const code = a.code?.trim() || (sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: customerName }) : undefined);
+  const code = a.code?.trim() || (sales ? autoTourCode({ start: v.travelStart, tag: salesTag(sales), name: customerName }) : undefined);
   const taken = codeTakenError(c.d, code);
   if (taken) throw new ToolError(`${taken} — gửi lại kèm code khác, vd. thêm họ của khách`);
   let customer: string | undefined;

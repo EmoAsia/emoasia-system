@@ -22,7 +22,7 @@ import { writeNewRequest } from "@/lib/data/trip-writes";
 import { deleteFollowUpEntry, lockRequest, newBatch, saveState, writeFollowUp } from "@/lib/data/request-state";
 import { notifyBookingSales, notifyOps, notifyRequestAssigned, notifySales, notifySharedCustomer } from "@/lib/data/trip-notify";
 import { closedAtError, defaultCutOff, holdError, isHolding } from "@/lib/domain/booking-state";
-import { bookingCodeError, buildTourCode, codeEq, codeTakenError, isAutoTourCode, salesTag } from "@/lib/domain/code";
+import { bookingCodeError, autoTourCode, codeEq, codeTakenError, isAutoTourCode, salesTag } from "@/lib/domain/code";
 import { customerPatch, searchCustomers, tripProfilePatch, withoutContactConflicts } from "@/lib/domain/customer";
 import {
   canSeeCustomer, conflictNotice, customerChoice, customerOption, duplicateCustomerError, matchCustomer, openTripSales, resolveCustomer, visibleCustomerIds,
@@ -108,7 +108,7 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
   const salesId = can(user, "request.assign") ? v.salesId : user.id;
   const sales = await getUser(salesId);
   if (sales && sales.id !== user.id && !isSalesTeam(sales)) return { fieldErrors: { salesId: "Người này không thuộc team Sales" } };
-  const code = v.code ?? (sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName }) : undefined);
+  const code = v.code ?? (sales ? autoTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName }) : undefined);
   const s = await sql();
   // Gắn khách hàng: chọn khách có sẵn → dùng khách đó (cập nhật hồ sơ); không chọn → trùng SĐT/email dùng khách cũ, ngược lại tạo mới
   const d = await db();
@@ -191,7 +191,7 @@ export async function updateRequest(id: string, _: FormState, form: FormData): P
   const own = changed("code") ? v.code : r.code;
   const typed = own === r.code && salesId !== r.salesId && (await isAutoCode(r)) ? undefined : own;
   const sales = !typed && salesId ? await getUser(salesId) : undefined;
-  let code = typed ?? (sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName }) : undefined);
+  let code = typed ?? (sales ? autoTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName }) : undefined);
   const taken = code && !codeEq(code, r.code) ? codeTakenError(d, code, { requestId: id, bookingId: r.bookingId }) : undefined;
   if (taken && typed) return { fieldErrors: { code: taken } };
   // Code app tự sinh ngầm mà trùng: giữ code cũ, các ô khác vẫn lưu
@@ -267,7 +267,7 @@ export async function assignRequestSales(id: string, salesId: string | null): Pr
   if ((salesId ?? null) === (r.salesId ?? null)) return { ok: true };
   const sales = salesId ? await getUser(salesId) : undefined;
   if (salesId && (!sales?.active || (sales.id !== user.id && !isSalesTeam(sales)))) return { error: "Người này không thuộc team Sales" };
-  let code = sales && (!r.code || (await isAutoCode(r))) ? buildTourCode({ start: r.travelStart, tag: salesTag(sales), name: r.customerName }) : r.code;
+  let code = sales && (!r.code || (await isAutoCode(r))) ? autoTourCode({ start: r.travelStart, tag: salesTag(sales), name: r.customerName }) : r.code;
   const taken = code && !codeEq(code, r.code) ? codeTakenError(await db(), code, { requestId: id }) : undefined;
   if (taken) code = r.code;
   await (await sql()).tx(async (q) => {

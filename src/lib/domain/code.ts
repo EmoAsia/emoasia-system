@@ -70,6 +70,9 @@ export function buildTourCode(i: TourCodeInput): string {
   return `${datePrefix(i)}${i.tag}${nameToken(i.name)}`;
 }
 
+/** Code app tự điền: chưa rõ ngày đến thì để trống (request không bắt buộc có code), sales cần thì tự gõ */
+export const autoTourCode = (i: TourCodeInput): string | undefined => (i.start ? buildTourCode(i) : undefined);
+
 /** Code đúng bằng code app tự sinh (kiểu mới hoặc kiểu cũ) = chưa ai sửa tay */
 export function isAutoTourCode(code: string | null | undefined, i: TourCodeInput & { days?: number; pax?: number }): boolean {
   const old = `${datePrefix(i)}-${i.tag}-${nameToken(i.name)}-${Math.max(0, i.days ?? 0)}D-${Math.max(0, i.pax ?? 0)}P`;

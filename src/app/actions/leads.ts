@@ -9,7 +9,7 @@ import { insertRow } from "@/lib/data/rows";
 import { ChatTaken, attachChat, attachSamePerson, lockPersonChats } from "@/lib/data/chat-writes";
 import { notifyRequestAssigned, notifySharedCustomer } from "@/lib/data/trip-notify";
 import { sql } from "@/lib/data/sql";
-import { buildTourCode, codeTakenError, findRequestByRef, salesTag } from "@/lib/domain/code";
+import { autoTourCode, codeTakenError, findRequestByRef, salesTag } from "@/lib/domain/code";
 import { canSeeCustomer, conflictNotice, customerChoice, duplicateCustomerError, openTripSales, resolveCustomer } from "@/lib/data/customers";
 import { todayISO } from "@/lib/domain/dates";
 import { parsePaxRange } from "@/lib/domain/pax-range";
@@ -84,7 +84,7 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
   // Sales tự nhận lead của mình: request giao cho chính mình
   const sales = scope === "MINE" ? user : await getUser(v.salesId);
   if (!sales || (scope === "ALL" && !isSalesTeam(sales))) return { fieldErrors: { salesId: "Sales không hợp lệ (cần thuộc team Sales)" } };
-  const code = manualCode ?? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName });
+  const code = manualCode ?? autoTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName });
   const d = await db();
   const choice = customerChoice(form);
   if (choice.customerId && !canSeeCustomer(user, choice.customerId, d)) return { error: "Không tìm thấy khách hàng đã chọn" };

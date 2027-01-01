@@ -5,7 +5,7 @@ import { RotateCcw } from "lucide-react";
 import { Field } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { buildTourCode, isAutoTourCode, salesTag } from "@/lib/domain/code";
+import { autoTourCode, isAutoTourCode, salesTag } from "@/lib/domain/code";
 
 /** Sales để lấy tag trong code (codeTag hoặc suy từ salesCode) */
 export interface CodeSales {
@@ -19,10 +19,10 @@ export interface TourCodeInputs {
   start?: string;
 }
 
-/** Code gợi ý từ các ô; chưa có sales → undefined */
+/** Code gợi ý từ các ô; chưa có sales hoặc ngày đến → undefined */
 export function suggestTourCode(i: TourCodeInputs): string | undefined {
   if (!i.sales || !i.name.trim()) return undefined;
-  return buildTourCode({ start: i.start || undefined, tag: salesTag({ codeTag: i.sales.tag, salesCode: i.sales.salesCode }), name: i.name });
+  return autoTourCode({ start: i.start || undefined, tag: salesTag({ codeTag: i.sales.tag, salesCode: i.sales.salesCode }), name: i.name });
 }
 
 /** Code đang có do app sinh từ các ô này, kể cả kiểu cũ có số ngày / số khách → chưa ai sửa tay */
@@ -41,7 +41,7 @@ export function useTourCode(inputs: TourCodeInputs, initial?: string, initialAut
   const [manualCode, setManualCode] = useState(() => (initial && !initialAuto ? initial : ""));
   const suggested = suggestTourCode(inputs) ?? "";
   const preview = useMemo(
-    () => (inputs.name.trim() ? buildTourCode({ start: inputs.start || undefined, tag: inputs.sales ? salesTag({ codeTag: inputs.sales.tag, salesCode: inputs.sales.salesCode }) : "XX", name: inputs.name }) : ""),
+    () => (inputs.name.trim() ? autoTourCode({ start: inputs.start || undefined, tag: inputs.sales ? salesTag({ codeTag: inputs.sales.tag, salesCode: inputs.sales.salesCode }) : "XX", name: inputs.name }) ?? "" : ""),
     [inputs.name, inputs.sales, inputs.start],
   );
   const manual = manualCode.trim() !== "";
@@ -69,7 +69,7 @@ export function TourCodeField({
       label={label}
       htmlFor={id}
       error={error}
-      info="Tự chạy theo tên khách, sales, ngày đến (vd. 081226S5ALICE); code kiểu cũ vẫn dùng được. Sửa tay được, xoá trắng để chạy lại."
+      info="Tự chạy theo tên khách, sales, ngày đến (vd. 081226S5ALICE); chưa rõ ngày thì để trống. Code kiểu cũ vẫn dùng được. Sửa tay được, xoá trắng để chạy lại."
       hint={
         differs
           ? `Gợi ý: ${code.suggested}`
@@ -82,7 +82,7 @@ export function TourCodeField({
       className={className}
     >
       <div className="flex gap-2">
-        <Input id={id} name={name} className="font-mono" value={code.value} placeholder={code.preview || "Nhập tên khách để có code"} onChange={(ev) => code.set(ev.target.value)} />
+        <Input id={id} name={name} className="font-mono" value={code.value} placeholder={code.preview || "Tự điền khi có tên khách và ngày đến"} onChange={(ev) => code.set(ev.target.value)} />
         {differs && (
           <Button type="button" variant="outline" size="sm" className="h-9 shrink-0" onClick={code.reset}>
             <RotateCcw /> Theo gợi ý
