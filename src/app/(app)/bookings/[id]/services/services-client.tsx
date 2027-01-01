@@ -162,7 +162,7 @@ export function FormNoteBox({ bookingId, value, disabled }: { bookingId: string;
   const [saved, setSaved] = useState(value ?? "");
   const [pending, start] = useRun();
   return (
-    <div className="space-y-1">
+    <div className="space-y-1.5 rounded-xl border bg-card p-4">
       <label htmlFor="form-note" className="text-sm font-medium">Ghi chú chung cho điều hành</label>
       <Textarea
         id="form-note" rows={3} value={v} disabled={disabled} onChange={(e) => setV(e.target.value)}

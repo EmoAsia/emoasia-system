@@ -1,6 +1,6 @@
 import { partnerOptions } from "@/lib/data/customers";
 import { ChannelTag } from "@/components/channel-tag";
-import { quotesEnabled } from "@/lib/features";
+import { aiAssistEnabled, aiQuoteEnabled, quotesEnabled } from "@/lib/features";
 import { quotesForBooking } from "@/lib/quote-booking";
 import { tourOptions, toursData } from "@/lib/data/tours";
 import { bookingMoneyVars } from "@/lib/data/trip-message";
@@ -10,7 +10,7 @@ import {
   ArrowRight, Calculator, ChevronDown, CircleDollarSign, FileText, PhoneCall, UserRound,
 } from "lucide-react";
 import { InfoTip } from "@/components/info-tip";
-import { ListBox, Pill, pillCls, Section, type PillTone } from "@/components/lean";
+import { HEAD_BOX, LINE_BOX, ListBox, Pill, pillCls, Section, type PillTone } from "@/components/lean";
 import { TripSubTabs, TripTabs } from "@/components/trip-tabs";
 import { agesOf, headCount, partyText } from "@/lib/domain/guests";
 import { QUOTE_STATUS_LABEL, priceUnit } from "@/lib/domain/quote";
@@ -37,7 +37,7 @@ import { money, pct } from "@/lib/format";
 import {
   canMessageCustomer, canSeeBooking, can, canLinkChat, canViewChat, canEditBookingQuotes, canEditBookingSales, canEditQuotes, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip, canViewQuotes,
   isSalesTeam,
-  canViewCustomers,
+  canViewCustomers, canViewRequests, canViewTours,
 } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { cn, FLAT_CARDS } from "@/lib/utils";
@@ -48,6 +48,9 @@ import { paxText } from "@/lib/domain/pax-range";
 import { hasQuote } from "@/lib/domain/request-list";
 import { FOLLOW_UP_CHANNEL_LABEL, canEditFollowUpEntry, noReplyStreak } from "@/lib/domain/follow-up";
 import { AddDocumentForm, AssignSalesSelect, ChangeCustomerDialog, ConvertDialog, EditRequestDialog, StatusDialog } from "../requests/[id]/request-actions";
+import { aiQuoteStatus } from "@/app/actions/ai-quote";
+import { AiQuoteStart } from "@/components/ai-quote-card";
+import { hasClaudeKey } from "@/lib/ai/scan";
 import { NewQuoteButton } from "./new-quote-button";
 import { docsCard, programDocOf, ProgramDocCard } from "./docs-card";
 import { openRevision, bookingQuoteUrl, bookingUrl, leadQuoteUrl, leadUrl, requestNavItems } from "@/lib/trip-nav";
@@ -98,6 +101,8 @@ export async function TripView({ id, section, scope, content, quoteId }: {
   if (!canSeeTrip(user, r, bk)) notFound();
   // Mục của booking (tiền, chat…): thấy request gốc chưa đủ — Marketing, sales của request nhưng không ở booking
   if (scope === "booking" && (!bk || !canSeeBooking(user, bk))) notFound();
+  // Nút / link sang booking, tour mẫu chỉ hiện khi mở được
+  const seesBk = !!bk && canSeeBooking(user, bk), seesTours = canViewTours(user);
   await markTripRead(user.id, scope === "booking" ? { requestId: r.id, bookingId: bk!.id } : { requestId: r.id });
 
   const today = todayISO();
@@ -149,6 +154,8 @@ export async function TripView({ id, section, scope, content, quoteId }: {
   // Bản đã gửi mới nhất (ưu tiên bản khách đã xác nhận) để chốt booking
   // Sau khi chốt chỉ tạo / sửa chương trình ở trang booking
   const canQuote = quotesOn && (b ? canEditBookingQuotes(user, b) : canEditQuotes(user, r) && !bk);
+  const aiQuoteOn = canQuote && !b && aiAssistEnabled(d.settings) && hasClaudeKey() && canViewTours(user);
+  const aiRun = aiQuoteOn && activeTab === "quotes" ? (await aiQuoteStatus(r.id)).run : undefined;
   const qUrl = (rv: number) => (b ? bookingQuoteUrl(b, rv) : leadQuoteUrl(r, rv));
   const editBk = b ? canEditBookingSales(user, b) : false;
   const showProfit = b ? canSeeProfit(user, b) : false;
@@ -182,8 +189,9 @@ export async function TripView({ id, section, scope, content, quoteId }: {
   ].filter(Boolean).join(" · ");
   const requestOverview = (
     <div className="space-y-8">
-      <div className="grid gap-x-10 gap-y-8 md:grid-cols-2">
+      <div className="grid gap-x-4 gap-y-6 md:grid-cols-2">
         <Section
+          box
           title={<span className="flex items-center gap-2">Khách {returning ? <Pill tone={returning.tone}>{returning.text}</Pill> : <Pill>Khách mới</Pill>}</span>}
           action={
             <>
@@ -205,18 +213,18 @@ export async function TripView({ id, section, scope, content, quoteId }: {
             ...(customer?.note ? [["Ghi chú khách", <span key="cn" className="whitespace-pre-line text-amber-700">{customer.note}</span>] as [string, React.ReactNode]] : []),
           ]} />
         </Section>
-        <Section title="Nhu cầu">
+        <Section box title="Nhu cầu">
           <Dl rows={[
             ["Thời gian", [r.travelDateText, r.travelStart ? (r.days ? `${fmtDate(r.travelStart)} → ${fmtDate(addDays(r.travelStart, r.days - 1))}` : `đến ${fmtDate(r.travelStart)}`) : undefined, r.days ? `${r.days} ngày` : undefined].filter(Boolean).join(" · ") || "—"],
             ["Khách", r.pax ? `${paxText(r)} khách` : "—"],
-            ["Ref package", reqTour ? <Link href={`/tours/${reqTour.id}`} className="text-primary hover:underline">{reqTour.name}{r.refPackage ? ` · ${r.refPackage}` : ""}</Link> : r.refPackage ?? "—"],
+            ["Ref package", reqTour ? (seesTours ? <Link href={`/tours/${reqTour.id}`} className="text-primary hover:underline">{reqTour.name}{r.refPackage ? ` · ${r.refPackage}` : ""}</Link> : <>{reqTour.name}{r.refPackage ? ` · ${r.refPackage}` : ""}</>) : r.refPackage ?? "—"],
             ["Nguồn", `${r.source ?? "—"} · nhận ${fmtDate(r.receivedAt)}`],
             ...(r.adId ? [["Quảng cáo", adText] as [string, React.ReactNode]] : []),
             ["Ghi chú", r.customerNotes ?? "—"],
           ]} />
         </Section>
       </div>
-      {r.status === "LOST" && <p className="text-sm text-rose-700">Không chốt{r.lostAt && ` ${fmtDate(r.lostAt)}`}: {lostText(r) || "chưa ghi lý do"}</p>}
+      {r.status === "LOST" && <p className={cn(LINE_BOX, "text-sm text-rose-700")}>Không chốt{r.lostAt && ` ${fmtDate(r.lostAt)}`}: {lostText(r) || "chưa ghi lý do"}</p>}
       {showQuotes && (quotes.length > 0 || canQuote) && (
         <Section
           title="Báo giá"
@@ -321,7 +329,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
                       ...(r.travelDateText ? [["Khoảng thời gian", r.travelDateText] as [string, React.ReactNode]] : []),
                       ["Ngày", r.travelStart ? (r.days ? `${fmtDate(r.travelStart)} → ${fmtDate(addDays(r.travelStart, r.days - 1))}` : `Đến ${fmtDate(r.travelStart)}`) : "—"],
                       ["Số khách", `${paxText(r) || "?"} khách · ${r.days ?? "?"} ngày`],
-                      ["Ref package", reqTour ? <Link href={`/tours/${reqTour.id}`} className="text-primary hover:underline">{reqTour.name}{r.refPackage ? ` · ${r.refPackage}` : ""}</Link> : r.refPackage ?? "—"],
+                      ["Ref package", reqTour ? (seesTours ? <Link href={`/tours/${reqTour.id}`} className="text-primary hover:underline">{reqTour.name}{r.refPackage ? ` · ${r.refPackage}` : ""}</Link> : <>{reqTour.name}{r.refPackage ? ` · ${r.refPackage}` : ""}</>) : r.refPackage ?? "—"],
                       ["Sales", !bk && editReq && can(user, "request.assign") ? <AssignSalesSelect requestId={r.id} value={r.salesId} options={owner && !salesList.some((x) => x.id === owner.id) ? [...salesList, { id: owner.id, name: owner.name }] : salesList} /> : users.get(r.salesId ?? "")?.name ?? "Chưa chia"],
                       ["Nguồn", `${r.source ?? "—"} · nhận ${fmtDate(r.receivedAt)}`],
                       ...(r.adId ? [["Quảng cáo", adText] as [string, React.ReactNode]] : []),
@@ -365,14 +373,14 @@ export async function TripView({ id, section, scope, content, quoteId }: {
               >
                 <div>
                   {fus.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">Chưa có lần follow-up nào.</p>
+                    <p className={cn(LINE_BOX, "text-sm text-muted-foreground")}>Chưa có lần follow-up nào.</p>
                   ) : (
                     <ol className="space-y-3">
                       {fus
                         .map((f, i) => ({ f, n: i + 1 }))
                         .reverse()
                         .map(({ f, n }) => (
-                          <li key={f.id} className="rounded-lg border p-3 text-sm">
+                          <li key={f.id} className="rounded-xl border bg-card p-3 text-sm">
                             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
                               <span className="flex flex-wrap items-center gap-1.5">
                                 <b className="text-foreground">Lần {n}</b> · {fmtDate(f.date)}
@@ -389,7 +397,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
                         ))}
                     </ol>
                   )}
-                  {!b && r.status === "LOST" && <p className="mt-3 text-sm"><span className="text-muted-foreground">Không chốt:</span> {lostText(r) || "—"}</p>}
+                  {!b && r.status === "LOST" && <p className={cn(LINE_BOX, "mt-3 text-sm")}><span className="text-muted-foreground">Không chốt:</span> {lostText(r) || "—"}</p>}
                 </div>
               </Section>
             </TabsContent>
@@ -410,6 +418,9 @@ export async function TripView({ id, section, scope, content, quoteId }: {
             {showQuotes && (
               <TabsContent value="quotes" className="space-y-4">
                 {programDoc && <ProgramDocCard doc={programDoc} />}
+                {aiQuoteOn && activeTab === "quotes" && (quotes.length === 0 || (aiRun && aiRun.status !== "STOPPED" && (aiRun.status !== "DONE" || aiRun.quote?.draft))) && (
+                  <AiQuoteStart requestId={r.id} initial={aiRun} canStart={quotes.length === 0 && aiQuoteEnabled(d.settings)} />
+                )}
                 <QuotesCard
                   quotes={quotes}
                   mainId={b?.acceptedQuoteId}
@@ -418,7 +429,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
                   info={b ? (
                     <>Chương trình của booking: bản chép từ báo giá đã chốt hoặc soạn ngay trong booking. Revision chính là lịch trình điều hành làm theo; giá bán, dịch vụ, invoice của booking sửa riêng. Lịch sử chào giá xem ở <Link href={leadUrl(r, "quotes")} className="underline">request gốc</Link>.</>
                   ) : bk ? (
-                    <>Lịch sử chào giá. Đã có booking — chương trình sửa ở <Link href={bookingUrl(bk, "quotes")} className="underline">booking {bk.bookingNo}</Link>.</>
+                    <>Lịch sử chào giá. Đã có booking — chương trình sửa ở {seesBk ? <Link href={bookingUrl(bk, "quotes")} className="underline">booking {bk.bookingNo}</Link> : <>booking {bk.bookingNo}</>}.</>
                   ) : (
                     "Mỗi lần sửa sau khi đã gửi khách là một bản RV mới; bản đã gửi được khoá để giữ đúng giá đã báo."
                   )}
@@ -487,12 +498,12 @@ export async function TripView({ id, section, scope, content, quoteId }: {
   ];
   return (
     <SidePanelFrame sections={panel} initial={parsePanelPref((await cookies()).get(PANEL_COOKIE)?.value)} requestTab={activeTab}>
-      <PageHeader title={r.customerName} crumbs={[{ href: "/requests", label: "Requests" }]} bodyTitle />
+      <PageHeader title={r.customerName} crumbs={[canViewRequests(user) ? { href: "/requests", label: "Requests" } : { href: "/bookings", label: "Bookings" }]} bodyTitle />
       <PageBody>
         <AutoRefresh watch={`trip:${r.id}${r.bookingId ? `,${r.bookingId}` : ""}`} />
         <div className="space-y-4 print:hidden">
           {/* Đầu trang: tên · trạng thái (1 Pill, bấm để đổi) · dòng phụ có chọn sales · thao tác */}
-          <div className="flex flex-col gap-x-6 gap-y-3 lg:flex-row lg:items-start lg:justify-between">
+          <div className={cn(HEAD_BOX, "flex flex-col gap-x-6 gap-y-3 lg:flex-row lg:items-start lg:justify-between")}>
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <h1 className="text-2xl leading-tight font-semibold tracking-tight">{r.customerName}</h1>
@@ -561,7 +572,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
                 </div>
                 <div className="font-semibold">Booking <span className="font-mono">{bk.bookingNo}</span></div>
               </div>
-              <Button asChild size="sm"><Link href={bookingUrl(bk)}>Mở booking <ArrowRight /></Link></Button>
+              {seesBk && <Button asChild size="sm"><Link href={bookingUrl(bk)}>Mở booking <ArrowRight /></Link></Button>}
             </div>
           )}
           {(() => {

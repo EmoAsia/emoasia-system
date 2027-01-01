@@ -7,7 +7,7 @@ import { suggestFund } from "@/components/fund-select";
 import { fundOptionsOf } from "@/lib/data/funds";
 import { InfoTip } from "@/components/info-tip";
 import { NativeSelect } from "@/components/form-field";
-import { ListBox } from "@/components/lean";
+import { LINE_BOX, ListBox } from "@/components/lean";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -137,9 +137,9 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
               <div className="text-xs text-muted-foreground max-sm:hidden">Đầu kỳ {showNum(b.opening, b.account.currency)}{b.account.openingDate && <> ngày {fmtDate(b.account.openingDate)}</>} · thu {showNum(b.inflow, b.account.currency)} · chi {showNum(b.outflow, b.account.currency)}</div>
             </Link>
           ))}
-          {balances.length === 0 && <p className="text-sm text-muted-foreground sm:col-span-2">Chưa có quỹ — Quản lý thêm quỹ và số dư đầu kỳ ở tab Quỹ & danh mục.</p>}
+          {balances.length === 0 && <p className={cn(LINE_BOX, "col-span-full text-sm text-muted-foreground")}>Chưa có quỹ — Quản lý thêm quỹ và số dư đầu kỳ ở tab Quỹ & danh mục.</p>}
           {balances.length > 1 && (
-            <div className="rounded-lg border border-dashed p-3">
+            <div className="rounded-lg border bg-card p-3">
               <div className="text-xs text-muted-foreground">Tổng các quỹ</div>
               <div className="text-lg font-semibold tabular-nums">{money(vndTotal)}đ</div>
               {usdTotal !== 0 && <div className="text-sm font-medium tabular-nums">+ {moneyCur(usdTotal, "USD")}</div>}
@@ -148,7 +148,7 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
           )}
         </section>
 
-        <form key={qs.toString()} method="get" className="flex flex-wrap items-end gap-2 print:hidden" aria-label="Lọc sổ thu chi">
+        <form key={qs.toString()} method="get" className="flex flex-wrap items-end gap-2 rounded-xl border bg-card p-4 print:hidden" aria-label="Lọc sổ thu chi">
           <label className="grid gap-1 text-xs text-muted-foreground">Tháng
             <NativeSelect name="m" defaultValue={f.month} className="h-8 w-36">
               <option value="all">Mọi tháng</option>
@@ -184,7 +184,7 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
           <Button size="sm" variant="secondary" type="submit">Lọc</Button>
         </form>
 
-        {missing > 0 && f.accountId !== "none" && <p className="text-sm text-amber-700">{missing} giao dịch chưa ghi quỹ, không tính vào số dư quỹ nào. <Link href={`/finance/txns?m=${f.month}&acc=none`} className="font-medium underline">Xem và ghi quỹ</Link></p>}
+        {missing > 0 && f.accountId !== "none" && <p className={cn(LINE_BOX, "text-sm text-amber-700")}>{missing} giao dịch chưa ghi quỹ, không tính vào số dư quỹ nào. <Link href={`/finance/txns?m=${f.month}&acc=none`} className="font-medium underline">Xem và ghi quỹ</Link></p>}
 
         <LedgerBulk mode={mode} ids={list.flatMap(tickable)} funds={form.funds}>
           {/* Điện thoại: mỗi giao dịch một thẻ */}

@@ -75,8 +75,10 @@ export function currentThread<T extends { fromCustomer: boolean; sentAt: string 
 export const vnDay = (iso: string): string => dayKey(Date.parse(iso));
 
 /** Lý do bỏ qua hội thoại (chat_conversation.ignored_reason). Rác thì khách nhắn thêm cũng không hiện lại ở Mới */
-export const IGNORE_REASON_LABEL = { SPAM: "Rác", IDLE: "Hỏi vu vơ", NO_SERVICE: "Ngoài dịch vụ", DUPLICATE: "Trùng", JOB: "Tuyển dụng" } as const;
+export const IGNORE_REASON_LABEL = { SPAM: "Rác", IDLE: "Hỏi vu vơ", NO_SERVICE: "Ngoài dịch vụ", DUPLICATE: "Trùng", JOB: "Tuyển dụng", OLD: "Chat cũ" } as const;
 export type IgnoreReason = keyof typeof IGNORE_REASON_LABEL;
+/** Lý do người dùng chọn được; OLD do app đặt khi tải chat cũ (khách nhắn thêm thì về Mới) */
+export const PICK_IGNORE_REASONS: IgnoreReason[] = (Object.keys(IGNORE_REASON_LABEL) as IgnoreReason[]).filter((r) => r !== "OLD");
 export const isIgnoreReason = (v: unknown): v is IgnoreReason => typeof v === "string" && v in IGNORE_REASON_LABEL;
 
 /** Trang Pancake không gửi tin nào quá chừng này giờ ban ngày thì báo webhook im lặng */

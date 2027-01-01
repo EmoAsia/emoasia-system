@@ -109,6 +109,10 @@ describe("giá từ & phụ thu phòng đơn", () => {
       { category: "TICKET" as const, unit: "TICKET" as const, unitCost: 999, times: 1 },
     ];
     expect(singleSupplementCost(hotels)).toBe(1_400_000);
+    // Cùng đêm hai hạng phòng + giường phụ: khách ở một mình chỉ trả một phòng
+    const r = (name: string, unitCost: number, quantity: number, dayNo = 1) => ({ category: "HOTEL" as const, unit: "ROOM_NIGHT" as const, name, unitCost, quantity, dayNo, times: 3 });
+    expect(singleSupplementCost([r("Deluxe", 1_800_000, 1), r("Family", 3_000_000, 1), r("Giường phụ", 600_000, 1)])).toBe(2_700_000);
+    expect(singleSupplementCost([r("Giường phụ", 600_000, 1), r("Deluxe", 1_800_000, 1), r("Hanoi", 1_000_000, 2, 4)])).toBe(4_200_000);
     expect(singleSupplementSell(1_400_000, 17)).toBe(1_638_000);
     expect(singleSupplementSell(0, 17)).toBe(0);
   });

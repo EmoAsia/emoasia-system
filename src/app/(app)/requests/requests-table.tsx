@@ -8,7 +8,7 @@ import { FollowedUpButton, PriorityStar, ReschedulePopover } from "@/components/
 import { RequestBulkBar } from "@/components/request-bulk-bar";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { unpackRows, type PackedRows } from "@/lib/pack-rows";
 import { ChevronDown } from "lucide-react";
 import { toast } from "sonner";
@@ -16,10 +16,9 @@ import type { ColumnDef, FilterFn } from "@tanstack/react-table";
 import { BulkAssign } from "@/components/bulk-assign";
 import { assignRequestSales } from "@/app/actions/requests";
 import { DataTable, type QuickFilter, type RowGroup, type TodoItem } from "@/components/data-table";
-import { Seg } from "@/components/lean";
 import { ListTabs, OtherTabHits, useListTab } from "@/components/list-tabs";
-import { InfoTip } from "@/components/info-tip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { HOLD_REQUEST_LABEL } from "@/lib/domain/booking-state";
 import { RequestStatusBadge } from "@/components/status-badge";
@@ -50,7 +49,13 @@ export interface RequestRow {
   pax: number | null;
   paxMax: number | null;
   days: number | null;
+  /** Notes của khách */
   route: string;
+  /** Tour mẫu đã chọn ở ô Ref package */
+  tourId: string;
+  tour: string;
+  /** Chữ tự do ở ô Ref package (vd. 5D4N) */
+  refPackage: string;
   source: string;
   channel: Channel;
   partnerId: string;
@@ -95,32 +100,34 @@ export interface RequestRow {
   noReplyStreak: number;
 }
 
-const searchText = (r: RequestRow) => `${r.customerName} ${r.code} ${r.phone} ${r.email} ${r.route} ${r.bookingNo} ${r.bookingCode} ${r.adId} ${r.partner}`;
+const searchText = (r: RequestRow) => `${r.customerName} ${r.code} ${r.phone} ${r.email} ${r.route} ${r.bookingNo} ${r.bookingCode} ${r.adId} ${r.partner} ${r.tour} ${r.refPackage}`;
 const dm = (d: string) => fmtDate(d).slice(0, 5);
 
 const TABS = [
   { id: "open", label: "Đang mở" },
+  { id: "today", label: "Nhận hôm nay" },
   { id: "star", label: "Ưu tiên" },
   { id: "won", label: "Đã chốt" },
   { id: "lost", label: "Không chốt" },
   { id: "all", label: "Tất cả" },
 ] as const;
 type TabKey = (typeof TABS)[number]["id"];
-const TAB_TEST: Record<TabKey, (r: RequestRow) => boolean> = {
+const TAB_TEST: Record<TabKey, (r: RequestRow, today: string) => boolean> = {
   open: OPEN,
+  // Mọi trạng thái: request nhận hôm nay mà đã chốt / đóng ngay vẫn tính
+  today: (r, today) => r.receivedAt === today,
   star: (r) => r.priority && OPEN(r),
   won: (r) => r.status === "WON",
   lost: (r) => r.status === "LOST",
   all: () => true,
 };
 
-const inTab = (r: RequestRow, t: TabKey) => TAB_TEST[t](r);
+const inTab = (r: RequestRow, t: TabKey, today: string) => TAB_TEST[t](r, today);
+/** Tab gộp mọi trạng thái: hiện cả cột Trạng thái lẫn Booking */
+const mixed = (t: TabKey) => t === "all" || t === "today";
 
 /** Lọc theo cột có thể trống: "none" = dòng chưa có giá trị */
 const orNone = (of: (r: RequestRow) => string): FilterFn<RequestRow> => (row, _id, v) => !v || v === "__all" || (of(row.original) || "none") === v;
-
-type GroupKey = "due" | "sales" | "none";
-const GROUP_KEYS: GroupKey[] = ["due", "sales", "none"];
 
 function quickFilters(today: string): QuickFilter<RequestRow>[] {
   return [
@@ -249,6 +256,32 @@ function NextCell({ r, today, canMessage }: { r: RequestRow; today: string; canM
   );
 }
 
+/** Notes của khách: tối đa 2 dòng, rê chuột đọc hết (giữ xuống dòng) */
+function NotesCell({ text }: { text: string }) {
+  if (!text) return <span className="text-muted-foreground">—</span>;
+  return (
+    <TooltipProvider delayDuration={200}>
+      <Tooltip>
+        <TooltipTrigger asChild><div className="line-clamp-2 w-52 text-xs whitespace-normal">{text}</div></TooltipTrigger>
+        <TooltipContent className="block max-h-80 max-w-md overflow-y-auto text-[13px] leading-relaxed break-words whitespace-pre-line">{text}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
+/** Ref package: tên tour mẫu, dưới là chữ tự do; chưa chọn tour thì chỉ có chữ tự do */
+function PackageCell({ r, link }: { r: RequestRow; link: boolean }) {
+  const text = r.tour || r.refPackage;
+  if (!text) return <span className="text-muted-foreground">—</span>;
+  const cls = "line-clamp-2 whitespace-normal";
+  return (
+    <div className="w-44" title={[r.tour, r.refPackage].filter(Boolean).join(" · ")}>
+      {r.tour && link ? <Link href={`/tours/${r.tourId}`} className={cn(cls, "hover:underline")}>{r.tour}</Link> : <div className={cls}>{text}</div>}
+      {r.tour && r.refPackage && r.refPackage !== r.tour && <div className="truncate text-xs text-muted-foreground">{r.refPackage}</div>}
+    </div>
+  );
+}
+
 function LostCell({ r }: { r: RequestRow }) {
   return (
     <div className="w-44 sm:w-56">
@@ -283,6 +316,8 @@ function RequestCard({ r, today, showSales, showQuotes, canMessage, salesOptions
         </div>
       )}
       <div className="text-muted-foreground">{[travel || "Chưa rõ ngày đến", r.pax ? `${paxText(r)} khách` : "", r.days ? `${r.days} ngày` : ""].filter(Boolean).join(" · ")}</div>
+      {(r.tour || r.refPackage) && <div className="truncate text-xs text-muted-foreground">Ref package: {[r.tour, r.refPackage !== r.tour && r.refPackage].filter(Boolean).join(" · ")}</div>}
+      {r.route.trim() && <div className="line-clamp-2 text-xs break-words text-muted-foreground">{r.route}</div>}
       {quote && <Link href={`/quotes/${r.quoteId}`} className="block truncate text-primary hover:underline">{quote}</Link>}
       <div className="flex min-h-7 items-center justify-between gap-3 border-t pt-2 text-xs text-muted-foreground">
         {showSales ? <SalesCell r={r} options={salesOptions} /> : <span>{r.source}</span>}
@@ -305,7 +340,12 @@ export function RequestsTable({
   canMessage,
   assignSales,
   showAds = false,
+  viewSwitch,
+  linkTours,
 }: {
+  /** Mở được trang tour mẫu */
+  linkTours: boolean;
+  viewSwitch: React.ReactNode;
   /** Mã quảng cáo: Marketing cần, người khác mở ở nút Cột */
   showAds?: boolean;
   /** Chia sales hàng loạt (người có quyền chia) — danh sách team Sales */
@@ -324,35 +364,16 @@ export function RequestsTable({
 }) {
   const rows = useMemo<RequestRow[]>(() => unpackRows(packed).map((r) => ({ ...r, href: leadUrl(r) })), [packed]);
   const [tab, pickTab] = useListTab<TabKey>("requests:seg", TABS.map((t) => t.id), "open");
-  const [group, setGroup] = useState<GroupKey>("due");
-  useEffect(() => {
-    try {
-      const v = window.localStorage.getItem("requests:group") as GroupKey | null;
-      if (v && GROUP_KEYS.includes(v)) setGroup(v);
-    } catch {
-      /* bỏ qua */
-    }
-  }, []);
-  const pickGroup = (g: GroupKey) => {
-    setGroup(g);
-    try {
-      window.localStorage.setItem("requests:group", g);
-    } catch {
-      /* bỏ qua */
-    }
-  };
-  const data = useMemo(() => rows.filter(TAB_TEST[tab]), [rows, tab]);
-  const counts = useMemo(() => Object.fromEntries(TABS.map((t) => [t.id, rows.filter(TAB_TEST[t.id]).length])) as Record<TabKey, number>, [rows]);
+  const data = useMemo(() => rows.filter((r) => inTab(r, tab, today)).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)), [rows, tab, today]);
+  const counts = useMemo(() => Object.fromEntries(TABS.map((t) => [t.id, rows.filter((r) => inTab(r, t.id, today)).length])) as Record<TabKey, number>, [rows, today]);
 
   const groupBy = useCallback(
     (r: RequestRow): RowGroup | null => {
-      if (group === "sales") return { key: r.salesId || "~", label: r.salesId ? r.salesName : "Chưa chia sales", rank: r.salesId ? 0 : -1, tone: r.salesId ? undefined : "amber" };
-      if (group !== "due") return null;
       const g = dueGroup(r, today);
       if (!g) return null;
       return { key: g, label: DUE_GROUP_LABEL[g], rank: DUE_GROUPS.indexOf(g), tone: g === "OVERDUE" ? "red" : g === "TODAY" ? "amber" : undefined, order: dueOrder(r) };
     },
-    [group, today],
+    [today],
   );
 
   const columns: ColumnDef<RequestRow, unknown>[] = [
@@ -369,7 +390,6 @@ export function RequestsTable({
             <div className="min-w-0 flex-1">
               {r.code && <div className="truncate font-mono text-[11px] text-muted-foreground">{r.code}</div>}
               <Link href={r.href} className="block truncate font-medium hover:underline">{r.customerName}</Link>
-              {r.route && <div className="truncate text-xs text-muted-foreground" title={r.route}>{r.route}</div>}
               <ChannelTag channel={r.channel} partner={r.partner} />
             </div>
           </div>
@@ -379,6 +399,7 @@ export function RequestsTable({
     {
       accessorKey: "receivedAt",
       header: "Ngày nhận",
+      sortDescFirst: true,
       meta: { label: "Ngày nhận" },
       cell: ({ getValue }) => {
         const d = getValue() as string;
@@ -455,6 +476,20 @@ export function RequestsTable({
       },
     },
     {
+      id: "package",
+      accessorFn: (r) => r.tour || r.refPackage,
+      header: "Ref package",
+      meta: { label: "Ref package · tour mẫu" },
+      cell: ({ row }) => <PackageCell r={row.original} link={linkTours} />,
+    },
+    {
+      accessorKey: "route",
+      header: "Notes",
+      meta: { label: "Notes của khách" },
+      enableSorting: false,
+      cell: ({ row }) => <NotesCell text={row.original.route.trim()} />,
+    },
+    {
       accessorKey: "source",
       header: "Nguồn",
       meta: { label: "Nguồn" },
@@ -499,10 +534,10 @@ export function RequestsTable({
   // Mỗi tab chỉ có cột mang thông tin: Đã chốt / Không chốt → bỏ Trạng thái (trùng tên tab); Không chốt → Lý do thay Việc tiếp; đang mở → chưa có Booking. Không xem được báo giá / không nhắn khách → bỏ cột tương ứng
   const hide = new Set([
     ...(showQuotes ? [] : ["quoteState"]), ...(canMessage ? [] : ["contact"]),
-    ...(tab === "lost" ? ["status", "nextFollowUpAt", "bookingNo"] : tab === "won" ? ["status", "nextFollowUpAt", "lostCode"] : tab === "all" ? ["lostCode"] : ["lostCode", "bookingNo"]),
+    ...(tab === "lost" ? ["status", "nextFollowUpAt", "bookingNo"] : tab === "won" ? ["status", "nextFollowUpAt", "lostCode"] : mixed(tab) ? ["lostCode"] : ["lostCode", "bookingNo"]),
   ]);
-  // Việc tiếp và báo giá đứng ngay sau sales: màn 1280px vẫn thấy mà không phải kéo ngang
-  const ORDER = ["customerName", "salesId", "nextFollowUpAt", "lostCode", "quoteState", "travel", "pax", "status", "followUps", "receivedAt", "source", "channel", "bookingNo", "contact", "adId"];
+  // Người dùng chốt 12/2026: Ngày nhận, Ref package ngay sau sales; Việc tiếp, Báo giá đứng trước Nguồn
+  const ORDER = ["customerName", "salesId", "receivedAt", "package", "lostCode", "travel", "pax", "status", "followUps", "route", "nextFollowUpAt", "quoteState", "source", "channel", "bookingNo", "contact", "adId"];
   const colId = (c: ColumnDef<RequestRow, unknown>) => (c as { accessorKey?: string }).accessorKey ?? c.id ?? "";
   const cols = columns.filter((c) => !hide.has(colId(c))).sort((a, b) => ORDER.indexOf(colId(a)) - ORDER.indexOf(colId(b)));
   const has = (id: string) => !hide.has(id);
@@ -510,7 +545,7 @@ export function RequestsTable({
     <div className="space-y-3">
       <ListTabs label="Giai đoạn request" tabs={TABS} value={tab} onChange={pickTab} counts={counts} />
       <DataTable
-        storageKey="requests:v3"
+        storageKey="requests:v4"
         columns={cols}
         data={data}
         rowHref={(r) => r.href}
@@ -527,37 +562,22 @@ export function RequestsTable({
         summaryTop
         stickyScrollbar
         pagerTop
-        groupBy={group === "none" ? undefined : groupBy}
-        pagerStart={
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span>Nhóm theo</span>
-            <Seg
-              label="Nhóm theo"
-              value={group}
-              onChange={pickGroup}
-              options={[
-                { id: "due", label: "Việc tiếp" },
-                ...(showSales ? [{ id: "sales" as const, label: "Sales" }] : []),
-                { id: "none", label: "Không" },
-              ]}
-            />
-            <InfoTip>Việc tiếp: Quá hạn → Hôm nay → Chưa hẹn → Sắp tới (chỉ request đang mở). Trong nhóm: hạn trễ nhất trước, bấm tiêu đề cột để xếp cách khác.</InfoTip>
-          </span>
-        }
+        viewSwitch={viewSwitch}
+        groupBy={groupBy}
+        autoGroup
         todo={tab === "won" || tab === "lost" ? undefined : (r) => todoItems({ rows: r, today, showSales, showQuotes })}
-        period={{ today, fields: [{ key: "receivedAt", label: "Ngày nhận", date: (r) => r.receivedAt }] }}
+        period={tab === "today" ? undefined : { today, fields: [{ key: "receivedAt", label: "Ngày nhận", date: (r) => r.receivedAt }] }}
         quickFilters={quickFilters(today)}
         searchText={searchText}
-        searchNote={(q) => <OtherTabHits query={q} tabs={TABS.filter((t) => t.id !== tab && t.id !== "all" && t.id !== "star" && tab !== "all")} onPick={pickTab} rows={rows} inTab={inTab} text={searchText} />}
+        searchNote={(q) => <OtherTabHits query={q} tabs={TABS.filter((t) => t.id !== tab && t.id !== "star" && !mixed(t.id) && tab !== "all")} onPick={pickTab} rows={rows} inTab={(r, t) => inTab(r, t, today)} text={searchText} />}
         searchPlaceholder="Tìm tên, phone, email, code…"
-        initialSorting={[{ id: "receivedAt", desc: true }]}
         initialHidden={{ salesId: showSales, adId: showAds }}
         facets={[
           ...(showSales ? [{ columnId: "salesId", label: "Sales", options: [...mineFirst, { value: "none", label: "Chưa chia sales" }] }] : []),
           ...(tab === "lost" ? [{ columnId: "lostCode", label: "Lý do", options: LOST_CODES.map((c) => ({ value: c, label: LOST_LABEL[c] })) }] : []),
           { columnId: "source", label: "Nguồn", options: [...sources.map((s) => ({ value: s, label: s })), { value: "none", label: "Không rõ" }] },
           { columnId: "channel", label: "Kênh bán", options: channelFilterOptions(partners) },
-          ...(tab === "won" || tab === "lost" ? [] : [{ columnId: "status", label: "Trạng thái", options: REQUEST_STATUSES.filter((s) => tab === "all" || OPEN({ status: s })).map((s) => ({ value: s, label: REQUEST_STATUS_LABEL[s] })) }]),
+          ...(tab === "won" || tab === "lost" ? [] : [{ columnId: "status", label: "Trạng thái", options: REQUEST_STATUSES.filter((s) => mixed(tab) || OPEN({ status: s })).map((s) => ({ value: s, label: REQUEST_STATUS_LABEL[s] })) }]),
           ...(showQuotes ? [{ columnId: "quoteState", label: "Báo giá", options: (Object.keys(QUOTE_STATE_LABEL) as QuoteState[]).map((s) => ({ value: s, label: QUOTE_STATE_LABEL[s] })) }] : []),
           ...(has("nextFollowUpAt") ? [{ columnId: "nextFollowUpAt", label: "Follow-up", options: Object.entries(FOLLOW_UP_STATE_LABEL).map(([value, label]) => ({ value, label })) }] : []),
         ]}

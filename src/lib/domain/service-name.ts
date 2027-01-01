@@ -55,7 +55,8 @@ const tidy = (s: string) => {
 function split(name: string, category: ProductCategory): [string, string | undefined] {
   if (category !== "HOTEL" && category !== "CRUISE") return [name.trim(), undefined];
   const [base, ...rest] = name.split(/\s+[–—-]\s+/);
-  return [base.trim(), rest.join(" – ").trim() || undefined];
+  // "Sunny Ocean Hotel-3sao", "Tonkin (5* Boutique)": hạng sao ghi kèm tên là ghi chú nội bộ
+  return [base.replace(/\s*[-–]?\s*\(?\s*\d\s*(?:sao|\*)\s*\+?(?:[^()]*\))?\s*$/i, "").trim() || base.trim(), rest.join(" – ").trim() || undefined];
 }
 
 export interface ServiceName {

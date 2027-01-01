@@ -1,7 +1,7 @@
 import { partnerOptions } from "@/lib/data/customers";
 import { holdLate, holdText, isHolding } from "@/lib/domain/booking-state";
 import { quotesEnabled } from "@/lib/features";
-import { tourOptions } from "@/lib/data/tours";
+import { tourNames, tourOptions } from "@/lib/data/tours";
 import { notFound } from "next/navigation";
 import { leadUrl } from "@/lib/trip-nav";
 import { PageBody, PageHeader } from "@/components/page-header";
@@ -10,7 +10,7 @@ import { fmtDate, todayISO, vnDay } from "@/lib/domain/dates";
 import { quoteBadge } from "@/lib/domain/quote";
 import { canEditRequest } from "@/lib/rbac";
 import { noReplyStreak } from "@/lib/domain/follow-up";
-import { can, canLinkTrips, canMessageCustomer, canSeeRequest, canViewQuotes, canViewRequests, isSalesTeam, chatLeadScope } from "@/lib/rbac";
+import { can, canLinkTrips, canMessageCustomer, canSeeRequest, canViewQuotes, canViewRequests, canViewTours, isSalesTeam, chatLeadScope } from "@/lib/rbac";
 import Link from "next/link";
 import { Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -46,6 +46,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
   const showQuotes = quotesEnabled(d.settings) && user.role !== "MARKETING";
 
   const partners = partnerOptions(d), partnerName = new Map(partners.map((p) => [p.id, p.name]));
+  const tours = d.requests.some((r) => r.tourProductId) ? await tourNames() : new Map<string, string>();
   const bookingById = new Map(d.bookings.map((b) => [b.id, b]));
   const rows: Omit<RequestRow, "href">[] = d.requests
     .filter((r) => canSeeRequest(user, r))
@@ -73,6 +74,9 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
       paxMax: r.paxMax ?? null,
       days: r.days ?? null,
       route: r.customerNotes ?? "",
+      tourId: r.tourProductId ?? "",
+      tour: tours.get(r.tourProductId ?? "") ?? "",
+      refPackage: r.refPackage?.trim() ?? "",
       source: r.source ?? "",
       channel: r.channel ?? "B2C",
       partnerId: r.partnerId ?? "",
@@ -108,6 +112,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
     });
 
   const salesOptions = d.users.filter(isSalesTeam).map((u) => ({ value: u.id, label: u.name }));
+  const viewSwitch = <ViewSwitch path="/requests" views={VIEWS} value={view} />;
   const unlinked = canLinkTrips(user) ? d.bookings.filter((b) => !b.requestId && b.status !== "CANCELLED").length : 0;
 
   return (
@@ -116,7 +121,6 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
         title="Requests"
         actions={
           <>
-          <ViewSwitch path="/requests" views={VIEWS} value={view} />
           {unlinked > 0 && (
             <Button asChild size="sm" variant="outline"><Link href="/requests/link"><Link2 /> <span className="max-sm:sr-only">Nối booking</span> <span className="tabular-nums">{unlinked}</span></Link></Button>
           )}
@@ -136,8 +140,8 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
         }
       />
       <PageBody>
-        {view === "board" ? <BoardView user={user} rows={rows} today={today} s={sp.s ?? ""} c={sp.c ?? ""} partners={partners} salesOptions={salesOptions} /> : (
-        <RequestsTable packed={packRows(rows)} today={today} meId={user.id} salesOptions={salesOptions} sources={d.settings.requestSources} partners={partners} showSales={can(user, "request.view_all")} showAds={user.role === "MARKETING"} showQuotes={showQuotes} canMessage={canMessageCustomer(user)} assignSales={can(user, "request.assign") ? salesOptions : undefined} />
+        {view === "board" ? <BoardView viewSwitch={viewSwitch} user={user} rows={rows} today={today} s={sp.s ?? ""} c={sp.c ?? ""} partners={partners} salesOptions={salesOptions} /> : (
+        <RequestsTable viewSwitch={viewSwitch} packed={packRows(rows)} today={today} meId={user.id} salesOptions={salesOptions} sources={d.settings.requestSources} partners={partners} showSales={can(user, "request.view_all")} showAds={user.role === "MARKETING"} showQuotes={showQuotes} linkTours={canViewTours(user)} canMessage={canMessageCustomer(user)} assignSales={can(user, "request.assign") ? salesOptions : undefined} />
         )}
       </PageBody>
     </>
@@ -145,7 +149,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
 }
 
 /** View Board: chỉ gửi các thẻ đầu mỗi cột + số đếm cả cột (cột Mới có thể vài nghìn thẻ) */
-async function BoardView({ user, rows, today, s, c, partners, salesOptions }: { user: User; rows: Omit<RequestRow, "href">[]; today: string; s: string; c: string; partners: Partner[]; salesOptions: { value: string; label: string }[] }) {
+async function BoardView({ user, rows, today, s, c, partners, salesOptions, viewSwitch }: { viewSwitch: React.ReactNode; user: User; rows: Omit<RequestRow, "href">[]; today: string; s: string; c: string; partners: Partner[]; salesOptions: { value: string; label: string }[] }) {
   const d = await db();
   const showSales = can(user, "request.view_all");
   const mine = rows.filter((r) => (!showSales || !s || (s === "none" ? !r.salesId : r.salesId === s)) && (!c || channelFilterValues(r.channel, r.partnerId).includes(c)));
@@ -185,9 +189,13 @@ async function BoardView({ user, rows, today, s, c, partners, salesOptions }: { 
   };
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-2">
         {showSales && <ParamFilter param="s" label="Lọc theo sales" all="Tất cả sales" none="Chưa chia" options={salesOptions} value={s} />}
         <ParamFilter param="c" label="Lọc theo kênh bán" all="Tất cả kênh" options={channelFilterOptions(partners)} value={c} />
+      </div>
+      {/* Nút kiểu xem cùng chỗ với List: hàng ngay trên nội dung */}
+      <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+        {viewSwitch}
         {lost > 0 && <Link href="/requests?tab=lost" className="hover:underline">{lost} request không chốt</Link>}
         <InfoTip>Kéo thẻ sang cột khác để đổi trạng thái; thả vào Đã chốt để tạo booking.</InfoTip>
       </div>

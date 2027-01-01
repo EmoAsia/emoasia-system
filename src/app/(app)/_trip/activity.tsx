@@ -12,7 +12,7 @@ import { CANCEL_REASON_LABEL } from "@/lib/domain/booking-state";
 import { lostText } from "@/lib/domain/lost";
 import type { Booking, CancelReason, Lead, User } from "@/lib/domain/types";
 import { money, moneyCur } from "@/lib/format";
-import { canSeeTrip } from "@/lib/rbac";
+import { canSeeBooking, canSeeTrip } from "@/lib/rbac";
 import { bookingUrl, leadUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
 import { ActivityFilter, ActivityTabs, type ActivityKind } from "./trip-client";
@@ -69,7 +69,7 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, place }: {
       if (r.quoteSentAt) evs.push({ at: day(r.quoteSentAt), kind: "followup", title: "Gửi báo giá cho khách" });
       fus.forEach((f, i) => evs.push({ at: day(f.date), kind: "followup", who: f.byId, title: <>Follow-up lần {i + 1}{f.noReply && " · không trả lời"}</>, body: f.feedback, human: !!f.feedback }));
     }
-    if (bk && closedMark) evs.push({ at: closedMark, kind: "system", title: <>{bk.holdUntil ? "Giữ chỗ bằng booking" : "Chốt thành booking"} <Link href={bookingUrl(bk)} className="font-medium text-primary hover:underline">{bk.bookingNo}</Link> — nhật ký tiếp theo ở booking</> });
+    if (bk && closedMark) evs.push({ at: closedMark, kind: "system", title: <>{bk.holdUntil ? "Giữ chỗ bằng booking" : "Chốt thành booking"} {canSeeBooking(user, bk) ? <Link href={bookingUrl(bk)} className="font-medium text-primary hover:underline">{bk.bookingNo}</Link> : <b className="font-medium">{bk.bookingNo}</b>} — nhật ký tiếp theo ở booking</> });
   }
   docs.forEach((x) => evs.push({ at: day(x.createdAt), kind: "system", title: <>Thêm {DOCUMENT_KIND_LABEL[x.kind]} {x.label}</> }));
   payments.forEach((p) =>

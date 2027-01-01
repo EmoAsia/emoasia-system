@@ -185,6 +185,11 @@ export function canManageFinance(user: User): boolean {
   return can(user, "finance.manage");
 }
 
+/** Mở trang Quyết toán guide của booking: người quyết toán được, hoặc người xem được tài chính. Nút dẫn tới trang phải hỏi cùng hàm này */
+export function canOpenGuideSettle(user: User, b: Booking): boolean {
+  return canSeeBooking(user, b) && (canOperateBooking(user, b) || canManageFinance(user) || can(user, "finance.view_all"));
+}
+
 /** Quỹ & danh mục thu chi, số dư đầu kỳ: Quản lý / Quản trị */
 export function canManageFunds(user: User): boolean {
   return user.active && (user.role === "ADMIN" || user.role === "MANAGER");

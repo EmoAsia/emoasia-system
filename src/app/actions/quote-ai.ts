@@ -1,15 +1,17 @@
 "use server";
 
-import { audit, catalogData, db, productGroupIndex, withQuotes } from "@/lib/data/repo";
+import { z } from "zod/v4";
+import { audit, db, withQuotes } from "@/lib/data/repo";
+import { priceDraft, type ServiceAiOut } from "@/lib/data/ai-pricing";
 import { sql } from "@/lib/data/sql";
 import { citiesData } from "@/lib/data/cities";
 import { quotesOn } from "@/lib/data/features";
 import { toursData } from "@/lib/data/tours";
-import { planKey, planQuote, servicesKey, suggestServices } from "@/lib/ai/quote-plan";
+import { planKey, planQuote } from "@/lib/ai/quote-plan";
 import { aiModelFor } from "@/lib/domain/ai-models";
 import { ScanError, hasClaudeKey } from "@/lib/ai/scan";
-import { planWithoutAi, quoteAiInput, readQuotePlan } from "@/lib/domain/quote-ai";
-import { readServicePlan, serviceAiInput, suggestCatalog, type MissingItem, type ServicePick } from "@/lib/domain/service-suggest";
+import { daySights, planWithoutAi, quoteAiInput, readQuotePlan } from "@/lib/domain/quote-ai";
+import { PRODUCT_CATEGORIES, UNITS } from "@/lib/domain/catalog";
 import { quoteTrip } from "@/lib/domain/quote-owner";
 import type { PlanDay } from "@/lib/domain/tour-compose";
 import { aiAssistEnabled } from "@/lib/features";
@@ -40,7 +42,7 @@ export async function aiPlanQuote(
     .filter((x) => x.active)
     .map((x) => ({
       id: x.id, code: x.code, name: x.name, durationDays: x.durationDays,
-      days: t.days.filter((y) => y.tourProductId === x.id).sort((a, c) => a.dayNo - c.dayNo).map((y) => ({ dayNo: y.dayNo, title: y.title, city: y.cityId ? cityName.get(y.cityId) : undefined })),
+      days: t.days.filter((y) => y.tourProductId === x.id).sort((a, c) => a.dayNo - c.dayNo).map((y) => ({ dayNo: y.dayNo, title: y.title, city: y.cityId ? cityName.get(y.cityId) : undefined, sights: daySights(y.title, y.descriptionEn) })),
     }));
   const input = {
     adults: Math.max(0, Math.round(input0.adults || 0)),
@@ -75,7 +77,7 @@ export async function aiPlanQuote(
 
   try {
     const { raw, usage } = await planQuote(text, model);
-    const { plan, baseTourId, note } = readQuotePlan(raw, refs);
+    const { plan, baseTourId, note } = readQuotePlan(raw, refs, new Map(tours.map((x) => [x.id, x.name])));
     if (!plan.length) return { error: "AI chưa ghép được chương trình từ tour mẫu, thử lại hoặc làm tay" };
     await audit(user.id, "quote", quoteId, "quote_ai_plan", { model, ...usage, hash, plan, baseTourId, note });
     return { plan, baseTourId, note };
@@ -103,73 +105,37 @@ async function editableQuote(quoteId: string) {
   return { user, q, r, b, settings: core.settings } as const;
 }
 
-export type ServiceAiResult = { error?: string; picks?: ServicePick[]; missing?: MissingItem[]; cached?: boolean };
+export type ServiceAiResult = { error?: string; cached?: boolean } & Partial<ServiceAiOut>;
+
+const DraftInput = z.object({
+  adults: z.number().int().min(1).max(500), children: z.number().int().min(0).max(500), infants: z.number().int().min(0).max(100),
+  startDate: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/),
+  days: z.array(z.object({
+    dayNo: z.number().int().min(1).max(60), title: z.string().max(500), meals: z.string().max(200), overnight: z.string().max(200), cityId: z.string().max(60).nullable(),
+    destCityIds: z.array(z.string().max(60)).max(20), descriptionEn: z.string().max(20_000), imageUrl: z.string().max(20_000),
+  })).min(1).max(60),
+  lines: z.array(z.object({
+    dayNo: z.number().int().min(1).max(60).nullable(), sort: z.number(), productId: z.string().max(60).nullable(), category: z.enum(PRODUCT_CATEGORIES), name: z.string().max(500),
+    unit: z.enum(UNITS), unitCost: z.number().min(0), costManual: z.boolean(), quantity: z.number().min(0), times: z.number().min(0), perPax: z.number().nullable(), km: z.number().nullable(), note: z.string().max(2000),
+  })).max(500),
+});
+export type ServiceAiDraft = z.infer<typeof DraftInput>;
 
 /**
- * Nút "AI tính giá": AI đọc chương trình đang soạn (không đổi chương trình), chọn dịch vụ trong danh mục rút gọn
- * (`suggestCatalog`: dịch vụ đang hiện ở bảng tick theo thành phố / miền, mỗi tuyến xe một dòng, khách sạn / tàu được nhắc tên hoặc tour mẫu hay dùng).
- * Trả về để màn soạn hiện hộp duyệt; không ghi gì vào báo giá.
+ * Nút "AI tính giá": AI đọc chương trình đang soạn (kể cả phần chưa lưu), tự tra khách sạn, chọn dịch vụ, đọc cảnh báo rồi sửa —
+ * cùng hàm với tool MCP (`priceSheet`, `planServices`), chạy trên bản nháp tạm trong bộ nhớ.
+ * Trả về để màn soạn hiện hộp duyệt; không ghi gì vào báo giá, không đổi dòng sales đã chọn.
  */
-export async function aiSuggestServices(
-  quoteId: string,
-  input: {
-    adults: number;
-    children: number;
-    days: { dayNo: number; title?: string; cityId?: string; destCityIds?: string[]; meals?: string; descriptionEn?: string }[];
-    lines: { productId?: string | null; dayNo?: number | null; name: string }[];
-  },
-): Promise<ServiceAiResult> {
+export async function aiSuggestServices(quoteId: string, input: ServiceAiDraft): Promise<ServiceAiResult> {
   const e = await editableQuote(quoteId);
   if ("error" in e) return { error: e.error };
-  const { user, settings } = e;
-  const days = input.days.slice(0, 60);
-  const [cities, cat, t] = await Promise.all([citiesData(), catalogData(), toursData()]);
-  const cityById = new Map(cities.map((c) => [c.id, c]));
-  const name = (id?: string) => (id ? cityById.get(id)?.nameVi || cityById.get(id)?.nameEn : undefined);
-  const cityIds = new Set(days.flatMap((x) => [x.cityId, ...(x.destCityIds ?? [])]).filter((x): x is string => !!x && cityById.has(x)));
-  if (!cityIds.size) return { error: "Chương trình chưa có nơi nghỉ / điểm đến từng ngày — chọn trước để AI chọn đúng dịch vụ" };
-  const regions = new Set([...cityIds].map((id) => cityById.get(id)?.region).filter((x): x is NonNullable<typeof x> => !!x));
-  // Khách sạn / tàu công ty hay dùng = có trong tour mẫu đang dùng
-  const live = new Set(t.tours.filter((x) => x.active).map((x) => x.id));
-  const usual = new Map<string, number>();
-  for (const l of t.lines) if (l.productId && l.tourProductId && live.has(l.tourProductId) && (l.category === "HOTEL" || l.category === "CRUISE")) usual.set(l.productId, (usual.get(l.productId) ?? 0) + 1);
-  const catalog = suggestCatalog({
-    groups: new Set(productGroupIndex(cat.products).values()), cityIds, regions, usual, cityName: name,
-    pax: Math.max(1, Math.round((input.adults || 0) + (input.children || 0))), rules: settings.vehicleRules,
-    programText: days.map((x) => `${x.title ?? ""} ${x.descriptionEn ?? ""}`).join(" "),
-  });
-  const { text, refs } = serviceAiInput({
-    adults: Math.max(0, Math.round(input.adults || 0)),
-    children: Math.max(0, Math.round(input.children || 0)),
-    days: days.map((x) => ({
-      dayNo: x.dayNo, title: x.title, city: name(x.cityId), dest: (x.destCityIds ?? []).map((c) => name(c)).filter((y): y is string => !!y),
-      meals: x.meals, content: maskContacts(x.descriptionEn),
-    })),
-    current: input.lines.slice(0, 300).map((l) => ({ dayNo: l.dayNo ?? null, name: l.name })),
-    catalog,
-  });
-
-  const model = aiModelFor(settings, "quoteServices");
-  const hash = servicesKey(text, model, [...refs.values()]);
-  const s = await sql();
-  const [prev] = await s.query<{ detail: { picks?: ServicePick[]; missing?: MissingItem[] } }>(
-    "SELECT detail FROM app.audit_log WHERE entity = 'quote' AND entity_id = $1::uuid AND action = 'quote_ai_services' AND detail->>'hash' = $2 ORDER BY created_at DESC LIMIT 1",
-    [quoteId, hash],
-  );
-  if (prev?.detail?.picks) return { picks: prev.detail.picks, missing: prev.detail.missing ?? [], cached: true };
-  const [{ n }] = await s.query<{ n: number }>(
-    "SELECT count(*)::int AS n FROM app.audit_log WHERE user_id = $1::uuid AND action = 'quote_ai_services' AND created_at > now() - interval '1 day'",
-    [user.id],
-  );
-  if (n >= DAILY_LIMIT) return { error: `Đã dùng hết ${DAILY_LIMIT} lượt AI tính giá trong 24 giờ, thử lại sau` };
-
-  try {
-    const { raw, usage } = await suggestServices(text, model);
-    const { picks, missing } = readServicePlan(raw, refs, days.length);
-    await audit(user.id, "quote", quoteId, "quote_ai_services", { model, ...usage, hash, picks, missing, catalog: catalog.length });
-    return { picks, missing };
-  } catch (err) {
-    if (err instanceof ScanError) return { error: err.message };
-    throw err;
-  }
+  const { user, q, r, settings } = e;
+  if (q.pricingMode === "MANUAL") return { error: "Báo giá này nhập giá tay, không tính từ danh mục" };
+  const parsed = DraftInput.safeParse(input);
+  if (!parsed.success) return { error: "Báo giá có ô chưa hợp lệ, kiểm lại số khách, ngày đến rồi thử lại" };
+  const start = parsed.data;
+  if (!start.days.some((x) => x.cityId || x.destCityIds.length)) return { error: "Chương trình chưa có nơi nghỉ / điểm đến từng ngày — chọn trước để AI chọn đúng dịch vụ" };
+  const res = await priceDraft({ user, quoteId, request: r?.customerNotes, settings, start });
+  if ("error" in res) return { error: res.error };
+  return { ...res.out, ...(res.cached ? { cached: true } : {}) };
 }

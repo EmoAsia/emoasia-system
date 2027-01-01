@@ -13,8 +13,6 @@ export interface ReplyInput {
   transcript: string;
   comment: boolean;
   customerName?: string;
-  /** Tên sales ký với khách */
-  sales?: string;
   postText?: string;
   adName?: string;
   /** Khách đã cho SĐT / email (trong chat hoặc hồ sơ) — chỉ gửi có / chưa, không gửi số thật */
@@ -44,7 +42,6 @@ export function replyAiInput(o: ReplyInput): string {
       `Channel: ${o.comment ? "public comment under a post" : "private inbox"}`,
       o.customerName ? `Customer's first name: ${firstName(o.customerName)}` : "",
       o.trip?.booked ? "" : `Contact: ${o.hasContact ? "known" : "missing"}`,
-      o.sales ? `You write as: ${o.sales}` : "",
       o.quietDays >= 1 ? `Days since the last message: ${o.quietDays}` : "",
       o.postText?.trim() ? `Post: ${line(o.postText, 500)}` : "",
       o.adName?.trim() ? `Ad: ${line(o.adName, 200)}` : "",
@@ -57,19 +54,19 @@ export function replyAiInput(o: ReplyInput): string {
   ].filter(Boolean).join("\n");
 }
 
-/** 4 thông tin cần có để lọc khách và báo giá */
-export interface ReplyFacts { dates?: string; pax?: string; flights?: "booked" | "not_booked"; contact: boolean }
+/** 5 thông tin cần có để lọc khách và báo giá */
+export interface ReplyFacts { dates?: string; days?: string; pax?: string; flights?: "booked" | "not_booked"; contact: boolean }
 
 /** Khách để lại liên hệ trong chat: đoạn chat đã che nên nhìn chỗ che ở tin của khách */
 export const contactInChat = (transcript: string) => transcript.split("\n").some((l) => l.startsWith("Khách:") && /\[(email|SĐT) ẩn\]/.test(l));
 
 /** Bản AI đọc được + thông tin đã có ở request (request do sales nhập nên ưu tiên) */
-export function replyFacts(raw: { dates?: string | null; pax?: string | null; flights?: "booked" | "not_booked" | null }, contact: boolean, trip?: { pax?: string; dates?: string }): ReplyFacts {
+export function replyFacts(raw: { dates?: string | null; days?: string | null; pax?: string | null; flights?: "booked" | "not_booked" | null }, contact: boolean, trip?: { pax?: string; days?: number; dates?: string }): ReplyFacts {
   const s = (v?: string | null) => v?.replace(/\s+/g, " ").trim().slice(0, 60) || undefined;
-  return { dates: s(trip?.dates) ?? s(raw.dates), pax: s(trip?.pax) ?? s(raw.pax), flights: raw.flights ?? undefined, contact };
+  return { dates: s(trip?.dates) ?? s(raw.dates), days: trip?.days ? `${trip.days} ngày` : s(raw.days), pax: s(trip?.pax) ?? s(raw.pax), flights: raw.flights ?? undefined, contact };
 }
 
-export const FACT_LABEL = { dates: "Ngày đến", pax: "Số khách", flights: "Vé máy bay", contact: "Email / WhatsApp" } as const;
+export const FACT_LABEL = { dates: "Ngày đến", days: "Số ngày", pax: "Số khách", flights: "Vé máy bay", contact: "Email / WhatsApp" } as const;
 export const missingFacts = (f: ReplyFacts): string[] =>
   (Object.keys(FACT_LABEL) as (keyof typeof FACT_LABEL)[]).filter((k) => !f[k]).map((k) => FACT_LABEL[k]);
 

@@ -3,6 +3,7 @@ import { tourDayCount } from "./tour";
 import { daysFromTag } from "../integrations/pancake";
 import { parsePaxRange } from "./pax-range";
 import { maskContacts } from "../mcp/mask";
+import { notesWithAges, parseAges } from "./ai-quote";
 
 /**
  * Nút "AI tạo request" ở form tạo request từ chat Pancake (/leads): dựng đoạn chat gửi AI (đã che liên hệ),
@@ -14,6 +15,8 @@ export interface LeadFill {
   customerName?: string;
   nationality?: string;
   pax?: string;
+  /** Tuổi trẻ em khách nói, vd. "8, 5" */
+  childAges?: string;
   travelStart?: string;
   travelDateText?: string;
   days?: number;
@@ -35,6 +38,7 @@ export interface RawLeadFill {
   customerName: string | null;
   nationality: string | null;
   pax: string | null;
+  childAges?: string | null;
   travelStart: string | null;
   travelDateText: string | null;
   days: number | null;
@@ -130,6 +134,8 @@ export function normalizeLeadFill(raw: RawLeadFill, today: string, refs: Map<str
   if (nat) out.nationality = nat;
   const pax = s(raw.pax, 20)?.replace(/\s+/g, "").replace(/[–—]/g, "-");
   if (pax && (parsePaxRange(pax)?.pax ?? 0) >= 1) out.pax = pax;
+  const ages = parseAges(s(raw.childAges, 60));
+  if (ages?.length) out.childAges = ages.join(", ");
   let dateText = s(raw.travelDateText, 120);
   const start = s(raw.travelStart, 10);
   if (start && validDay(start)) {
@@ -159,6 +165,7 @@ export interface LeadFormNow {
   customerName: string;
   nationality: string;
   pax: string;
+  /** Không có ô tuổi trẻ em (chưa bật báo giá bằng AI) thì undefined */
   travelStart: string;
   travelDateText: string;
   days: string;
@@ -216,7 +223,8 @@ export function mergeLeadFill(now: LeadFormNow, fill: LeadFill): { patch: LeadPa
   put("travelStart", fill.travelStart, "ngày đến", !now.travelStart.trim());
   put("travelDateText", fill.travelDateText, "khoảng thời gian", !now.travelDateText.trim());
   put("days", fill.days ? String(fill.days) : undefined, "số ngày", !now.days.trim());
-  put("customerNotes", notesWithRaw(fill.customerNotes, now.defaultNotes), "notes của khách", !now.customerNotes.trim() || now.customerNotes.trim() === now.defaultNotes.trim());
+  // Form không có ô tuổi trẻ em: AI đọc được thì ghi vào Notes, báo giá bằng AI lấy lại từ đó (`agesInNotes`)
+  put("customerNotes", fill.customerNotes && notesWithAges(notesWithRaw(fill.customerNotes, now.defaultNotes) ?? "", parseAges(fill.childAges) ?? []), "notes của khách", !now.customerNotes.trim() || now.customerNotes.trim() === now.defaultNotes.trim());
   if (now.tourProductId !== undefined) put("tourProductId", fill.tourProductId, "tour mẫu", !now.tourProductId);
   put("source", fill.source, "nguồn", !now.fromAd && (!now.source || now.source === now.defaultSource));
   put("note", fill.internalNote, "ghi chú nội bộ", !now.note.trim());

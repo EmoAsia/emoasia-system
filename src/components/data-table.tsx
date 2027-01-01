@@ -6,7 +6,7 @@ import {
   flexRender, getCoreRowModel, getFilteredRowModel, getPaginationRowModel, getSortedRowModel, useReactTable,
   type ColumnDef, type ColumnFiltersState, type FilterFn, type SortingState, type VisibilityState,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, Bookmark, BookmarkPlus, ChevronDown, ChevronsUpDown, Columns3, Flag, ListFilter, MoreHorizontal, Search, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Bookmark, BookmarkPlus, ChevronDown, ChevronRight, ChevronsUpDown, Columns3, Flag, ListFilter, MoreHorizontal, Search, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -91,6 +91,8 @@ export interface RowGroup {
   tone?: "red" | "amber" | "violet";
   /** Thứ tự dòng trong nhóm (tăng dần) khi người dùng chưa tự chọn cột sắp xếp */
   order?: string;
+  /** Đóng sẵn: chỉ hiện tiêu đề, bấm để mở; đang tìm / lọc thì mở */
+  folded?: boolean;
 }
 interface SavedView {
   name: string;
@@ -178,10 +180,12 @@ export function DataTable<T>({
   period,
   quickFilters = [],
   summaryTop = false,
-  groupBy,
+  groupBy: groupRows,
+  autoGroup = false,
   stickyScrollbar = false,
   pagerTop = false,
   pagerStart,
+  viewSwitch,
   bulk,
   todo,
   initialQuery,
@@ -225,12 +229,19 @@ export function DataTable<T>({
   summaryTop?: boolean;
   /** Nhóm dòng (null = không có tiêu đề nhóm, xếp cuối) */
   groupBy?: (row: T) => RowGroup | null;
+  /**
+   * Nhóm là kiểu xem mặc định: bấm tiêu đề cột thì xếp cả bảng theo cột đó, tiêu đề nhóm ẩn; bỏ sắp xếp thì nhóm hiện lại.
+   * Lần vào sau luôn về mặc định. Thứ tự mặc định = thứ tự của `data`, không truyền `initialSorting`.
+   */
+  autoGroup?: boolean;
   /** Bảng rộng + dài: tiêu đề cột dính dưới header trang, thanh trượt ngang dính đáy màn hình (PinnedHScroll) */
   stickyScrollbar?: boolean;
   /** Hiện dòng đếm + phân trang cả trên bảng */
   pagerTop?: boolean;
   /** Bên trái hàng phân trang trên bảng (vd. Nhóm theo) */
   pagerStart?: React.ReactNode;
+  /** Nút kiểu xem (ViewSwitch): đầu hàng phân trang trên bảng (cần `pagerTop`); điện thoại: dòng số lượng dưới ô tìm */
+  viewSwitch?: React.ReactNode;
 }) {
   const router = useRouter();
   // Giao diện mới: bấm dòng booking / request → ngăn xem nhanh (Ctrl / Cmd + bấm vẫn mở trang)
@@ -246,6 +257,7 @@ export function DataTable<T>({
   const [views, setViews] = useState<SavedView[]>([]);
   /** Đã khôi phục trạng thái đang nhớ → từ đây mới ghi lại */
   const [ready, setReady] = useState(false);
+  const groupBy = autoGroup && sorting.length > 0 ? undefined : groupRows;
   const wrapRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
 
@@ -259,7 +271,7 @@ export function DataTable<T>({
     link.current = { key: storageKey, state: fromUrl };
     const last = storageKey ? readLS<ViewState>(`dt:${storageKey}:last`) : null;
     const back = storageKey && !fromUrl && cameBack() ? readLS<ViewState & { linked?: string }>(`dt:${storageKey}:now`, "sessionStorage") : null;
-    const st: ViewState | null = back ?? (fromUrl ? { sorting: last?.sorting, visibility: last?.visibility, ...fromUrl } : last && { ...last, query: undefined, quick: undefined });
+    const st: ViewState | null = back ?? (fromUrl ? { sorting: autoGroup ? undefined : last?.sorting, visibility: last?.visibility, ...fromUrl } : last && { ...last, query: undefined, quick: undefined, ...(autoGroup && { sorting: undefined }) });
     if (st) {
       setSorting(st.sorting ?? initialSorting);
       setFilters(st.filters ?? []);
@@ -402,22 +414,39 @@ export function DataTable<T>({
   const custom = per.key?.startsWith("custom:") ? per.key.split(":") : undefined;
 
   // Nhóm dòng: xếp lại theo nhóm (giữ thứ tự sắp xếp trong nhóm) rồi mới chia trang
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  const narrowed = !!query || hasQuick || filters.length > 0 || !!range;
   const grouped = useMemo(() => {
     if (!groupBy) return null;
-    const all = table.getPrePaginationRowModel().rows.map((r, i) => ({ r, i, g: groupBy(r.original) }));
+    const sorted = table.getPrePaginationRowModel().rows.map((r, i) => ({ r, i, g: groupBy(r.original) }));
     const byOrder = JSON.stringify(sorting) === JSON.stringify(initialSorting);
     const cmp = (a: RowGroup | null, b: RowGroup | null) => (byOrder && a?.order !== undefined && b?.order !== undefined ? (a.order < b.order ? -1 : a.order > b.order ? 1 : 0) : 0);
     const rank = (g: RowGroup | null) => (g ? (g.rank ?? 0) : Number.POSITIVE_INFINITY);
-    all.sort((a, b) => rank(a.g) - rank(b.g) || (a.g && b.g ? a.g.key.localeCompare(b.g.key, "vi") : 0) || cmp(a.g, b.g) || a.i - b.i);
+    sorted.sort((a, b) => rank(a.g) - rank(b.g) || (a.g && b.g ? a.g.key.localeCompare(b.g.key, "vi") : 0) || cmp(a.g, b.g) || a.i - b.i);
     const counts = new Map<string, number>();
-    for (const x of all) if (x.g) counts.set(x.g.key, (counts.get(x.g.key) ?? 0) + 1);
+    for (const x of sorted) if (x.g) counts.set(x.g.key, (counts.get(x.g.key) ?? 0) + 1);
+    // Nhóm đóng: giữ dòng đầu làm chỗ đặt tiêu đề (`shut`), bỏ các dòng còn lại trước khi chia trang
+    const all = sorted.map((x) => ({ ...x, shut: !!x.g?.folded && !narrowed && !unfolded.has(x.g.key) })).filter((x, i, xs) => !x.shut || xs[i - 1]?.g?.key !== x.g?.key);
     return { all, counts };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- tính lại theo mô hình dòng của bảng
-  }, [groupBy, sorting, table.getPrePaginationRowModel()]);
-  const { pageIndex, pageSize: size } = table.getState().pagination;
+  }, [groupBy, sorting, narrowed, unfolded, table.getPrePaginationRowModel()]);
+  const { pageIndex: wanted, pageSize: size } = table.getState().pagination;
+  const pageCount = grouped ? Math.max(1, Math.ceil(grouped.all.length / size)) : table.getPageCount();
+  const pageIndex = grouped ? Math.min(wanted, pageCount - 1) : wanted;
   const pageRows = grouped
     ? grouped.all.slice(pageIndex * size, (pageIndex + 1) * size)
-    : table.getRowModel().rows.map((r) => ({ r, i: 0, g: null as RowGroup | null }));
+    : table.getRowModel().rows.map((r) => ({ r, i: 0, g: null as RowGroup | null, shut: false }));
+  /** Tiêu đề nhóm: nhóm đóng sẵn là nút đóng / mở */
+  const groupTitle = (g: RowGroup) => {
+    const text = <>{g.label} <span className="ml-1 font-normal normal-case tabular-nums">· {grouped?.counts.get(g.key) ?? 0}</span></>;
+    if (!g.folded || narrowed) return text;
+    const on = unfolded.has(g.key);
+    return (
+      <button type="button" aria-expanded={on} className="flex items-center uppercase hover:text-foreground max-md:min-h-9" onClick={() => setUnfolded((x) => { const n = new Set(x); if (!n.delete(g.key)) n.add(g.key); return n; })}>
+        <ChevronRight aria-hidden className={cn("mr-1 size-3.5 transition-transform", on && "rotate-90")} />{text}
+      </button>
+    );
+  };
   // Giao diện mới: cột ⋯ cuối mỗi dòng có link (Mở trang · Mở tab mới); bấm dòng = mở trang chi tiết — quy ước bảng ở docs/UX-PLAN.md
   const rowMenu = !!rowHref;
   const showMore = facets.length > 2 && !moreOpen;
@@ -488,7 +517,7 @@ export function DataTable<T>({
   const selectable = (r: T) => !!bulk && (bulk.canSelect?.(r) ?? true);
   const idsOf = (rows: T[]) => (bulkOn ? rows.filter(selectable).map((r) => bulk!.rowId(r)) : []);
   // Đúng các dòng đang hiện: khi nhóm dòng, trang xếp lại theo nhóm chứ không theo thứ tự của bảng
-  const pageIds = idsOf(pageRows.map((x) => x.r.original));
+  const pageIds = idsOf(pageRows.filter((x) => !x.shut).map((x) => x.r.original));
   const groupIds = (key: string) => idsOf((grouped?.all ?? []).filter((x) => x.g?.key === key).map((x) => x.r.original));
   const allIn = (ids: string[]) => ids.length > 0 && ids.every((id) => sel.has(id));
   const toggleAll = (ids: string[]) => setSel((x) => { const n = new Set(x), off = ids.every((id) => x.has(id)); for (const id of ids) { if (off) n.delete(id); else n.add(id); } return n; });
@@ -503,15 +532,15 @@ export function DataTable<T>({
       {filteredRows.length !== data.length && ` / ${data.length}`}
     </span>
   );
-  const pages = table.getPageCount() > 1 && (
+  const pages = pageCount > 1 && (
     <div className="flex items-center gap-2">
       <span>
-        Trang {table.getState().pagination.pageIndex + 1}/{table.getPageCount()}
+        Trang {pageIndex + 1}/{pageCount}
       </span>
-      <Button variant="outline" size="sm" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>
+      <Button variant="outline" size="sm" onClick={() => table.setPageIndex(pageIndex - 1)} disabled={pageIndex === 0}>
         Trước
       </Button>
-      <Button variant="outline" size="sm" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>
+      <Button variant="outline" size="sm" onClick={() => table.setPageIndex(pageIndex + 1)} disabled={pageIndex >= pageCount - 1}>
         Sau
       </Button>
     </div>
@@ -593,6 +622,7 @@ export function DataTable<T>({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={searchPlaceholder}
+            aria-label={searchPlaceholder}
             className="h-8 pl-8"
           />
         </div>
@@ -651,7 +681,8 @@ export function DataTable<T>({
             Xoá lọc <X />
           </Button>
         )}
-        <div className={cn("ml-auto flex items-center gap-2", pagerTop && "max-md:w-full")}>
+        <div className={cn("ml-auto flex items-center gap-2", pagerTop && "max-md:w-full", viewSwitch && "max-md:flex-wrap")}>
+          {viewSwitch && <div className="flex md:hidden">{viewSwitch}</div>}
           {pagerTop && <span className="mr-auto text-sm text-muted-foreground md:hidden">{count}</span>}
           {todoItems && <TodoMenu items={todoItems} total={todoTotal} active={quick} onPick={(k: string) => ctl.toggleQuick(k)} />}
           {toolbar}
@@ -663,7 +694,7 @@ export function DataTable<T>({
 
       {pagerTop && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground max-md:hidden">
-          <div className="flex items-center">{pagerStart}</div>
+          <div className="flex items-center gap-3">{viewSwitch}{pagerStart}</div>
           <div className="ml-auto flex items-center gap-3">
             {count}
             {pages}
@@ -673,14 +704,14 @@ export function DataTable<T>({
       {mobileCard && (
         <div className="space-y-2 md:hidden">
           {pageRows.length === 0 && <div className="rounded-lg border bg-card px-4 py-8 text-center text-sm text-muted-foreground">{nothing}</div>}
-          {pageRows.map(({ r: row, g }, idx) => (
+          {pageRows.map(({ r: row, g, shut }, idx) => (
             <Fragment key={row.id}>
               {g && g.key !== pageRows[idx - 1]?.g?.key && (
                 <h3 className={cn("px-1 pt-2 text-xs font-semibold tracking-wide uppercase", g.tone === "red" ? "text-rose-700" : g.tone === "amber" ? "text-amber-700" : g.tone === "violet" ? "text-violet-700" : "text-muted-foreground")}>
-                  {g.label} <span className="font-normal normal-case tabular-nums">· {grouped?.counts.get(g.key) ?? 0}</span>
+                  {groupTitle(g)}
                 </h3>
               )}
-              <article
+              {!shut && <article
                 className={cn("rounded-xl border bg-card p-3 text-sm", rowHref && "cursor-pointer active:bg-muted/50")}
                 onClick={(e) => {
                   if (!rowHref || !e.currentTarget.contains(e.target as Node) || (e.target as HTMLElement).closest("a,button,input,[role=menuitem]")) return;
@@ -688,7 +719,7 @@ export function DataTable<T>({
                 }}
               >
                 {mobileCard(row.original)}
-              </article>
+              </article>}
             </Fragment>
           ))}
         </div>
@@ -761,7 +792,7 @@ export function DataTable<T>({
                 </TableCell>
               </TableRow>
             )}
-            {pageRows.map(({ r: row, g }, idx) => {
+            {pageRows.map(({ r: row, g, shut }, idx) => {
               const prev = idx > 0 ? pageRows[idx - 1].g : null;
               const head = g && g.key !== prev?.key ? (
                 <TableRow key={`g:${g.key}`} className="hover:bg-transparent">
@@ -776,11 +807,12 @@ export function DataTable<T>({
                       {groupIds(g.key).length > 0 && (
                         <input type="checkbox" aria-label="Chọn cả nhóm" title="Chọn cả nhóm" className="mr-3 size-4 accent-primary" checked={allIn(groupIds(g.key))} onChange={() => toggleAll(groupIds(g.key))} />
                       )}
-                      {g.label} <span className="ml-1 font-normal normal-case tabular-nums">· {grouped?.counts.get(g.key) ?? 0}</span>
+                      {groupTitle(g)}
                     </div>
                   </TableCell>
                 </TableRow>
               ) : null;
+              if (shut) return <Fragment key={row.id}>{head}</Fragment>;
               return (
                 <Fragment key={row.id}>
                   {head}

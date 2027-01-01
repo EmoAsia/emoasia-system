@@ -1,3 +1,4 @@
+import { normMeals } from "@/lib/domain/tick-grid";
 import { describe, expect, it } from "vitest";
 import { excludedList, includedFromLines, includedList, unlistedServices } from "@/lib/domain/included";
 import { accommodations, blockMissing, blocksForQuote, sleepsLastNight, stays, type BlockKind } from "@/lib/domain/program";
@@ -26,13 +27,17 @@ describe("Bao gồm suy từ dịch vụ", () => {
       ],
       [{ meals: "D" }, { meals: "B/L" }, { meals: "B/L/D" }],
     );
-    expect(r.map((x) => x.title)).toEqual(["Accommodation", "Cruise", "Private transport", "Meals", "Water"]);
+    expect(r.map((x) => x.title)).toEqual(["Accommodation", "Cruise", "Airport transfers", "Meals", "Water"]);
     expect(r[0].bodyEn).toBe("2 nights at Hoa Sen Hotel");
     expect(r[3].bodyEn).toBe("2 breakfasts, 2 lunches, 2 dinners");
   });
   it("chặng bay giữ cả điểm đi và điểm đến; tên tiếng Anh lấy ở danh mục", () => {
     const r = includedFromLines([line("FLIGHT", "Vé máy bay Hà Nội – Đà Nẵng"), line("FLIGHT", "Vé máy bay Hà Nội – Phú Quốc"), line("JOIN_TOUR", "Tour ghép Hạ Long 1 ngày (tàu)"), line("HOTEL", "Khách sạn Hoa Sen – Deluxe", { productId: "p1" })], [], (id) => (id === "p1" ? "Lotus Hotel – Deluxe Room" : undefined));
     expect(Object.fromEntries(r.map((x) => [x.key, x.bodyEn]))).toEqual({ HOTEL: "1 night at Lotus Hotel", FLIGHT: "Hanoi – Da Nang, Hanoi – Phu Quoc", JOIN_TOUR: "Ha Long Bay day tour" });
+  });
+  it("gói tour riêng không ghi là tour ghép", () => {
+    const own = line("JOIN_TOUR", "Tour riêng Mỹ Sơn"), shared = line("JOIN_TOUR", "Tour ghép Hạ Long");
+    expect([[own], [shared], [own, shared]].map((x) => includedFromLines(x, [])[0].title)).toEqual(["Private tours", "Shared tours", "Day tours"]);
   });
   it("dịch vụ đổi thì danh sách đổi theo; phần sales sửa / ẩn giữ nguyên và báo khi đã cũ", () => {
     const one = includedFromLines([line("HOTEL", "Lotus Hotel", { times: 2 }), line("WATER", "Water")], []);
@@ -121,4 +126,26 @@ describe("Bảng Selected accommodations", () => {
     const r = accommodations([{ dayNo: 1 }, { dayNo: 2 }], [line("HOTEL", "A Hotel – Deluxe"), line("HOTEL", "B Hotel – Deluxe")], () => undefined);
     expect(r.map((x) => [x.place, x.name, x.nights])).toEqual([["", "A Hotel", 1], ["", "B Hotel", 1]]);
   });
+});
+
+it("bữa ăn ghi kiểu nào cũng đếm đúng; phụ thu và vé bay 0đ không nằm trong Bao gồm", () => {
+  const meals = (ms: string[]) => includedFromLines([], ms.map((m) => ({ meals: m }))).find((x) => x.key === "MEALS")?.bodyEn;
+  for (const m of [["B", "B/L", "B/L/D"], ["B", "B, L", "B, L, D"], ["B", "B,L", "B,L,D"]]) expect(meals(m), m.join("|")).toBe("3 breakfasts, 2 lunches, 1 dinner");
+  expect(["B, L", "B,D", "b/l/d", "", "B/Brunch"].map(normMeals)).toEqual(["B/L", "B/D", "B/L/D", "", "B/Brunch"]);
+  const l = (category: "JOIN_TOUR" | "FLIGHT", name: string, unitCost = 1) => ({ category, name, unit: "PAX" as const, dayNo: 1, times: 1, quantity: 2, unitCost });
+  const r = includedFromLines([l("JOIN_TOUR", "Tour ghép Cooking class"), l("JOIN_TOUR", "Ghép Sapa phụ thu cuối tuần"), l("JOIN_TOUR", "Tour ghép City tour, half day"), l("FLIGHT", "Hanoi – Da Nang", 0)], []);
+  expect(r.map((x) => `${x.title}: ${x.bodyEn}`)).toEqual(["Shared tours: Cooking class; City tour, half day"]);
+});
+
+it("xe ghép lên Sapa ghi rõ là xe ghép, không gộp vào xe riêng; chỉ đón tiễn sân bay thì ghi đón tiễn", () => {
+  const l = (name: string, unit: "PAX" | "VEHICLE_TRIP") => ({ category: "TRANSPORT" as const, name, unit, dayNo: 1, times: 1, quantity: 2, unitCost: 1 });
+  const at = (...xs: ReturnType<typeof l>[]) => includedFromLines(xs, []).map((x) => `${x.title}: ${x.bodyEn}`);
+  const airport = l("Đón sân bay Nội Bài → KS phố cổ (không guide) · 7 chỗ", "VEHICLE_TRIP");
+  expect(at(airport, l("Xe giường nằm / tàu hỏa Hà Nội - Sapa (2 chiều) · Xe Limo", "PAX"))).toEqual(["Airport transfers: private air-conditioned vehicle with driver", "Shared transport: Hanoi – Sapa limousine bus, round trip"]);
+  expect(at(airport, l("Sapa: KS - Cát Cát · 7 chỗ", "VEHICLE_TRIP"), l("Xe giường nằm Hà Nội ↔ Sapa (1 chiều) · Cabin", "PAX"))).toEqual(["Private transport: air-conditioned vehicle with driver as per itinerary", "Shared transport: Hanoi – Sapa cabin sleeper bus, one way"]);
+});
+
+it("hạng sao ghi kèm tên khách sạn không lộ ra chương trình", () => {
+  const en = (name: string) => serviceNameEn({ name, category: "HOTEL" }).name;
+  expect(["Thang Long Espana 3sao — Superior", "Sunny Ocean Hotel-3sao — Superior", "Tonkin Boutique Hotel (5* Boutique) — Deluxe", "The Sail - 3* + — Superior", "Hotel 1986 — Deluxe", "Room 4 You"].map(en)).toEqual(["Thang Long Espana", "Sunny Ocean Hotel", "Tonkin Boutique Hotel", "The Sail", "Hotel 1986", "Room 4 You"]);
 });

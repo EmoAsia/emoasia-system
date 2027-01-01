@@ -115,6 +115,7 @@ export function ContractEditor({ contract: c, employee, template, sections, valu
       </div>
       <aside className="space-y-5 max-xl:order-first xl:sticky xl:top-32 print:hidden">
         <Section
+          box
           title="Thông tin hợp đồng"
           action={
             <ActionDialog {...at("info")} trigger={<Button size="sm" variant="outline"><Pencil /> Sửa</Button>} title="Thông tin hợp đồng" action={saveContractInfo.bind(null, c.id)} formClassName="sm:grid-cols-2">
@@ -259,7 +260,7 @@ export function SignedContract({ contract: c, employee, sections, values, manage
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem] print:block">
       <div className="min-w-0"><ContractDocument signed sections={sections} values={values} /></div>
       <aside className="space-y-5 max-xl:order-first xl:sticky xl:top-32 print:hidden">
-        <Section title="Thông tin hợp đồng" action={<Pill tone={CONTRACT_TONE[c.status]}>{CONTRACT_STATUS_LABEL[c.status]}</Pill>}>
+        <Section box title="Thông tin hợp đồng" action={<Pill tone={CONTRACT_TONE[c.status]}>{CONTRACT_STATUS_LABEL[c.status]}</Pill>}>
           <dl className="grid grid-cols-[6.5rem_1fr] gap-x-3 gap-y-1.5 text-sm">
             {row("Số", <b className="font-medium">{c.number}</b>)}
             {row("Ngày ký", fmtDate(c.signedOn))}

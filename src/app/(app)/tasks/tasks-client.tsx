@@ -46,8 +46,10 @@ export function TasksScreen({ rows, p, today }: { rows: TaskItem[]; p: TaskPeopl
     return m;
   }, [data]);
   const groupBy = useCallback((t: TaskItem): RowGroup | null => {
-    if (group === "trip") return t.trip ? { key: t.trip.id, label: `${t.trip.name} · ${t.trip.ref}`, rank: tripRank.get(t.trip.id), order: taskOrder(t) } : { key: "~", label: "Không gắn đoàn", rank: 1e6, order: taskOrder(t) };
     const g = taskGroup(t.dueDate, today), i = TASK_GROUPS.findIndex((x) => x.id === g);
+    // Việc còn xa hạn (sau 3 ngày) gom vào một nhóm đóng sẵn ở cuối, cả khi nhóm theo đoàn
+    if (g === "LATER") return { key: g, label: TASK_GROUPS[i].label, rank: 1e7, folded: true, order: taskOrder(t) };
+    if (group === "trip") return t.trip ? { key: t.trip.id, label: `${t.trip.name} · ${t.trip.ref}`, rank: tripRank.get(t.trip.id), order: taskOrder(t) } : { key: "~", label: "Không gắn đoàn", rank: 1e6, order: taskOrder(t) };
     return { key: g, label: TASK_GROUPS[i].label, rank: i, tone: g === "LATE" ? "red" : g === "TODAY" ? "amber" : undefined, order: taskOrder(t) };
   }, [group, today, tripRank]);
 
@@ -118,7 +120,7 @@ export function TasksScreen({ rows, p, today }: { rows: TaskItem[]; p: TaskPeopl
             <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <span>Nhóm theo</span>
               <Seg label="Nhóm theo" value={group} onChange={pickGroup} options={[{ id: "due", label: "Hạn" }, { id: "trip", label: "Đoàn" }, { id: "none", label: "Không" }]} />
-              <InfoTip>Hạn: Quá hạn → Hôm nay → Ngày mai → Sắp tới. Đoàn: đoàn có việc gấp nhất trước. Bấm tiêu đề cột để xếp cách khác trong nhóm.</InfoTip>
+              <InfoTip>Hạn: Quá hạn → Hôm nay → Ngày mai → 2–3 ngày tới. Đoàn: đoàn có việc gấp nhất trước. Sắp tới (hạn sau 3 ngày) đóng sẵn ở cuối, bấm để mở; khi tìm hoặc lọc thì tự mở. Bấm tiêu đề cột để xếp cách khác trong nhóm.</InfoTip>
             </span>
           )}
           pageSize={50}

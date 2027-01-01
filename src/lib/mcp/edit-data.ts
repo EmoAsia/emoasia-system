@@ -1,5 +1,5 @@
 import { effectivePrice } from "@/lib/domain/catalog";
-import type { City } from "../domain/city";
+import { cityNorm, type City } from "../domain/city";
 import { ROLE_LABEL, TEAM_LABEL } from "../domain/labels";
 import { blockRow } from "../domain/program";
 import type { TourBlock, TourDay, TourLine, TourProduct } from "../domain/tour";
@@ -30,7 +30,7 @@ export async function quoteForEdit(c: ToolCtx, quoteId: string) {
     status: q.status,
     editable: q.status === "DRAFT",
     url: link(c, quoteHref(q)),
-    hint: "Sửa trong input rồi gọi run_action save_quote { quoteId, input }. Mục Bao gồm khách thấy tự suy từ dịch vụ: blocks INCLUDED chỉ cần cho mục khác dịch vụ. unitCost = giá vốn 1 đơn vị (VND) — lấy từ search_catalog; costManual true = giá sửa tay, không đổi theo danh mục; productId null = dòng tự nhập. adults từ 10 tuổi (gồm foc khách miễn phí: tính vốn, không trả tiền), children 4–9 tuổi trả childPct % giá land người lớn, infants dưới 4 tuổi không tính. Tổng / giá bán server tự tính.",
+    hint: "Chỉ thêm / bỏ dịch vụ thì dùng set_quote_services. Sửa phần khác: sửa trong input rồi gọi run_action save_quote { quoteId, input }, gửi lại đủ mọi phần (mảng rỗng = xoá, bỏ hẳn blocks = giữ điều khoản đang có). Mục Bao gồm khách thấy tự suy từ dịch vụ: blocks INCLUDED chỉ cần cho mục khác dịch vụ. unitCost = giá vốn 1 đơn vị (VND) — lấy từ search_catalog; costManual true = giá sửa tay, không đổi theo danh mục; productId null = dòng tự nhập. adults từ 10 tuổi (gồm foc khách miễn phí: tính vốn, không trả tiền), children 4–9 tuổi trả childPct % giá land người lớn, infants dưới 4 tuổi không tính. Tổng / giá bán server tự tính.",
     input: {
       updatedAt: q.updatedAt,
       title: q.title ?? "", startDate: q.startDate ?? "", adults: q.adults, children: q.children, infants: q.infants ?? 0, foc: q.foc ?? 0, childPct: q.childPct ?? null,
@@ -53,6 +53,9 @@ export async function quoteForEdit(c: ToolCtx, quoteId: string) {
     },
   };
 }
+
+/** Nội dung báo giá ở dạng save_quote nhận */
+export type QuoteEditInput = Awaited<ReturnType<typeof quoteForEdit>>["input"];
 
 /** Tour mẫu ở dạng save_tour nhận */
 export function tourForEdit(c: ToolCtx, t: { tour: TourProduct; days: TourDay[]; lines: TourLine[]; blocks: TourBlock[] } | undefined, tourId: string) {
@@ -79,6 +82,14 @@ export function tourForEdit(c: ToolCtx, t: { tour: TourProduct; days: TourDay[];
   };
 }
 
+const words = (s: string) => cityNorm(s).split(" ").filter(Boolean);
+/** Đủ mọi từ, không cần đúng thứ tự, không phân biệt dấu */
+export const matchesAll = (query: string, ...texts: (string | null | undefined)[]) => {
+  const hay = cityNorm(texts.filter(Boolean).join(" "));
+  const ws = words(query);
+  return ws.length > 0 && ws.every((w) => hay.includes(w));
+};
+
 export interface SearchCatalogArgs {
   query?: string;
   category?: string;
@@ -97,7 +108,7 @@ export function searchCatalog(c: ToolCtx, cities: City[], a: SearchCatalogArgs) 
       p.active &&
       (!a.category || p.category === a.category) &&
       (!city || (p.cityIds ?? []).includes(city.id)) &&
-      (!k || [p.name, p.nameEn, p.code, p.serviceCode, p.optionLabel].some((x) => x?.toLowerCase().includes(k))),
+      (!k || matchesAll(k, p.name, p.nameEn, p.code, p.serviceCode, p.optionLabel)),
   );
   const n = Math.min(Math.max(a.limit ?? 30, 1), 100);
   const supplierName = (id?: string) => (id ? c.d.suppliers.find((s) => s.id === id)?.name ?? null : null);
@@ -153,6 +164,6 @@ export function listItems(c: ToolCtx, x: { tours: TourProduct[]; cities: City[] 
       return c.d.contentBlocks.filter((b) => hit(b.title)).map((b) => ({ id: b.id, kind: b.kind, title: b.title, isDefault: !!b.isDefault, active: b.active }));
     case "templates":
       if (!canViewRequests(c.user)) no();
-      return c.d.messageTemplates.filter((t) => hit(t.name)).map((t) => ({ id: t.id, name: t.name, stage: t.stage ?? null, active: t.active }));
+      return c.d.messageTemplates.filter((t) => hit(t.name)).map((t) => ({ id: t.id, name: t.name, stage: t.stage ?? null, active: t.active, body: t.body }));
   }
 }

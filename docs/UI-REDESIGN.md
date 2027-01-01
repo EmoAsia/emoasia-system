@@ -50,7 +50,7 @@ Trạng thái: **đã làm và lên production** (12/2026, PR #329 — theme Ind
 |---|---|---|
 | `Metric` / `MetricRow` | `StatCard` (73) · `SumCard` (27) · `Stat` · `PeriodCountsBar` | số + nhãn + dòng phụ, tuỳ chọn thanh tiến độ (meter), bấm để lọc (`?quick=`) |
 | `Pill` (`tone`, `menu`) | `Badge` · `StatusBadge` · cặp badge booking / điều hành | 6 tông; có `menu` → đổi trạng thái tại chỗ |
-| `Section` | `Card`/`CardHeader`/`CardTitle` (143) cho khối nội dung | tiêu đề + đếm + 1 thao tác, không khung; chỉ list / bảng có viền |
+| `Section` | `Card`/`CardHeader`/`CardTitle` (143) cho khối nội dung | tiêu đề + đếm + 1 thao tác nằm trên nền trang; **nội dung luôn trên nền trắng** (người dùng chốt 12/2026): list / bảng dùng `ListBox`, chữ / thông tin thì thêm `box`; đầu trang chi tiết `HEAD_BOX`, dải 1 dòng `LINE_BOX` |
 | `Tabs` + `Seg` | `ListTabs` · `UrlTabs` · `TripTabs` · `Tabs` | 1 kiểu gạch chân, nhớ `?tab=`; lọc trong danh sách dùng `Seg` |
 | `FilterChips` | `quickFilters` + hàng đếm + tab nhóm | chip có số, đỏ khi quá hạn |
 | `TaskRow` | `TaskSection` + banner "… cần xử lý →" | loại · ai · chi tiết · hạn · nút làm luôn |

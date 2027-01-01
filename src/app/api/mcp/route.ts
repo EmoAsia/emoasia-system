@@ -13,6 +13,8 @@ import { citiesData } from "@/lib/data/cities";
 import { tourDetail, toursData } from "@/lib/data/tours";
 import { countChatLeads, isMyChat, listChatLeads } from "@/lib/integrations/leads";
 import { chatConversations } from "@/lib/integrations/chat";
+import { openPancakeChat, searchPancakeDirectory } from "@/lib/integrations/directory";
+import { ensureHistory } from "@/lib/integrations/fetch-history";
 import { ToolError, type ToolCtx } from "@/lib/mcp/tools";
 
 /**
@@ -53,8 +55,8 @@ export async function POST(req: Request) {
   const server = createMcpServer(ctx, log, {
     tx: access.write ? (fn) => s.tx(fn) : undefined,
     runAction: access.write ? (c, input) => runAction(c.user.id, c.d, baseUrl, input) : undefined,
-    loaders: { cities: citiesData, tours: async () => (await toursData()).tours, tour: tourDetail },
-    chat: { leads: listChatLeads, counts: countChatLeads, conversations: chatConversations, assignedTo: isMyChat },
+    loaders: { cities: citiesData, tours: async () => (await toursData()).tours, tour: tourDetail, tourDays: toursData },
+    chat: { leads: listChatLeads, counts: countChatLeads, conversations: chatConversations, assignedTo: isMyChat, history: ensureHistory, pancake: { search: searchPancakeDirectory, open: openPancakeChat } },
     tasks: tasksEnabled(settings) ? s.query : undefined,
     mail: { config: () => emailConfig(), deliver: deliverEmail },
     afterWrite: () => revalidatePath("/", "layout") });

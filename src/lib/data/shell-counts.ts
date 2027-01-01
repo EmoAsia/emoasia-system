@@ -57,7 +57,8 @@ export async function shellCounts(user: User): Promise<ShellCounts> {
 export async function watchVersion(key: string): Promise<string | undefined> {
   const { query } = await sql();
   if (key === "leads") {
-    const [r] = await query<{ v: string }>("SELECT md5(count(*) || coalesce(max(updated_at)::text, '')) AS v FROM app.chat_conversation");
+    // Không đếm chat cũ đang tải hàng loạt: trang đang mở khỏi tải lại liên tục
+    const [r] = await query<{ v: string }>("SELECT md5(count(*) FILTER (WHERE ignored_reason IS DISTINCT FROM 'OLD') || coalesce(max(updated_at)::text, '')) AS v FROM app.chat_conversation");
     return r?.v;
   }
   if (key === "tasks") {

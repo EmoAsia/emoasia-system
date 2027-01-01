@@ -16,7 +16,7 @@ import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { FormItemDialog, FormNoteBox, FormRowMenu, SendUpdateButton, type ItemDialogProps } from "./services-client";
-import { Pill } from "@/components/lean";
+import { LINE_BOX, Pill } from "@/components/lean";
 import { SVC_TONE } from "../ops/service-tone";
 import { PageActions } from "../booking-shell";
 
@@ -64,7 +64,7 @@ export default async function BookingFormPage({ params, searchParams }: { params
 
   return (
     <>
-      <PageActions className={cn("justify-between", isDraft && sent && last && unsent > 0 && "rounded-lg bg-amber-50 px-3 py-2 dark:bg-amber-950/40")}>
+      <PageActions className={cn(LINE_BOX, "justify-between", isDraft && sent && last && unsent > 0 && "bg-amber-50 dark:bg-amber-950/40")}>
         <div className="min-w-0 text-sm">
           {isDraft ? (
             !sent ? (
@@ -104,15 +104,15 @@ export default async function BookingFormPage({ params, searchParams }: { params
       </PageActions>
 
       {isDraft && sent && last && draftDiff.rows.some((r) => (r.kind === "CHANGED" || r.kind === "REMOVED") && booked(svcBy.get(r.item.id))) && (
-        <p className="text-sm text-rose-700">Có dòng đã đặt với NCC bị đổi / bỏ — gửi xong, điều hành sẽ đổi / huỷ với NCC.</p>
+        <p className={cn(LINE_BOX, "text-sm text-rose-700")}>Có dòng đã đặt với NCC bị đổi / bỏ — gửi xong, điều hành sẽ đổi / huỷ với NCC.</p>
       )}
 
       {isDraft && last && sentPax !== undefined && b.adults + b.children !== sentPax && (
-        <p className="text-sm text-amber-700">Kiểm lại số phòng, loại xe cho {b.adults + b.children} khách trước khi gửi cập nhật.</p>
+        <p className={cn(LINE_BOX, "text-sm text-amber-700")}>Kiểm lại số phòng, loại xe cho {b.adults + b.children} khách trước khi gửi cập nhật.</p>
       )}
 
       {diff.rows.length === 0 && (!isDraft || programDays.length === 0) ? (
-        <p className="py-8 text-center text-sm text-muted-foreground">{isDraft ? "Chưa có dịch vụ nào." : "Bản này không có dịch vụ."}</p>
+        <p className={cn(LINE_BOX, "py-8 text-center text-sm text-muted-foreground")}>{isDraft ? "Chưa có dịch vụ nào." : "Bản này không có dịch vụ."}</p>
       ) : (
         <div className="@container overflow-x-auto rounded-xl border bg-card">
           <Table className="@max-3xl:block">

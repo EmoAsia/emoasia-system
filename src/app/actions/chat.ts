@@ -22,7 +22,6 @@ import { diffDays } from "@/lib/domain/dates";
 import { headCount } from "@/lib/domain/guests";
 import { leadTranscript } from "@/lib/domain/lead-fill";
 import { paxText } from "@/lib/domain/pax-range";
-import { greetingName } from "@/lib/domain/user-name";
 import { currentThread } from "@/lib/inbox";
 import { maskContacts } from "@/lib/mcp/mask";
 import type { User } from "@/lib/domain/types";
@@ -203,7 +202,6 @@ export async function draftChatReply(conversationId: string, again = false): Pro
     hasContact,
     comment: conv.type === "COMMENT",
     customerName: b?.customerName ?? r?.customerName ?? conv.customerName,
-    sales: greetingName(user),
     postText: maskContacts(conv.postText),
     adName: lead?.adName,
     quietDays: Math.max(0, Math.floor((Date.now() - Date.parse(thread[thread.length - 1].sentAt)) / 86_400_000)),
@@ -227,7 +225,7 @@ export async function draftChatReply(conversationId: string, again = false): Pro
   try {
     const { raw, usage } = await draftReply(text, model);
     const draft = cleanDraft(raw.reply), note = raw.note?.trim().slice(0, 200) || undefined;
-    const found: Found = { dates: raw.dates, pax: raw.pax, flights: raw.flights };
+    const found: Found = { dates: raw.dates, days: raw.days, pax: raw.pax, flights: raw.flights };
     if (!draft) return { error: "AI chưa soạn được tin, thử lại hoặc viết tay" };
     await audit(user.id, "chat", c.id, "chat_ai_reply", { model, ...usage, hash, draft, note, found });
     return done(draft, note, found);

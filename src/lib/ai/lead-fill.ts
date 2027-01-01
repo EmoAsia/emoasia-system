@@ -8,6 +8,7 @@ const Schema = z.object({
   customerName: text,
   nationality: text,
   pax: text,
+  childAges: text,
   travelStart: text,
   travelDateText: text,
   days: z.number().int().nullable(),
@@ -23,6 +24,7 @@ const SYSTEM = `You read a chat between a Vietnam inbound travel agency ("Trang"
 - customerName: the name the customer gives for themselves.
 - nationality: country in English, only when the customer says where they are from, live or travel from — never from a name or language.
 - pax: all travellers including children, "2" or a range "4-6".
+- childAges: ages of the travellers under 18, digits only ("8, 5"; a baby under one is 0), when the customer gives them. null when they mention children without ages.
 - travelStart: arrival date in Vietnam, YYYY-MM-DD, when the chat gives a day: the first day of a date range, the landing date of a flight, or a relative day ("next Friday") counted from the [date] above that message. Without a year, use the next such date after today. null for only a month, season or holiday.
 - travelDateText: the customer's own words about dates ("mid-May", "April 19 to 25"), also when travelStart is set.
 - days: trip length the customer gives: "10 days" → 10, "7 nights" → 8, or counted from their arrival to departure date inclusive. Not from a sample tour.

@@ -14,7 +14,10 @@ export async function fetchPancakeMessages(ch: { pageId: string; token: string }
         cache: "no-store",
       });
       if (!res.ok) return { error: `Pancake trả lỗi HTTP ${res.status}`, status: res.status };
-      const list = parseMessagesResponse(await res.json(), ch.pageId);
+      const body = await res.json();
+      // Pancake báo lỗi bằng HTTP 200 + success: false → không coi là hội thoại trống
+      if (!Array.isArray(body?.messages)) return { error: redactToken(`Pancake trả lỗi: ${String(body?.message ?? "không có danh sách tin").slice(0, 200)}`, ch.token) };
+      const list = parseMessagesResponse(body, ch.pageId);
       const before = all.size;
       for (const m of list) all.set(m.externalId, m);
       if (list.length < 30 || all.size === before) break;
@@ -26,19 +29,23 @@ export async function fetchPancakeMessages(ch: { pageId: string; token: string }
   return { messages: [...all.values()] };
 }
 
-/** Ghi tin vào hội thoại + tính lại số tin / thời điểm tin cuối; trả về số tin mới. `full`: đã tải hết lịch sử (hiện "Tải lại" thay "Tải tin cũ") */
-export async function storeMessages(conversationId: string, messages: ParsedMessage[], full = true): Promise<number> {
+/**
+ * Ghi tin vào hội thoại + tính lại số tin / thời điểm tin cuối; trả về số tin mới. `full`: đã tải hết lịch sử (hiện "Tải lại" thay "Tải tin cũ").
+ * `quiet`: giữ `updated_at` — tải hàng loạt mà đổi thì mọi trang Pancake Leads đang mở tải lại liên tục.
+ */
+export async function storeMessages(conversationId: string, messages: ParsedMessage[], full = true, quiet = false): Promise<number> {
   return (await sql()).tx(async (q) => {
+    const [was] = quiet ? await q<{ at: string }>("SELECT updated_at::text AS at FROM app.chat_conversation WHERE id = $1 FOR UPDATE", [conversationId]) : [];
     let n = 0;
     for (const m of messages) if (await upsertMessage(q, conversationId, m)) n++;
     await q(
-      `UPDATE app.chat_conversation SET ${full ? "history_synced_at = now()," : ""} updated_at = now(),
+      `UPDATE app.chat_conversation SET ${full ? "history_synced_at = now()," : ""} updated_at = COALESCE($2::timestamptz, now()),
          customer_message_count = (SELECT count(*) FROM app.chat_message WHERE conversation_id = $1 AND from_customer),
          first_customer_message_at = (SELECT min(sent_at) FROM app.chat_message WHERE conversation_id = $1 AND from_customer),
          last_customer_message_at = (SELECT max(sent_at) FROM app.chat_message WHERE conversation_id = $1 AND from_customer),
          last_message_at = (SELECT max(sent_at) FROM app.chat_message WHERE conversation_id = $1)
        WHERE id = $1`,
-      [conversationId],
+      [conversationId, was?.at ?? null],
     );
     return n;
   });

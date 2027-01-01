@@ -1,7 +1,7 @@
 import type { QuoteBlock } from "./program";
 import type { QuoteDay, QuoteLine } from "./quote";
 import { serviceNameEn } from "./service-name";
-import { lineDays } from "./tick-grid";
+import { lineDays, mealSet, packageDays } from "./tick-grid";
 
 /**
  * "Bao gồm / Không bao gồm" trên chương trình gửi khách.
@@ -9,7 +9,7 @@ import { lineDays } from "./tick-grid";
  * đoạn sales tự thêm, và dòng tự sinh mà sales đã sửa chữ (`autoKey` + nội dung) hoặc ẩn (`autoKey` + `hidden`).
  */
 
-type IncLine = Pick<QuoteLine, "dayNo" | "category" | "name" | "unit" | "times" | "quantity"> & { productId?: string | null };
+type IncLine = Pick<QuoteLine, "dayNo" | "category" | "name" | "unit" | "times" | "quantity"> & { unitCost?: number; productId?: string | null };
 export interface AutoIncluded {
   key: string;
   title: string;
@@ -22,7 +22,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /** Các dòng "Bao gồm" (tiếng Anh, không nêu giá) sinh từ dịch vụ; `nameEn`: tên tiếng Anh ở danh mục theo id dịch vụ */
 export function includedFromLines(lines: IncLine[], days: Pick<QuoteDay, "meals">[], nameEn: (productId: string) => string | undefined = () => undefined): AutoIncluded[] {
-  const of = (...cats: string[]) => lines.filter((l) => cats.includes(l.category));
+  // Vé, vé bay chưa có giá là chưa tính tiền: không ghi là đã gồm
+  const of = (...cats: string[]) => lines.filter((l) => cats.includes(l.category) && !(l.unitCost === 0 && (l.category === "FLIGHT" || l.category === "TICKET")));
   const name = (l: IncLine) => serviceNameEn(l, l.productId ? nameEn(l.productId) : undefined).name;
   const out: AutoIncluded[] = [];
   const hotels = of("HOTEL");
@@ -37,15 +38,24 @@ export function includedFromLines(lines: IncLine[], days: Pick<QuoteDay, "meals"
     }
     out.push({ key: "HOTEL", title: "Accommodation", bodyEn: [...byHotel].map(([n, h]) => `${plural(h.nights.size + h.loose, "night")} at ${n}`).join(", ") });
   }
-  const list = (key: string, title: string) => { const xs = of(key); if (xs.length) out.push({ key, title, bodyEn: uniq(xs.map(name)).join(", ") }); };
+  const list = (key: string, title: string) => { const xs = of(key).filter((l) => !/phụ thu/i.test(l.name)); if (xs.length) out.push({ key, title, bodyEn: uniq(xs.map(name)).join(key === "JOIN_TOUR" ? "; " : ", ") }); };
   const fixed = (key: string, title: string, bodyEn: string) => { if (of(key).length) out.push({ key, title, bodyEn }); };
-  list("CRUISE", "Cruise");
+  const ships = of("CRUISE").filter((l) => !/phụ thu/i.test(l.name));
+  if (ships.length) out.push({ key: "CRUISE", title: "Cruise", bodyEn: uniq(ships.map((l) => { const d = packageDays(l.name); return `${name(l)}${d > 1 ? ` (${plural(d - 1, "night")})` : ""}`; })).join(", ") });
   list("FLIGHT", "Flights");
-  fixed("TRANSPORT", "Private transport", "air-conditioned vehicle with driver as per itinerary");
-  list("JOIN_TOUR", "Shared tours");
+  // Vé xe ghép (limousine, cabin lên Sapa) khác xe riêng; chỉ có đón tiễn sân bay thì nói đúng là đón tiễn
+  const rides = of("TRANSPORT").filter((l) => !/phụ thu/i.test(l.name)), seats = rides.filter((l) => l.unit === "PAX" || l.unit === "TICKET"), cars = rides.filter((l) => !seats.includes(l));
+  if (cars.length) {
+    const airport = cars.every((l) => /sân bay|airport/i.test(l.name) && !/tour/i.test(l.name));
+    out.push(airport ? { key: "TRANSPORT", title: "Airport transfers", bodyEn: "private air-conditioned vehicle with driver" } : { key: "TRANSPORT", title: "Private transport", bodyEn: "air-conditioned vehicle with driver as per itinerary" });
+  }
+  if (seats.length) out.push({ key: "COACH", title: "Shared transport", bodyEn: uniq(seats.map((l) => (l.productId && nameEn(l.productId)) || coachEn(l.name))).join(", ") });
+  // Gói "Tour riêng …" cùng nhóm Tour ghép: không ghi là tour ghép cho khách đi riêng
+  const own = of("JOIN_TOUR").filter((l) => /tour riêng|\bprivate\b/i.test(l.name)).length;
+  list("JOIN_TOUR", !own ? "Shared tours" : own === of("JOIN_TOUR").length ? "Private tours" : "Day tours");
   fixed("GUIDE", "Guide", "English-speaking guide as per itinerary");
   const meals = { B: 0, L: 0, D: 0 };
-  for (const d of days) for (const m of (d.meals ?? "").split("/")) if (m in meals) meals[m as keyof typeof meals]++;
+  for (const d of days) for (const m of mealSet(d.meals)) if (m in meals) meals[m as keyof typeof meals]++;
   if (meals.B + meals.L + meals.D > 0)
     out.push({ key: "MEALS", title: "Meals", bodyEn: [meals.B && plural(meals.B, "breakfast"), meals.L && plural(meals.L, "lunch", "lunches"), meals.D && plural(meals.D, "dinner")].filter(Boolean).join(", ") });
   fixed("TICKET", "Entrance fees", "sightseeing tickets as per itinerary");
@@ -57,9 +67,16 @@ export function includedFromLines(lines: IncLine[], days: Pick<QuoteDay, "meals"
   return out;
 }
 
+/** "Xe giường nằm / tàu hỏa Hà Nội - Sapa (2 chiều) · Xe Limo" → "Hanoi – Sapa limousine bus, round trip" */
+function coachEn(name: string): string {
+  const kind = name.split(" · ").at(-1)!, what = /limo|dcar/i.test(kind) ? "limousine bus" : /cabin|giường/i.test(kind) ? "cabin sleeper bus" : /tàu/i.test(kind) ? "train" : "bus";
+  const way = /2 chiều|khứ hồi/i.test(name) ? ", round trip" : /1 chiều/i.test(name) ? ", one way" : "";
+  return `${/hà nội/i.test(name) && /sa ?pa/i.test(name) ? "Hanoi – Sapa " : ""}${what}${way || (/sa ?pa/i.test(name) ? "" : " as per itinerary")}`;
+}
+
 /** Đoạn cũ / đoạn mẫu nói đúng điều đã suy được từ dịch vụ → không hiện thêm lần nữa khi đã có dòng tự sinh */
 const DERIVED_TITLES = new Set([
-  "accommodation", "cruise", "flights", "domestic flights", "private transport", "transport", "shared tours", "guide", "meals", "meals & tickets",
+  "accommodation", "cruise", "flights", "domestic flights", "private transport", "airport transfers", "shared transport", "transport", "shared tours", "private tours", "day tours", "guide", "meals", "meals & tickets",
   "entrance fees", "water", "tips", "travel insurance", "e-visa", "services abroad",
 ]);
 export const isDerivedIncluded = (b: Pick<QuoteBlock, "kind" | "title" | "autoKey">) => b.kind === "INCLUDED" && !b.autoKey && DERIVED_TITLES.has(b.title.trim().toLowerCase());

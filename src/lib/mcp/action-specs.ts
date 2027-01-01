@@ -198,8 +198,8 @@ export const ACTION_SPECS = {
   },
   fill_passports: {
     group: "Khách & bay",
-    desc: "App tự đọc hộ chiếu trong thư mục Drive của tour rồi lưu vào danh sách đoàn. Chỉ lưu bản khớp mã MRZ và chắc chắn là ai; chỉ trả số lượng, không trả tên / số hộ chiếu. Tốn tiền Claude API theo số file. Mỗi lần đọc tối đa 5 file: remaining > 0 thì gọi lại, và dừng khi remaining = 0 hoặc read = 0. review = cần người xem ở nút Đọc hộ chiếu (unclear: ô chưa chắc; expired: hết hạn trước ngày đi; maybeSame: có thể trùng khách có sẵn; otherPassport: khách đã có số hộ chiếu khác; full: đoàn đã đủ người). Có folders = không thấy thư mục đúng code tour: hỏi người dùng chọn, không tự chọn. Lưu xong nhắc người dùng soát ngày cấp và middle name trước khi đặt vé.",
-    args: [bookingId, opt("folder", "id thư mục trong folders của lần gọi trước, người dùng đã chọn")],
+    desc: "App tự đọc hộ chiếu rồi lưu vào danh sách đoàn: từ thư mục Drive của tour, hoặc source = chat: ảnh / PDF khách gửi trong hội thoại Pancake gắn với chuyến (mới trước, bỏ qua ảnh không phải hộ chiếu, dừng khi cả đoàn có hộ chiếu). Chỉ lưu bản khớp mã MRZ và chắc chắn là ai; chỉ trả số lượng, không trả tên / số hộ chiếu. Tốn tiền Claude API theo số file. Mỗi lần đọc tối đa 5 file: remaining > 0 thì gọi lại, và dừng khi remaining = 0 hoặc read = 0. review = cần người xem ở nút Đọc hộ chiếu (unclear: ô chưa chắc; expired: hết hạn trước ngày đi; maybeSame: có thể trùng khách có sẵn; otherPassport: khách đã có số hộ chiếu khác; full: đoàn đã đủ người). Có folders = không thấy thư mục đúng code tour: hỏi người dùng chọn, không tự chọn. Nguồn chat: reviewAt = giờ gửi (UTC) của tin có hộ chiếu cần xem, người dùng mở mục Chat lấy ảnh rồi tải lên ở nút Đọc hộ chiếu; unavailable = ảnh hết hạn, gọi sync_chat_history rồi thử lại. Lưu xong nhắc người dùng soát ngày cấp và middle name trước khi đặt vé.",
+    args: [bookingId, opt("folder", "id thư mục trong folders của lần gọi trước, người dùng đã chọn (chỉ với Drive)"), opt("source", "bỏ trống = drive; chat = ảnh khách gửi qua Pancake", { values: ["drive", "chat"] })],
   },
   save_rooms: {
     group: "Khách & bay", desc: "Xếp phòng: { travellerId: \"số / tên phòng\" }.", args: [bookingId, arg("rooms", "đối tượng travellerId → phòng", { type: "json" })],
@@ -247,7 +247,7 @@ export const ACTION_SPECS = {
 
   // ---- Báo giá & tour mẫu
   create_quote: {
-    group: "Báo giá & tour", desc: "Tạo bản mới: requestId → báo giá của request chưa chốt (chỉ từ danh mục, chương trình soạn trong app); bookingId → chương trình của booking (đã chốt). Bản đầu lấy từ request / booking / tour mẫu; bản sau chép từ fromId hoặc bản mới nhất. Sau đó get_quote_for_edit → save_quote.",
+    group: "Báo giá & tour", desc: "Tạo bản mới: requestId → báo giá của request chưa chốt (chỉ từ danh mục, chương trình soạn trong app); bookingId → chương trình của booking (đã chốt). Bản đầu lấy từ request / booking / tour mẫu; bản sau chép từ fromId hoặc bản mới nhất. Trả quoteId; sau đó find_tour_days (ghép ngày từ tour mẫu) → price_sheet → set_quote_services (dịch vụ, tiêu đề, nội dung từng ngày); điều khoản, ảnh thì get_quote_for_edit → save_quote.",
     args: [opt("requestId", "id request (chưa chốt)"), opt("bookingId", "id booking (chương trình sau chốt)"), opt("fromId", "id báo giá để chép"), opt("mode", "cách tính giá khi tạo mới — chỉ booking; request luôn CATALOG", { values: PRICING_MODES })],
   },
   save_quote: {

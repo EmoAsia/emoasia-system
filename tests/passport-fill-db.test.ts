@@ -11,6 +11,9 @@ vi.mock("@/lib/ai/passport", async () => {
   const { ScanError } = await import("@/lib/ai/scan");
   return { readPassports: async (f: { data: Buffer }) => { ai.calls++; if (ai.fail) throw new ScanError(ai.fail); return { passports: JSON.parse(f.data.toString().slice(5)), usage: { input: 1, output: 1 } }; } };
 });
+/** Ảnh trong chat: link → nội dung; không có trong bảng = link hết hạn */
+const photos = vi.hoisted(() => new Map<string, unknown[]>());
+vi.mock("@/lib/safe-image", () => ({ downloadImage: async (u: string) => { const x = photos.get(u); if (!x) throw new Error("HTTP 403"); return Buffer.from(`%PDF-${JSON.stringify(x)}`); } }));
 import { dbWithCatalog, db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
 import { mrzDigit } from "@/lib/domain/passport";
@@ -89,6 +92,66 @@ describe("fill_passports", () => {
     expect(await list()).toHaveLength(0);
     ai.fail = "";
     expect(await run()).toMatchObject({ added: 1, remaining: 0 });
+  });
+});
+
+describe("fill_passports từ chat Pancake", () => {
+  let reqId = "", conv = "", n = 0;
+  const U = "https://content.pancake.vn/";
+  const msg = async (at: string, atts: unknown[], fromCustomer = true) =>
+    q("INSERT INTO app.chat_message (conversation_id, external_id, from_customer, sender_name, attachments, sent_at) VALUES ($1,$2,$3,'Lee',$4,$5)", [conv, `pp-${++n}`, fromCustomer, JSON.stringify(atts), at]);
+  const photo = (id: string, ...body: unknown[]) => { photos.set(U + id, body); return { type: "photo", url: U + id }; };
+  const chat = (u = sales) => run(u, { source: "chat" });
+
+  beforeEach(async () => {
+    photos.clear();
+    await q("DELETE FROM app.chat_conversation WHERE external_id = 'pp-conv'");
+    reqId = (await q<{ id: string }>("INSERT INTO app.request (code, customer_name, sales_id, booking_id, received_at) VALUES ($1,'Lee',$2,$3,'2026-10-01') RETURNING id", [`PP-${++n}`, sales.id, bk]))[0].id;
+    await q("UPDATE app.booking SET request_id = $1 WHERE id = $2", [reqId, bk]);
+    const [ch] = await q<{ id: string }>("SELECT id FROM app.integration_channel LIMIT 1");
+    conv = (await q<{ id: string }>("INSERT INTO app.chat_conversation (channel_id, external_id, type, customer_name, status, request_id) VALUES ($1,'pp-conv','INBOX','Lee','LINKED',$2) RETURNING id", [ch.id, reqId]))[0].id;
+    await q("INSERT INTO app.chat_conversation_request (conversation_id, request_id) VALUES ($1,$2)", [conv, reqId]);
+  });
+
+  it("đọc ảnh + PDF của khách, bỏ tin của trang / sticker; chỉ trả số lượng; gọi lại không đọc lại", async () => {
+    await msg("2026-12-01T01:00:00Z", [photo("a", pass("LEE", "ANN", "N1111111")), photo("view")]);
+    photos.set(`${U}b.pdf`, [pass("KIM", "BO", "N2222222")]);
+    await msg("2026-12-02T01:00:00Z", [{ name: "b.pdf", mime_type: "application/pdf", file_url: `${U}b.pdf` }]);
+    await msg("2026-12-03T01:00:00Z", [photo("c", pass("PARK", "CY", "N3333333", { mrzLine2: null }))]);
+    await msg("2026-12-03T02:00:00Z", [{ ...photo("s", pass("NO", "WAY", "N4444444")), type: "sticker" }]);
+    await msg("2026-12-03T03:00:00Z", [photo("staff", pass("NO", "WAY", "N4444444"))], false);
+    const r = await chat();
+    expect(r).toMatchObject({ read: 4, added: 2, review: { unclear: 1 }, noPassport: 1, failed: 0, remaining: 0, waitingReview: 1, reviewAt: ["2026-12-03T01:00:00Z"], unavailable: 0 });
+    expect(JSON.stringify(r)).not.toMatch(/N\d{7}|LEE|KIM|PARK|pancake/i);
+    expect(await chat()).toMatchObject({ read: 0, remaining: 0, waitingReview: 1, reviewAt: ["2026-12-03T01:00:00Z"] });
+    expect(ai.calls).toBe(4);
+  });
+  it("link hết hạn không chặn ảnh cũ hơn; có link mới thì đọc", async () => {
+    await msg("2026-12-01T01:00:00Z", [photo("a", pass("LEE", "ANN", "N1111111"))]);
+    for (let i = 0; i < 5; i++) await msg(`2026-12-02T0${i}:00:00Z`, [{ type: "photo", url: `${U}old${i}` }]);
+    expect(await chat()).toMatchObject({ read: 0, failed: 0, remaining: 1, unavailable: 5 });
+    expect(await chat()).toMatchObject({ read: 1, added: 1, remaining: 0, unavailable: 5 });
+    await q("UPDATE app.chat_message SET attachments = $2 WHERE conversation_id = $1 AND sent_at = '2026-12-02T00:00:00Z'", [conv, JSON.stringify([photo("new", pass("KIM", "BO", "N2222222"))])]);
+    expect(await chat()).toMatchObject({ read: 1, added: 1, unavailable: 4 });
+  });
+  it("khách quay lại: không lấy hộ chiếu của chuyến trước; đủ hộ chiếu thì không đọc nữa", async () => {
+    const old = (await q<{ id: string }>("INSERT INTO app.request (code, customer_name, sales_id, received_at) VALUES ($1,'Lee',$2,'2026-09-01') RETURNING id", [`PP-${++n}`, sales.id]))[0].id;
+    await q("INSERT INTO app.chat_conversation_request (conversation_id, request_id, until) VALUES ($1,$2,'2026-11-01')", [conv, old]);
+    await msg("2026-10-01T01:00:00Z", [photo("old", pass("EX", "PAL", "N9999999"))]);
+    await msg("2026-12-01T01:00:00Z", [photo("a", pass("LEE", "ANN", "N1111111"))]);
+    expect(await chat()).toMatchObject({ read: 1, added: 1, remaining: 0 });
+    await q("UPDATE app.booking SET adults = 1 WHERE id = $1", [bk]);
+    await msg("2026-12-05T01:00:00Z", [photo("view")]);
+    expect(await chat()).toMatchObject({ read: 0, remaining: 0 });
+    expect(ai.calls).toBe(1);
+  });
+  it("sales khác bị chặn; chưa gắn chat, sai source thì báo", async () => {
+    await msg("2026-12-01T01:00:00Z", [photo("a", pass("LEE", "ANN", "N1111111"))]);
+    await expect(chat(other)).rejects.toThrow("quyền");
+    await expect(run(sales, { source: "email" })).rejects.toThrow();
+    await q("DELETE FROM app.chat_conversation WHERE id = $1", [conv]);
+    await expect(chat()).rejects.toThrow("chưa gắn hội thoại");
+    expect(ai.calls).toBe(0);
   });
 });
 

@@ -79,7 +79,7 @@ export function MetricRow({ children, className }: { children: React.ReactNode; 
 
 /* ───────── Section: tiêu đề phẳng + đếm + 1 thao tác (thay Card cho khối nội dung) ───────── */
 export function Section({
-  title, count, info, action, children, className, bodyClassName,
+  title, count, info, action, children, className, bodyClassName, box,
 }: {
   title: React.ReactNode;
   count?: React.ReactNode;
@@ -88,21 +88,27 @@ export function Section({
   children?: React.ReactNode;
   className?: string;
   bodyClassName?: string;
+  /** Nội dung là chữ / danh sách thông tin (không phải ListBox, bảng, MetricRow): bọc khung nền trắng, không để chữ nằm thẳng trên nền trang */
+  box?: boolean;
 }) {
   return (
-    <section className={cn("min-w-0", className)}>
+    <section className={cn("min-w-0", box && "flex flex-col", className)}>
       <div className="mb-2.5 flex min-h-8 flex-wrap items-center gap-x-2">
         <h3 className="text-[15px] font-semibold">{title}</h3>
         {count != null && <span className="text-sm text-muted-foreground tabular-nums">{count}</span>}
         {info && <InfoTip>{info}</InfoTip>}
         {action && <div className="ml-auto flex flex-wrap items-center gap-2">{action}</div>}
       </div>
-      {children && <div className={bodyClassName}>{children}</div>}
+      {children && <div className={cn(box && "flex-1 rounded-xl border bg-card p-4", bodyClassName)}>{children}</div>}
     </section>
   );
 }
 
-/** Khung danh sách / bảng có viền (chỉ list mới có viền) */
+/** Đầu trang chi tiết (tên · trạng thái · thông tin · thao tác), dải thông tin 1 dòng: nền trắng */
+export const HEAD_BOX = "rounded-xl border bg-card px-4 py-3.5 sm:px-5";
+export const LINE_BOX = "rounded-xl border bg-card px-4 py-2.5";
+
+/** Khung danh sách / bảng có viền */
 export function ListBox({ children, className }: { children: React.ReactNode; className?: string }) {
   return <div className={cn("overflow-hidden rounded-xl border bg-card", className)}>{children}</div>;
 }

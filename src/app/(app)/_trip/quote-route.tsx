@@ -188,7 +188,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
             />
           }
           notice={mainQ ? (
-            <div key="notice" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-muted/60 px-3 py-2 text-sm">
+            <div key="notice" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border bg-card px-4 py-2.5 text-sm">
               <span>Đang xem <b>RV{q.revision}</b> · revision chính là <Link href={url(mainQ.revision)} className="font-medium underline-offset-2 hover:underline">RV{mainQ.revision}</Link> <span className="text-muted-foreground">(Booking form tạo từ RV{mainQ.revision})</span></span>
               {canEdit && !locked && q.status !== "DECLINED" && <SetMainQuoteDialog
                 compact

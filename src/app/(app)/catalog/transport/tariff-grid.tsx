@@ -106,7 +106,7 @@ export function TariffGrid({ tariff, vehicles, routes, rates, kms, prices, edit 
         </div>
       </section>
 
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4">
         <Field label="Miền của tuyến" htmlFor="g-region">
           <NativeSelect id="g-region" value={region} onChange={(e) => setRegion(e.target.value)}>
             <option value="">Tất cả</option>

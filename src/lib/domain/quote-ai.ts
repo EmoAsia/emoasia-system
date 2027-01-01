@@ -1,3 +1,4 @@
+import { isPrivateSize } from "./private-tour";
 import { cityNorm } from "./city";
 import { tourDayCount } from "./tour";
 import type { PlanDay } from "./tour-compose";
@@ -21,7 +22,7 @@ export interface QuoteAiTrip {
   customerNotes?: string;
 }
 
-export interface QuoteAiDay { dayNo: number; title?: string; city?: string }
+export interface QuoteAiDay { dayNo: number; title?: string; city?: string; /** Điểm đi trong nội dung mà tiêu đề không nhắc (`daySights`) */ sights?: string[] }
 export interface QuoteAiTour { id: string; code?: string; name: string; durationDays: number; days: QuoteAiDay[] }
 
 /** Bản AI trả về (chưa kiểm) */
@@ -31,10 +32,30 @@ export interface RawQuotePlan {
   note: string | null;
 }
 
+const NOT_SIGHT = /^(in|on|at|the|a|an|our|your|you|we|after|before|then|today|this|enjoy|visit|explore|arrive|return|upon|free|morning|afternoon|evening|breakfast|lunch|dinner|overnight|note|important|optional|meet|check|transfer|continue|next|from|with|day|for|if|as|by|late|early|later|depart|departure|arrival|pick|drop|board|welcome|begin|start|relax|stop|have|take|see|discover|experience|english|vietnamese|vietnam|private|tour|guide|am|pm|hotel)$/i;
+/**
+ * Tên riêng (từ 2 chữ viết hoa liền nhau) trong nội dung một ngày, bỏ tên tiêu đề đã có: gửi AI thay cho cả nội dung,
+ * ngắn hơn khoảng 10 lần mà vẫn tìm được ngày có đi điểm khách hỏi.
+ */
+export function daySights(title: string | undefined, text: string | undefined, max = 220): string[] {
+  const head = cityNorm(title ?? ""), out: string[] = [], keys: string[] = [];
+  let len = 0;
+  for (const m of (text ?? "").matchAll(/\p{Lu}[\p{L}'’-]*(?:\s+(?:of|the|and|&)(?=\s+\p{Lu})|\s+\p{Lu}[\p{L}'’-]*)*/gu)) {
+    const w = m[0].split(/\s+/);
+    while (w.length && NOT_SIGHT.test(w[0])) w.shift();
+    while (w.length && NOT_SIGHT.test(w[w.length - 1])) w.pop();
+    const s = w.join(" "), k = cityNorm(s);
+    if (w.length < 2 || !k || head.includes(k) || keys.some((x) => x.includes(k))) continue;
+    if (len + s.length + 2 > max) break;
+    keys.push(k); out.push(s); len += s.length + 2;
+  }
+  return out;
+}
+
 /** Nơi nghỉ chỉ ghi khi tiêu đề chưa nhắc tới (phần lớn tiêu đề đã có tên thành phố) */
 const dayText = (d: QuoteAiDay, none = "(chưa có tiêu đề)") => {
   const title = d.title?.replace(/\s+/g, " ").trim() || none;
-  return `${d.dayNo} ${title}${d.city && !cityNorm(title).includes(cityNorm(d.city)) ? ` [${d.city}]` : ""}`;
+  return `${d.dayNo} ${title}${d.city && !cityNorm(title).includes(cityNorm(d.city)) ? ` [${d.city}]` : ""}${d.sights?.length ? ` | also: ${d.sights.join("; ")}` : ""}`;
 };
 
 export function quoteAiInput(o: { trip: QuoteAiTrip; adults: number; children: number; current: QuoteAiDay[]; tours: QuoteAiTour[] }): { text: string; refs: Map<string, string> } {
@@ -52,6 +73,7 @@ export function quoteAiInput(o: { trip: QuoteAiTrip; adults: number; children: n
     "</sample_tours>",
     "<request>",
     `Travellers: ${pax}${o.children ? ` (${o.children} children)` : ""}`,
+    isPrivateSize(trip.pax ?? o.adults + o.children) ? "This group is large enough for a private tour: prefer days of private tours. A day of a group tour is still fine when it is the only one for that place; the app changes its services and wording. Day cruises on Ha Long Bay stay shared." : "",
     trip.days ? `Trip length asked: ${trip.days} days` : "",
     trip.travelStart ? `Arrival: ${trip.travelStart}` : trip.travelDateText ? `Dates: ${trip.travelDateText}` : "",
     trip.refPackage ? `Ref package: ${trip.refPackage}` : "",
@@ -83,7 +105,7 @@ export function planWithoutAi(o: { trip: QuoteAiTrip; current: QuoteAiDay[]; tou
 }
 
 /** Kế hoạch AI → các bước có id thật; bước sai dạng bỏ đi (cleanPlan kiểm tiếp số ngày) */
-export function readQuotePlan(raw: RawQuotePlan, refs: Map<string, string>): { plan: PlanDay[]; baseTourId?: string; note?: string } {
+export function readQuotePlan(raw: RawQuotePlan, refs: Map<string, string>, names?: Map<string, string>): { plan: PlanDay[]; baseTourId?: string; note?: string } {
   const plan: PlanDay[] = [];
   for (const d of raw.days ?? []) {
     if (d.from === "current" && d.dayNo) plan.push({ from: "current", dayNo: d.dayNo });
@@ -91,5 +113,7 @@ export function readQuotePlan(raw: RawQuotePlan, refs: Map<string, string>): { p
     else if (d.from === "blank") plan.push({ from: "blank" });
   }
   const base = raw.baseTour?.trim();
-  return { plan, baseTourId: base && refs.has(base) ? refs.get(base) : undefined, note: raw.note?.trim().slice(0, 400) || undefined };
+  // Mã ngắn chỉ AI hiểu ("ngày 2 của T18") → tên tour
+  const note = raw.note?.replace(/\bT\d+\b/g, (m) => (names?.get(refs.get(m) ?? "") ? `“${names.get(refs.get(m)!)}”` : m));
+  return { plan, baseTourId: base && refs.has(base) ? refs.get(base) : undefined, note: note?.trim().slice(0, 400) || undefined };
 }

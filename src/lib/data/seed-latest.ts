@@ -15,6 +15,9 @@ const ROUTES: RouteDef[] = [
   { code: "DEMO-HN-APT-OUT", name: "Tiễn sân bay Nội Bài", region: "NORTH", km: 30, kind: "TRANSFER", sort: 11 },
   { code: "DEMO-HN-HL", name: "Hà Nội – Hạ Long 1 chiều", region: "NORTH", km: 170, kind: "TRANSFER", toll: 1, sort: 20 },
   { code: "DEMO-HN-SP", name: "Hà Nội – Sapa 1 chiều", region: "NORTH", km: 320, kind: "TRANSFER", maxSeats: 16, note: "Sapa chỉ đi xe ≤ 16 chỗ", sort: 30 },
+  { code: "DEMO-HN-SP-2D", name: "Hà Nội - Sapa - Hà Nội (2 ngày)", region: "NORTH", km: 1000, kind: "MULTI_DAY", days: 2, note: "Xe trên 16 chỗ không vào thị trấn, phải thuê thêm xe ≤ 16 chỗ", sort: 31 },
+  ...([["CATCAT", "Sapa: KS - Cát Cát / Bản Mòng - KS (2 chiều)"], ["FANSIPAN", "Sapa: KS - ga cáp treo Fansipan - KS (2 chiều)"], ["TOWN", "Sapa: đưa đón trong thị trấn (bến xe ↔ KS, đi ăn, Moana) 1 lượt"]] as const)
+    .map(([k, name], i) => ({ code: `DEMO-SP-${k}`, name, region: "NORTH", km: 5, kind: "TRANSFER", maxSeats: 16, note: "Thị trấn Sapa chỉ cho xe ≤ 16 chỗ; thứ 6 – CN chỉ xe local", sort: 32 + i })),
   { code: "DEMO-HN-CITY", name: "Hà Nội city tour cả ngày", region: "NORTH", km: 60, kind: "DAY", sort: 40 },
   { code: "DEMO-HN-NB", name: "Hà Nội – Ninh Bình – Hà Nội", region: "NORTH", km: 220, kind: "DAY", sort: 50 },
   { code: "DEMO-HN-HG-4D", name: "Hà Nội – Hà Giang – Hà Nội (4 ngày)", region: "NORTH", km: 750, kind: "MULTI_DAY", days: 4, mountain: true, maxSeats: 29, sort: 60 },
@@ -181,7 +184,7 @@ async function seedMisc(q: Query) {
   await q("UPDATE app.notification SET read_at = created_at WHERE id = (SELECT id FROM app.notification ORDER BY created_at LIMIT 1)");
 }
 
-/** Công việc đủ trạng thái, quá hạn / hôm nay / đi xa mà cần đặt sớm / không hạn / chưa ai nhận / ghi qua API */
+/** Công việc đủ trạng thái, quá hạn / hôm nay / đi xa mà cần đặt sớm / hạn còn xa (nhóm Sắp tới đóng sẵn) / không hạn / chưa ai nhận / ghi qua API */
 async function seedWorkTasks(q: Query) {
   await q(`
     WITH ops AS (SELECT id FROM app.app_user WHERE active AND role = 'OPERATOR' ORDER BY created_at, id LIMIT 1),
@@ -195,6 +198,7 @@ async function seedWorkTasks(q: Query) {
         ('OPS', 'Chốt giờ đón sân bay với nhà xe', NULL, 'TODO', (SELECT id FROM ops), -1, '17:00', (SELECT id FROM soon), NULL, NULL),
         ('OPS', 'Gửi phiếu guide', 'Kèm số phòng khách sạn đêm đầu', 'DOING', (SELECT id FROM ops), 0, '10:30', (SELECT id FROM soon), NULL, NULL),
         ('OPS', 'Đặt sớm vé máy bay nội địa', 'Đoàn còn lâu mới đi nhưng giá đang tăng', 'TODO', NULL, 2, NULL, (SELECT id FROM far), 'https://docs.google.com/spreadsheets/d/demo', 'demo:flight:1'),
+        ('OPS', 'Xe đón tiễn còn Pending (và 1 việc khác)', E'1. Xe đón tiễn còn Pending\n2. Đặt ăn trưa ngày 2', 'TODO', (SELECT id FROM ops), 20, NULL, (SELECT id FROM far), NULL, 'demo:far:1'),
         ('OPS', 'Hỏi lại thực đơn chay', NULL, 'DONE', (SELECT id FROM ops), -2, NULL, NULL, NULL, 'demo:meal:1'),
         ('SALES', 'Xin tên khách đúng hộ chiếu', NULL, 'TODO', (SELECT id FROM sale), 0, NULL, NULL, NULL, 'demo:info:1'),
         ('SALES', 'Cập nhật mẫu tin chào', NULL, 'TODO', NULL, NULL, NULL, NULL, NULL, NULL)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cityNights, cleanSkips, coverage, coverageGaps, freshMornings, gapSummary, gridRows, joinRoom, lineDays, mealSet, rowCity, runs, setRowDays, skipsAfterInsert, skipsAfterRemove, splitRoom, withBreakfast, type GridLine } from "@/lib/domain/tick-grid";
+import { cityNights, cleanSkips, coverage, coverageGaps, freshMornings, gapSummary, gridRows, joinRoom, lineDays, mealSet, rowCity, runs, setRowDays, skipsAfterInsert, skipsAfterRemove, splitRoom, withBreakfast, type GridLine, packageDays } from "@/lib/domain/tick-grid";
 
 const L = (p: Partial<GridLine> & { key: string }): GridLine => ({ category: "TRANSPORT", unit: "VEHICLE_TRIP", name: "Xe", times: 1, dayNo: null, productId: "x", ...p });
 
@@ -129,5 +129,32 @@ describe("thêm / xoá ngày", () => {
     expect(freshMornings([], [hotel], 5)).toEqual([2, 3]);
     expect(freshMornings([hotel], [{ ...hotel, times: 3 }], 5)).toEqual([4]);
     expect(freshMornings([hotel], [{ ...hotel, name: "Khách sạn khác" }], 5)).toEqual([]);
+  });
+});
+
+describe("sáng xuống du thuyền", () => {
+  it("bữa trưa đã gồm trong cabin; bữa tối trên bờ thì vẫn thiếu", () => {
+    const days = (m: string) => [{ dayNo: 1, cityId: "hn", meals: "L" }, { dayNo: 2, cityId: "hn", meals: m }, { dayNo: 3 }];
+    const boat = { category: "CRUISE", name: "Tàu 2N1Đ", unit: "ROOM_NIGHT", dayNo: 1, times: 1, quantity: 1 };
+    expect(coverage(days("B/L") as never, [boat] as never).meal[1]).toBe("inc");
+    expect(coverage(days("B/L/D") as never, [boat] as never).meal[1]).toBe("gap");
+  });
+});
+
+describe("tour ghép nhiều ngày trọn gói", () => {
+  it("đọc số ngày từ tên", () => {
+    expect(packageDays("Tour ghép Sapa 2 days (Ăn 3 bữa: 2 trưa, 1 tối) Cat cat -Fansipan gồm cabin bus")).toBe(2);
+    expect(packageDays("Tour ghép 2N1Đ Bái Đính - Tràng An")).toBe(2);
+    expect(packageDays("Tour ghép Ba Bể - Bản Giốc 3N2Đ - Chỉ khởi hành thứ 3 và thứ 6")).toBe(3);
+    expect(packageDays("Tour ghép Mekong 3 ngày (Cái Bè - Cần Thơ)")).toBe(3);
+    expect(packageDays("Tour ghép tàu Hạ Long 1 ngày (Đã bao gồm xe 2 chiều) · Cozy - 6 hours")).toBe(1);
+    expect(packageDays("Tour ghép Hà Nội ghép 1/2 day (Có ăn trưa)")).toBe(1);
+  });
+  it("đã gồm phòng các đêm giữa và bữa → không báo thiếu", () => {
+    const days = [1, 2, 3, 4].map((dayNo) => ({ dayNo, cityId: dayNo < 4 ? "sp" : undefined, meals: "B/L" }));
+    const line = { category: "JOIN_TOUR", name: "Tour ghép Sapa 2 days", unit: "PAX", dayNo: 2, times: 1, quantity: 2 };
+    const cov = coverage(days as never, [line] as never);
+    expect(cov.hotel.slice(0, 4)).toEqual(["gap", "inc", "gap", "none"]);
+    expect(cov.meal.slice(0, 4)).toEqual(["gap", "inc", "inc", "gap"]);
   });
 });

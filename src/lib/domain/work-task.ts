@@ -104,11 +104,11 @@ export const taskSchemas = { create: createSchema, patch: patchSchema, filter: f
 
 /** Nhóm theo hạn ở trang Công việc. Xếp theo hạn của việc, không theo ngày khách đến: đặt vé cho đoàn nửa năm nữa vẫn có thể là việc hôm nay */
 export const TASK_GROUPS = [
-  { id: "LATE", label: "Quá hạn" }, { id: "TODAY", label: "Hôm nay" }, { id: "TOMORROW", label: "Ngày mai" }, { id: "LATER", label: "Sắp tới" }, { id: "NONE", label: "Không có hạn" },
+  { id: "LATE", label: "Quá hạn" }, { id: "TODAY", label: "Hôm nay" }, { id: "TOMORROW", label: "Ngày mai" }, { id: "SOON", label: "2–3 ngày tới" }, { id: "LATER", label: "Sắp tới" }, { id: "NONE", label: "Không có hạn" },
 ] as const;
 export type TaskGroup = (typeof TASK_GROUPS)[number]["id"];
 export const taskGroup = (due: ISODate | undefined, today: ISODate): TaskGroup =>
-  !due ? "NONE" : due < today ? "LATE" : due === today ? "TODAY" : due === addDays(today, 1) ? "TOMORROW" : "LATER";
+  !due ? "NONE" : due < today ? "LATE" : due === today ? "TODAY" : due === addDays(today, 1) ? "TOMORROW" : due <= addDays(today, 3) ? "SOON" : "LATER";
 
 /** "05/01 09:30 · quá 2 ngày" */
 export function dueText(t: Pick<WorkTask, "dueDate" | "dueTime">, today: ISODate): string {

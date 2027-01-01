@@ -130,5 +130,5 @@ export async function createRequest(c: ToolCtx, tx: Tx, a: CreateRequestArgs) {
     await notifySharedCustomer(q, u, sales?.id, { id: rid, customerName }, openTripSales(c.d, cus.id, c.today));
     return rid;
   });
-  return { ok: true, code: code ?? null, sales: sales?.name ?? null, returningCustomer: !!customer, customer, url: link(c, leadUrl({ id })) };
+  return { ok: true, requestId: id, code: code ?? null, sales: sales?.name ?? null, returningCustomer: !!customer, customer, url: link(c, leadUrl({ id })) };
 }

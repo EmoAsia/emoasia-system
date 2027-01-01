@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
-import { Pill } from "@/components/lean";
+import { LINE_BOX, Pill } from "@/components/lean";
 import { StatCard } from "@/components/stat-card";
 import { ServiceStatusBadge } from "@/components/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -79,7 +79,7 @@ export async function CostsPanel({ d, b, user, finance, today }: { d: DB; b: Boo
         <StatCard label={guideOwed > guideHeld ? "Công ty nợ guide" : "Guide còn giữ"} value={money(Math.max(guideHeld, guideOwed))} tone={guideHeld + guideOwed > 0 ? "warn" : undefined} info="Tạm ứng + thu hộ khách − đã quyết toán − đã hoàn ứng" />
       </div>
 
-      {b.opsStatus === "NOT_SENT" && <p className="text-sm text-muted-foreground">Chưa gửi điều hành — nhà cung cấp và giá vốn do điều hành nhập ở Phiếu điều tour sau khi nhận booking.</p>}
+      {b.opsStatus === "NOT_SENT" && <p className={cn(LINE_BOX, "text-sm text-muted-foreground")}>Chưa gửi điều hành — nhà cung cấp và giá vốn do điều hành nhập ở Phiếu điều tour sau khi nhận booking.</p>}
 
       {settle && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card px-4 py-3 text-sm sm:px-5">

@@ -91,7 +91,7 @@ export function SendToOpsButton({ id, opsTeam, defaultOwnerId, checks = [] }: { 
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Gửi điều hành</DialogTitle>
-          <DialogDescription>Chọn người điều hành phụ trách — người này nhận thông báo. Sau khi gửi, code và giá bán sẽ bị khoá; ngày, số khách, danh sách khách vẫn sửa được (điều hành được báo).</DialogDescription>
+          <DialogDescription>Chọn người điều hành phụ trách — người này nhận thông báo. Sau khi gửi, code và ngày chốt sẽ bị khoá; giá bán, ngày, số khách, danh sách khách vẫn sửa được (điều hành được báo).</DialogDescription>
         </DialogHeader>
         {checks.length > 0 && (
           <div className="rounded-lg border px-3 py-2 text-sm">

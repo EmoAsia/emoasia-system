@@ -3,12 +3,12 @@
 import { CHANNELS, type Channel } from "@/lib/domain/channel";
 import { confirmDialog, promptDialog } from "@/components/confirm-dialog";
 import { InfoTip } from "@/components/info-tip";
-import { zoneVehicleWarnings } from "@/lib/domain/vehicle-zones";
+import { localTrips, localTripWarnings } from "@/lib/domain/vehicle-zones";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadDayTours } from "@/app/actions/day-tours";
-import { aiPlanQuote, aiSuggestServices } from "@/app/actions/quote-ai";
-import { linesForDays, type MissingItem } from "@/lib/domain/service-suggest";
-import { AiServicesDialog, type ServiceSuggestion } from "./ai-services-dialog";
+import { aiPlanQuote, aiSuggestServices, type ServiceAiResult } from "@/app/actions/quote-ai";
+import type { ServicePick } from "@/lib/domain/service-suggest";
+import { AiServicesDialog } from "./ai-services-dialog";
 import { cleanPlan, composeProgram, planSummary } from "@/lib/domain/tour-compose";
 import { useRouter } from "next/navigation";
 import { QuoteMessageDialog, SendQuoteDialog, type QuoteMessaging } from "./quote-send";
@@ -33,7 +33,7 @@ import { ProgramStudio, dayFlag, type StudioSel } from "./program-studio";
 import { DayContent, type Snippet } from "./day-content";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import type { ServiceStatus } from "@/lib/domain/types";
-import { isNightly, tripNights, coverage, coverageGaps, freshMornings, gapSummary, gridRows, hasOnDay, skipsAfterInsert, skipsAfterRemove, withBreakfast, type CoverageSkip } from "@/lib/domain/tick-grid";
+import { isNightly, normMeals, tripNights, coverage, coverageGaps, freshMornings, gapSummary, gridRows, hasOnDay, skipsAfterInsert, skipsAfterRemove, withBreakfast, type CoverageSkip } from "@/lib/domain/tick-grid";
 import { costDiffs, holidayPatch, lineCoster, repriceMoved, repriceTrip } from "@/lib/domain/quote-reprice";
 import { holidayOf, type HolidayRate } from "@/lib/domain/transport";
 import { autoProduct, doubleGuideDays, insertProgramDay, moveProgramDay, movedDayNo, offPlaceDays, realignAfterInsert, removeProgramDay, resizeProgram, syncAutoDays } from "@/lib/domain/auto-days";
@@ -534,7 +534,11 @@ export function QuoteEditor({
     });
   }, [tourMode, lines, ctx, days.length, costOf, groupOf, margins, h.marginFlight, h.marginOverseas, h.usdRate]);
   const cityById = useMemo(() => new Map((cities ?? []).map((c) => [c.id, c])), [cities]);
-  const dayCities = days.map((d) => ({ dayNo: d.dayNo, cityCode: d.cityId ? cityById.get(d.cityId)?.code : undefined }));
+/** Xe trong khu vực hạn chế xe (Sapa): từng chuyến cần xe local — vehicle-zones.ts */
+  const carTrips = useMemo(() => (manual ? [] : localTrips(lines, {
+    startDate: tourMode ? undefined : h.startDate || undefined, skips,
+    days: days.map((d) => ({ dayNo: d.dayNo, cityCode: d.cityId ? cityById.get(d.cityId)?.code : undefined, title: d.title, text: d.descriptionEn, meals: d.meals })),
+  })), [manual, tourMode, lines, h.startDate, skips, days, cityById]);
   const noted = useMemo(() => (manual ? [] : lines.flatMap((l) => { const c = priceNote(l); return c ? [{ name: l.name, ...c }] : []; })), [manual, lines, priceNote]);
   const olds = noted.filter((x) => x.oldYear);
   const noTets = tourMode ? [] : noted.filter((x) => x.noTet), holidays = noted.filter((x) => x.holiday), noVats = noted.filter((x) => x.noVat);
@@ -563,7 +567,7 @@ export function QuoteEditor({
     ...(unknownPct.length ? [`Xe đi dịp ${[...new Set(unknownPct.map((x) => x.holiday!.name))].join(", ")}, nhà xe chưa ghi % lễ tết: ${names(unknownPct)}. Hỏi giá rồi sửa tay`] : []),
     ...(noVats.length ? [`Giá danh mục chưa gồm VAT: ${names(noVats)}`] : []),
     ...(olds.length ? [`${olds.length} dòng đang tính theo giá cũ (${[...new Set(olds.map((x) => `giá ${x.oldYear}`))].sort().join(", ")}), chưa có giá mới`] : []),
-    ...(manual ? [] : zoneVehicleWarnings(lines, { startDate: h.startDate || undefined, dayCities })),
+    ...(manual ? [] : localTripWarnings(carTrips)),
     ...(nightsWarning ? [nightsWarning] : []),
     ...(!singles && halfRooms > 0
       ? [`Đoàn lẻ khách, giá phòng đang tính ở ghép đôi: đặt đủ phòng thì vốn thêm ${money(halfRooms)}đ, lãi còn ${pct(((totals.totalPrice - totals.totalCost - halfRooms) / totals.totalPrice) * 100)}. Có khách ở một mình thì điền ô Khách ở phòng đơn; ở phòng triple thì bỏ qua`] : []),
@@ -802,59 +806,47 @@ export function QuoteEditor({
   };
 
   /**
-   * Dùng AI ở tab Tính giá: AI chọn dịch vụ trong danh mục cho chương trình đang có (không đổi ngày nào) → hộp duyệt →
-   * dòng tạo như khi tick ở bảng (ngày, số đêm, số lượng tự tính, giá danh mục theo ngày). Thông báo có Hoàn tác.
+   * AI tính giá: AI tự tra khách sạn, chọn dịch vụ, đọc cảnh báo rồi sửa trên bản nháp tạm (không đổi ngày nào) → hộp duyệt →
+   * thêm các dòng đã tick, số lượng + giá máy chủ tính bằng cùng hàm với bảng tick. Thông báo có Hoàn tác.
    */
-  const [svc, setSvc] = useState<{ picks: ServiceSuggestion[]; missing: MissingItem[] } | null>(null);
+  const [svc, setSvc] = useState<{ picks: ServicePick[]; result: ServiceAiResult } | null>(null);
   const runAiServices = async () => {
     setAiPending(true);
     try {
+      const p = payload();
       const res = await aiSuggestServices(quote.id, {
-        adults: h.adults, children: h.children,
-        days: days.map((x) => ({ dayNo: x.dayNo, title: x.title, cityId: x.cityId, destCityIds: x.destCityIds, meals: x.meals, descriptionEn: x.descriptionEn })),
-        lines: lines.map((l) => ({ productId: l.productId, dayNo: l.dayNo, name: l.name })),
+        adults: p.adults, children: p.children, infants: p.infants ?? 0, startDate: p.startDate, days: p.days,
+        lines: p.lines.map((l) => ({
+          dayNo: l.dayNo, sort: l.sort, productId: l.productId, category: l.category, name: l.name, unit: l.unit, unitCost: l.unitCost, costManual: l.costManual,
+          quantity: l.quantity, times: l.times, perPax: l.perPax ?? null, km: l.km ?? null, note: l.note,
+        })),
       });
       if (res.error || !res.picks) return void toast.error(res.error ?? "AI không trả lời được, thử lại");
-      // Bỏ ngày đã có dịch vụ này (đã tick sau lần hỏi trước)
-      const picks = res.picks.flatMap((pk): ServiceSuggestion[] => {
-        const p = productsById.get(pk.productId);
-        if (!p) return [];
-        // Khách sạn / tàu theo đêm: ngày cuối không có đêm nghỉ
-        // Cùng tuyến loại xe khác, cùng khách sạn hạng phòng khác cũng là đã có
-        const same = groupOf(p.id)?.options.map((x) => x.product.id) ?? [p.id];
-        const has = (dn: number | null) => same.some((id) => hasOnDay(lines, id, dn, days.length));
-        const free = pk.days.filter((dn) => !has(dn) && (!isNightly(p) || dn < days.length));
-        if (pk.days.length ? !free.length : has(null)) return [];
-        return [{ ...pk, days: free, name: lineName(p), category: p.category }];
-      });
-      if (!picks.length && !res.missing?.length) return void toast("AI không thấy dịch vụ nào cần thêm");
-      setSvc({ picks, missing: res.missing ?? [] });
+      if (!res.picks.length && !res.questions?.length) return void toast("AI không thấy dịch vụ nào cần thêm");
+      setSvc({ picks: res.picks, result: res });
     } catch {
       toast.error("AI không trả lời được, thử lại");
     } finally {
       setAiPending(false);
     }
   };
-  const addSuggested = (picked: ServiceSuggestion[]) => {
+  const addSuggested = (picked: ServicePick[]) => {
     const before = lines;
-    const add: Line[] = [];
-    for (const pk of picked) {
-      const p = productsById.get(pk.productId);
-      if (!p) continue;
-      const a = autoQty({ ...p, name: lineName(p) }, ctx);
-      for (const x of linesForDays({ ...p, name: lineName(p) }, pk.days, days.length)) {
-        const times = x.times ?? (x.dayNo ? 1 : a.times) ?? 1;
-        add.push({
-          key: newKey(), dayNo: x.dayNo, sort: 0, productId: p.id, category: p.category, name: lineName(p), unit: p.unit,
-          unitCost: catalogOf({ productId: p.id, dayNo: x.dayNo, times, km: p.km ?? null }) ?? 0, quantity: a.quantity, times, km: p.km ?? null, perPax: p.perPax ?? null,
-        });
-      }
-    }
+    // AI chạy cả phút: trong lúc đó có thể đã tick tay dịch vụ này (kể cả loại xe / hạng phòng khác) hoặc bớt ngày
+    const taken = (l: ServicePick["lines"][number]) => (l.productId
+      ? (groupOf(l.productId)?.options.map((x) => x.product.id) ?? [l.productId]).some((id) => hasOnDay(lines, id, l.dayNo, days.length))
+      : lines.some((x) => !x.productId && x.name === l.name && (x.dayNo ?? null) === l.dayNo));
+    const add = picked.flatMap((p) => p.lines).filter((l) => (l.dayNo ?? 0) <= days.length && !taken(l))
+      .map((l): Line => ({
+        key: newKey(), dayNo: l.dayNo, sort: 0, productId: l.productId ?? undefined, category: l.category, name: l.name, unit: l.unit,
+        unitCost: l.unitCost, quantity: l.quantity, times: l.times, km: l.km, perPax: l.perPax,
+      }));
+    setSvc(null);
+    if (!add.length) return void toast("Các dịch vụ này đã có trong báo giá");
     const next = [...lines, ...add].map((l, i) => ({ ...l, sort: i }));
     setLines(next);
     setDirty(true);
-    setSvc(null);
-    toast.success(`Đã thêm ${picked.length} dịch vụ`, {
+    toast.success(`Đã thêm ${new Set(add.map((l) => l.productId ?? l.name)).size} dịch vụ`, {
       description: `Giá / khách: ${usdText(totals.pricePerPaxUsd)} → ${usdText(quoteTotals(h, next, minMargin).pricePerPaxUsd)}`,
       duration: 15_000,
       action: { label: "Hoàn tác", onClick: () => { setLines(before); setDirty(true); } },
@@ -1503,7 +1495,7 @@ export function QuoteEditor({
   /** Công cụ của tab: toàn màn hình (cách tính / nguồn chuyển vào menu ⋯ — ít khi đổi, giữ thanh 1 dòng) */
   const aiButton = aiQuote && editable && !tourMode && !linkIt && !manual && (part === "pricing" ? (
     <span className="inline-flex items-center">
-      <Button size="sm" variant="outline" onClick={runAiServices} disabled={aiPending}><Sparkles /> {aiPending ? "AI đang chọn…" : "AI tính giá"}</Button>
+      <Button size="sm" variant="outline" onClick={runAiServices} disabled={aiPending}><Sparkles /> {aiPending ? "AI đang tính, khoảng 1 phút…" : "AI tính giá"}</Button>
       <InfoTip>AI đọc chương trình đang có và chọn dịch vụ trong danh mục cho từng ngày; chương trình không đổi. Duyệt trong hộp gợi ý rồi bấm Thêm; số lượng, giá tính như khi tick ở bảng. Thông báo có Hoàn tác.</InfoTip>
     </span>
   ) : (
@@ -1522,7 +1514,7 @@ export function QuoteEditor({
     <div className="space-y-4">
       {/* Thanh công cụ */}
       {tourMode ? (
-        <div className="z-10 -mx-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-background/95 px-4 py-3 backdrop-blur md:sticky md:top-[6.5rem] md:-mx-6 md:px-6">
+        <div className="z-10 -mx-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-card/95 px-4 py-3 backdrop-blur md:sticky md:top-[6.5rem] md:-mx-6 md:px-6">
           <div className="min-w-0 flex-1 max-sm:basis-full">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <h1 className={cn("min-w-0 truncate text-xl font-semibold tracking-tight", !h.title && "text-muted-foreground italic")}>{h.title || "Chưa có tên tour"}</h1>
@@ -1648,7 +1640,7 @@ export function QuoteEditor({
           <Button size="sm" variant="outline" className="bg-card" onClick={applyTrip}>Áp dụng</Button>
         </div>
       )}
-      {svc && <AiServicesDialog open onOpenChange={(v) => { if (!v) setSvc(null); }} picks={svc.picks} missing={svc.missing} onAdd={addSuggested} />}
+      {svc && <AiServicesDialog onOpenChange={(v) => { if (!v) setSvc(null); }} picks={svc.picks} result={svc.result} onAdd={addSuggested} />}
       {!tourMode && hasDayTours && (
         <ReplaceTourDialog open={replaceOpen} onOpenChange={setReplaceOpen} tours={tourList} current={{ days: days.length, lines: lines.length, link: h.itinerarySource === "LINK", request: !!quote.requestId && !quote.bookingId, keep: [ownTitle && `tên tour “${h.title}”`, ownIntro && "lời mở đầu"].filter((x): x is string => !!x), kinds: BLOCK_KINDS.filter((k) => blocks.some((b) => b.kind === k)) }} onReplace={replaceWithTour} />
       )}
@@ -1759,6 +1751,7 @@ export function QuoteEditor({
             skips={tourMode ? undefined : skips}
             onSkips={tourMode ? undefined : (x) => edit<CoverageSkip[]>(() => x, setSkips)}
             tourMode={!!tourMode}
+            carTrips={carTrips}
             opsTag={opsTag}
             booking={bookingCtx && opsChanges ? {
               title: [customerName, bookingCtx.bookingNo, bookingCtx.isMain ? `Bản chính RV${quote.revision}` : `RV${quote.revision}${bookingCtx.mainRevision ? ` · bản chính RV${bookingCtx.mainRevision}` : ""}`].filter(Boolean).join(" · "),
@@ -1774,7 +1767,7 @@ export function QuoteEditor({
             } : undefined}
             onMeal={(dn, m) => {
               const d = days.find((x) => x.dayNo === dn);
-              const set = new Set((d?.meals ?? "").split("/").filter(Boolean));
+              const set = new Set(normMeals(d?.meals ?? "").split("/").filter(Boolean));
               if (set.has(m)) set.delete(m);
               else set.add(m);
               setDay(dn, { meals: (["B", "L", "D"] as const).filter((x) => set.has(x)).join("/") });
@@ -1888,7 +1881,7 @@ export function QuoteEditor({
 function LockedBar({ quote, canRevise, pending, onNewRv }: { quote: Quote; canRevise: boolean; pending: boolean; onNewRv: () => void }) {
   const views = quote.viewCount ?? 0;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-muted/40 px-4 py-2 text-sm">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card px-4 py-2 text-sm">
       {quote.sentAt && <span className="text-muted-foreground">Gửi khách {fmtDateTime(quote.sentAt)}</span>}
       {quote.status !== "DRAFT" && (views > 0 ? (
         <span className="text-emerald-700 dark:text-emerald-300">Khách mở {views} lần{quote.lastViewedAt && <> · lần cuối {fmtDateTime(quote.lastViewedAt)}</>}</span>
@@ -2339,7 +2332,7 @@ function MoneyInput({ value, onChange, disabled, className, ariaLabel, "aria-lab
 
 const MEALS = [["B", "Sáng"], ["L", "Trưa"], ["D", "Tối"]] as const;
 function Meals({ value, onChange, disabled }: { value?: string; onChange: (v: string) => void; disabled?: boolean }) {
-  const set = new Set((value ?? "").split("/").filter(Boolean));
+  const set = new Set(normMeals(value ?? "").split("/").filter(Boolean));
   return (
     <div className="flex items-center gap-1" role="group" aria-label="Bữa ăn">
       {MEALS.map(([k, l]) => (

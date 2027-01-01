@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { Metric, MetricRow } from "@/components/lean";
+import { cn } from "@/lib/utils";
+import { LINE_BOX, Metric, MetricRow } from "@/components/lean";
 import { Button } from "@/components/ui/button";
 import { fundOptionsOf } from "@/lib/data/funds";
 import { payRequestsData } from "@/lib/data/payment-requests";
@@ -12,7 +13,7 @@ import { isAwaitingConfirm } from "@/lib/domain/finance/txn";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
 import { isOpenRequest, requestedByService } from "@/lib/domain/payment-request";
 import { money } from "@/lib/format";
-import { can, canManageFinance, canOperateBooking, canSeeBooking } from "@/lib/rbac";
+import { canManageFinance, canOpenGuideSettle, canOperateBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { bookingUrl } from "@/lib/trip-nav";
 import { PageActions } from "../../../booking-shell";
@@ -27,9 +28,8 @@ export default async function GuideSettlePage({ params }: { params: Promise<{ id
   const { id, guideId } = await params;
   const user = await requireUser();
   const b = await getBooking(id);
-  if (!b || !canSeeBooking(user, b)) notFound();
+  if (!b || !canOpenGuideSettle(user, b)) notFound();
   const edit = (canOperateBooking(user, b) || canManageFinance(user)) && b.opsStatus !== "NOT_SENT";
-  if (!edit && !can(user, "finance.view_all")) notFound();
   const d = await db();
   const guide = d.resources.find((r) => r.id === guideId && r.kind === "GUIDE");
   if (!guide) notFound();
@@ -49,7 +49,7 @@ export default async function GuideSettlePage({ params }: { params: Promise<{ id
   const settled = !st.mine.length && !isUnsettled(g);
   return (
     <div className="@container space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className={cn(LINE_BOX, "flex flex-wrap items-center gap-2 print:border-0 print:p-0")}>
         <Button asChild variant="ghost" size="sm" className="print:hidden"><Link href={bookingUrl(b, "costs")}><ArrowLeft /> Chi</Link></Button>
         <h2 className="text-lg font-semibold">Quyết toán guide · {guide.name}</h2>
         {guide.phone && <span className="text-sm text-muted-foreground">{guide.phone}</span>}
@@ -63,7 +63,7 @@ export default async function GuideSettlePage({ params }: { params: Promise<{ id
         <Metric label="Đã hoàn ứng" value={money(g.returned)} hint={waitingBack ? `${money(waitingBack)} chờ kế toán xác nhận` : undefined} />
         <Metric label={g.outstanding < -0.5 ? "Công ty nợ guide" : "Guide còn giữ"} value={money(Math.abs(g.outstanding))} tone={isUnsettled(g) ? "warn" : "good"} hint={askedSettle ? `đang đề nghị chi bù ${money(askedSettle)}` : undefined} />
       </MetricRow>
-      {settled && <p className="text-sm text-emerald-700">Đã quyết toán xong.</p>}
+      {settled && <p className={cn(LINE_BOX, "text-sm text-emerald-700")}>Đã quyết toán xong.</p>}
       {edit && (rows.length > 0 || isUnsettled(g) || b.opsStatus !== "COMPLETED") && (
         <GuideSettleForm
           key={`${g.outstanding}|${rows.map((r) => `${r.id}:${r.due}`).join()}`}

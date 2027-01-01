@@ -157,7 +157,7 @@ describe("thao tác nhanh / hàng loạt", () => {
     S.user = sales;
     const id = await mk({ status: "NEW", quoteSentAt: undefined }), before = await at(id);
     const r = await setRequestStatus(id, {}, fd({ status: "QUOTED" }));
-    expect(await at(id)).toMatchObject({ quoted: today, next: addDays(today, 3) });
+    expect(await at(id)).toMatchObject({ quoted: today, next: addDays(today, 1) });
     // Người khác không hoàn tác hộ được
     S.user = admin;
     expect((await undoRequestWork(r.batch!)).error).toBeTruthy();
