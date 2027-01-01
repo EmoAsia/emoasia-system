@@ -95,11 +95,11 @@ export async function saveUser(userId: string | null, _: FormState, form: FormDa
     if (u.id === me.id && data.role !== "ADMIN" && !d.users.some((x) => x.id !== me.id && x.active && x.role === "ADMIN"))
       return { fieldErrors: { role: "Bạn là Quản trị duy nhất — đặt người khác làm Quản trị trước" }, error: "Không thể tự bỏ quyền Quản trị duy nhất" };
     const query = (await sql()).query;
-    // Đổi tỷ lệ: booking đã chốt giữ tỷ lệ cũ, mặc định áp từ booking chốt ngày mai
+    // Đổi tỷ lệ: tour về trước ngày áp dụng giữ tỷ lệ cũ, mặc định áp cho tour về từ ngày mai
     const rates = { solo: data.rateSolo, main: data.ratePairMain, support: data.ratePairSub }, was = { solo: u.rateSolo, main: u.ratePairMain, support: u.ratePairSub };
     const from = rates.solo !== was.solo || rates.main !== was.main || rates.support !== was.support ? v.ratesFrom || addDays(todayISO(), 1) : undefined;
     await updateRow(query, "app_user", u.id, { ...nullify(data, ["nickname", "salesCode", "codeTag", "whatsapp"]), ...(from ? { rateHistory: JSON.stringify(changeRates(u, rates, from)) } : {}) });
-    await audit(me.id, "app_user", u.id, "update", { role: data.role, teams: data.teams, active: data.active, loginMethods: data.loginMethods, ...(from ? { rates: { from: was, to: rates, closedFrom: from } } : {}) });
+    await audit(me.id, "app_user", u.id, "update", { role: data.role, teams: data.teams, active: data.active, loginMethods: data.loginMethods, ...(from ? { rates: { from: was, to: rates, endFrom: from } } : {}) });
     if (!data.active) {
       // khoá → mất quyền ngay
       await revokeUserSessions(u.id);

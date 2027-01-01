@@ -40,7 +40,7 @@ function RateFields({ u, e }: { u?: User; e: Record<string, string> }) {
         {input(2, "ratePairSub", "Cặp — phụ (%)")}
       </div>
       {changed && (
-        <Field label="Áp dụng cho booking chốt từ" htmlFor="ratesFrom" error={e.ratesFrom} info="Booking chốt trước ngày này giữ tỷ lệ cũ. Sửa lại tỷ lệ đã nhập nhầm thì chọn lùi ngày; tour đã Hoàn tất không đổi." className="sm:col-span-2">
+        <Field label="Áp dụng cho tour về từ" htmlFor="ratesFrom" error={e.ratesFrom} info="Tính theo ngày tour kết thúc: tour về trước ngày này giữ tỷ lệ cũ. Ngừng hoa hồng của người nghỉ việc: nhập 0 cả ba ô. Sửa tỷ lệ nhập nhầm: chọn lùi ngày. Tour đã Hoàn tất không đổi." className="sm:col-span-2">
           <Input id="ratesFrom" name="ratesFrom" type="date" defaultValue={addDays(todayISO(), 1)} />
         </Field>
       )}

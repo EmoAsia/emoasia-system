@@ -143,7 +143,7 @@ erDiagram
 ### 4.3 Bảng chính
 | Bảng | Trường (map từ sheet) |
 |---|---|
-| **app_user** | id, email, tên, vai trò, cách đăng nhập được phép, password_hash (nếu có), bắt buộc đổi mật khẩu, số lần sai / khoá đến, mã sales (`sales_5`), ký hiệu code (`S5`, `AN`), tỷ lệ hoa hồng solo / cặp-chính / cặp-phụ + tỷ lệ cũ theo ngày chốt (`rate_history`), KPI tháng, active |
+| **app_user** | id, email, tên, vai trò, cách đăng nhập được phép, password_hash (nếu có), bắt buộc đổi mật khẩu, số lần sai / khoá đến, mã sales (`sales_5`), ký hiệu code (`S5`, `AN`), tỷ lệ hoa hồng solo / cặp-chính / cặp-phụ + tỷ lệ cũ theo ngày tour kết thúc (`rate_history`), KPI tháng, active |
 | **request** | id, code, sales_id, tên khách, email, phone, ref package, ngày đi (chữ tự do + ngày cụ thể nếu có), loại khách, ngày nhận, số khách, số ngày, hạng sao, notes khách, notes lead, nguồn, ad-id, trực page, ngày gửi báo giá, trạng thái, ngày follow-up tiếp theo, lý do không chốt, `legacy_source` (OLD/2026) |
 | **follow_up** | id, request_id, ngày, feedback, người thực hiện (không giới hạn số lần) |
 | **document_link** | id, request_id / booking_id, loại (Bảng tính giá / Chương trình / Invoice / Folder / Khác), nhãn revision (`RV1`), URL, giá báo (USD/người, tuỳ chọn), ngày tạo |
@@ -247,7 +247,7 @@ EA{YY năm khởi hành}-{NNNN đếm lại mỗi năm}    vd: EA26-0142
   - **Chốt**: tour đã kết thúc **và** trạng thái điều hành = *Điều xong*. Số tiền & tỷ lệ được lưu lại (snapshot) tại thời điểm chốt.
 - Kế toán **Quyết toán tour** sau khi hoàn tất → chụp lại lãi và số tiền hoa hồng theo tiền thực về, giữ tỷ lệ lúc chốt; đã trả lương rồi thì phần chênh bù trừ kỳ sau.
 - Sửa chi phí sau khi đã chốt → booking quay về *Tạm tính*, ghi audit log, báo Quản lý.
-- Tỷ lệ hiện tại: sales_2…9 = 8% / 5% / 3%; sales_ani = 3%; sales_1 = 0%. Tỷ lệ lưu kèm booking tại thời điểm tính để đổi chính sách không làm thay đổi tháng cũ.
+- Tỷ lệ hiện tại: sales_2…9 = 8% / 5% / 3%; sales_ani = 3%; sales_1 = 0%. Tỷ lệ theo **ngày tour kết thúc** (01/2027, trước đó theo ngày chốt booking): đổi tỷ lệ có ngày áp dụng, tour về trước ngày đó giữ tỷ lệ cũ; người nghỉ việc đặt 0% từ ngày ngừng. Tour đã Hoàn tất giữ số đã chụp.
 
 ### 5.3b Trạng thái điều hành (D11)
 | Trạng thái | Ý nghĩa | Ai chuyển |

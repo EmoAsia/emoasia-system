@@ -9,15 +9,15 @@ export type CommissionState = "ESTIMATED" | "FINAL" | "NONE";
 type Rates = Omit<RateChange, "before">;
 type RateUser = Pick<User, "rateSolo" | "ratePairMain" | "ratePairSub" | "rateHistory">;
 
-/** Tỷ lệ hoa hồng áp cho booking chốt ngày `closedAt`: đổi tỷ lệ không đổi booking đã chốt trước đó (phụ lục hoa hồng) */
-export function ratesAt(u: RateUser, closedAt: string): Rates {
-  const day = closedAt.slice(0, 10), old = day ? u.rateHistory?.find((h) => day < h.before) : undefined;
+/** Tỷ lệ hoa hồng áp cho tour về ngày `endDate` (như sheet Commission Rate); ngừng hoa hồng = đặt 0% từ một ngày */
+export function ratesAt(u: RateUser, endDate: string): Rates {
+  const day = endDate.slice(0, 10), old = day ? u.rateHistory?.find((h) => day < h.before) : undefined;
   return old ? { solo: old.solo, main: old.main, support: old.support } : { solo: u.rateSolo, main: u.ratePairMain, support: u.ratePairSub };
 }
 
 const sameRates = (a: Rates, b: Rates) => a.solo === b.solo && a.main === b.main && a.support === b.support;
 
-/** Lịch sử tỷ lệ sau khi đặt `next` cho booking chốt từ ngày `from`; chọn lùi ngày = sửa lại tỷ lệ đã nhập nhầm */
+/** Lịch sử tỷ lệ sau khi đặt `next` cho tour về từ ngày `from`; chọn lùi ngày = sửa lại tỷ lệ đã nhập nhầm */
 export function changeRates(u: RateUser, next: Rates, from: string): RateChange[] {
   const before = ratesAt(u, addDays(from, -1)), kept = (u.rateHistory ?? []).filter((h) => h.before < from);
   return sameRates(before, next) ? kept : [...kept, { before: from, ...before }];
@@ -40,7 +40,7 @@ export interface BookingCommission {
  * Hoa hồng tính theo LN hiện tại (chi phí đang có trong Phiếu điều tour — D11).
  * - Sales chính: LN × (cặp-chính nếu có sales hỗ trợ, ngược lại solo)
  * - Sales hỗ trợ: LN × cặp-phụ của người hỗ trợ
- * - Tỷ lệ theo ngày chốt booking (`ratesAt`), đổi tỷ lệ sau đó không áp cho booking này
+ * - Tỷ lệ theo ngày tour kết thúc (`ratesAt`), cùng mốc với tháng nhận hoa hồng; tour đã Hoàn tất giữ số đã chụp
  * - Booking huỷ / đang giữ chỗ: chưa có hoa hồng
  * - FINAL khi tour đã kết thúc VÀ tour đã được chốt; dùng snapshot nếu đã chốt.
  */
@@ -70,9 +70,9 @@ export function bookingCommission(
     };
   }
 
-  const mine = main && ratesAt(main, b.closedAt);
+  const mine = main && ratesAt(main, b.endDate);
   const mainRate = mine ? (support ? mine.main : mine.solo) : 0;
-  const supportRate = support ? ratesAt(support, b.closedAt).support : 0;
+  const supportRate = support ? ratesAt(support, b.endDate).support : 0;
   const noCost = fin.cost <= 0 && b.opsStatus !== "COMPLETED";
   const profit = noCost ? 0 : fin.profit;
   return {

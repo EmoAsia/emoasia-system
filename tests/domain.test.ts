@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildTourCode, checkTourCode, nameToken, salesTag } from "@/lib/domain/code";
-import { bookingCommission, changeRates, visibleCommission, DEFAULT_KPI_TIERS, kpiRevenue, kpiTier } from "@/lib/domain/commission";
+import { bookingCommission, changeRates, ratesAt, visibleCommission, DEFAULT_KPI_TIERS, kpiRevenue, kpiTier } from "@/lib/domain/commission";
 import { bookingFinance, canCompleteOps, minMarginFor } from "@/lib/domain/finance";
 import type { Booking, OpsService, Settings, User } from "@/lib/domain/types";
 
@@ -70,11 +70,11 @@ describe("tài chính & hoa hồng — đối chiếu số liệu sheet Manage B
     expect(c.month).toBe("2025-12");
   });
 
-  it("đổi tỷ lệ: booking chốt trước giữ tỷ lệ cũ, chốt sau theo tỷ lệ mới; chọn lùi ngày = sửa lại", () => {
+  it("đổi tỷ lệ: theo ngày tour kết thúc, không theo ngày chốt; chọn lùi ngày = sửa lại", () => {
     const u = users.get("s5")!; // 8 / 5 / 3
     const raised: User = { ...u, rateSolo: 0.1, rateHistory: changeRates(u, { solo: 0.1, main: 0.05, support: 0.03 }, "2026-07-01") };
-    const amount = (x: User, closedAt: string) => {
-      const b = booking({ salesId: "s5", landTourVN: 20_000_000, closedAt, endDate: "2026-12-15" });
+    const amount = (x: User, endDate: string) => {
+      const b = booking({ salesId: "s5", landTourVN: 20_000_000, closedAt: "2026-05-01", endDate });
       return Math.round(bookingCommission(b, bookingFinance(b, [svc(10_000_000)], [], [], settings, "2026-11-30"), new Map([[x.id, x]])).main.amount);
     };
     expect([amount(raised, "2026-06-30"), amount(raised, "2026-07-01")]).toEqual([800_000, 1_000_000]);
@@ -82,6 +82,10 @@ describe("tài chính & hoa hồng — đối chiếu số liệu sheet Manage B
     expect(["2026-06-30", "2026-08-31", "2026-09-01"].map((d) => amount(again, d))).toEqual([800_000, 1_000_000, 1_200_000]);
     // nhập nhầm 12, sửa thành 11 cùng ngày áp dụng: không thêm mốc thừa
     expect(changeRates(again, { solo: 0.11, main: 0.05, support: 0.03 }, "2026-09-01")).toEqual(again.rateHistory);
+    // người nghỉ việc: 0% từ ngày ngừng, tour về đúng ngày cuối vẫn có, kể cả khi làm sales hỗ trợ
+    const left: User = { ...u, rateSolo: 0, ratePairMain: 0, ratePairSub: 0, rateHistory: changeRates(u, { solo: 0, main: 0, support: 0 }, "2026-08-01") };
+    expect([amount(left, "2026-07-31"), amount(left, "2026-08-01")]).toEqual([800_000, 0]);
+    expect([ratesAt(left, "2026-07-31").support, ratesAt(left, "2026-08-01").support]).toEqual([0.03, 0]);
     // trả về tỷ lệ gốc từ mốc đầu: hết lịch sử
     expect(changeRates(again, { solo: 0.08, main: 0.05, support: 0.03 }, "2026-07-01")).toEqual([]);
   });

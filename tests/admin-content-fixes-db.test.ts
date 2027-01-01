@@ -64,7 +64,7 @@ describe("Người dùng", () => {
     const bad = await as("ADMIN", () => S.saveUser(s.id, {}, form(s, { rateSolo: "", kpiTarget: "abc" })));
     expect(bad.fieldErrors).toEqual({ rateSolo: "Nhập số từ 0 đến 100", kpiTarget: "Nhập số không âm" });
   });
-  it("đổi tỷ lệ hoa hồng: mặc định áp từ booking chốt ngày mai, chọn được ngày; không đổi tỷ lệ thì không ghi mốc", async () => {
+  it("đổi tỷ lệ hoa hồng: mặc định áp cho tour về từ ngày mai, chọn được ngày; không đổi tỷ lệ thì không ghi mốc", async () => {
     const s = await user("SALES"), hist = async () => (await q<{ h: unknown }>("SELECT rate_history AS h FROM app.app_user WHERE id = $1", [s.id]))[0].h;
     await q("UPDATE app.app_user SET rate_solo = 0.08, rate_pair_main = 0.05, rate_pair_sub = 0.03, rate_history = '[]' WHERE id = $1", [s.id]);
     await as("ADMIN", () => S.saveUser(s.id, {}, form(s, { team_SALES: "on" })));
@@ -75,6 +75,11 @@ describe("Người dùng", () => {
     expect(await hist()).toEqual([{ before: "2026-01-01", solo: 0.08, main: 0.05, support: 0.03 }]);
     expect((await as("ADMIN", () => S.saveUser(s.id, {}, form(s, { rateSolo: "7", ratesFrom: "mai" })))).fieldErrors?.ratesFrom).toBeTruthy();
     expect((await db()).users.find((u) => u.id === s.id)?.rateHistory).toHaveLength(1);
+  });
+  it("mẫu phụ lục hoa hồng nói đúng mốc app tính: ngày tour kết thúc (db/0222)", async () => {
+    const [x] = await q<{ s: string }>("SELECT sections::text AS s FROM app.hr_contract_template WHERE kind = 'COMMISSION'");
+    expect(x.s).toContain("chỉ áp dụng cho tour kết thúc từ ngày ghi trong phụ lục mới.");
+    expect(x.s).not.toContain("booking đã chốt trước đó");
   });
   it("Quản trị cuối cùng không tự bỏ quyền Quản trị; còn người khác thì được", async () => {
     const me = await user("ADMIN");
