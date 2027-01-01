@@ -35,10 +35,10 @@ export async function runDailyJobs(): Promise<{ failed: string[] }> {
     const [r] = await query<{ n: number }>("SELECT count(*)::int AS n FROM app.chat_event WHERE error IS NOT NULL AND processed_at > now() - interval '1 day'");
     if (Number(r?.n) > 0) await notifyRoles(query, ["ADMIN"], undefined, `${r.n} tin Pancake không đọc được, mở hội thoại trên Pancake để kiểm tra`, "/admin/integrations");
   });
-  // Sự kiện webhook thô: tin đã nằm ở chat_message (chống trùng theo id tin), giữ 30 ngày để tra lỗi; sự kiện lỗi giữ 90 ngày
+  // Sự kiện webhook thô: tin đã nằm ở chat_message (chống trùng theo id tin), giữ 1 ngày (Pancake gửi lại, đọc lại khi lỗi), cần xem cũ hơn thì tải lại từ Pancake; sự kiện lỗi giữ 90 ngày
   await step("chat_event_old", () => query(
     `DELETE FROM app.chat_event WHERE id IN (SELECT id FROM app.chat_event
-      WHERE (processed_at IS NOT NULL AND error IS NULL AND received_at < now() - interval '30 days') OR received_at < now() - interval '90 days' LIMIT 20000)`,
+      WHERE (processed_at IS NOT NULL AND error IS NULL AND received_at < now() - interval '1 day') OR received_at < now() - interval '90 days' LIMIT 20000)`,
   ));
   await step("silent_channels", alertSilentChannels);
   await step("hr", () => runHrDaily(todayISO()));

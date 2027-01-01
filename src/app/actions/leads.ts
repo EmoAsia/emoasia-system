@@ -17,7 +17,7 @@ import { stateAfter } from "@/lib/domain/request-list";
 import { lockRequest, saveState } from "@/lib/data/request-state";
 import { toursData } from "@/lib/data/tours";
 import { canLinkChat, chatLeadScope, isSalesTeam } from "@/lib/rbac";
-import { isIgnoreReason, type IgnoreReason } from "@/lib/inbox";
+import { PICK_IGNORE_REASONS, type IgnoreReason } from "@/lib/inbox";
 import { hasPancakeStaff, mayHandleChat } from "@/lib/integrations/leads";
 import { requireUser } from "@/lib/session";
 
@@ -172,7 +172,7 @@ export async function linkChatToRequest(conversationId: string, requestRef: stri
  */
 export async function setChatIgnored(conversationIds: string | string[], ignored: boolean, reason?: IgnoreReason): Promise<{ error?: string; ok?: boolean; count?: number }> {
   const user = await requireUser();
-  if (reason !== undefined && !isIgnoreReason(reason)) return { error: "Lý do không hợp lệ" };
+  if (reason !== undefined && !PICK_IGNORE_REASONS.includes(reason)) return { error: "Lý do không hợp lệ" };
   const ids: string[] = [];
   for (const id of [...new Set([conversationIds].flat())].slice(0, 500)) if (/^[0-9a-f-]{36}$/i.test(id) && (await mayHandleChat(user, id))) ids.push(id);
   if (!ids.length) return { error: "Bạn không có quyền xử lý lead" };

@@ -34,7 +34,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useFocusError } from "@/components/use-focus-error";
 import { useRun } from "@/components/use-run";
 import type { CustomerMatch } from "@/lib/data/customers";
-import { IGNORE_REASON_LABEL, type IgnoreReason } from "@/lib/inbox";
+import { IGNORE_REASON_LABEL, PICK_IGNORE_REASONS, type IgnoreReason } from "@/lib/inbox";
 import type { ChatConversationView } from "@/lib/integrations/chat";
 import type { ChatLeadStatus } from "@/lib/integrations/leads";
 import type { ChatTag } from "@/lib/integrations/tags";
@@ -502,7 +502,7 @@ function IgnoreMenu({ trigger, onPick, disabled }: { trigger: React.ReactNode; o
     <DropdownMenu>
       <DropdownMenuTrigger asChild disabled={disabled}>{trigger}</DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {(Object.keys(IGNORE_REASON_LABEL) as IgnoreReason[]).map((r) => <DropdownMenuItem key={r} onSelect={() => onPick(r)}>{IGNORE_REASON_LABEL[r]}</DropdownMenuItem>)}
+        {PICK_IGNORE_REASONS.map((r) => <DropdownMenuItem key={r} onSelect={() => onPick(r)}>{IGNORE_REASON_LABEL[r]}</DropdownMenuItem>)}
       </DropdownMenuContent>
     </DropdownMenu>
   );

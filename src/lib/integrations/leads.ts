@@ -87,7 +87,8 @@ export function chatSearchSql(q: string, args: unknown[]): string {
     `app.fold_text(r.code) LIKE $${all}`,
     `EXISTS (SELECT 1 FROM app.pancake_tag t WHERE t.channel_id = c.channel_id AND c.tag_ids @> to_jsonb(t.id) AND app.fold_text(t.text) LIKE $${all})`,
     `EXISTS (SELECT 1 FROM app.pancake_staff p LEFT JOIN app.app_user pu ON pu.id = p.user_id WHERE c.assignee_ids @> to_jsonb(p.id) AND app.fold_text(concat_ws(' ', p.name, pu.name)) LIKE $${all})`,
-    `EXISTS (SELECT 1 FROM app.chat_message m WHERE m.conversation_id = c.id AND app.fold_text(m.body) LIKE $${all})`,
+    // IN (không EXISTS theo từng hội thoại) để tra 1 lần bằng chỉ mục chat_message_body_trgm
+    `c.id IN (SELECT m.conversation_id FROM app.chat_message m WHERE app.fold_text(m.body) LIKE $${all})`,
   ];
   // Gõ SĐT kiểu nào cũng ra: "0912 345 678" tìm được "+84 912 345 678"
   if (digits.length >= 4 && /^[\d\s+().-]+$/.test(q.trim())) or.push(`regexp_replace(c.phone, '\\D', '', 'g') LIKE $${args.push(`%${digits.length >= 9 ? digits.slice(-7) : digits.replace(/^0+/, "")}%`)}`);
@@ -222,7 +223,7 @@ export async function chatLeadPulse(today: string, assignedTo?: string): Promise
 export async function ignoreReasonCounts(): Promise<{ reason: string; n: number }[]> {
   return (await sql()).query<{ reason: string; n: number }>(
     `SELECT ignored_reason AS reason, count(*)::int AS n FROM app.chat_conversation
-      WHERE status = 'IGNORED' AND ignored_reason IS NOT NULL AND handled_at > now() - interval '30 days' GROUP BY 1 ORDER BY 2 DESC`,
+      WHERE status = 'IGNORED' AND ignored_reason IS NOT NULL AND ignored_reason <> 'OLD' AND handled_at > now() - interval '30 days' GROUP BY 1 ORDER BY 2 DESC`,
   );
 }
 

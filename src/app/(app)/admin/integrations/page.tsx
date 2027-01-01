@@ -9,6 +9,9 @@ import { aiAssistEnabled, emailSendEnabled, passportScanEnabled } from "@/lib/fe
 import { AiModelsForm } from "./ai-models-form";
 import { serviceAccountEmail } from "@/lib/google/service-account";
 import { sql } from "@/lib/data/sql";
+import { after } from "next/server";
+import { directoryJobs, runChatDirectory } from "@/lib/integrations/directory";
+import { historyJobs, runChatHistory } from "@/lib/integrations/history-job";
 import { listChannels } from "@/lib/integrations/store";
 import { listPancakeStaff } from "@/lib/integrations/staff";
 import { db } from "@/lib/data/repo";
@@ -20,12 +23,15 @@ import { PancakeStaffPanel, SyncStaffButton } from "./pancake-staff";
 import { EmailTestButton } from "./email-test";
 
 export const metadata = { title: "Tích hợp" };
+/** Mở trang là chạy thêm một đợt tải chat cũ (`after`) */
+export const maxDuration = 120;
 
 /** Quản trị › Tích hợp: Pancake (sau này OnePay, MISA…) — chỉ Quản trị */
 export default async function AdminIntegrationsPage() {
   const user = await requireUser();
   if (!isAdmin(user)) notFound();
-  const [channels, { staff, unknownIds }, d] = await Promise.all([listChannels(), listPancakeStaff(), db()]);
+  const [channels, { staff, unknownIds }, d, jobs, dirs] = await Promise.all([listChannels(), listPancakeStaff(), db(), historyJobs(), directoryJobs()]);
+  if ([...jobs, ...dirs].some((j) => j.status === "RUNNING")) after(() => runChatDirectory().catch(() => 0).then(() => runChatHistory()).catch(() => 0));
   const users = d.users.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name })).sort((a, b) => a.name.localeCompare(b.name, "vi"));
   // Sales chưa ghép không thấy hội thoại được gán cho mình ở Pancake Leads
   const mapped = new Set(staff.map((s) => s.userId));
@@ -47,7 +53,7 @@ export default async function AdminIntegrationsPage() {
             <CardTitle>Pancake (chat Facebook / Instagram…)<InfoTip>Nối trang trên Pancake để nhận tin nhắn / comment mới qua webhook. Token được mã hoá.</InfoTip></CardTitle>
             <CardAction><ChannelDialog canStoreToken={canStoreToken} /></CardAction>
           </CardHeader>
-          <CardContent><IntegrationsPanel channels={channels} canStoreToken={canStoreToken} /></CardContent>
+          <CardContent><IntegrationsPanel channels={channels} jobs={jobs} dirs={dirs} canStoreToken={canStoreToken} /></CardContent>
         </Card>
         <Card>
           <CardHeader>
