@@ -82,7 +82,7 @@ export function TourCodeField({
       className={className}
     >
       <div className="flex gap-2">
-        <Input id={id} name={name} className="font-mono" value={code.value} placeholder={code.preview || "Tự điền khi có tên khách và ngày đến"} onChange={(ev) => code.set(ev.target.value)} />
+        <Input id={id} name={name} className="font-mono" value={code.value} placeholder={code.preview || "Tự điền khi có ngày đến"} onChange={(ev) => code.set(ev.target.value)} />
         {differs && (
           <Button type="button" variant="outline" size="sm" className="h-9 shrink-0" onClick={code.reset}>
             <RotateCcw /> Theo gợi ý
