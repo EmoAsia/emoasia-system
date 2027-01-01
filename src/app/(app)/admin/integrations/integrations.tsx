@@ -4,8 +4,8 @@ import { confirmDialog } from "@/components/confirm-dialog";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Copy, History, Link2, Pencil, Plus, ShieldCheck, Trash2, Webhook } from "lucide-react";
-import { checkChannel, pauseChatHistory, removeChannel, rotateWebhook, saveChannel, startChatHistory } from "@/app/actions/integrations";
+import { BookUser, Copy, History, Link2, Pencil, Plus, ShieldCheck, Trash2, Webhook } from "lucide-react";
+import { checkChannel, pauseChatHistory, removeChannel, rotateWebhook, saveChannel, startChatDirectory, startChatHistory } from "@/app/actions/integrations";
 import { ActionDialog } from "@/components/action-dialog";
 import { Field } from "@/components/form-field";
 import { ToneBadge } from "@/components/status-badge";
@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useRun } from "@/components/use-run";
 import { SILENT_HOURS, dayHoursSince, vnDay } from "@/lib/inbox";
+import type { DirectoryJob } from "@/lib/integrations/directory";
 import type { HistoryJob } from "@/lib/integrations/history-job";
 import type { IntegrationChannel } from "@/lib/integrations/store";
 import { cn } from "@/lib/utils";
@@ -107,14 +108,47 @@ function CheckButton({ id }: { id: string }) {
 const JOB_STATUS = { RUNNING: "Đang tải", PAUSED: "Đã dừng", DONE: "Xong", ERROR: "Lỗi" } as const;
 const num = (n: number) => n.toLocaleString("vi-VN");
 
-function HistoryLine({ j }: { j: HistoryJob }) {
+/** Đang tải thì trang tự làm mới, mỗi lần làm mới chạy thêm một đợt */
+function useAutoRefresh(running: boolean) {
   const router = useRouter();
-  const running = j.status === "RUNNING";
   useEffect(() => {
     if (!running) return;
     const t = setInterval(() => { if (document.visibilityState === "visible") router.refresh(); }, 20_000);
     return () => clearInterval(t);
   }, [running, router]);
+}
+
+function DirectoryLine({ j }: { j: DirectoryJob }) {
+  useAutoRefresh(j.status === "RUNNING");
+  return (
+    <div className="flex gap-2 sm:col-span-2">
+      <dt className="shrink-0 text-muted-foreground">Danh bạ:</dt>
+      <dd>
+        <span className={j.status === "ERROR" ? "text-rose-700" : j.status === "DONE" ? "text-emerald-700" : undefined}>{JOB_STATUS[j.status]}</span>
+        {" "}· từ {fmtDate(vnDay(j.fromAt))}{j.cursorAt && j.status !== "DONE" && <> · đã tới {fmtDate(vnDay(j.cursorAt))}</>} · {num(j.count)} hội thoại
+        {j.lastError && <span className="block text-xs break-words text-amber-700">{j.lastError}</span>}
+      </dd>
+    </div>
+  );
+}
+
+function DirectoryButton({ c, j }: { c: IntegrationChannel; j?: DirectoryJob }) {
+  if (j?.status === "RUNNING") return null;
+  return (
+    <ActionDialog
+      trigger={<Button variant="outline" size="sm"><BookUser /> {j ? "Tải tiếp danh bạ" : "Tải danh bạ"}</Button>}
+      title={`Tải danh bạ: ${c.name}`}
+      info="Chỉ lấy tên khách và mã hội thoại chưa có trong app, không tải tin, nên nhẹ hơn nhiều so với tải chat cũ. Trợ lý AI (MCP) tìm theo tên ra hội thoại cũ rồi tải đúng cuộc đó về."
+      action={startChatDirectory.bind(null, c.id)}
+      submitLabel="Bắt đầu tải"
+    >
+      {(e) => <Field label="Từ ngày *" htmlFor={`id-${c.id}`} error={e.from}><Input id={`id-${c.id}`} name="from" type="date" max={todayISO()} defaultValue={j ? vnDay(j.fromAt) : addDays(todayISO(), -365)} /></Field>}
+    </ActionDialog>
+  );
+}
+
+function HistoryLine({ j }: { j: HistoryJob }) {
+  useAutoRefresh(j.status === "RUNNING");
   return (
     <div className="flex gap-2 sm:col-span-2">
       <dt className="shrink-0 text-muted-foreground">Chat cũ:</dt>
@@ -172,7 +206,7 @@ function RemoveButton({ c }: { c: IntegrationChannel }) {
   );
 }
 
-export function IntegrationsPanel({ channels, jobs, canStoreToken }: { channels: IntegrationChannel[]; jobs: HistoryJob[]; canStoreToken: boolean }) {
+export function IntegrationsPanel({ channels, jobs, dirs, canStoreToken }: { channels: IntegrationChannel[]; jobs: HistoryJob[]; dirs: DirectoryJob[]; canStoreToken: boolean }) {
   return (
     <div className="space-y-3">
       {!canStoreToken && (
@@ -183,6 +217,7 @@ export function IntegrationsPanel({ channels, jobs, canStoreToken }: { channels:
       {channels.length === 0 && <p className="text-sm text-muted-foreground">Chưa nối trang nào.</p>}
       {channels.map((c) => {
         const job = jobs.find((j) => j.channelId === c.id);
+        const dir = dirs.find((j) => j.channelId === c.id);
         const stale = c.hasWebhook && c.active && c.lastEventAt && dayHoursSince(c.lastEventAt) >= SILENT_HOURS;
         return (
           <div key={c.id} className="rounded-lg border p-3">
@@ -208,12 +243,14 @@ export function IntegrationsPanel({ channels, jobs, canStoreToken }: { channels:
                 <dd className={stale ? "text-amber-700" : undefined}>{c.eventsToday} hôm nay · lần cuối {fmt(c.lastEventAt)}{stale && " — lâu không nhận, kiểm tra webhook trên Pancake"}</dd>
               </div>
               {job && <HistoryLine j={job} />}
+              {dir && <DirectoryLine j={dir} />}
             </dl>
             {c.lastCheckOk === false && c.lastCheckError && <p className="mt-1 text-xs break-all text-rose-700">{c.lastCheckError}</p>}
             <div className="mt-2 flex flex-wrap gap-2">
               {c.hasToken && <CheckButton id={c.id} />}
               <WebhookButton c={c} />
               {c.hasToken && c.active && <HistoryButtons c={c} j={job} />}
+              {c.hasToken && c.active && <DirectoryButton c={c} j={dir} />}
             </div>
           </div>
         );

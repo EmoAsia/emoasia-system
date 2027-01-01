@@ -1,5 +1,6 @@
 import { NextResponse, after } from "next/server";
 import { sha256 } from "@/lib/crypto";
+import { runChatDirectory } from "@/lib/integrations/directory";
 import { runChatHistory } from "@/lib/integrations/history-job";
 import { channelsForWebhook, recordEvent } from "@/lib/integrations/store";
 import { processChatEvents } from "@/lib/integrations/process";
@@ -42,8 +43,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ secret:
     const id = await recordEvent(ch.id, info, body);
     // Dựng hội thoại ngay (vài câu lệnh, nhanh); lỗi thì để trang Lead xử lý lại sau, vẫn trả 200
     if (id) await processChatEvents({ ids: [id] }).catch(() => {});
-    // Vercel chỉ có cron hằng ngày: mỗi tin khách về là một nhịp cho tác vụ tải chat cũ (không có việc thì chỉ tốn 1 câu lệnh)
-    after(() => runChatHistory().catch(() => 0));
+    // Vercel chỉ có cron hằng ngày: mỗi tin khách về là một nhịp cho tác vụ tải danh bạ, chat cũ (không có việc thì chỉ tốn 1 câu lệnh)
+    after(() => runChatDirectory().catch(() => 0).then(() => runChatHistory()).catch(() => 0));
     return NextResponse.json({ ok: true, duplicate: !id });
   } catch {
     // Lỗi DB: trả 500 để Pancake gửi lại sau

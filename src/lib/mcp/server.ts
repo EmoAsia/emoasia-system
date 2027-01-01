@@ -275,7 +275,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
       {
         title: "Hội thoại Pancake (lead)",
         description:
-          "Danh sách hội thoại Pancake (tin nhắn / bình luận Facebook…) như trang Pancake Leads: khách, trạng thái, tin cuối, sales được gán, request đã gắn. Quản lý: mọi hội thoại; Sales: hội thoại gán cho mình. SĐT / email trong tin bị che.",
+          "Danh sách hội thoại Pancake (tin nhắn / bình luận Facebook…) như trang Pancake Leads: khách, trạng thái, tin cuối, sales được gán, request đã gắn. Quản lý: mọi hội thoại; Sales: hội thoại gán cho mình. Tìm theo tên kèm onPancake: hội thoại cũ trùng tên chưa có trong app (đừng báo không có khi mục này có kết quả). SĐT / email trong tin bị che.",
         inputSchema: {
           status: z.enum(LEAD_FILTERS).optional().describe("NEW = chưa xử lý (mặc định khi không có query), DONE = đã tạo / gắn request, IGNORED = bỏ qua, ALL. Có query mà không nêu status thì tìm mọi trạng thái"),
           query: z.string().max(200).optional().describe("Tìm như ô tìm trang Pancake Leads: tên khách, SĐT, email, mã request, tag, nhân viên được gán, cụm từ trong tin; không dấu cũng được"),
@@ -290,9 +290,10 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
       {
         title: "Nội dung chat",
         description:
-          "Tin nhắn của một hội thoại Pancake (conversationId từ list_leads, hoặc ?c= trên link /leads) hoặc mọi hội thoại đã gắn một request (requestIdOrCode), kèm tag Pancake. Hội thoại chưa có tin cũ thì app tự tải từ Pancake trước. SĐT / email trong tin bị che.",
+          "Tin nhắn của một hội thoại Pancake (conversationId từ list_leads, hoặc ?c= trên link /leads) hoặc mọi hội thoại đã gắn một request (requestIdOrCode), hoặc hội thoại cũ trên Pancake chưa có trong app (pancakeRef: app tải đúng cuộc đó về rồi trả), kèm tag Pancake. Hội thoại chưa có tin cũ thì app tự tải từ Pancake trước. SĐT / email trong tin bị che.",
         inputSchema: {
           conversationId: z.string().max(100).optional(),
+          pancakeRef: z.string().max(500).optional().describe("pancakeRef từ onPancake của list_leads, hoặc link hội thoại người dùng dán từ Pancake (https://pancake.vn/<trang>?c_id=…)"),
           requestIdOrCode: z.string().max(100).optional(),
           maxMessages: z.number().int().min(1).max(300).optional().describe("Số tin gần nhất (mặc định 300)"),
         },
