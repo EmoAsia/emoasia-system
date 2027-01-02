@@ -8,6 +8,7 @@ import { handOverEmail } from "@/app/actions/account-handover";
 import { db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
 import { retiredCode, retiredEmail } from "@/lib/domain/account-handover";
+import { periodsToRates, ratePeriods } from "@/lib/domain/commission";
 import type { User } from "@/lib/domain/types";
 import { isSalesTeam } from "@/lib/rbac";
 import { actAs } from "@/lib/session";
@@ -51,12 +52,15 @@ describe("đổi người giữ email", () => {
       `SELECT (SELECT count(*)::int FROM app.request WHERE sales_id = $1 AND booking_id IS NULL AND status NOT IN ('WON','LOST')) AS open,
               (SELECT count(*)::int FROM app.request WHERE sales_id = $1 AND NOT (booking_id IS NULL AND status NOT IN ('WON','LOST'))) AS closed,
               (SELECT count(*)::int FROM app.booking WHERE sales_id = $1) AS bkg`, [id]))[0];
-    const before = await count(old.id);
+    const before = await count(old.id), rate = ratePeriods(old).at(-1)!;
+    // người cũ nghỉ, đã đặt Đến ngày: người mới vẫn theo mức cũ, không bị 0%
+    await q("UPDATE app.app_user SET rate_solo = 0, rate_pair_main = 0, rate_pair_sub = 0, rate_history = $2::jsonb WHERE id = $1", [old.id, JSON.stringify(periodsToRates([{ ...rate, from: undefined, to: "2026-07-31" }]).rateHistory)]);
     expect(await run(admin.id, old, { requestsTo: "new", moveStaff: "on" })).toMatchObject({ ok: true });
     const users = (await db()).users;
     const o = users.find((u) => u.id === old.id)!, n = users.find((u) => u.email === old.email)!;
     expect(o).toMatchObject({ name: old.name, active: false, salesCode: `${old.salesCode}_Cu` });
-    expect(n).toMatchObject({ name: "Người Mới", active: true, salesCode: old.salesCode, role: old.role, teams: old.teams, rateSolo: old.rateSolo });
+    expect(n).toMatchObject({ name: "Người Mới", active: true, salesCode: old.salesCode, role: old.role, teams: old.teams, rateSolo: rate.solo });
+    expect([ratePeriods(n), ratePeriods(o).at(-1)?.to]).toEqual([[{ solo: rate.solo, main: rate.main, support: rate.support }], "2026-07-31"]);
     expect(n.id).not.toBe(old.id);
     expect([n.hasPassword ?? false, n.whatsapp]).toEqual([false, undefined]);
     expect(await count(old.id)).toEqual({ ...before, open: 0 });

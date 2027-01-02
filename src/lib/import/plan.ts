@@ -477,7 +477,7 @@ export function buildImportPlan(files: ImportFiles, opt: PlanOptions): ImportPla
     const sup = b.supportSalesCode ? userByCode.get(b.supportSalesCode.toLowerCase()) : undefined;
     const appCom = b.commissionSnapshot
       ? b.commissionSnapshot.mainAmount + b.commissionSnapshot.supportAmount
-      : appProfit * ((u ? ratesAt(u, b.closedAt)[b.supportSalesCode ? "main" : "solo"] : 0) + (sup ? ratesAt(sup, b.closedAt).support : 0));
+      : appProfit * ((u ? ratesAt(u, b.endDate)[b.supportSalesCode ? "main" : "solo"] : 0) + (sup ? ratesAt(sup, b.endDate).support : 0));
     row.bookings++;
     row.sheetRevenue += b.sheet.total;
     row.appRevenue += price;

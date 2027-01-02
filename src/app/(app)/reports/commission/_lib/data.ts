@@ -52,5 +52,5 @@ export async function commissionReport(user: User, m?: string) {
     })
     .filter((x) => !all || x.revenue || x.main || x.support || x.pending || x.paid)
     .sort((a, b) => b.main + b.support + (b.bonus ?? 0) - (a.main + a.support + (a.bonus ?? 0)) || b.revenue - a.revenue);
-  return { all, month, today, kpiTiers: d.kpiTiers, names, rows, sales };
+  return { all, month, today, kpiTiers: d.kpiTiers, names, rows, sales, users: d.users };
 }

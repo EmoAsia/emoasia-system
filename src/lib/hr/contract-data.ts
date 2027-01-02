@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { encryptSecret, encryptionAvailable, sha256 } from "../crypto";
 import type { Query } from "../data/sql";
+import { ratesAt } from "../domain/commission";
 import { todayISO } from "../domain/dates";
 import type { Settings, User } from "../domain/types";
 import { canManageHR } from "./access";
@@ -42,14 +43,14 @@ export const secretsOf = (enc?: string): Values => { const s = openSecret(enc); 
 /** Giá trị tự điền cho một hợp đồng (đã ghi hoặc xem thử): hồ sơ, lương, tài khoản sales, quy định, thông số công ty */
 export async function valuesFor(q: Query, employee: Employee, c: ContractInfo & { id?: string; parentId?: string }) {
   const [profile, employees, salaries, contracts, settings] = [await loadProfile(q, employee.id), await loadEmployees(q), await loadSalaries(q), await loadContracts(q), await loadSettings(q)];
-  const [u] = employee.userId ? await q<{ solo: number; main: number; support: number }>("SELECT rate_solo AS solo, rate_pair_main AS main, rate_pair_sub AS support FROM app.app_user WHERE id = $1", [employee.userId]) : [];
+  const [u] = employee.userId ? await q<Pick<User, "rateSolo" | "ratePairMain" | "ratePairSub" | "rateHistory">>(`SELECT rate_solo::float8 AS "rateSolo", rate_pair_main::float8 AS "ratePairMain", rate_pair_sub::float8 AS "ratePairSub", rate_history AS "rateHistory" FROM app.app_user WHERE id = $1`, [employee.userId]) : [];
   const levels = salaries.filter((s) => s.employeeId === employee.id), parent = contracts.find((x) => x.id === c.parentId);
   const previous = lastLabor(contracts.filter((x) => x.id !== c.id), employee.id);
   const term = termOf({ contract: c, employee, previousEnd: previous?.endDate, parentStart: parent?.startDate, salaryFrom: levels[0]?.fromMonth });
-  const month = (term.start ?? todayISO()).slice(0, 7);
+  const start = term.start ?? todayISO(), month = start.slice(0, 7), at = u && ratesAt(u, start);
   const auto = autoValues({
     contract: c, term, parent, employee, profile, managerName: employees.find((e) => e.id === employee.managerId)?.fullName, level: salaryAt(levels, employee.id, month),
-    rates: u && { solo: Number(u.solo) * 100, main: Number(u.main) * 100, support: Number(u.support) * 100 }, // tài khoản lưu 0,08 = 8%
+    rates: at && { solo: at.solo * 100, main: at.main * 100, support: at.support * 100 }, // tài khoản lưu 0,08 = 8%
     settings: settings.contract ?? {}, company: { name: settings.companyName, address: settings.companyAddress, phone: settings.companyPhone }, rule: ruleAt(settings.hr ?? {}, month),
   });
   return { auto, term, locked: !!profile.locked, previous };
