@@ -4,13 +4,15 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { audit, db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
-import { buildReplyBody, pancakeMessagesUrl, redactToken } from "@/lib/integrations/pancake";
+import { buildReplyBody, pancakeConversationTagsUrl, pancakeMessagesUrl, redactToken, tagIdList } from "@/lib/integrations/pancake";
 import { ensureHistory, fetchPancakeMessages, storeMessages } from "@/lib/integrations/fetch-history";
 import { upsertMessage } from "@/lib/integrations/process";
 import { channelToken } from "@/lib/integrations/store";
 import { canManageChatLeads, canReplyChat, canViewChat, chatLeadScope } from "@/lib/rbac";
 import { chatConversations } from "@/lib/integrations/chat";
-import { isMyChat, listChatLeads } from "@/lib/integrations/leads";
+import { chatTagTotals, isMyChat, listChatLeads } from "@/lib/integrations/leads";
+import { pancakeTagMap, tagOptions } from "@/lib/integrations/tags";
+import { tagChange } from "@/lib/domain/chat-tags";
 import { requireUser } from "@/lib/session";
 import { aiAssistEnabled, chatReplyEnabled } from "@/lib/features";
 import { draftReply, replyKey } from "@/lib/ai/chat-reply";
@@ -163,6 +165,85 @@ export async function sendChatReply(conversationId: string, text: string, templa
   await audit(user.id, "chat_conversation", c.id, "reply", { chars: body.length, templateId: templateId || undefined, requestId: c.request_id ?? undefined });
   touch();
   return { ok: true };
+}
+
+/** `tagIds`: tag đang gắn thật trên Pancake sau khi làm (kể cả khi lỗi giữa chừng); `added` / `removed`: việc đã làm được, để hoàn tác */
+export type TagResult = { error?: string; tagIds?: number[]; added?: number[]; removed?: number[] };
+
+/** Bấm 1 tag ở thanh tag. Nhóm chọn một (Tình trạng, Follow-up, Lost, Chương trình): tag cũ cùng nhóm được gỡ theo */
+export async function setChatTag(conversationId: string, tagId: number, on: boolean): Promise<TagResult> {
+  return changeTags(conversationId, (options, attached) => tagChange(options, attached, tagId, on));
+}
+
+/** Hoàn tác: gắn lại / gỡ lại đúng các tag vừa đổi */
+export async function restoreChatTags(conversationId: string, add: number[], remove: number[]): Promise<TagResult> {
+  return changeTags(conversationId, () => ({ add: tagIdList(add).slice(0, 10), remove: tagIdList(remove).slice(0, 10) }));
+}
+
+/** Gắn / gỡ tag trên Pancake rồi mới ghi vào app. Gắn trước, gỡ sau: lỗi giữa chừng thì thừa tag chứ không mất tag */
+async function changeTags(conversationId: string, plan: (options: ReturnType<typeof tagOptions>, attached: number[]) => { add: number[]; remove: number[] }): Promise<TagResult> {
+  const user = await requireUser();
+  const c = await loadConv(conversationId);
+  if (!c || !(await mayReply(user, c))) return { error: "Bạn không có quyền gắn tag cho khách này" };
+  const s = await sql();
+  const [row] = await s.query<{ tag_ids: unknown }>("SELECT tag_ids FROM app.chat_conversation WHERE id = $1::uuid", [c.id]);
+  const options = tagOptions((await pancakeTagMap()).get(c.channel_id));
+  let now = tagIdList(Array.isArray(row?.tag_ids) ? row.tag_ids : []);
+  const { add, remove } = plan(options, now);
+  const steps = [...add.filter((id) => !now.includes(id)).map((id) => ({ action: "add" as const, id })), ...remove.filter((id) => now.includes(id)).map((id) => ({ action: "remove" as const, id }))];
+  if (!steps.length) return { tagIds: now, added: [], removed: [] };
+  if (steps.some((x) => !options.some((t) => t.id === x.id))) return { error: "Tag không còn trên Pancake — tải lại trang", tagIds: now };
+  const ch = await tokenFor(c);
+  if ("error" in ch) return { error: ch.error, tagIds: now };
+
+  const added: number[] = [], removed: number[] = [];
+  let error: string | undefined;
+  for (const { action, id } of steps) {
+    try {
+      const res = await fetch(pancakeConversationTagsUrl(ch.pageId, c.external_id, ch.token), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action, tag_id: String(id) }),
+        signal: AbortSignal.timeout(10_000),
+        cache: "no-store",
+      });
+      const raw = await res.text();
+      let json: Record<string, unknown> = {};
+      try {
+        json = JSON.parse(raw);
+      } catch {
+        /* không phải JSON */
+      }
+      if (!res.ok || json.success === false) {
+        error = `Pancake từ chối: ${redactToken(String(json.message ?? raw).slice(0, 200), ch.token) || `HTTP ${res.status}`}`;
+        break;
+      }
+      now = Array.isArray(json.data) ? tagIdList(json.data) : action === "add" ? [...now, id] : now.filter((x) => x !== id);
+      (action === "add" ? added : removed).push(id);
+    } catch (e) {
+      error = `Chưa chắc đã ${action === "add" ? "gắn" : "gỡ"} được tag, kiểm tra trên Pancake: ${redactToken(String(e).slice(0, 150), ch.token)}`;
+      break;
+    }
+  }
+  if (added.length || removed.length) {
+    // meta_at: webhook cũ hơn đến muộn không ghi đè tag vừa đổi (Pancake ghi thời điểm theo giây)
+    await s.query(
+      "UPDATE app.chat_conversation SET tag_ids = $2::jsonb, meta_at = GREATEST(COALESCE(meta_at, '-infinity'), date_trunc('second', now())), updated_at = now() WHERE id = $1::uuid",
+      [c.id, JSON.stringify(now)],
+    );
+    const name = (id: number) => options.find((t) => t.id === id)?.text ?? String(id);
+    await audit(user.id, "chat_conversation", c.id, "tags", { added: added.map(name), removed: removed.map(name), error });
+    touch();
+  }
+  return { error, tagIds: now, added, removed };
+}
+
+/** Số hội thoại theo từng tag, tải khi mở nút Lọc */
+export async function chatTagCounts(): Promise<{ tags: Record<string, number>; untagged: number }> {
+  const user = await requireUser();
+  const scope = chatLeadScope(user);
+  if (!scope) return { tags: {}, untagged: 0 };
+  return chatTagTotals(scope === "MINE" ? user.id : undefined);
 }
 
 /** Số lần gọi AI thật mỗi người trong 24 giờ */

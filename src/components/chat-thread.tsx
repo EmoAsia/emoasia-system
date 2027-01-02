@@ -6,6 +6,7 @@ import { AlertTriangle, Check, CheckCheck, ChevronDown, Copy, Download, Ellipsis
 import { toast } from "sonner";
 import { redraftAiQuote, sendAiQuote, type AiQuoteView } from "@/app/actions/ai-quote";
 import { draftChatReply, markChatAnswered, sendChatReply, syncChatHistory, undoChatAnswered } from "@/app/actions/chat";
+import { ChatTagBar } from "@/components/chat-tags";
 import { InfoTip } from "@/components/info-tip";
 import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -364,6 +365,7 @@ export function ChatThread({
         })}
       </div>
 
+      {!conv.moved && <ChatTagBar conversationId={conv.id} tags={conv.tags} options={conv.tagOptions} canEdit={canReply} />}
       {(error || info) && <p className={cn("border-t px-3 py-1.5 text-sm", error ? "text-destructive" : "text-muted-foreground")}>{error ?? info}</p>}
 
       {canReply ? (

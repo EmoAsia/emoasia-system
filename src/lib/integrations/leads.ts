@@ -1,7 +1,7 @@
 import "server-only";
 import { sql } from "../data/sql";
 import type { User } from "../domain/types";
-import { URGENT_HOURS } from "../inbox";
+import { REPLY_HOURS, URGENT_HOURS } from "../inbox";
 import { chatLeadScope } from "../rbac";
 import { nameKey, realEmail } from "./pancake";
 import { pancakeStaffMap, resolveAssignees, type ChatAssignee } from "./staff";
@@ -96,20 +96,18 @@ export function chatSearchSql(q: string, args: unknown[]): string {
   return `(${or.join(" OR ")})`;
 }
 
-/** Nhóm của hàng chờ trả lời: hạn 24 giờ của Facebook chỉ áp dụng cho inbox */
-export const WAIT_GROUPS = ["URGENT", "SOON", "COMMENT", "LATE"] as const;
-export type WaitGroup = (typeof WAIT_GROUPS)[number];
-const WAIT_GROUP = `(CASE WHEN c.type <> 'INBOX' THEN 'COMMENT' WHEN c.last_customer_message_at < now() - interval '24 hours' THEN 'LATE'
-  WHEN c.last_customer_message_at < now() - interval '${24 - URGENT_HOURS} hours' THEN 'URGENT' ELSE 'SOON' END)`;
+/** Inbox chờ trả lời, còn dưới `URGENT_HOURS` giờ trong hạn 24 giờ của Facebook */
+const URGENT = `(${AWAITING} AND c.type = 'INBOX' AND c.last_customer_message_at BETWEEN now() - interval '${REPLY_HOURS} hours' AND now() - interval '${REPLY_HOURS - URGENT_HOURS} hours')`;
+const NO_SPAM = "c.ignored_reason IS DISTINCT FROM 'SPAM'";
+const NO_TAG = "(c.tag_ids IS NULL OR jsonb_array_length(c.tag_ids) = 0)";
 /** Chưa ai phụ trách: Pancake chưa gán, cũng chưa có chuyến */
 const UNASSIGNED = "(jsonb_array_length(COALESCE(c.assignee_ids, '[]'::jsonb)) = 0 AND c.request_id IS NULL)";
 
 export interface ChatLeadFilter {
-  /** WAIT = khách chờ trả lời (mọi trạng thái) · REPLIED = Mới, đã trả lời · DONE = đã có request */
-  status?: ChatLeadStatus | "ALL" | "DONE" | "WAIT" | "REPLIED";
+  /** WAIT = khách chờ trả lời (mọi trạng thái) · DONE = đã có request */
+  status?: ChatLeadStatus | "ALL" | "DONE" | "WAIT";
   type?: string;
   id?: string;
-  ids?: string[];
   limit?: number;
   assignedTo?: string;
   q?: string;
@@ -119,6 +117,13 @@ export interface ChatLeadFilter {
   unassigned?: boolean;
   /** Có SĐT / email */
   contact?: boolean;
+  /** Sắp hết hạn trả lời 24 giờ */
+  urgent?: boolean;
+  /** Có một trong các tag này (theo tên); `untagged`: chưa gắn tag nào — chọn cả hai thì lấy cả hai */
+  tags?: string[];
+  untagged?: boolean;
+  /** Bỏ hội thoại Rác (danh sách Tất cả) */
+  noSpam?: boolean;
 }
 
 function leadWhere(f: ChatLeadFilter, args: unknown[]): string {
@@ -126,44 +131,40 @@ function leadWhere(f: ChatLeadFilter, args: unknown[]): string {
   const q = f.q?.trim();
   if (f.assignedTo) where.push(mineSql(`$${args.push(f.assignedTo)}`));
   if (f.id) where.push(`c.id = $${args.push(f.id)}::uuid`);
-  if (f.ids) where.push(`c.id = ANY($${args.push(f.ids)}::uuid[])`);
   if (q) where.push(chatSearchSql(q, args));
-  else if (f.waiting) where.push(WAITING);
   else if (f.status === "WAIT") where.push(AWAITING);
-  else if (f.status === "REPLIED") where.push(`c.status = 'NEW' AND NOT COALESCE(${AWAITING}, false)`);
   else if (f.status === "DONE") where.push("c.status IN ('LEAD','LINKED')");
   else if (f.status && f.status !== "ALL") where.push(`c.status = $${args.push(f.status)}`);
   if (f.type && f.type !== "ALL") where.push(`c.type = $${args.push(f.type)}`);
   if (f.fromAd) where.push("c.ad_id IS NOT NULL");
   if (f.unassigned) where.push(UNASSIGNED);
   if (f.contact) where.push("(c.phone IS NOT NULL OR c.email IS NOT NULL)");
+  if (f.waiting && !q) where.push(WAITING);
+  if (f.urgent) where.push(URGENT);
+  if (f.noSpam) where.push(NO_SPAM);
+  const byTag = [
+    ...(f.tags?.length ? [`EXISTS (SELECT 1 FROM app.pancake_tag t WHERE t.channel_id = c.channel_id AND NOT t.removed AND t.text = ANY($${args.push(f.tags)}::text[]) AND c.tag_ids @> to_jsonb(t.id))`] : []),
+    ...(f.untagged ? [NO_TAG] : []),
+  ];
+  if (byTag.length) where.push(`(${byTag.join(" OR ")})`);
   return where.join(" AND ");
 }
 
-/**
- * Hàng chờ trả lời, chia nhóm: sắp hết hạn 24 giờ → còn hạn (chờ lâu nhất trước) → comment → quá 24 giờ (mới nhất trước).
- * Mỗi nhóm lấy tối đa `limit` hội thoại, `total` là số thật của nhóm.
- */
-export async function chatWaitQueue(f: Omit<ChatLeadFilter, "status" | "q" | "id" | "ids">): Promise<{ key: WaitGroup; total: number; leads: ChatLead[] }[]> {
+/** Số hội thoại theo từng tag (theo tên) + chưa gắn tag nào — số ở bộ lọc; không tính Rác */
+export async function chatTagTotals(assignedTo?: string): Promise<{ tags: Record<string, number>; untagged: number }> {
   const args: unknown[] = [];
-  const where = leadWhere({ ...f, status: "WAIT" }, args);
-  const rows = await (await sql()).query<{ id: string; g: WaitGroup; total: number }>(
-    `SELECT id, g, total FROM (
-       SELECT x.*, count(*) OVER (PARTITION BY g)::int AS total,
-              row_number() OVER (PARTITION BY g ORDER BY CASE WHEN g IN ('URGENT', 'SOON') THEN at END ASC, at DESC, id) AS rn
-         FROM (SELECT c.id, c.last_customer_message_at AS at, ${WAIT_GROUP} AS g FROM ${FROM} WHERE ${where}) x
-     ) y WHERE rn <= $${args.push(f.limit ?? 50)} ORDER BY rn`,
+  const where = leadWhere({ assignedTo, noSpam: true }, args);
+  const rows = await (await sql()).query<{ text: string | null; n: number }>(
+    `WITH l AS (SELECT c.id, c.channel_id, c.tag_ids FROM ${FROM} WHERE ${where})
+     SELECT t.text, count(DISTINCT l.id)::int AS n FROM l CROSS JOIN LATERAL jsonb_array_elements_text(l.tag_ids) x
+       JOIN app.pancake_tag t ON t.channel_id = l.channel_id AND t.id::text = x AND NOT t.removed WHERE l.tag_ids IS NOT NULL GROUP BY t.text
+     UNION ALL SELECT NULL, count(*)::int FROM l c WHERE ${NO_TAG}`,
     args,
   );
-  if (!rows.length) return [];
-  const byId = new Map((await listChatLeads({ ids: rows.map((r) => r.id), status: "ALL", limit: 1001 })).map((l) => [l.id, l]));
-  return WAIT_GROUPS.flatMap((key) => {
-    const of = rows.filter((r) => r.g === key);
-    return of.length ? [{ key, total: Number(of[0].total), leads: of.flatMap((r) => byId.get(r.id) ?? []) }] : [];
-  });
+  return { tags: Object.fromEntries(rows.filter((r) => r.text !== null).map((r) => [r.text!, Number(r.n)])), untagged: Number(rows.find((r) => r.text === null)?.n ?? 0) };
 }
 
-/** Hội thoại có tin của khách, mới nhất trước (kèm tối đa 8 tin gần nhất). Có `q` thì tìm trong mọi trạng thái; `waiting`: khách chờ quá 2 giờ, lâu nhất trước */
+/** Hội thoại có tin của khách, tin mới nhất (của khách hoặc trang) trước, như Pancake; kèm tối đa 8 tin gần nhất. Có `q` thì tìm trong mọi trạng thái */
 export async function listChatLeads(f: ChatLeadFilter = {}): Promise<ChatLead[]> {
   const s = await sql();
   const args: unknown[] = [];
@@ -177,7 +178,7 @@ export async function listChatLeads(f: ChatLeadFilter = {}): Promise<ChatLead[]>
        JOIN app.integration_channel ch ON ch.id = c.channel_id
        LEFT JOIN app.app_user u ON u.id = c.handled_by_id
       WHERE ${where}
-      ORDER BY c.last_customer_message_at ${f.waiting && !f.q?.trim() ? "ASC" : "DESC NULLS LAST"}, c.id
+      ORDER BY GREATEST(c.last_message_at, c.last_customer_message_at) DESC NULLS LAST, c.id
       LIMIT ${limit}`,
     args,
   );
@@ -305,19 +306,21 @@ export async function samePersonChats(conversationId: string): Promise<SamePerso
 /** Điều kiện SQL: 2 hội thoại cùng một người */
 export const SAME_PERSON = (a: string, b: string) => `(${a}.channel_id = ${b}.channel_id AND (${a}.pancake_customer_id = ${b}.pancake_customer_id OR ${a}.customer_ext_id = ${b}.customer_ext_id))`;
 
-export type ChatTabCounts = Record<"WAIT" | "REPLIED" | "DONE" | "IGNORED", number>;
-/** Số ở 4 tab của Pancake Leads; 0 nếu chưa có bảng */
-export async function chatTabCounts(assignedTo?: string): Promise<ChatTabCounts> {
+export type ChatTabCounts = Record<"ALL" | "WAIT" | "DONE" | "IGNORED", number>;
+/** Số ở 4 tab của Pancake Leads, theo bộ lọc đang tick; 0 nếu chưa có bảng */
+export async function chatTabCounts(f: Omit<ChatLeadFilter, "status" | "q" | "id" | "limit"> = {}): Promise<ChatTabCounts> {
+  const args: unknown[] = [];
+  const where = leadWhere(f, args);
   try {
-    const [r] = await (await sql()).query<Record<"wait" | "replied" | "done" | "ignored", number>>(
-      `SELECT count(*) FILTER (WHERE ${AWAITING})::int AS wait, count(*) FILTER (WHERE c.status = 'NEW' AND NOT COALESCE(${AWAITING}, false))::int AS replied,
+    const [r] = await (await sql()).query<Record<"all_n" | "wait" | "done" | "ignored", number>>(
+      `SELECT count(*) FILTER (WHERE ${NO_SPAM})::int AS all_n, count(*) FILTER (WHERE ${AWAITING})::int AS wait,
               count(*) FILTER (WHERE c.status IN ('LEAD', 'LINKED'))::int AS done, count(*) FILTER (WHERE c.status = 'IGNORED')::int AS ignored
-         FROM ${FROM} WHERE c.customer_message_count > 0 ${assignedTo ? `AND ${mineSql("$1")}` : ""}`,
-      assignedTo ? [assignedTo] : [],
+         FROM ${FROM} WHERE ${where}`,
+      args,
     );
-    return { WAIT: Number(r?.wait ?? 0), REPLIED: Number(r?.replied ?? 0), DONE: Number(r?.done ?? 0), IGNORED: Number(r?.ignored ?? 0) };
+    return { ALL: Number(r?.all_n ?? 0), WAIT: Number(r?.wait ?? 0), DONE: Number(r?.done ?? 0), IGNORED: Number(r?.ignored ?? 0) };
   } catch {
-    return { WAIT: 0, REPLIED: 0, DONE: 0, IGNORED: 0 };
+    return { ALL: 0, WAIT: 0, DONE: 0, IGNORED: 0 };
   }
 }
 

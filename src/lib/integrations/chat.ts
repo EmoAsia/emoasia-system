@@ -1,7 +1,7 @@
 import "server-only";
 import { sql } from "../data/sql";
 import { realEmail } from "./pancake";
-import { pancakeTagMap, resolveTags, type ChatTag } from "./tags";
+import { pancakeTagMap, resolveTags, tagOptions, type ChatTag } from "./tags";
 import { pancakeStaffMap, resolveAssignees, type ChatAssignee } from "./staff";
 
 export interface ChatMessageView {
@@ -38,6 +38,8 @@ export interface ChatConversationView {
   assignees: ChatAssignee[];
   /** Tag đang gắn trên Pancake (đã biết tên) */
   tags: ChatTag[];
+  /** Tag gắn được của trang (thanh tag) */
+  tagOptions: ChatTag[];
   messages: ChatMessageView[];
 }
 
@@ -112,6 +114,7 @@ export async function chatConversations(f: { ids?: string[]; requestId?: string 
     historySyncedAt: str(r.synced),
     assignees: resolveAssignees(r.assignee_ids, staff),
     tags: resolveTags(r.tag_ids, tagMap.get(String(r.channel_id))),
+    tagOptions: tagOptions(tagMap.get(String(r.channel_id))),
     messages: msgs
       .filter((m) => m.conversation_id === r.id && (!r.until || String(m.sent_at) < String(r.until)))
       .map((m) => ({

@@ -1,5 +1,6 @@
 "use server";
 
+import { isTagGroup } from "@/lib/domain/chat-tags";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
@@ -105,6 +106,18 @@ export async function startChatDirectory(id: string, _: Result, form: FormData):
   await startDirectory(id, `${p.from}T00:00:00+07:00`);
   await audit(a.me.id, "integration", id, "directory_start", { from: p.from });
   revalidatePath("/admin/integrations");
+  return { ok: true };
+}
+
+/** Xếp tag Pancake (theo tên, mọi trang) vào nhóm của app */
+export async function setTagGroup(text: string, group: string): Promise<Result> {
+  const a = await admin();
+  if ("error" in a) return { error: a.error };
+  if (!isTagGroup(group)) return { error: "Nhóm không hợp lệ" };
+  const rows = await (await sql()).query("UPDATE app.pancake_tag SET grp = $2 WHERE text = $1 RETURNING id", [text, group]);
+  if (!rows.length) return { error: "Không tìm thấy tag — tải lại trang" };
+  await audit(a.me.id, "integration", undefined, "tag_group", { tag: text, group });
+  revalidatePath("/", "layout");
   return { ok: true };
 }
 

@@ -248,7 +248,7 @@ async function seedChatDemo(q: Query, { knownPhone, emmaRequestId, open, lost }:
   await q("INSERT INTO app.pancake_ad (id, name, campaign_name) VALUES ('120200000000000001', 'Vietnam family tour — video 01 (mẫu)', 'Family 2027 (mẫu)')");
   // Tag mẫu của trang (Pancake gửi mã tag, tên lấy qua API)
   await q(
-    "INSERT INTO app.pancake_tag (channel_id, id, text, color) VALUES ($1, 1, '10D9N', '#2563eb'), ($1, 2, 'Gia đình', '#16a34a'), ($1, 3, '2D1N', '#d97706')",
+    "INSERT INTO app.pancake_tag (channel_id, id, text, color) VALUES ($1, 1, '10D9N', '#2563eb'), ($1, 2, 'Gia đình', '#16a34a'), ($1, 3, '2D1N', '#d97706'), ($1, 4, 'Chờ báo giá', '#ff0000'), ($1, 5, 'Đã gửi báo giá', '#009344'), ($1, 6, 'Chờ cọc', '#1890ff'), ($1, 7, 'Booked', '#0347fb'), ($1, 8, 'FO3', '#2cf572'), ($1, 9, 'FO5', '#5af327'), ($1, 10, 'FO30-Last', '#b1b00d'), ($1, 11, 'Lost - NoReply', '#00030a'), ($1, 12, 'Lost - Cancel', '#000104'), ($1, 13, '5D4N - SP', '#64b5ff'), ($1, 14, 'Group Đoàn', '#884414'), ($1, 15, 'Revise - CT mới', '#848482')",
     [ch.id],
   );
   const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
@@ -287,10 +287,10 @@ async function seedChatDemo(q: Query, { knownPhone, emmaRequestId, open, lost }:
       msgs: [[true, "Hello, I commented on your Hoi An post. We travel 20.12.2027 - 28.12.2027, budget 90.000.000 VND.", 6], [false, "Thank you for contacting EmoAsia Travel! We will reply shortly.", 5.99, true]],
     },
     // Hàng chờ: sắp hết hạn 24 giờ · quá 24 giờ · đã trả lời, chờ khách
-    { ext: "demo_c10", type: "INBOX", name: "Grace Miller", adId: "120200000000000001", msgs: [[true, "Hello, is the Sapa tour private or group? We will be 6 people, end of March", 21.5]] },
-    { ext: "demo_c11", type: "INBOX", name: "Oliver Smith", assignees: ["demo-staff-3"], msgs: [[true, "Price for a group of 14 please", 75]] },
+    { ext: "demo_c10", type: "INBOX", name: "Grace Miller", adId: "120200000000000001", tags: [13], msgs: [[true, "Hello, is the Sapa tour private or group? We will be 6 people, end of March", 21.5]] },
+    { ext: "demo_c11", type: "INBOX", name: "Oliver Smith", assignees: ["demo-staff-3"], tags: [14, 4], msgs: [[true, "Price for a group of 14 please", 75]] },
     {
-      ext: "demo_c12", type: "INBOX", name: "Hannah Clark", assignees: ["demo-staff-1"],
+      ext: "demo_c12", type: "INBOX", name: "Hannah Clark", assignees: ["demo-staff-1"], tags: [5, 8, 13, 1],
       msgs: [[true, "Do you have tours from Da Nang?", 20], [false, "Hi Hannah, yes we do! When would you like to travel?", 19]],
     },
     { ext: "demo_c6", type: "INBOX", name: "Growth Boost", ignored: "SPAM", msgs: [[true, "Get 10k followers for your page today!", 30]] },

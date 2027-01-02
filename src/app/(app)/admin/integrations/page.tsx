@@ -19,7 +19,9 @@ import { isAdmin, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { hasTourImageStore, storageUrl } from "@/lib/tour-images";
 import { ChannelDialog, IntegrationsPanel } from "./integrations";
+import { allTagOptions, pancakeTagMap } from "@/lib/integrations/tags";
 import { PancakeStaffPanel, SyncStaffButton } from "./pancake-staff";
+import { TagGroupsPanel } from "./tag-groups";
 import { EmailTestButton } from "./email-test";
 
 export const metadata = { title: "Tích hợp" };
@@ -30,7 +32,7 @@ export const maxDuration = 120;
 export default async function AdminIntegrationsPage() {
   const user = await requireUser();
   if (!isAdmin(user)) notFound();
-  const [channels, { staff, unknownIds }, d, jobs, dirs] = await Promise.all([listChannels(), listPancakeStaff(), db(), historyJobs(), directoryJobs()]);
+  const [channels, { staff, unknownIds }, d, jobs, dirs, tagMap] = await Promise.all([listChannels(), listPancakeStaff(), db(), historyJobs(), directoryJobs(), pancakeTagMap()]);
   if ([...jobs, ...dirs].some((j) => j.status === "RUNNING")) after(() => runChatDirectory().catch(() => 0).then(() => runChatHistory()).catch(() => 0));
   const users = d.users.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name })).sort((a, b) => a.name.localeCompare(b.name, "vi"));
   // Sales chưa ghép không thấy hội thoại được gán cho mình ở Pancake Leads
@@ -152,6 +154,18 @@ export default async function AdminIntegrationsPage() {
             <CardAction><SyncStaffButton disabled={!channels.some((c) => c.hasToken)} /></CardAction>
           </CardHeader>
           <CardContent><PancakeStaffPanel staff={staff} unknownIds={unknownIds} users={users} missing={missing} /></CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              Nhóm tag Pancake
+              <InfoTip>
+                Nhóm chỉ có trong app, dùng cho thanh tag ở khung chat và bộ lọc Pancake Leads; trên Pancake vẫn là các tag rời. Tình trạng, Follow-up, Lost, Chương trình: mỗi khách một tag, gắn tag mới thì app gỡ tag cũ cùng nhóm. Nhãn: gắn được nhiều.
+                Tag mới tạo trên Pancake được xếp theo tên (FO…, Lost…, 5D4N…), còn lại vào Nhãn.
+              </InfoTip>
+            </CardTitle>
+          </CardHeader>
+          <CardContent><TagGroupsPanel tags={allTagOptions(tagMap)} /></CardContent>
         </Card>
       </PageBody>
     </>
