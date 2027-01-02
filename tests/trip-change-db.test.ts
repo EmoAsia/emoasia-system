@@ -37,8 +37,8 @@ const D0 = addDays(todayISO(), 60);
 /** Request có báo giá đã gửi khách (link + lượt mở), khách xác nhận → chốt thành booking, gửi điều hành, dịch vụ đã đặt */
 async function trip(o: { send?: boolean } = {}) {
   const d = await dbq();
-  const src = d.quotes.find((x) => x.requestId && d.quoteLines.some((l) => l.quoteId === x.id && l.category === "HOTEL") && d.quoteLines.some((l) => l.quoteId === x.id && (l.category === "TICKET" || l.category === "MEAL")))
-    ?? d.quotes.find((x) => x.requestId && d.quoteLines.some((l) => l.quoteId === x.id && l.category === "HOTEL"))!;
+  // Luôn cùng một báo giá mẫu: db() xếp theo request_id (ngẫu nhiên), lấy bản đầu tiên thì có lúc trúng bản giá đúng 600 USD như giá cũ
+  const src = d.quotes.find((x) => x.requestId && x.title === "12D Vietnam from North to South" && d.quoteLines.some((l) => l.quoteId === x.id && l.category === "HOTEL"))!;
   const days = d.quoteDays.filter((x) => x.quoteId === src.id).length;
   const [r] = await q<{ id: string }>("INSERT INTO app.request (customer_name, phone, email, sales_id, received_at, status, code) VALUES ('Ms. Trip Change', '+44 7000 000001', 'trip@example.com', $1, current_date, 'QUOTED', 'X-TRIP') RETURNING id", [sales]);
   const token = `Trip${"a".repeat(17)}${String(2 + (++seq % 8))}${String(2 + (Math.floor(seq / 8) % 8))}z`;
