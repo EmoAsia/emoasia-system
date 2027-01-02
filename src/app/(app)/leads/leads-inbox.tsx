@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
-  AlertTriangle, ArrowLeft, Check, ChevronDown, ChevronUp, Inbox, Link2, ListChecks, ListFilter, MessageCircle, MessagesSquare, PartyPopper, Phone, Plus, RotateCcw, Search, Sparkles, SquarePen, X,
+  AlertTriangle, ArrowLeft, Check, ChevronDown, ChevronUp, Inbox, Link2, ListChecks, ListFilter, MessageCircle, MessagesSquare, PartyPopper, Phone, Plus, Reply, RotateCcw, Search, Sparkles, SquarePen, X,
 } from "lucide-react";
 import { askPancakeMapping, createLeadFromChat, linkChatToRequest, setChatIgnored, startNewTrip, undoCreateLead } from "@/app/actions/leads";
 import { chatTagCounts } from "@/app/actions/chat";
@@ -57,6 +57,8 @@ export interface InboxItem {
   /** Sắp hết hạn 24 giờ của Facebook */
   urgent: boolean;
   snippet: string;
+  /** Bên mình nhắn cuối */
+  ours: boolean;
   /** Khách nhắn cuối, chưa ai trả lời */
   awaiting: boolean;
   type: string;
@@ -532,7 +534,7 @@ function RowBody({ i, tick }: { i: InboxItem; tick?: boolean }) {
           <span className={cn("truncate text-sm", i.awaiting ? "font-semibold" : "font-medium")}>{i.name}</span>
           <span className={cn("shrink-0 text-xs", i.urgent ? cn("font-semibold", WARN) : "text-muted-foreground")}>{i.time}</span>
         </span>
-        <span className={cn("block truncate text-[13px]", i.awaiting ? "font-medium" : "text-muted-foreground")}>{i.snippet}</span>
+        <span className={cn("block truncate text-[13px]", i.awaiting ? "font-medium" : "text-muted-foreground")}>{i.ours && <Reply className="mr-1 inline size-3.5 align-[-2px] text-muted-foreground" role="img" aria-label="Bên mình nhắn" />}{i.snippet}</span>
         <span className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
           <span className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden" title={[i.meta, ...i.tags.map((t) => t.text)].filter(Boolean).join(" · ") || undefined}>
             {i.meta && <span className={cn("truncate", i.tags.length > 0 && "min-w-12 shrink")}>{i.meta}</span>}
