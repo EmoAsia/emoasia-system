@@ -356,7 +356,7 @@ export function ChatThread({
                     )}
                   </div>
                   <div className={cn("mt-0.5 text-[11px] text-muted-foreground", !m.fromCustomer && "text-right")}>
-                    {m.fromCustomer ? m.senderName ?? "Khách" : m.sentByName ? `${m.sentByName} (từ app)` : m.senderName ?? "Trang"} · {timeFmt.format(new Date(m.sentAt))}
+                    {m.fromCustomer ? m.senderName ?? "Khách" : m.sentByName ? `${m.sentByName} (từ app)` : m.senderName ?? conv.channelName} · {timeFmt.format(new Date(m.sentAt))}
                   </div>
                 </div>
               </div>
