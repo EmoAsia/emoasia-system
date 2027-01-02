@@ -55,3 +55,16 @@ describe("webhook im lặng", () => {
     expect(dayHoursSince("2026-12-03T09:00:00Z", Date.parse("2026-12-03T02:00:00Z"))).toBe(0);
   });
 });
+
+describe("thời gian ở hàng chờ", () => {
+  const now = Date.parse("2026-12-10T08:00:00Z"), h = (n: number) => new Date(now - n * 3_600_000).toISOString();
+  it("sắp hết hạn → còn bao lâu; trong ngày → đã chờ; lâu hơn → ngày", async () => {
+    const { replyLeft, waitTime } = await import("@/lib/inbox");
+    expect(waitTime(h(21.5), true, now)).toBe("còn 2 giờ");
+    expect(waitTime(h(23.5), true, now)).toBe("còn 30 phút");
+    expect(waitTime(h(3), false, now)).toBe("chờ 3 giờ");
+    expect(waitTime(h(0), false, now)).toBe("vừa xong");
+    expect(waitTime(h(24 * 5), false, now)).toBe("05/12");
+    expect([replyLeft(24), replyLeft(undefined)]).toEqual([undefined, undefined]);
+  });
+});

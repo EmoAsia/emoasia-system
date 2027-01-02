@@ -40,6 +40,7 @@ export function CustomerPicker({
   newHint = "tạo hồ sơ khách khi lưu",
   allowNew = true,
   excludeId,
+  trigger,
 }: {
   id: string;
   value: CustomerPick;
@@ -50,6 +51,8 @@ export function CustomerPicker({
   allowNew?: boolean;
   /** Ẩn khách này khỏi kết quả (vd. khách đang gắn) */
   excludeId?: string;
+  /** Nút mở ô tìm khi chưa chọn khách, thay ô rộng (form hẹp: đặt cạnh ô Tên khách) */
+  trigger?: React.ReactElement;
 }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -129,9 +132,9 @@ export function CustomerPicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button id={id} type="button" variant="outline" role="combobox" aria-expanded={open} className="h-9 w-full justify-start px-3 font-normal text-muted-foreground">
+        {trigger ?? <Button id={id} type="button" variant="outline" role="combobox" aria-expanded={open} className="h-9 w-full justify-start px-3 font-normal text-muted-foreground">
           <Search className="opacity-60" /> <span className="truncate">Tìm khách: tên, SĐT, email…</span>
-        </Button>
+        </Button>}
       </PopoverTrigger>
       <PopoverContent className="w-[min(32rem,calc(100vw-2rem))] p-0" align="start">
         <Command shouldFilter={false}>

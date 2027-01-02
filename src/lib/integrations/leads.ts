@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "../data/sql";
 import type { User } from "../domain/types";
+import { URGENT_HOURS } from "../inbox";
 import { chatLeadScope } from "../rbac";
 import { nameKey, realEmail } from "./pancake";
 import { pancakeStaffMap, resolveAssignees, type ChatAssignee } from "./staff";
@@ -95,19 +96,78 @@ export function chatSearchSql(q: string, args: unknown[]): string {
   return `(${or.join(" OR ")})`;
 }
 
-/** Hội thoại có tin của khách, mới nhất trước (kèm tối đa 8 tin gần nhất). Có `q` thì tìm trong mọi trạng thái; `waiting`: khách chờ quá 2 giờ, lâu nhất trước */
-export async function listChatLeads(f: { status?: ChatLeadStatus | "ALL" | "DONE"; type?: string; id?: string; limit?: number; assignedTo?: string; q?: string; waiting?: boolean } = {}): Promise<ChatLead[]> {
-  const s = await sql();
+/** Nhóm của hàng chờ trả lời: hạn 24 giờ của Facebook chỉ áp dụng cho inbox */
+export const WAIT_GROUPS = ["URGENT", "SOON", "COMMENT", "LATE"] as const;
+export type WaitGroup = (typeof WAIT_GROUPS)[number];
+const WAIT_GROUP = `(CASE WHEN c.type <> 'INBOX' THEN 'COMMENT' WHEN c.last_customer_message_at < now() - interval '24 hours' THEN 'LATE'
+  WHEN c.last_customer_message_at < now() - interval '${24 - URGENT_HOURS} hours' THEN 'URGENT' ELSE 'SOON' END)`;
+/** Chưa ai phụ trách: Pancake chưa gán, cũng chưa có chuyến */
+const UNASSIGNED = "(jsonb_array_length(COALESCE(c.assignee_ids, '[]'::jsonb)) = 0 AND c.request_id IS NULL)";
+
+export interface ChatLeadFilter {
+  /** WAIT = khách chờ trả lời (mọi trạng thái) · REPLIED = Mới, đã trả lời · DONE = đã có request */
+  status?: ChatLeadStatus | "ALL" | "DONE" | "WAIT" | "REPLIED";
+  type?: string;
+  id?: string;
+  ids?: string[];
+  limit?: number;
+  assignedTo?: string;
+  q?: string;
+  /** Khách chờ quá 2 giờ */
+  waiting?: boolean;
+  fromAd?: boolean;
+  unassigned?: boolean;
+  /** Có SĐT / email */
+  contact?: boolean;
+}
+
+function leadWhere(f: ChatLeadFilter, args: unknown[]): string {
   const where = ["c.customer_message_count > 0"];
-  const args: unknown[] = [];
   const q = f.q?.trim();
   if (f.assignedTo) where.push(mineSql(`$${args.push(f.assignedTo)}`));
   if (f.id) where.push(`c.id = $${args.push(f.id)}::uuid`);
+  if (f.ids) where.push(`c.id = ANY($${args.push(f.ids)}::uuid[])`);
   if (q) where.push(chatSearchSql(q, args));
   else if (f.waiting) where.push(WAITING);
+  else if (f.status === "WAIT") where.push(AWAITING);
+  else if (f.status === "REPLIED") where.push(`c.status = 'NEW' AND NOT COALESCE(${AWAITING}, false)`);
   else if (f.status === "DONE") where.push("c.status IN ('LEAD','LINKED')");
   else if (f.status && f.status !== "ALL") where.push(`c.status = $${args.push(f.status)}`);
   if (f.type && f.type !== "ALL") where.push(`c.type = $${args.push(f.type)}`);
+  if (f.fromAd) where.push("c.ad_id IS NOT NULL");
+  if (f.unassigned) where.push(UNASSIGNED);
+  if (f.contact) where.push("(c.phone IS NOT NULL OR c.email IS NOT NULL)");
+  return where.join(" AND ");
+}
+
+/**
+ * Hàng chờ trả lời, chia nhóm: sắp hết hạn 24 giờ → còn hạn (chờ lâu nhất trước) → comment → quá 24 giờ (mới nhất trước).
+ * Mỗi nhóm lấy tối đa `limit` hội thoại, `total` là số thật của nhóm.
+ */
+export async function chatWaitQueue(f: Omit<ChatLeadFilter, "status" | "q" | "id" | "ids">): Promise<{ key: WaitGroup; total: number; leads: ChatLead[] }[]> {
+  const args: unknown[] = [];
+  const where = leadWhere({ ...f, status: "WAIT" }, args);
+  const rows = await (await sql()).query<{ id: string; g: WaitGroup; total: number }>(
+    `SELECT id, g, total FROM (
+       SELECT x.*, count(*) OVER (PARTITION BY g)::int AS total,
+              row_number() OVER (PARTITION BY g ORDER BY CASE WHEN g IN ('URGENT', 'SOON') THEN at END ASC, at DESC, id) AS rn
+         FROM (SELECT c.id, c.last_customer_message_at AS at, ${WAIT_GROUP} AS g FROM ${FROM} WHERE ${where}) x
+     ) y WHERE rn <= $${args.push(f.limit ?? 50)} ORDER BY rn`,
+    args,
+  );
+  if (!rows.length) return [];
+  const byId = new Map((await listChatLeads({ ids: rows.map((r) => r.id), status: "ALL", limit: 1001 })).map((l) => [l.id, l]));
+  return WAIT_GROUPS.flatMap((key) => {
+    const of = rows.filter((r) => r.g === key);
+    return of.length ? [{ key, total: Number(of[0].total), leads: of.flatMap((r) => byId.get(r.id) ?? []) }] : [];
+  });
+}
+
+/** Hội thoại có tin của khách, mới nhất trước (kèm tối đa 8 tin gần nhất). Có `q` thì tìm trong mọi trạng thái; `waiting`: khách chờ quá 2 giờ, lâu nhất trước */
+export async function listChatLeads(f: ChatLeadFilter = {}): Promise<ChatLead[]> {
+  const s = await sql();
+  const args: unknown[] = [];
+  const where = leadWhere(f, args);
   const limit = Math.min(Math.max(f.limit ?? 200, 1), 1001);
   const rows = await s.query(
     `SELECT c.id, c.external_id, ch.name AS channel_name, ch.platform, ch.page_id, c.type, c.customer_name, c.phone, c.email, c.snippet, c.post_text,
@@ -116,8 +176,8 @@ export async function listChatLeads(f: { status?: ChatLeadStatus | "ALL" | "DONE
        FROM ${FROM}
        JOIN app.integration_channel ch ON ch.id = c.channel_id
        LEFT JOIN app.app_user u ON u.id = c.handled_by_id
-      WHERE ${where.join(" AND ")}
-      ORDER BY c.last_customer_message_at ${f.waiting && !q ? "ASC" : "DESC NULLS LAST"}, c.id
+      WHERE ${where}
+      ORDER BY c.last_customer_message_at ${f.waiting && !f.q?.trim() ? "ASC" : "DESC NULLS LAST"}, c.id
       LIMIT ${limit}`,
     args,
   );
@@ -245,9 +305,20 @@ export async function samePersonChats(conversationId: string): Promise<SamePerso
 /** Điều kiện SQL: 2 hội thoại cùng một người */
 export const SAME_PERSON = (a: string, b: string) => `(${a}.channel_id = ${b}.channel_id AND (${a}.pancake_customer_id = ${b}.pancake_customer_id OR ${a}.customer_ext_id = ${b}.customer_ext_id))`;
 
-/** Số hội thoại Mới (số trên menu); 0 nếu chưa có bảng */
-export async function countNewChatLeads(assignedTo?: string): Promise<number> {
-  return (await countChatLeads(assignedTo)).NEW;
+export type ChatTabCounts = Record<"WAIT" | "REPLIED" | "DONE" | "IGNORED", number>;
+/** Số ở 4 tab của Pancake Leads; 0 nếu chưa có bảng */
+export async function chatTabCounts(assignedTo?: string): Promise<ChatTabCounts> {
+  try {
+    const [r] = await (await sql()).query<Record<"wait" | "replied" | "done" | "ignored", number>>(
+      `SELECT count(*) FILTER (WHERE ${AWAITING})::int AS wait, count(*) FILTER (WHERE c.status = 'NEW' AND NOT COALESCE(${AWAITING}, false))::int AS replied,
+              count(*) FILTER (WHERE c.status IN ('LEAD', 'LINKED'))::int AS done, count(*) FILTER (WHERE c.status = 'IGNORED')::int AS ignored
+         FROM ${FROM} WHERE c.customer_message_count > 0 ${assignedTo ? `AND ${mineSql("$1")}` : ""}`,
+      assignedTo ? [assignedTo] : [],
+    );
+    return { WAIT: Number(r?.wait ?? 0), REPLIED: Number(r?.replied ?? 0), DONE: Number(r?.done ?? 0), IGNORED: Number(r?.ignored ?? 0) };
+  } catch {
+    return { WAIT: 0, REPLIED: 0, DONE: 0, IGNORED: 0 };
+  }
 }
 
 export async function hasChatChannels(): Promise<boolean> {

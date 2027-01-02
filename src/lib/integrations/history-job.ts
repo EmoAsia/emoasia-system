@@ -19,7 +19,7 @@ const GAP_MS = 250;
 const MAX_TRIES = 5;
 /** Từng này lần lỗi liên tiếp (cách nhau 5 phút) thì dừng hẳn, chờ người xem */
 const MAX_FAILS = 12;
-/** Khách nhắn trong từng này ngày thì vẫn là việc cần xử lý (tab Mới), lâu hơn là chat cũ */
+/** Khách nhắn trong từng này ngày thì vẫn là việc cần xử lý (tab Chờ trả lời), lâu hơn là chat cũ */
 const RECENT = "interval '7 days'";
 /** Supabase gói Free giới hạn 500 MB, quá thì database chỉ còn đọc: dừng trước ngưỡng. Nâng gói thì đặt CHAT_HISTORY_MAX_DB_MB */
 export const maxDbMb = () => Number(process.env.CHAT_HISTORY_MAX_DB_MB) || 400;
@@ -153,7 +153,7 @@ export async function runChatHistory(opts: { budgetMs?: number; gapMs?: number }
   return done;
 }
 
-/** Tải xong tin mới biết khách nhắn lần cuối khi nào: hội thoại còn mới (app bị lỡ) thì về tab Mới, không nằm lẫn trong chat cũ */
+/** Tải xong tin mới biết khách nhắn lần cuối khi nào: hội thoại còn mới (app bị lỡ) thì về hàng chờ, không nằm lẫn trong chat cũ */
 async function settle(conversationId: string): Promise<void> {
   await (await sql()).query(
     `UPDATE app.chat_conversation SET status = 'NEW', ignored_reason = NULL, handled_at = NULL, updated_at = now()

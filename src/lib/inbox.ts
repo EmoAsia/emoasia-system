@@ -17,6 +17,21 @@ export function relTime(iso: string | undefined, now = Date.now()): string {
   return y === dayKey(now).slice(0, 4) ? `${d}/${m}` : `${d}/${m}/${y.slice(2)}`;
 }
 
+/** Hạn trả lời inbox của Facebook, và khi nào coi là sắp hết hạn */
+export const REPLY_HOURS = 24, URGENT_HOURS = 6;
+/** Thời gian còn lại trong hạn 24 giờ, làm tròn xuống: "còn 2 giờ", "còn 40 phút"; hết hạn → undefined */
+export function replyLeft(hoursSince: number | undefined): string | undefined {
+  if (hoursSince === undefined || hoursSince >= REPLY_HOURS) return undefined;
+  const min = Math.max(1, Math.floor((REPLY_HOURS - hoursSince) * 60));
+  return min >= 60 ? `còn ${Math.floor(min / 60)} giờ` : `còn ${min} phút`;
+}
+/** Chữ thời gian ở dòng đang chờ trả lời: sắp hết hạn → còn bao lâu; trong ngày → đã chờ bao lâu; lâu hơn → ngày nhắn */
+export function waitTime(iso: string | undefined, urgent: boolean, now = Date.now()): string {
+  const t = relTime(iso, now), hours = iso ? (now - Date.parse(iso)) / 3_600_000 : undefined;
+  if (urgent) return replyLeft(hours) ?? t;
+  return /phút|giờ/.test(t) ? `chờ ${t}` : t;
+}
+
 /** Chữ viết tắt cho avatar: "Ms. Emma Carter" → "EC" */
 export function initials(name?: string): string {
   const parts = (name ?? "").replace(/\(.*?\)/g, "").replace(/^(mr|mrs|ms|miss|dr)\.?\s+/i, "").trim().split(/\s+/).filter(Boolean);

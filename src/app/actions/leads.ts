@@ -8,7 +8,7 @@ import { audit, db, getUser } from "@/lib/data/repo";
 import { insertRow } from "@/lib/data/rows";
 import { ChatTaken, attachChat, attachSamePerson, lockPersonChats } from "@/lib/data/chat-writes";
 import { notifyRequestAssigned, notifySharedCustomer } from "@/lib/data/trip-notify";
-import { sql } from "@/lib/data/sql";
+import { sql, type Row } from "@/lib/data/sql";
 import { autoTourCode, codeTakenError, findRequestByRef, salesTag } from "@/lib/domain/code";
 import { canSeeCustomer, conflictNotice, customerChoice, duplicateCustomerError, openTripSales, resolveCustomer } from "@/lib/data/customers";
 import { todayISO } from "@/lib/domain/dates";
@@ -18,13 +18,13 @@ import { lockRequest, saveState } from "@/lib/data/request-state";
 import { toursData } from "@/lib/data/tours";
 import { canLinkChat, chatLeadScope, isSalesTeam } from "@/lib/rbac";
 import { PICK_IGNORE_REASONS, type IgnoreReason } from "@/lib/inbox";
-import { hasPancakeStaff, mayHandleChat } from "@/lib/integrations/leads";
+import { SAME_PERSON, hasPancakeStaff, mayHandleChat } from "@/lib/integrations/leads";
 import { requireUser } from "@/lib/session";
 
 /** Trùng code tour: bỏ cả transaction, báo ở ô code */
 class CodeTaken extends Error {}
 
-export type LeadFormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; requestId?: string; notice?: string; noticeHref?: string };
+export type LeadFormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; requestId?: string; /** Tạo từ chat, còn hoàn tác được */ undoable?: boolean; notice?: string; noticeHref?: string };
 
 const opt = z.string().trim().optional().transform((v) => (v ? v : undefined));
 const optInt = z
@@ -91,6 +91,8 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
   const s = await sql();
   let returning = false;
   let clash: ReturnType<typeof conflictNotice> = {};
+  let before: ChatBefore[] = [];
+  let newCustomerId: string | undefined;
   const made = await s.tx(async (q) => {
     // Khoá hội thoại: chỉ tạo khi còn Mới / Đã bỏ qua (chống bấm 2 lần / 2 người cùng xử lý)
     await lockPersonChats(q, conversationId);
@@ -113,8 +115,16 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
       legacySource: "2026",
     });
     if (note) await insertRow(q, "internal_note", { requestId: id, authorId: user.id, body: note });
+    if (cus.created) newCustomerId = cus.id;
+    before = await q<ChatBefore>(
+      `SELECT o.id, o.status, o.request_id, o.handled_by_id, o.handled_at::text AS handled_at, o.ignored_reason
+         FROM app.chat_conversation c JOIN app.chat_conversation o ON o.id = c.id OR ${SAME_PERSON("c", "o")} WHERE c.id = $1::uuid`,
+      [conversationId],
+    );
     const from = await attachChat(q, user, { conversationId, requestId: id, status: "LEAD", from: "OPEN", notify: false });
-    if (form.get("samePerson") !== "0") await attachSamePerson(q, user, conversationId, id);
+    const more = form.get("samePerson") !== "0" ? await attachSamePerson(q, user, conversationId, id) : [];
+    const mine = new Set([conversationId, ...more.map((x) => x.conversationId)]);
+    before = before.filter((x) => mine.has(x.id));
     await notifyRequestAssigned(q, user, sales.id, { id, customerName: v.customerName, code }, " mới từ Pancake");
     await notifySharedCustomer(q, user, sales.id, { id, customerName: v.customerName }, openTripSales(d, cus.id, todayISO()));
     return { id, from };
@@ -124,10 +134,71 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
     return duplicateCustomerError(e);
   });
   if (!("id" in made)) return made;
-  await audit(user.id, "request", made.id, "create_from_chat", { conversationId, code, salesId: sales.id, returningCustomer: returning, pickedCustomer: !!choice.customerId });
+  await audit(user.id, "request", made.id, "create_from_chat", { conversationId, code, salesId: sales.id, returningCustomer: returning, pickedCustomer: !!choice.customerId, before, newCustomerId });
   if (made.from.fromRequestId) await audit(user.id, "request", made.from.fromRequestId, "chat.unlink", { conversationId, name: made.from.name, channel: made.from.channel, to: code });
   touch();
-  return { ok: true, requestId: made.id, ...clash };
+  return { ok: true, requestId: made.id, undoable: !note, ...clash };
+}
+
+/** Hội thoại trước khi tạo request — để Hoàn tác */
+interface ChatBefore extends Row { id: string; status: string; request_id: string | null; handled_by_id: string | null; handled_at: string | null; ignored_reason: string | null }
+
+/**
+ * Hoàn tác tạo request vừa bấm (10 phút, đúng người tạo): chỉ khi request còn nguyên, chưa ai làm gì trên đó.
+ * Có ghi chú nội bộ thì không hoàn tác (ghi chú không xoá được — db/0003). Xoá request + khách mới tạo kèm, trả hội thoại về đúng trạng thái trước; khách nhắn thêm trong lúc đó vẫn giữ.
+ */
+export async function undoCreateLead(requestId: string): Promise<{ error?: string; ok?: boolean }> {
+  const user = await requireUser();
+  if (!chatLeadScope(user) || !/^[0-9a-f-]{36}$/i.test(requestId)) return { error: "Bạn không có quyền xử lý lead" };
+  const gone = "Request đã có người xử lý, không hoàn tác được";
+  const done = await (await sql()).tx(async (q) => {
+    const [log] = await q<{ detail: { before?: ChatBefore[]; newCustomerId?: string; code?: string } }>(
+      `SELECT detail FROM app.audit_log WHERE entity = 'request' AND entity_id = $1::uuid AND action = 'create_from_chat' AND user_id = $2::uuid
+          AND created_at > now() - interval '10 minutes' ORDER BY created_at DESC LIMIT 1`,
+      [requestId, user.id],
+    );
+    const chats = log?.detail?.before;
+    if (!chats?.length) return { error: "Đã quá 10 phút, không hoàn tác được" };
+    // Cùng thứ tự khoá với attachChat: hội thoại trước, request sau
+    const linked = await q<{ id: string }>("SELECT id FROM app.chat_conversation WHERE id = ANY($1::uuid[]) OR request_id = $2::uuid ORDER BY id FOR UPDATE", [chats.map((c) => c.id), requestId]);
+    const [r] = await q<{ customer_name: string; customer_id: string | null }>(
+      `SELECT r.customer_name, r.customer_id FROM app.request r WHERE r.id = $1::uuid AND r.booking_id IS NULL AND r.status = 'NEW' FOR UPDATE`,
+      [requestId],
+    );
+    const [used] = await q<{ n: number }>(
+      `SELECT (SELECT count(*) FROM app.follow_up WHERE request_id = $1::uuid) + (SELECT count(*) FROM app.quote WHERE request_id = $1::uuid)
+            + (SELECT count(*) FROM app.document_link WHERE request_id = $1::uuid) + (SELECT count(*) FROM app.message_log WHERE request_id = $1::uuid)
+            + (SELECT count(*) FROM app.email_log WHERE request_id = $1::uuid) + (SELECT count(*) FROM app.ai_quote_run WHERE request_id = $1::uuid)
+            + (SELECT count(*) FROM app.work_task WHERE request_id = $1::uuid) + (SELECT count(*) FROM app.booking WHERE request_id = $1::uuid)
+            + (SELECT count(*) FROM app.internal_note WHERE request_id = $1::uuid)
+            + (SELECT count(*) FROM app.audit_log WHERE entity = 'request' AND entity_id = $1::uuid AND action <> 'create_from_chat')
+            + (SELECT count(*) FROM app.chat_conversation WHERE request_id = $1::uuid AND NOT (id = ANY($2::uuid[])))
+            + (SELECT count(*) FROM app.chat_conversation WHERE request_id IS DISTINCT FROM $1::uuid AND id = ANY($2::uuid[])) AS n`,
+      [requestId, chats.map((c) => c.id)],
+    );
+    if (!r || Number(used.n) > 0 || linked.length !== chats.length) return { error: gone };
+    for (const c of chats) {
+      await q(
+        `UPDATE app.chat_conversation SET status = $2, request_id = $3::uuid, handled_by_id = $4::uuid, handled_at = $5::timestamptz, ignored_reason = $6, updated_at = now() WHERE id = $1::uuid`,
+        [c.id, c.status, c.request_id, c.handled_by_id, c.handled_at, c.ignored_reason],
+      );
+      // Khách quay lại: chuyến cũ lại xem được cả hội thoại
+      if (c.request_id) await q("UPDATE app.chat_conversation_request SET until = NULL WHERE conversation_id = $1::uuid AND request_id = $2::uuid", [c.id, c.request_id]);
+    }
+    await q("DELETE FROM app.request WHERE id = $1::uuid", [requestId]);
+    const made = log.detail.newCustomerId;
+    if (made && made === r.customer_id)
+      await q(
+        `DELETE FROM app.customer c WHERE c.id = $1::uuid AND NOT c.agency AND NOT EXISTS (SELECT 1 FROM app.request x WHERE x.customer_id = c.id OR x.partner_id = c.id)
+            AND NOT EXISTS (SELECT 1 FROM app.booking b WHERE b.partner_id = c.id)`,
+        [made],
+      );
+    return { name: r.customer_name, code: log.detail.code };
+  });
+  if ("error" in done) return done;
+  await audit(user.id, "request", requestId, "undo_create_from_chat", done);
+  touch();
+  return { ok: true };
 }
 
 /**

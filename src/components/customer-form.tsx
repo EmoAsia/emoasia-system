@@ -65,7 +65,7 @@ export type CustomerForm = ReturnType<typeof useCustomerForm>;
 const contactKey = (phone: string, email: string) => `${phone.replace(/\D/g, "")}|${email.trim().toLowerCase()}`;
 
 /** Ô Khách hàng + khung báo trùng SĐT / email */
-export function CustomerField({ id, form: f, what, error, className, onLink, linking }: {
+export function CustomerField({ id, form: f, what, error, className, onLink, linking, compact = false }: {
   id: string;
   form: CustomerForm;
   /** Thứ đang tạo, để viết câu báo */
@@ -75,10 +75,14 @@ export function CustomerField({ id, form: f, what, error, className, onLink, lin
   /** Tạo từ chat: gắn hội thoại vào 1 chuyến có sẵn của khách này */
   onLink?: (t: CustomerMatchTrip) => void;
   linking?: boolean;
+  /** Chưa chọn khách thì không hiện ô tìm: form đặt `CustomerPicker trigger` cạnh ô Tên khách */
+  compact?: boolean;
 }) {
+  const hidden = compact && f.pick.kind === "none";
+  if (hidden && !f.match && !f.confirmed) return null;
   return (
     <div className={cn("space-y-2", className)}>
-      <Field
+      {!hidden && <Field
         label="Khách hàng"
         htmlFor={id}
         error={f.match ? undefined : error}
@@ -86,7 +90,7 @@ export function CustomerField({ id, form: f, what, error, className, onLink, lin
         info={`Chọn khách có sẵn: ${what} gắn vào hồ sơ đó, sửa tên / SĐT / email / quốc tịch bên dưới sẽ cập nhật hồ sơ. Không chọn: app tự ghép theo SĐT / email, không thấy thì tạo khách mới.`}
       >
         <CustomerPicker id={id} value={f.pick} onChange={f.choose} newHint={`tạo hồ sơ khách khi lưu ${what}`} />
-      </Field>
+      </Field>}
       {f.confirmed && <input type="hidden" name="customerConfirmed" value="1" />}
       <MatchNotice f={f} what={what} error={error} onLink={onLink} linking={linking} />
     </div>

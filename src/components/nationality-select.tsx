@@ -16,7 +16,7 @@ let commonCache: Promise<string[]> | undefined;
  * Ô chọn quốc tịch (tên tiếng Anh chuẩn). Tìm theo tên tiếng Anh / tiếng Việt / cách gọi khác, gõ không dấu được.
  * Gửi đi qua input ẩn `name`. Giá trị cũ là chữ tự do → tự đổi về tên chuẩn nếu nhận ra.
  */
-export function NationalitySelect({ id, name = "nationality", defaultValue, onChange }: { id: string; name?: string; defaultValue?: string | null; onChange?: (v: string) => void }) {
+export function NationalitySelect({ id, name = "nationality", defaultValue, onChange, className }: { id: string; name?: string; defaultValue?: string | null; onChange?: (v: string) => void; className?: string }) {
   const [value, setValue] = useState(() => normalizeNationality(defaultValue) ?? "");
   const [open, setOpen] = useState(false);
   const [common, setCommon] = useState<string[]>([]);
@@ -50,7 +50,7 @@ export function NationalitySelect({ id, name = "nationality", defaultValue, onCh
       <div className="flex gap-1">
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
-            <Button id={id} type="button" variant="outline" role="combobox" aria-expanded={open} className="h-9 min-w-0 flex-1 justify-between px-3 font-normal">
+            <Button id={id} type="button" variant="outline" role="combobox" aria-expanded={open} className={cn("h-9 min-w-0 flex-1 justify-between px-3 font-normal", className)}>
               <span className={cn("truncate", !value && "text-muted-foreground")}>{value || "Chọn quốc tịch"}</span>
               <ChevronsUpDown className="opacity-50" />
             </Button>

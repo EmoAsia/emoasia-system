@@ -1,7 +1,6 @@
 import { HOLD_REQUEST_LABEL, isHolding } from "@/lib/domain/booking-state";
 import { notFound } from "next/navigation";
 import { after } from "next/server";
-import { PageHeader } from "@/components/page-header";
 import { AutoRefresh } from "@/components/live";
 import { matchCustomer } from "@/lib/data/customers";
 import { markLinkRead } from "@/lib/data/notifications";
@@ -14,12 +13,12 @@ import { clientName } from "@/lib/domain/user-name";
 import { aiQuoteStatus } from "@/app/actions/ai-quote";
 import { aiAssistEnabled, aiQuoteEnabled, chatReplyEnabled, quotesEnabled } from "@/lib/features";
 import { hasClaudeKey } from "@/lib/ai/scan";
-import { IGNORE_REASON_LABEL, avatarTone, initials, isIgnoreReason, neighbors, relTime, type IgnoreReason } from "@/lib/inbox";
+import { IGNORE_REASON_LABEL, avatarTone, initials, isIgnoreReason, neighbors, relTime, waitTime, type IgnoreReason } from "@/lib/inbox";
 import { refreshAdNames } from "@/lib/integrations/ads";
 import { catchUpChats, channelHealth } from "@/lib/integrations/catch-up";
 import { chatConversations } from "@/lib/integrations/chat";
 import {
-  chatLeadPulse, chatLink, countChatLeads, hasPancakeStaff, ignoreReasonCounts, listChatLeads, pancakeConversationUrl, samePersonChats, type ChatLeadStatus,
+  chatLink, chatTabCounts, chatWaitQueue, hasPancakeStaff, ignoreReasonCounts, listChatLeads, pancakeConversationUrl, samePersonChats, type ChatLead, type ChatLeadStatus, type WaitGroup,
 } from "@/lib/integrations/leads";
 import { defaultChatSource, leadThread } from "@/lib/integrations/link";
 import { adsSource, daysFromTag, findEmails, findPhones, refFromTags, replyWindow } from "@/lib/integrations/pancake";
@@ -28,23 +27,26 @@ import { refreshPancakeTags } from "@/lib/integrations/tags";
 import { canLinkChat, canReplyChat, canSeeBooking, canSeeTrip, canViewQuotes, canViewTours, chatLeadScope, isAdmin, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { tripUrl } from "@/lib/trip-nav";
-import { LeadsInbox, type InboxItem, type LeadDetail } from "./leads-inbox";
+import { LeadsInbox, type InboxGroup, type InboxItem, type LeadDetail } from "./leads-inbox";
 
 export const metadata = { title: "Pancake Leads" };
 export const dynamic = "force-dynamic";
 /** Báo giá bằng AI chạy tiếp sau khi trả trang (`after`), 1–3 phút */
 export const maxDuration = 300;
 
-type StatusFilter = "NEW" | "DONE" | "IGNORED" | "ALL";
-const STATUS_FILTERS: StatusFilter[] = ["NEW", "DONE", "IGNORED", "ALL"];
-const TYPE_FILTERS = ["ALL", "INBOX", "COMMENT"];
-const PAGE = 100;
+type StatusFilter = "WAIT" | "REPLIED" | "DONE" | "IGNORED";
+const STATUS_FILTERS: StatusFilter[] = ["WAIT", "REPLIED", "DONE", "IGNORED"];
+/** Bộ lọc ở nút Lọc, mỗi ô 1 tham số trên địa chỉ */
+const FLAGS = ["inbox", "comment", "ad", "none", "contact", "wait"] as const;
+type Flag = (typeof FLAGS)[number];
+/** Số hội thoại mỗi lần nạp: cả tab, hoặc mỗi nhóm của tab Chờ trả lời */
+const PAGE = 100, GROUP_PAGE = 50;
 
 /**
  * Pancake Leads — hộp thư 3 cột: danh sách hội thoại · chat · xử lý (tạo request / gắn / bỏ qua).
  * Bộ lọc, từ khoá tìm và hội thoại đang mở (?c=) đều nằm trên địa chỉ để back / chia sẻ link được.
  */
-export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ status?: string; type?: string; c?: string; q?: string; wait?: string; n?: string }> }) {
+export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ status?: string; c?: string; q?: string; n?: string } & Partial<Record<Flag, string>>> }) {
   const user = await requireUser();
   // Quản lý: mọi hội thoại; Sales: hội thoại Pancake gán cho mình + chat của chuyến mình phụ trách
   const scope = chatLeadScope(user);
@@ -58,52 +60,69 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
 
   const sp = await searchParams;
   const q = (sp.q ?? "").trim().slice(0, 100);
-  const waiting = !q && sp.wait === "1";
-  const status = (STATUS_FILTERS.find((s) => s === sp.status) ?? "NEW") as StatusFilter;
-  const type = TYPE_FILTERS.find((t) => t === sp.type) ?? "ALL";
-  const limit = Math.min(Math.max(Number(sp.n) || PAGE, PAGE), 1000);
-  const [found, counts, channels, d, pulse, mapped, reasons] = await Promise.all([
-    listChatLeads({ status, type, assignedTo: mine, q, waiting, limit: limit + 1 }), countChatLeads(mine), channelHealth(), db(), chatLeadPulse(todayISO(), mine),
+  const status: StatusFilter = STATUS_FILTERS.find((s) => s === sp.status) ?? "WAIT";
+  const on = FLAGS.filter((f) => sp[f] === "1");
+  const has = (f: Flag) => on.includes(f);
+  // Tick cả Inbox và Comment = không lọc loại
+  const type = has("inbox") === has("comment") ? "ALL" : has("inbox") ? "INBOX" : "COMMENT";
+  const filter = { type, assignedTo: mine, fromAd: has("ad"), unassigned: has("none"), contact: has("contact"), waiting: has("wait") };
+  const queue = status === "WAIT" && !q;
+  const page = queue ? GROUP_PAGE : PAGE;
+  const limit = Math.min(Math.max(Number(sp.n) || page, page), 1000);
+  const [found, groups, counts, channels, d, mapped, reasons] = await Promise.all([
+    queue ? [] : listChatLeads({ ...filter, status, waiting: false, q, limit: limit + 1 }), queue ? chatWaitQueue({ ...filter, limit }) : [], chatTabCounts(mine), channelHealth(), db(),
     mine ? hasPancakeStaff(mine) : true, status === "IGNORED" && !mine ? ignoreReasonCounts() : [],
   ]);
-  const leads = found.slice(0, limit);
+  const leads = queue ? groups.flatMap((g) => g.leads) : found.slice(0, limit);
+  const groupOf = new Map<string, WaitGroup>(groups.flatMap((g) => g.leads.map((l) => [l.id, g.key] as const)));
   const now = Date.now();
 
-  const href = (patch: { status?: string; type?: string; c?: string; q?: string; wait?: boolean; n?: number }) => {
+  const href = (patch: { status?: StatusFilter; c?: string; q?: string; flags?: Flag[]; n?: number }) => {
     const p = new URLSearchParams();
-    const st = patch.status ?? status, ty = patch.type ?? type, c = "c" in patch ? patch.c : sp.c, text = "q" in patch ? patch.q : q, w = patch.wait ?? waiting, n = patch.n ?? limit;
-    if (st !== "NEW") p.set("status", st);
-    if (ty !== "ALL") p.set("type", ty);
+    const st = patch.status ?? status, c = "c" in patch ? patch.c : sp.c, text = "q" in patch ? patch.q : q, n = "n" in patch ? patch.n : limit;
+    if (st !== "WAIT") p.set("status", st);
     if (text) p.set("q", text);
-    if (w) p.set("wait", "1");
-    if (n !== PAGE) p.set("n", String(n));
+    for (const f of patch.flags ?? on) p.set(f, "1");
+    if (n && n !== page) p.set("n", String(n));
     if (c) p.set("c", c);
     const s = p.toString();
     return s ? `/leads?${s}` : "/leads";
   };
 
+  /** Dòng phụ: chỉ điều cần để quyết định mở ai trước, chữ thường thay cho hàng huy hiệu màu */
+  const meta = (l: ChatLead) =>
+    [
+      l.status === "NEW" && l.requestId && "Khách quay lại",
+      (l.status === "LEAD" || l.status === "LINKED") && (l.requestCode ? `Request ${l.requestCode}` : "Đã có request"),
+      l.status === "IGNORED" && (l.ignoredReason && isIgnoreReason(l.ignoredReason) ? IGNORE_REASON_LABEL[l.ignoredReason] : "Đã bỏ qua"),
+      ...l.tags.map((t) => t.text),
+      l.adId && "Quảng cáo",
+      l.type === "COMMENT" && l.postText,
+    ].filter(Boolean).join(" · ");
   const items: InboxItem[] = leads.map((l) => {
-    const last = l.messages.at(-1);
+    const last = l.messages.at(-1), g = groupOf.get(l.id);
     return {
       id: l.id,
       href: href({ c: l.id }),
       name: l.customerName ?? "Khách chưa rõ tên",
       initials: initials(l.customerName),
       tone: avatarTone(l.id),
-      time: relTime(last?.sentAt ?? l.lastCustomerMessageAt, now),
+      time: g ? waitTime(l.lastCustomerMessageAt, g === "URGENT", now) : relTime(last?.sentAt ?? l.lastCustomerMessageAt, now),
+      urgent: g === "URGENT",
       snippet: last ? `${last.fromCustomer ? "" : "Trang: "}${last.body ?? (last.hasAttachment ? "Tệp đính kèm" : "")}` : (l.snippet ?? ""),
       awaiting: !!l.awaiting,
-      returning: l.status === "NEW" && !!l.requestId,
-      ignoredReason: l.ignoredReason && isIgnoreReason(l.ignoredReason) ? IGNORE_REASON_LABEL[l.ignoredReason] : undefined,
       type: l.type,
       status: l.status,
-      requestCode: l.requestCode,
+      meta: meta(l),
       hasContact: !!(l.phone || l.email),
       assignee: l.assignees.map((a) => a.name).join(", ") || undefined,
-      fromAd: !!l.adId,
-      tags: l.tags,
+      unassigned: !l.assignees.length && !l.requestId,
     };
   });
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const lists: InboxGroup[] = queue
+    ? groups.map((g) => ({ key: g.key, total: g.total, items: g.leads.map((l) => byId.get(l.id)!) }))
+    : items.length ? [{ total: items.length, items }] : [];
 
   // ---------- Hội thoại đang mở ----------
   const selectedId = sp.c;
@@ -138,7 +157,6 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         id: lead.id,
         status: lead.status as ChatLeadStatus,
         type: lead.type,
-        channelName: lead.channelName,
         customerName: lead.customerName ?? "",
         phone: lead.phone ?? "",
         email: lead.email ?? "",
@@ -148,7 +166,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         defaultSource: (lead.adId ? adsSource(d.settings.requestSources) : undefined) ?? defaultChatSource(d.settings.requestSources, lead.platform),
         adId: lead.adId ?? "",
         adName: lead.adName,
-        tags: lead.tags,
+        subtitle: [lead.type === "COMMENT" ? "Comment" : lead.type === "INBOX" ? "Inbox" : "Đánh giá", lead.adId && "Quảng cáo", ...lead.tags.map((t) => t.text), lead.assignees.map((a) => a.name).join(", ") || (!lead.requestId && "Chưa gán"), lead.channelName].filter(Boolean).join(" · "),
         // Tag chương trình (7D6N - NC) → điền sẵn ô Ref package, số ngày chỉ để đưa tour cùng số ngày lên đầu
         tagRef,
         tagDays: tagRef ? daysFromTag(tagRef) : undefined,
@@ -179,7 +197,6 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
               lost: linked.status === "LOST",
             }
           : undefined,
-        assignees: lead.assignees.map((a) => a.name),
         // Sales mặc định = người được gán trên Pancake (đã ghép với người dùng thuộc team Sales), khách quay lại thì sales của chuyến trước
         suggestedSalesId: mine ?? [...lead.assignees.map((a) => a.userId), linkedBooking?.salesId ?? linked?.salesId].find((uid) => uid && d.users.some((u) => u.id === uid && isSalesTeam(u))),
         ignoredReason: lead.ignoredReason && isIgnoreReason(lead.ignoredReason) ? IGNORE_REASON_LABEL[lead.ignoredReason] : undefined,
@@ -210,11 +227,10 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageHeader title="Pancake Leads" />
       {/* Có tin mới thì tải lại ngay; thêm mỗi 2 phút để trang tự hỏi Pancake khi webhook im lặng (after() ở trên) */}
       <AutoRefresh watch="leads" everyMs={120_000} />
       <LeadsInbox
-        items={items}
+        groups={lists}
         detail={detail}
         selectedId={selectedId}
         hasChannel={channels.length > 0}
@@ -222,24 +238,21 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         isAdmin={isAdmin(user)}
         notMapped={!mapped}
         status={status}
-        type={type}
+        flags={on}
         q={q}
-        waiting={waiting}
         reasons={reasons.filter((r) => isIgnoreReason(r.reason)).map((r) => `${IGNORE_REASON_LABEL[r.reason as IgnoreReason]} ${r.n}`)}
-        counts={{ NEW: counts.NEW, DONE: counts.LEAD + counts.LINKED, IGNORED: counts.IGNORED, ALL: counts.NEW + counts.LEAD + counts.LINKED + counts.IGNORED }}
+        counts={counts}
         filterHrefs={{
-          status: Object.fromEntries(STATUS_FILTERS.map((s) => [s, href({ status: s, c: "", q: "", wait: false, n: PAGE })])) as Record<StatusFilter, string>,
-          type: Object.fromEntries(TYPE_FILTERS.map((t) => [t, href({ type: t, c: "" })])),
-          wait: href({ wait: !waiting, q: "", c: "", n: PAGE }),
-          search: href({ q: "", wait: false, n: PAGE }),
-          more: found.length > limit ? href({ n: limit + PAGE }) : undefined,
+          status: Object.fromEntries(STATUS_FILTERS.map((s) => [s, href({ status: s, c: "", q: "", n: undefined, flags: s === "WAIT" ? on : on.filter((f) => f !== "wait") })])) as Record<StatusFilter, string>,
+          noFlags: href({ flags: [], n: undefined }),
+          search: href({ q: "", n: undefined }),
+          more: (queue ? groups.some((g) => g.total > g.leads.length) : found.length > limit) && limit < 1000 ? href({ n: limit + page }) : undefined,
         }}
         closeHref={href({ c: "" })}
         sales={sales}
         sources={d.settings.requestSources}
         selfOnly={!!mine}
         tours={await tourOptions()}
-        pulse={pulse}
       />
     </>
   );

@@ -6,7 +6,7 @@ import { maskContacts } from "../mcp/mask";
 import { notesWithAges, parseAges } from "./ai-quote";
 
 /**
- * Nút "AI tạo request" ở form tạo request từ chat Pancake (/leads): dựng đoạn chat gửi AI (đã che liên hệ),
+ * Nút "AI điền" ở form tạo request từ chat Pancake (/leads): dựng đoạn chat gửi AI (đã che liên hệ),
  * kiểm kết quả AI trả về trước khi điền vào form. Hàm thuần, test ở tests/lead-fill.test.ts.
  */
 
