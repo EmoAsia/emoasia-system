@@ -404,6 +404,10 @@ export interface PancakeTag {
 export const pancakeTagsUrl = (pageId: string, token: string) =>
   `${PANCAKE_API}/v1/pages/${enc(pageId)}/tags?${new URLSearchParams({ page_access_token: token })}`;
 
+/** POST gắn / gỡ 1 tag của hội thoại (API v1): body { action: "add" | "remove", tag_id }, trả `data` = mã các tag sau khi đổi */
+export const pancakeConversationTagsUrl = (pageId: string, conversationId: string, token: string) =>
+  `${PANCAKE_API}/v1/pages/${enc(pageId)}/conversations/${enc(conversationId)}/tags?${new URLSearchParams({ page_access_token: token })}`;
+
 /** Kết quả API Get list tags → tag (bỏ dòng thiếu id / tên); nhận cả `tags` lẫn `data` */
 export function parseTagsResponse(body: unknown): PancakeTag[] | null {
   const b = obj(body);

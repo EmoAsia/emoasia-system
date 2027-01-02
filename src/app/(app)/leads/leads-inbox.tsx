@@ -10,6 +10,7 @@ import {
   AlertTriangle, ArrowLeft, Check, ChevronDown, ChevronUp, Inbox, Link2, ListChecks, ListFilter, MessageCircle, MessagesSquare, PartyPopper, Phone, Plus, RotateCcw, Search, Sparkles, SquarePen, X,
 } from "lucide-react";
 import { askPancakeMapping, createLeadFromChat, linkChatToRequest, setChatIgnored, startNewTrip, undoCreateLead } from "@/app/actions/leads";
+import { chatTagCounts } from "@/app/actions/chat";
 import { startAiQuote, type AiQuoteView } from "@/app/actions/ai-quote";
 import { aiFillLead } from "@/app/actions/lead-ai";
 import { AiQuoteCard, useAiQuote } from "@/components/ai-quote-card";
@@ -17,6 +18,7 @@ import { missingForQuote, unclearItems } from "@/lib/domain/ai-quote";
 import { mergeLeadFill, onlyOne, refDaysOf } from "@/lib/domain/lead-fill";
 import { durationCode } from "@/lib/domain/tour";
 import { toastNotice } from "@/components/action-dialog";
+import { TagLabel } from "@/components/chat-tags";
 import { AI_TONE, ChatThread, type ChatTemplateOption } from "@/components/chat-thread";
 import { CustomerField, useCustomerForm } from "@/components/customer-form";
 import { CustomerPicker } from "@/components/customer-picker";
@@ -27,20 +29,22 @@ import { NationalitySelect } from "@/components/nationality-select";
 import { TourCodeField, useTourCode } from "@/components/tour-code-field";
 import { TravelDatesFields } from "@/components/travel-dates-fields";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { useFocusError } from "@/components/use-focus-error";
 import { useRun } from "@/components/use-run";
 import type { CustomerMatch } from "@/lib/data/customers";
+import { TAG_GROUPS, TAG_GROUP_LABEL, shortTag, tagTone, type ChatTag } from "@/lib/domain/chat-tags";
 import { IGNORE_REASON_LABEL, PICK_IGNORE_REASONS, type IgnoreReason } from "@/lib/inbox";
 import type { ChatConversationView } from "@/lib/integrations/chat";
-import type { ChatLeadStatus, WaitGroup } from "@/lib/integrations/leads";
+import type { ChatLeadStatus } from "@/lib/integrations/leads";
 import { cn } from "@/lib/utils";
 import { TourPackageField, type TourOption } from "../requests/tour-package-field";
 
-type StatusFilter = "WAIT" | "REPLIED" | "DONE" | "IGNORED";
+type StatusFilter = "ALL" | "WAIT" | "DONE" | "IGNORED";
 
 export interface InboxItem {
   id: string;
@@ -48,7 +52,7 @@ export interface InboxItem {
   name: string;
   initials: string;
   tone: string;
-  /** Hàng chờ: còn bao lâu / đã chờ bao lâu; tab khác: thời gian tin cuối */
+  /** Thời gian tin cuối; sắp hết hạn 24 giờ thì còn bao lâu */
   time: string;
   /** Sắp hết hạn 24 giờ của Facebook */
   urgent: boolean;
@@ -57,16 +61,16 @@ export interface InboxItem {
   awaiting: boolean;
   type: string;
   status: ChatLeadStatus;
-  /** Dòng phụ: khách quay lại, request, tag, quảng cáo */
+  /** Dòng phụ: khách quay lại, request, quảng cáo */
   meta: string;
+  tags: ChatTag[];
+  /** Đã bỏ qua: hiện mờ */
+  muted: boolean;
   hasContact: boolean;
   /** Người được gán trên Pancake */
   assignee?: string;
   unassigned: boolean;
 }
-
-/** Hàng chờ chia nhóm; tab khác / kết quả tìm: 1 nhóm không tiêu đề */
-export interface InboxGroup { key?: WaitGroup; total: number; items: InboxItem[] }
 
 export interface LeadDetail {
   /** Có nút Điền bằng AI (cờ leadAi + khoá Claude API) */
@@ -135,10 +139,9 @@ interface SalesOpt {
   load: number;
 }
 
-const STATUS_LABEL: Record<StatusFilter, string> = { WAIT: "Chờ trả lời", REPLIED: "Đã trả lời", DONE: "Có request", IGNORED: "Bỏ qua" };
+const STATUS_LABEL: Record<StatusFilter, string> = { ALL: "Tất cả", WAIT: "Chờ trả lời", DONE: "Có request", IGNORED: "Bỏ qua" };
 const TYPE_LABEL: Record<string, string> = { INBOX: "inbox", COMMENT: "comment" };
-const GROUP_LABEL: Record<WaitGroup, string> = { URGENT: "Sắp hết hạn 24 giờ", SOON: "Còn hạn trả lời", COMMENT: "Comment", LATE: "Quá 24 giờ" };
-const FLAG_LABEL = { inbox: "Inbox", comment: "Comment", ad: "Từ quảng cáo", none: "Chưa gán sales", contact: "Có SĐT / email", wait: "Chờ quá 2 giờ" } as const;
+const FLAG_LABEL = { inbox: "Inbox", comment: "Comment", ad: "Từ quảng cáo", none: "Chưa gán sales", contact: "Có SĐT / email", wait: "Chờ quá 2 giờ", urgent: "Sắp hết hạn 24 giờ", untagged: "Chưa gắn tag" } as const;
 type Flag = keyof typeof FLAG_LABEL;
 /** Câu hỏi chèn vào ô trả lời khi khách chưa nói */
 const ASK = [
@@ -150,9 +153,9 @@ const ASK = [
 ] as const;
 
 export function LeadsInbox({
-  groups, detail, selectedId, hasChannel, silent, isAdmin, notMapped, status, flags, q, reasons, counts, filterHrefs, closeHref, sales, sources, selfOnly = false, tours,
+  items, detail, selectedId, hasChannel, silent, isAdmin, notMapped, status, flags, tags, tagOptions, q, reasons, counts, filterHrefs, closeHref, sales, sources, selfOnly = false, tours,
 }: {
-  groups: InboxGroup[];
+  items: InboxItem[];
   detail?: LeadDetail;
   selectedId?: string;
   hasChannel: boolean;
@@ -164,6 +167,9 @@ export function LeadsInbox({
   status: StatusFilter;
   /** Ô đang tick ở nút Lọc */
   flags: Flag[];
+  /** Tag đang lọc (theo tên) + mọi tag lọc được */
+  tags: string[];
+  tagOptions: ChatTag[];
   /** Từ khoá đang tìm (tìm ở server, trong mọi trạng thái) */
   q: string;
   /** "Rác 12", "Hỏi vu vơ 5"… trong 30 ngày (tab Bỏ qua) */
@@ -182,14 +188,10 @@ export function LeadsInbox({
   const router = useRouter();
   const [panelOpen, setPanelOpen] = useState(false);
   const [ask, setAsk] = useState<{ key: number; text: string }>();
-  /** Nhóm đang gập. Quá 24 giờ gập sẵn, trừ khi chỉ còn nhóm đó hoặc đang mở khách trong nhóm */
-  const [shut, setShut] = useState<Partial<Record<WaitGroup, boolean>>>({});
-  const isShut = (g: InboxGroup) => !!g.key && (shut[g.key] ?? (g.key === "LATE" && groups.length > 1 && !g.items.some((i) => i.id === selectedId)));
-  const items = groups.flatMap((g) => g.items);
-  // Chọn nhiều hội thoại chưa xử lý để bỏ qua một lượt — chỉ tính dòng đang hiện
+  // Chọn nhiều hội thoại chưa xử lý để bỏ qua một lượt
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const canPick = groups.filter((g) => !isShut(g)).flatMap((g) => g.items).filter((i) => i.status === "NEW").map((i) => i.id);
+  const canPick = items.filter((i) => i.status === "NEW").map((i) => i.id);
   const chosen = canPick.filter((id) => picked.has(id));
   const stopPicking = () => { setPicking(false); setPicked(new Set()); };
   const [ignoring, startIgnore] = useRun();
@@ -241,9 +243,10 @@ export function LeadsInbox({
                 <ListChecks />
               </Button>
             )}
-            <FilterMenu flags={flags} base={filterHrefs.noFlags} wait={status === "WAIT"} />
+            <FilterMenu flags={flags} tags={tags} options={tagOptions} base={filterHrefs.noFlags} />
           </div>
           <SearchBox q={q} base={filterHrefs.search} />
+          <ActiveFilters flags={flags} tags={tags} options={tagOptions} base={filterHrefs.noFlags} />
           <nav aria-label="Lọc theo trạng thái" className="-mx-3 grid grid-cols-4 border-b px-1">
             {(Object.keys(STATUS_LABEL) as StatusFilter[]).map((s) => {
               const on = !q && status === s;
@@ -279,58 +282,40 @@ export function LeadsInbox({
           </label>
         )}
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {groups.map((g) => {
-            const off = isShut(g);
-            return (
-              <section key={g.key ?? "all"} aria-label={g.key && GROUP_LABEL[g.key]}>
-                {g.key && (
-                  <button
-                    type="button"
-                    aria-expanded={!off}
-                    onClick={() => setShut((s) => ({ ...s, [g.key!]: !off }))}
-                    className={cn("sticky top-0 z-10 flex w-full items-center gap-1.5 border-b bg-background px-3.5 py-1.5 text-xs font-semibold", g.key === "URGENT" ? WARN : "text-muted-foreground")}
+          <ul>
+            {items.map((i) => (
+              <li key={i.id}>
+                {picking ? (
+                  <label className={cn(ROW, i.status === "NEW" ? "cursor-pointer" : "opacity-50", picked.has(i.id) && "bg-primary/10")}>
+                    <input
+                      type="checkbox"
+                      className="peer sr-only"
+                      aria-label={`Chọn ${i.name}`}
+                      disabled={i.status !== "NEW"}
+                      checked={picked.has(i.id)}
+                      onChange={(e) => setPicked((s) => { const n = new Set(s); if (e.target.checked) n.add(i.id); else n.delete(i.id); return n; })}
+                    />
+                    <RowBody i={i} tick={i.status === "NEW" ? picked.has(i.id) : undefined} />
+                  </label>
+                ) : (
+                  <Link
+                    href={i.href} scroll={false} aria-current={i.id === selectedId ? "true" : undefined}
+                    className={cn(ROW, i.awaiting && "bg-background", i.muted && "opacity-60", i.id === selectedId && "bg-primary/10 opacity-100 hover:bg-primary/10")}
                   >
-                    <span className="flex-1 text-left">{GROUP_LABEL[g.key]}</span>
-                    <span className="tabular-nums">{g.total.toLocaleString("vi-VN")}</span>
-                    <ChevronDown className={cn("size-3.5 transition-transform", off && "-rotate-90")} />
-                  </button>
+                    <RowBody i={i} />
+                  </Link>
                 )}
-                {!off && (
-                  <ul>
-                    {g.items.map((i) => (
-                      <li key={i.id}>
-                        {picking ? (
-                          <label className={cn(ROW, i.status === "NEW" ? "cursor-pointer" : "opacity-50", picked.has(i.id) && "bg-primary/10")}>
-                            <input
-                              type="checkbox"
-                              className="peer sr-only"
-                              aria-label={`Chọn ${i.name}`}
-                              disabled={i.status !== "NEW"}
-                              checked={picked.has(i.id)}
-                              onChange={(e) => setPicked((s) => { const n = new Set(s); if (e.target.checked) n.add(i.id); else n.delete(i.id); return n; })}
-                            />
-                            <RowBody i={i} tick={i.status === "NEW" ? picked.has(i.id) : undefined} />
-                          </label>
-                        ) : (
-                          <Link href={i.href} scroll={false} aria-current={i.id === selectedId ? "true" : undefined} className={cn(ROW, i.id === selectedId && "bg-primary/10 hover:bg-primary/10")}>
-                            <RowBody i={i} />
-                          </Link>
-                        )}
-                      </li>
-                    ))}
-                    {g.key && g.total > g.items.length && filterHrefs.more && <More href={filterHrefs.more} n={g.total - g.items.length} />}
-                  </ul>
-                )}
-              </section>
-            );
-          })}
+              </li>
+            ))}
+            {filterHrefs.more && <li className="p-2 text-center"><Button asChild size="sm" variant="ghost"><Link href={filterHrefs.more} scroll={false}>Xem thêm</Link></Button></li>}
+          </ul>
           {items.length === 0 && (
             <div className="flex flex-col items-center gap-2 px-6 py-12 text-center text-sm text-muted-foreground">
               {q ? (
                 <>Không thấy hội thoại khớp “{q}”.</>
               ) : notMapped ? (
                 <NotMapped />
-              ) : status === "WAIT" && !flags.length && hasChannel && !silent.length && (!selfOnly || Object.values(counts).some(Boolean)) ? (
+              ) : status === "WAIT" && !flags.length && !tags.length && hasChannel && !silent.length && (!selfOnly || Object.values(counts).some(Boolean)) ? (
                 <>
                   <PartyPopper className="size-6 text-primary" />
                   Không còn khách chờ trả lời.
@@ -342,7 +327,6 @@ export function LeadsInbox({
               )}
             </div>
           )}
-          {filterHrefs.more && !groups[0]?.key && <ul><More href={filterHrefs.more} /></ul>}
           {notMapped && items.length > 0 && !q && <div className="flex flex-col items-center gap-2 px-6 py-4 text-center text-xs text-muted-foreground"><NotMapped /></div>}
         </div>
         {picking && chosen.length > 0 && (
@@ -440,45 +424,99 @@ function StepButton({ href, label, children }: { href?: string; label: string; c
     : <Button type="button" size="icon" variant="ghost" aria-label={label} disabled>{children}</Button>;
 }
 
-function More({ href, n }: { href: string; n?: number }) {
-  return <li className="border-b p-2 text-center"><Button asChild size="sm" variant="ghost"><Link href={href} scroll={false}>Xem thêm{n ? ` (${n.toLocaleString("vi-VN")})` : ""}</Link></Button></li>;
+/** Địa chỉ với bộ lọc mới (bỏ hết bộ lọc cũ trong `base`) */
+function filterUrl(base: string, flags: Flag[], tags: string[]) {
+  const [path, qs] = base.split("?");
+  const p = new URLSearchParams(qs);
+  for (const f of flags) p.set(f, "1");
+  for (const t of tags) p.append("tag", t);
+  return p.size ? `${path}?${p}` : path;
 }
+const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
-/** Nút Lọc: mỗi ô tick là 1 tham số trên địa chỉ; tick nhiều ô liên tiếp không phải mở lại */
-function FilterMenu({ flags, base, wait }: { flags: Flag[]; base: string; wait: boolean }) {
-  const router = useRouter();
-  const [on, setOn] = useState(flags);
-  const key = flags.join();
-  useEffect(() => setOn(key ? (key.split(",") as Flag[]) : []), [key]);
-  const go = (next: Flag[]) => {
-    setOn(next);
-    const [path, qs] = base.split("?");
-    const p = new URLSearchParams(qs);
-    for (const f of next) p.set(f, "1");
-    router.replace(p.size ? `${path}?${p}` : path, { scroll: false });
-  };
-  const item = (f: Flag) => (
-    <DropdownMenuCheckboxItem key={f} checked={on.includes(f)} onSelect={(e) => e.preventDefault()} onCheckedChange={(c) => go(c ? [...on, f] : on.filter((x) => x !== f))}>
-      {FLAG_LABEL[f]}
-    </DropdownMenuCheckboxItem>
+/** Bộ lọc đang bật, hiện ngay dưới ô tìm; bấm × để bỏ từng cái */
+function ActiveFilters({ flags, tags, options, base }: { flags: Flag[]; tags: string[]; options: ChatTag[]; base: string }) {
+  if (!flags.length && !tags.length) return null;
+  const chip = (key: string, label: React.ReactNode, name: string, href: string) => (
+    <Link key={key} href={href} scroll={false} replace aria-label={`Bỏ lọc ${name}`} className="inline-flex h-6 items-center gap-1 rounded-full border bg-background pr-1.5 pl-2 text-xs font-medium hover:bg-muted">{label}<X className="size-3 text-muted-foreground" /></Link>
   );
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button type="button" size="sm" variant={on.length ? "secondary" : "outline"}><ListFilter /> Lọc{on.length > 0 && ` (${on.length})`}</Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-52">
-        {item("inbox")}{item("comment")}
-        <DropdownMenuSeparator />
-        {item("ad")}{item("none")}{item("contact")}{wait && item("wait")}
-        {on.length > 0 && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => go([])}><X /> Bỏ lọc</DropdownMenuItem></>}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <div className="flex flex-wrap gap-1.5" aria-label="Đang lọc">
+      {flags.map((f) => chip(f, FLAG_LABEL[f], FLAG_LABEL[f], filterUrl(base, toggle(flags, f), tags)))}
+      {tags.map((t) => chip(`tag-${t}`, <><span className="size-2 rounded-full bg-muted-foreground" style={{ backgroundColor: options.find((o) => o.text === t)?.color }} />{t}</>, t, filterUrl(base, flags, toggle(tags, t))))}
+    </div>
+  );
+}
+
+/** Nút Lọc: mỗi lựa chọn là 1 tham số trên địa chỉ; bấm nhiều cái liên tiếp không phải mở lại. Tag: có một trong các tag đã chọn */
+function FilterMenu({ flags, tags, options, base }: { flags: Flag[]; tags: string[]; options: ChatTag[]; base: string }) {
+  const router = useRouter();
+  const [now, setNow] = useState({ flags, tags });
+  const key = filterUrl("", flags, tags);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setNow({ flags, tags }), [key]);
+  const [counts, setCounts] = useState<Awaited<ReturnType<typeof chatTagCounts>>>();
+  const [side, setSide] = useState<"right" | "bottom">("bottom");
+  const go = (next: typeof now) => {
+    setNow(next);
+    router.replace(filterUrl(base, next.flags, next.tags), { scroll: false });
+  };
+  const n = now.flags.length + now.tags.length;
+  const check = (f: Flag, count?: number) => (
+    <label key={f} className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-md px-1.5 text-sm hover:bg-muted md:min-h-8">
+      <input type="checkbox" className="size-4" checked={now.flags.includes(f)} onChange={() => go({ ...now, flags: toggle(now.flags, f) })} />
+      <span className="flex-1">{FLAG_LABEL[f]}</span>
+      {count !== undefined && <span className="text-xs text-muted-foreground tabular-nums">{count.toLocaleString("vi-VN")}</span>}
+    </label>
+  );
+  return (
+    <Popover onOpenChange={(o) => {
+      if (!o) return;
+      setSide(window.innerWidth >= 768 ? "right" : "bottom");
+      void chatTagCounts().then(setCounts, () => undefined);
+    }}>
+      <PopoverTrigger asChild>
+        <Button type="button" size="sm" variant={n ? "secondary" : "outline"}><ListFilter /> Lọc{n > 0 && ` (${n})`}</Button>
+      </PopoverTrigger>
+      <PopoverContent side={side} align={side === "right" ? "start" : "end"} sideOffset={10} collisionPadding={8} aria-label="Lọc hội thoại" className="max-h-(--radix-popover-content-available-height) w-[min(26rem,calc(100vw-1rem))] gap-1 overflow-y-auto">
+        <div className="grid grid-cols-2 gap-x-2">{(["inbox", "comment", "ad", "none", "contact", "wait", "urgent"] as Flag[]).map((f) => check(f))}</div>
+        {options.length > 0 && (
+          <div className="space-y-2 border-t pt-1.5">
+            {check("untagged", counts?.untagged)}
+            {TAG_GROUPS.map((g) => {
+              const list = options.filter((t) => t.group === g);
+              return list.length > 0 && (
+                <div key={g} className="flex gap-2 px-1.5">
+                  <span className="w-20 shrink-0 pt-1.5 text-xs font-medium text-muted-foreground">{TAG_GROUP_LABEL[g]}</span>
+                  <div role="group" aria-label={TAG_GROUP_LABEL[g]} className="flex min-w-0 flex-wrap gap-1.5">
+                    {list.map((t) => {
+                      const on = now.tags.includes(t.text), c = tagTone(t.color), m = counts?.tags[t.text];
+                      return (
+                        <button
+                          key={t.text} type="button" aria-pressed={on} aria-label={t.text} title={t.text} onClick={() => go({ ...now, tags: toggle(now.tags, t.text) })}
+                          className={cn("inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium whitespace-nowrap md:h-7", on && "font-semibold")}
+                          style={on ? { backgroundColor: c.bg, color: c.fg } : { backgroundColor: `color-mix(in srgb, ${c.bg} 14%, transparent)` }}
+                        >
+                          {shortTag(t)}{!!m && <span className="font-normal tabular-nums">{m.toLocaleString("vi-VN")}</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {n > 0 && <Button type="button" variant="ghost" size="sm" className="mt-1 self-start" onClick={() => go({ flags: [], tags: [] })}><X /> Bỏ lọc</Button>}
+      </PopoverContent>
+    </Popover>
   );
 }
 
 /** Nội dung 1 dòng hội thoại. `tick`: đang chọn nhiều (true / false); undefined = không chọn được */
 function RowBody({ i, tick }: { i: InboxItem; tick?: boolean }) {
+  // Dòng hẹp: 2 tag chỉ khi đủ chỗ cho cả hai tên
+  const shown = i.meta || (i.tags[0]?.text.length ?? 0) + (i.tags[1]?.text.length ?? 0) > 21 ? 1 : 2;
   return (
     <>
       <span className={cn("relative mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold peer-focus-visible:ring-2 peer-focus-visible:ring-ring", tick === undefined ? i.tone : tick ? "bg-primary text-primary-foreground" : "border-2 border-input bg-card")}>
@@ -491,12 +529,16 @@ function RowBody({ i, tick }: { i: InboxItem; tick?: boolean }) {
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
-          <span className="truncate text-sm font-semibold">{i.name}</span>
+          <span className={cn("truncate text-sm", i.awaiting ? "font-semibold" : "font-medium")}>{i.name}</span>
           <span className={cn("shrink-0 text-xs", i.urgent ? cn("font-semibold", WARN) : "text-muted-foreground")}>{i.time}</span>
         </span>
-        <span className={cn("block truncate text-[13px]", !i.awaiting && "text-muted-foreground")}>{i.snippet}</span>
+        <span className={cn("block truncate text-[13px]", i.awaiting ? "font-medium" : "text-muted-foreground")}>{i.snippet}</span>
         <span className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
-          <span className="min-w-0 flex-1 truncate" title={i.meta || undefined}>{i.meta}</span>
+          <span className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden" title={[i.meta, ...i.tags.map((t) => t.text)].filter(Boolean).join(" · ") || undefined}>
+            {i.meta && <span className={cn("truncate", i.tags.length > 0 && "min-w-12 shrink")}>{i.meta}</span>}
+            {i.tags.slice(0, shown).map((t) => <TagLabel key={t.id} t={t} className="h-[18px] min-w-0 shrink rounded px-1.5 text-[11px]" />)}
+            {i.tags.length > shown && <span className="shrink-0">+{i.tags.length - shown}</span>}
+          </span>
           {i.hasContact && <span title="Có SĐT / email"><Phone className="size-3" aria-label="Có SĐT / email" /></span>}
           {i.assignee ? <span className="max-w-28 shrink-0 truncate" title="Người được gán trên Pancake">{i.assignee}</span> : i.unassigned && i.status === "NEW" && <span className={cn("shrink-0 font-medium", WARN)}>Chưa gán</span>}
         </span>

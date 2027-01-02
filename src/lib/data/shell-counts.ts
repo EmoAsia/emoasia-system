@@ -37,7 +37,7 @@ export async function shellCounts(user: User): Promise<ShellCounts> {
   const [unread, [n], chat, cash, leave, tasks] = await Promise.all([
     unreadCount(user.id),
     listNotifications(user.id, { unreadOnly: true, limit: 1 }),
-    scope ? hasChatChannels().then((has) => (has ? chatTabCounts(scope === "MINE" ? user.id : undefined).then((n) => n.WAIT) : undefined)) : undefined,
+    scope ? hasChatChannels().then((has) => (has ? chatTabCounts({ assignedTo: scope === "MINE" ? user.id : undefined }).then((n) => n.WAIT) : undefined)) : undefined,
     can(user, "finance.manage") ? cashBadge() : undefined,
     isLeaveApprover(user) ? pendingLeaveCount(user.id, leaveScope(user)) : undefined,
     canUseTasks(user) && tasksEnabled((await db()).settings) ? dueTaskCount((await sql()).query, user, todayISO()) : undefined,

@@ -7,7 +7,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => new Map() }));
 vi.mock("@/lib/session", () => ({ requireUser: async () => S.user, currentUser: async () => S.user, impersonation: async () => undefined, forbidWhileImpersonating: async () => undefined, actingUserId: () => undefined }));
 vi.mock("@/lib/integrations/store", async (orig) => ({ ...(await orig<typeof import("@/lib/integrations/store")>()), channelToken: async () => ({ pageId: "p-lead", token: "TOK" }) }));
-import { markChatAnswered, sendChatReply, undoChatAnswered } from "@/app/actions/chat";
+import { markChatAnswered, restoreChatTags, sendChatReply, setChatTag, undoChatAnswered } from "@/app/actions/chat";
 import { linkChat, unlinkChat } from "@/app/actions/chat-link";
 import { deleteCustomer, mergeCustomers, updateCustomer } from "@/app/actions/customers";
 import { removeChannel } from "@/app/actions/integrations";
@@ -23,7 +23,7 @@ import { addDays, todayISO } from "@/lib/domain/dates";
 import type { User } from "@/lib/domain/types";
 import { catchUpChats, channelHealth } from "@/lib/integrations/catch-up";
 import { chatConversations, chatCountForRequest } from "@/lib/integrations/chat";
-import { chatLeadPulse, chatTabCounts, chatWaitQueue, countChatLeads, hasPancakeStaff, isMyChat, listChatLeads, samePersonChats } from "@/lib/integrations/leads";
+import { chatLeadPulse, chatTabCounts, chatTagTotals, countChatLeads, hasPancakeStaff, isMyChat, listChatLeads, samePersonChats } from "@/lib/integrations/leads";
 import { chatPrefill, findLinkableChats } from "@/lib/integrations/link";
 import { processChatEvents } from "@/lib/integrations/process";
 
@@ -413,33 +413,31 @@ describe("trang Pancake", () => {
   });
 });
 
-describe("hàng chờ trả lời", () => {
-  it("chia nhóm theo hạn 24 giờ, số ở tab khớp, lọc và giới hạn từng nhóm", async () => {
+describe("danh sách thẳng như Pancake", () => {
+  it("một danh sách, tin mới nhất trước (cả tin của trang); Rác không hiện; số ở tab theo bộ lọc", async () => {
     S.user = manager;
     const t0 = await chatTabCounts();
-    const urgent = await say("wq1", "a", { at: ago(21) }), urgent2 = await say("wq2", "b", { at: ago(23) }), soon = await say("wq3", "c", { at: ago(2) }), late = await say("wq4", "d", { at: ago(50) });
-    const cmt = await say("wq5", "how much", { at: ago(30), conv: { type: "COMMENT" } });
-    const all = await chatWaitQueue({ limit: 500 });
-    const at = (id: string) => all.find((g) => g.leads.some((l) => l.id === id))?.key;
-    expect([urgent, urgent2, soon, late, cmt].map(at)).toEqual(["URGENT", "URGENT", "SOON", "LATE", "COMMENT"]);
-    const ids = all.find((g) => g.key === "URGENT")!.leads.map((l) => l.id);
-    expect(ids.indexOf(urgent2)).toBeLessThan(ids.indexOf(urgent));
+    const old = await say("wq1", "a", { at: ago(50) }), urgent = await say("wq2", "b", { at: ago(21) }), fresh = await say("wq3", "c", { at: ago(0.02) });
+    const cmt = await say("wq5", "how much", { at: ago(3), conv: { type: "COMMENT" } }), spam = await say("wq7", "buy", { at: ago(1) });
+    await setChatIgnored(spam, true, "SPAM");
+    const order = async () => (await listChatLeads({ status: "ALL", noSpam: true, limit: 500 })).map((l) => l.id).filter((id) => [old, urgent, fresh, cmt, spam].includes(id));
+    expect(await order()).toEqual([fresh, cmt, urgent, old]);
+    await say("wq1", "trả lời", { from: staff });
+    expect((await order())[0]).toBe(old);
     const t1 = await chatTabCounts();
-    expect(t1.WAIT).toBe(t0.WAIT + 5);
-    expect(all.reduce((a, g) => a + g.total, 0)).toBe(t1.WAIT);
-    const one = (await chatWaitQueue({ limit: 1 })).find((g) => g.key === "URGENT")!;
-    expect([one.leads.length, one.total]).toEqual([1, ids.length]);
-    expect((await chatWaitQueue({ type: "COMMENT", limit: 500 })).map((g) => g.key)).toEqual(["COMMENT"]);
-    await q("UPDATE app.chat_conversation SET phone = '+1 555 0100', ad_id = 'ad-9' WHERE id = $1", [soon]);
-    expect((await chatWaitQueue({ contact: true, fromAd: true, unassigned: true, limit: 500 })).flatMap((g) => g.leads.map((l) => l.id))).toContain(soon);
-    expect((await listChatLeads({ status: "REPLIED" })).some((l) => l.id === soon)).toBe(false);
+    expect([t1.ALL - t0.ALL, t1.WAIT - t0.WAIT, t1.IGNORED - t0.IGNORED]).toEqual([4, 3, 1]);
+    const soon = (await listChatLeads({ status: "ALL", urgent: true, limit: 500 })).map((l) => l.id);
+    expect(soon.filter((id) => [old, urgent, fresh, cmt].includes(id))).toEqual([urgent]);
+    expect((await chatTabCounts({ urgent: true })).ALL).toBe(soon.length);
+    await q("UPDATE app.chat_conversation SET phone = '+1 555 0100', ad_id = 'ad-9' WHERE id = $1", [fresh]);
+    expect((await listChatLeads({ status: "WAIT", contact: true, fromAd: true, unassigned: true })).map((l) => l.id)).toContain(fresh);
   });
 
-  it("Đã trả lời → sang tab Đã trả lời; hoàn tác thì chờ lại; đã có tin trả lời mới thì không", async () => {
+  it("Đã trả lời → hết ở tab Chờ trả lời; hoàn tác thì chờ lại; đã có tin trả lời mới thì không", async () => {
     S.user = manager;
     const c = await say("wq6", "hi", { at: ago(3) });
     await markChatAnswered(c);
-    expect((await listChatLeads({ status: "REPLIED" })).some((l) => l.id === c)).toBe(true);
+    expect((await listChatLeads({ status: "WAIT", limit: 500 })).some((l) => l.id === c)).toBe(false);
     expect((await undoChatAnswered(c)).ok).toBe(true);
     expect((await listChatLeads({ id: c }))[0].awaiting).toBe(true);
     await markChatAnswered(c);
@@ -489,5 +487,68 @@ describe("hoàn tác tạo request", () => {
     await q("UPDATE app.audit_log SET created_at = now() - interval '11 minutes' WHERE entity_id = $1", [b]);
     expect((await undoCreateLead(b)).error).toBeTruthy();
     expect(await q("SELECT 1 FROM app.request WHERE id = ANY($1::uuid[])", [[a, b]])).toHaveLength(2);
+  });
+});
+
+describe("gắn tag qua Pancake", () => {
+  const tagsOf = async (id: string) => (await q<{ tag_ids: number[] | null }>("SELECT tag_ids FROM app.chat_conversation WHERE id = $1", [id]))[0].tag_ids;
+  /** Pancake giả: giữ danh sách tag, trả danh sách sau khi đổi */
+  const pancake = (start: number[], failOn?: string) => {
+    let now = [...start];
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: { body: string }) => {
+      const b = JSON.parse(init.body) as { action: string; tag_id: string };
+      calls.push(`${b.action} ${b.tag_id}`);
+      expect(String(url)).toMatch(/\/v1\/pages\/p-lead\/conversations\/tg\d\/tags\?page_access_token=TOK$/);
+      if (failOn === b.action) return new Response(JSON.stringify({ success: false, message: "no TOK" }));
+      now = b.action === "add" ? [...now, Number(b.tag_id)] : now.filter((x) => x !== Number(b.tag_id));
+      return new Response(JSON.stringify({ success: true, data: now }));
+    }));
+    return calls;
+  };
+  const setup = async (ext: string, ids: number[]) => {
+    S.user = manager;
+    await q("INSERT INTO app.pancake_tag (channel_id, id, text) VALUES ($1, 5, 'FO3'), ($1, 6, 'FO5'), ($1, 3, 'Đã gửi báo giá'), ($1, 17, 'B2B'), ($1, 16, 'Group Đoàn') ON CONFLICT DO NOTHING", [ch]);
+    const c = await say(ext, "hi");
+    await q("UPDATE app.chat_conversation SET tag_ids = $2::jsonb WHERE id = $1", [c, JSON.stringify(ids)]);
+    return c;
+  };
+
+  it("đổi mốc follow-up: gắn FO5 rồi gỡ FO3, giữ tag nhóm khác; hoàn tác trả về như cũ; nhãn gắn được nhiều", async () => {
+    const c = await setup("tg1", [3, 5]);
+    const calls = pancake([3, 5]);
+    const r = await setChatTag(c, 6, true);
+    expect(r).toEqual({ error: undefined, tagIds: [3, 6], added: [6], removed: [5] });
+    expect(calls).toEqual(["add 6", "remove 5"]);
+    expect(await tagsOf(c)).toEqual([3, 6]);
+    await restoreChatTags(c, r.removed!, r.added!);
+    expect((await tagsOf(c))!.sort()).toEqual([3, 5]);
+    await setChatTag(c, 17, true);
+    await setChatTag(c, 16, true);
+    expect((await tagsOf(c))!.sort((a, b) => a - b)).toEqual([3, 5, 16, 17]);
+    expect((await listChatLeads({ tags: ["FO3", "FO5"] })).map((l) => l.id)).toContain(c);
+    expect((await listChatLeads({ tags: ["FO5"] })).map((l) => l.id)).not.toContain(c);
+    expect((await listChatLeads({ untagged: true, limit: 500 })).map((l) => l.id)).not.toContain(c);
+    const { tags } = await chatTagTotals();
+    expect([tags.FO3, tags.B2B]).toEqual([(await listChatLeads({ tags: ["FO3"], limit: 500 })).length, 1]);
+  });
+  it("gỡ tag cũ bị từ chối → báo lỗi, ghi đúng tag đang có trên Pancake, không lộ token", async () => {
+    const c = await setup("tg2", [5]);
+    pancake([5], "remove");
+    const r = await setChatTag(c, 6, true);
+    expect(r).toMatchObject({ tagIds: [5, 6], added: [6], removed: [] });
+    expect(r.error).toContain("Pancake từ chối");
+    expect(r.error).not.toContain("TOK");
+    expect(await tagsOf(c)).toEqual([5, 6]);
+  });
+  it("sales khác, tag lạ → không gọi Pancake", async () => {
+    const c = await setup("tg3", []);
+    const calls = pancake([]);
+    S.user = sales2;
+    expect((await setChatTag(c, 6, true)).error).toBeTruthy();
+    S.user = manager;
+    expect((await restoreChatTags(c, [999], [])).error).toBeTruthy();
+    expect(calls).toEqual([]);
+    vi.unstubAllGlobals();
   });
 });

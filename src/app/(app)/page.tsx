@@ -212,7 +212,7 @@ export default async function HomePage() {
                 <Metric href={list("/requests", { tab: "open", quick: "fu_due", "f.salesId": user.id })} label="Follow-up đến hạn" value={mine.fuDue} tone={mine.fuOverdue ? "bad" : undefined} hint={mine.fuOverdue ? `${mine.fuOverdue} quá hạn` : undefined} />
                 <Metric href={list("/requests", { tab: "open", quick: "quote_wait", "f.salesId": user.id })} label="Báo giá chờ khách" value={mine.quoteWait} />
                 {mine.notSent > 0 && <Metric href={list("/bookings", { quick: "notsent", "f.salesId": user.id })} label="Booking chưa gửi điều hành" value={mine.notSent} tone="warn" />}
-                {mine.chats !== null && <Metric href="/leads?wait=1" label="Khách chờ trả lời" value={mine.chats} tone={mine.chats ? "warn" : undefined} info="Hội thoại Pancake khách nhắn cuối, quá 2 giờ chưa ai trả lời (tin tự động của trang không tính)" />}
+                {mine.chats !== null && <Metric href="/leads?status=WAIT&wait=1" label="Khách chờ trả lời" value={mine.chats} tone={mine.chats ? "warn" : undefined} info="Hội thoại Pancake khách nhắn cuối, quá 2 giờ chưa ai trả lời (tin tự động của trang không tính)" />}
               </MetricRow>
               {mine.calls.length > 0 && (
                 <div className="space-y-2">
