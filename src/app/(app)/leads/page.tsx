@@ -95,7 +95,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       l.status === "NEW" && l.requestId && "Khách quay lại",
       (l.status === "LEAD" || l.status === "LINKED") && (l.requestCode ? `Request ${l.requestCode}` : "Đã có request"),
       l.status === "IGNORED" && l.ignoredReason !== "OLD" && (l.ignoredReason && isIgnoreReason(l.ignoredReason) ? IGNORE_REASON_LABEL[l.ignoredReason] : "Đã bỏ qua"),
-      !l.tags.length && l.adId && "Quảng cáo",
+      !l.tags.length && l.adId && "Ads",
       !l.tags.length && l.type === "COMMENT" && l.postText,
     ].filter(Boolean).join(" · ");
   const items: InboxItem[] = leads.map((l) => {
@@ -166,7 +166,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         defaultSource: (lead.adId ? adsSource(d.settings.requestSources) : undefined) ?? defaultChatSource(d.settings.requestSources, lead.platform),
         adId: lead.adId ?? "",
         adName: lead.adName,
-        subtitle: [lead.type === "COMMENT" ? "Comment" : lead.type === "INBOX" ? "Inbox" : "Đánh giá", lead.adId && "Quảng cáo", lead.assignees.map((a) => a.name).join(", ") || (!lead.requestId && "Chưa gán"), lead.channelName].filter(Boolean).join(" · "),
+        subtitle: [lead.type === "COMMENT" ? "Comment" : lead.type === "INBOX" ? "Inbox" : "Đánh giá", lead.adId && "Ads", lead.assignees.map((a) => a.name).join(", ") || (!lead.requestId && "Chưa gán"), lead.channelName].filter(Boolean).join(" · "),
         // Tag chương trình (7D6N - NC) → điền sẵn ô Ref package, số ngày chỉ để đưa tour cùng số ngày lên đầu
         tagRef,
         tagDays: tagRef ? daysFromTag(tagRef) : undefined,

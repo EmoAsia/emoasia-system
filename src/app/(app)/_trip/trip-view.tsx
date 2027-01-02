@@ -219,7 +219,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
             ["Khách", r.pax ? `${paxText(r)} khách` : "—"],
             ["Ref package", reqTour ? (seesTours ? <Link href={`/tours/${reqTour.id}`} className="text-primary hover:underline">{reqTour.name}{r.refPackage ? ` · ${r.refPackage}` : ""}</Link> : <>{reqTour.name}{r.refPackage ? ` · ${r.refPackage}` : ""}</>) : r.refPackage ?? "—"],
             ["Nguồn", `${r.source ?? "—"} · nhận ${fmtDate(r.receivedAt)}`],
-            ...(r.adId ? [["Quảng cáo", adText] as [string, React.ReactNode]] : []),
+            ...(r.adId ? [["Ads", adText] as [string, React.ReactNode]] : []),
             ["Ghi chú", r.customerNotes ?? "—"],
           ]} />
         </Section>
@@ -332,7 +332,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
                       ["Ref package", reqTour ? (seesTours ? <Link href={`/tours/${reqTour.id}`} className="text-primary hover:underline">{reqTour.name}{r.refPackage ? ` · ${r.refPackage}` : ""}</Link> : <>{reqTour.name}{r.refPackage ? ` · ${r.refPackage}` : ""}</>) : r.refPackage ?? "—"],
                       ["Sales", !bk && editReq && can(user, "request.assign") ? <AssignSalesSelect requestId={r.id} value={r.salesId} options={owner && !salesList.some((x) => x.id === owner.id) ? [...salesList, { id: owner.id, name: owner.name }] : salesList} /> : users.get(r.salesId ?? "")?.name ?? "Chưa chia"],
                       ["Nguồn", `${r.source ?? "—"} · nhận ${fmtDate(r.receivedAt)}`],
-                      ...(r.adId ? [["Quảng cáo", adText] as [string, React.ReactNode]] : []),
+                      ...(r.adId ? [["Ads", adText] as [string, React.ReactNode]] : []),
                       ["Notes khách", r.customerNotes ?? "—"],
                     ]} />
                   </section>

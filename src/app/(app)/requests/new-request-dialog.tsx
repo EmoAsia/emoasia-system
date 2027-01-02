@@ -169,7 +169,7 @@ export function NewRequestDialog({
           <ChannelFields form={ch} partners={partners} errors={e} />
           {/* Ads ID: chỉ hỏi khi nguồn là quảng cáo; gắn chat Pancake thì tự lấy quảng cáo của hội thoại */}
           {/ads/i.test(source) && (
-            <Field label="Ads ID" htmlFor="adId" error={e.adId} info="ID quảng cáo Facebook khách bấm để nhắn — để trống nếu gắn chat Pancake (tự lấy)">
+            <Field label="Ads ID" htmlFor="adId" error={e.adId} info="ID của Ads Facebook khách bấm để nhắn — để trống nếu gắn chat Pancake (tự lấy)">
               <Input id="adId" name="adId" className="font-mono" inputMode="numeric" />
             </Field>
           )}

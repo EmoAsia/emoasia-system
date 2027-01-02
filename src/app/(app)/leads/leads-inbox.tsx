@@ -143,7 +143,7 @@ interface SalesOpt {
 
 const STATUS_LABEL: Record<StatusFilter, string> = { ALL: "Tất cả", WAIT: "Chờ trả lời", DONE: "Có request", IGNORED: "Bỏ qua" };
 const TYPE_LABEL: Record<string, string> = { INBOX: "inbox", COMMENT: "comment" };
-const FLAG_LABEL = { inbox: "Inbox", comment: "Comment", ad: "Từ quảng cáo", none: "Chưa gán sales", contact: "Có SĐT / email", wait: "Chờ quá 2 giờ", urgent: "Sắp hết hạn 24 giờ", untagged: "Chưa gắn tag" } as const;
+const FLAG_LABEL = { inbox: "Inbox", comment: "Comment", ad: "Ads", none: "Chưa gán sales", contact: "Có SĐT / email", wait: "Chờ quá 2 giờ", urgent: "Sắp hết hạn 24 giờ", untagged: "Chưa gắn tag" } as const;
 type Flag = keyof typeof FLAG_LABEL;
 /** Câu hỏi chèn vào ô trả lời khi khách chưa nói */
 const ASK = [
@@ -982,7 +982,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours, ai, onAsk }: { d: LeadD
                 <Field label="Ngày nhận" htmlFor={id("received")} error={errors.receivedAt} info="Ngày khách mở đầu đợt trao đổi này">
                   <Input id={id("received")} name="receivedAt" type="date" defaultValue={d.receivedAt} />
                 </Field>
-                <Field label="Ads ID" htmlFor={id("ad")} error={errors.adId} className="col-span-2" info="Quảng cáo gần nhất khách bấm để nhắn (Pancake)">
+                <Field label="Ads ID" htmlFor={id("ad")} error={errors.adId} className="col-span-2" info="Ads gần nhất khách bấm để nhắn (Pancake)">
                   <Input id={id("ad")} name="adId" defaultValue={d.adId} className="font-mono" inputMode="numeric" />
                   {d.adName && <p className="mt-1 text-xs text-muted-foreground">{d.adName}</p>}
                 </Field>
