@@ -22,7 +22,7 @@ import { writeNewRequest } from "@/lib/data/trip-writes";
 import { deleteFollowUpEntry, lockRequest, newBatch, saveState, writeFollowUp } from "@/lib/data/request-state";
 import { notifyBookingSales, notifyOps, notifyRequestAssigned, notifySales, notifySharedCustomer } from "@/lib/data/trip-notify";
 import { closedAtError, defaultCutOff, holdError, isHolding } from "@/lib/domain/booking-state";
-import { buildTourCode, codeEq, salesTag } from "@/lib/domain/code";
+import { bookingCodeError, autoTourCode, codeEq, codeTakenError, isAutoTourCode, salesTag } from "@/lib/domain/code";
 import { customerPatch, searchCustomers, tripProfilePatch, withoutContactConflicts } from "@/lib/domain/customer";
 import {
   canSeeCustomer, conflictNotice, customerChoice, customerOption, duplicateCustomerError, matchCustomer, openTripSales, resolveCustomer, visibleCustomerIds,
@@ -108,12 +108,14 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
   const salesId = can(user, "request.assign") ? v.salesId : user.id;
   const sales = await getUser(salesId);
   if (sales && sales.id !== user.id && !isSalesTeam(sales)) return { fieldErrors: { salesId: "Người này không thuộc team Sales" } };
-  const code = v.code ?? (sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax }) : undefined);
+  const code = v.code ?? (sales ? autoTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName }) : undefined);
   const s = await sql();
   // Gắn khách hàng: chọn khách có sẵn → dùng khách đó (cập nhật hồ sơ); không chọn → trùng SĐT/email dùng khách cũ, ngược lại tạo mới
   const d = await db();
   const ch = readChannel(v, d.customers);
   if ("error" in ch) return { fieldErrors: { partnerId: ch.error } };
+  const taken = codeTakenError(d, code);
+  if (taken) return { fieldErrors: { code: taken } };
   const choice = customerChoice(form);
   if (choice.customerId && !canSeeCustomer(user, choice.customerId, d)) return { error: "Không tìm thấy khách hàng đã chọn" };
   let match = false;
@@ -148,7 +150,7 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
 /** Code của request đang đúng bằng code app sinh theo sales hiện tại (chưa ai sửa tay) */
 async function isAutoCode(r: Pick<Lead, "code" | "salesId" | "travelStart" | "customerName" | "days" | "pax">): Promise<boolean> {
   const owner = r.salesId ? await getUser(r.salesId) : undefined;
-  return !!owner && codeEq(r.code, buildTourCode({ start: r.travelStart, tag: salesTag(owner), name: r.customerName, days: r.days, pax: r.pax }));
+  return !!owner && isAutoTourCode(r.code, { start: r.travelStart, tag: salesTag(owner), name: r.customerName, days: r.days, pax: r.pax });
 }
 
 /**
@@ -189,7 +191,11 @@ export async function updateRequest(id: string, _: FormState, form: FormData): P
   const own = changed("code") ? v.code : r.code;
   const typed = own === r.code && salesId !== r.salesId && (await isAutoCode(r)) ? undefined : own;
   const sales = !typed && salesId ? await getUser(salesId) : undefined;
-  const code = typed ?? (sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax }) : undefined);
+  let code = typed ?? (sales ? autoTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName }) : undefined);
+  const taken = code && !codeEq(code, r.code) ? codeTakenError(d, code, { requestId: id, bookingId: r.bookingId }) : undefined;
+  if (taken && typed) return { fieldErrors: { code: taken } };
+  // Code app tự sinh ngầm mà trùng: giữ code cũ, các ô khác vẫn lưu
+  if (taken) code = r.code;
   const { tours } = v.tourProductId || r.tourProductId ? await toursData() : { tours: [] };
   if (v.tourProductId && !tours.some((t) => t.id === v.tourProductId)) return { fieldErrors: { tourProductId: "Không tìm thấy tour" } };
 
@@ -232,7 +238,8 @@ export async function updateRequest(id: string, _: FormState, form: FormData): P
   });
   if (Object.keys(diff).length) await audit(user.id, "request", id, "update", diff);
   touch(id);
-  return { ok: true, ...conflictNotice(user, d, conflicts) };
+  const clash = conflictNotice(user, d, conflicts);
+  return { ok: true, ...clash, notice: [taken && codeKept(taken), clash.notice].filter(Boolean).join(" · ") || undefined };
 }
 
 /** Giá trị các ô lúc mở form (ô ẩn `was`) — đọc bằng đúng schema của form để so được. Ô cũ sai định dạng (dữ liệu import) = coi như trống */
@@ -248,6 +255,9 @@ function openedWith(form: FormData) {
   }
 }
 
+/** Code tự sinh bị trùng nên không ghi */
+const codeKept = (taken: string) => `${taken}, code tour của request này chưa đổi — sửa trong request`;
+
 /** Chia sales nhanh ngay ở Tổng quan request (người có quyền chia) — code chưa có hoặc chưa ai sửa tay thì sinh theo sales mới */
 export async function assignRequestSales(id: string, salesId: string | null): Promise<FormState> {
   const user = await requireUser();
@@ -257,14 +267,16 @@ export async function assignRequestSales(id: string, salesId: string | null): Pr
   if ((salesId ?? null) === (r.salesId ?? null)) return { ok: true };
   const sales = salesId ? await getUser(salesId) : undefined;
   if (salesId && (!sales?.active || (sales.id !== user.id && !isSalesTeam(sales)))) return { error: "Người này không thuộc team Sales" };
-  const code = sales && (!r.code || (await isAutoCode(r))) ? buildTourCode({ start: r.travelStart, tag: salesTag(sales), name: r.customerName, days: r.days, pax: r.pax }) : r.code;
+  let code = sales && (!r.code || (await isAutoCode(r))) ? autoTourCode({ start: r.travelStart, tag: salesTag(sales), name: r.customerName }) : r.code;
+  const taken = code && !codeEq(code, r.code) ? codeTakenError(await db(), code, { requestId: id }) : undefined;
+  if (taken) code = r.code;
   await (await sql()).tx(async (q) => {
     await updateRow(q, "request", id, { salesId: salesId ?? null, code });
     await notifyRequestAssigned(q, user, salesId, { id, customerName: r.customerName, code }, "", r.salesId);
   });
   await audit(user.id, "request", id, "update", { salesId: [r.salesId ?? null, salesId], ...(code !== r.code ? { code: [r.code ?? null, code] } : {}) });
   touch(id);
-  return { ok: true };
+  return { ok: true, notice: taken && codeKept(taken) };
 }
 
 const PAST_DATE = "Ngày hẹn phải từ hôm nay";
@@ -473,7 +485,8 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
     const sp = await getUser(v.supportSalesId);
     if (!sp || !isSalesTeam(sp)) return { fieldErrors: { supportSalesId: "Người này không thuộc team Sales" } };
   }
-  if ((await db()).bookings.some((b) => codeEq(b.code, v.code) && b.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng cho booking khác" } };
+  const taken = bookingCodeError(await db(), v.code, { requestId: r.id });
+  if (taken) return { fieldErrors: { code: taken } };
   const d0 = await withQuotes(await dbWithCatalog(), [v.quoteId]);
   const settings = channelSettings(d0.settings, r.channel), d = { ...d0, settings };
   // Báo giá trong app tắt → chốt booking nhập tay như cũ, bỏ qua quoteId
@@ -508,7 +521,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
       status: "ACTIVE",
       opsStatus: "NOT_SENT",
     });
-    await updateRow(q, "request", r.id, { bookingId: id, ...(v.holdUntil ? {} : { status: "WON", lostCode: null, lostReason: null, lostAt: null, nextFollowUpAt: null }), ...(r.salesId ? {} : { salesId }) });
+    await updateRow(q, "request", r.id, { bookingId: id, ...(r.code ? {} : { code: v.code }), ...(v.holdUntil ? {} : { status: "WON", lostCode: null, lostReason: null, lostAt: null, nextFollowUpAt: null }), ...(r.salesId ? {} : { salesId }) });
     if (v.holdUntil) await holdRequest(q, r.id, v.holdUntil, user.id);
     await notifyBookingSales(q, { id, requestId: r.id, code: v.code, holdUntil: v.holdUntil }, user, salesId, v.supportSalesId && v.supportSalesId !== salesId ? v.supportSalesId : undefined);
     await q("UPDATE app.document_link SET booking_id = $1 WHERE request_id = $2", [id, r.id]);
@@ -604,7 +617,8 @@ export async function createDirectBooking(_: FormState, form: FormData): Promise
   const badDate = closedAtError(v.closedAt, todayISO(), can(user, "booking.edit_any"));
   if (badDate) return { fieldErrors: { closedAt: badDate } };
   const d = await db();
-  if (d.bookings.some((b) => codeEq(b.code, v.code) && b.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng cho booking khác" } };
+  const taken = bookingCodeError(d, v.code);
+  if (taken) return { fieldErrors: { code: taken } };
   const salesId = can(user, "request.assign") && v.salesId ? v.salesId : user.id;
   const sales = await getUser(salesId);
   if (!sales?.active) return { fieldErrors: { salesId: "Chọn sales" } };
@@ -620,9 +634,10 @@ export async function createDirectBooking(_: FormState, form: FormData): Promise
     const cus = await resolveCustomer(q, d.customers, { name: v.customerName, phone: v.phone, email: v.email, nationality: v.nationality }, choice);
     if (cus.created) newCustomerId = cus.id;
     match = cus.matched;
+    // Chưa ghi code: hai người tạo cùng lúc không chặn nhau vì request ẩn; chốt xong request nhận code của booking
     const id = await insertRow(q, "request", {
       customerName: v.customerName, phone: v.phone, email: v.email, source: v.source, ...ch,
-      customerId: cus.id, salesId: sales.id, code: v.code, receivedAt: v.closedAt, travelStart: v.startDate,
+      customerId: cus.id, salesId: sales.id, receivedAt: v.closedAt, travelStart: v.startDate,
       pax: v.adults + v.children, status: "CONTACTED", legacySource: "2026",
     });
     await notifySharedCustomer(q, user, sales.id, { id, customerName: v.customerName }, openTripSales(d, cus.id, todayISO()));

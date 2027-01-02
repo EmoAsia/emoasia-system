@@ -1,5 +1,5 @@
 import { cityNorm as norm } from "./city";
-import { nameToken } from "./code";
+import { codeEq, fullNameToken, nameToken, parseTourCode } from "./code";
 import { normalizeNationality } from "./countries";
 
 /**
@@ -209,7 +209,7 @@ export function folderHasRef(folder: string, refs: string[]): boolean {
 
 /** Tour đang mở (theo code tour, không theo số booking) + cách nhận ra thư mục của booking khác (đã huỷ cũng tính) */
 export function tourRefs<T extends { id: string; code: string }>(b: T, all: T[]) {
-  const others = all.filter((x) => x.id !== b.id).map((x) => x.code?.trim()).filter((x) => !!x);
+  const others = all.filter((x) => x.id !== b.id && !codeEq(x.code, b.code)).map((x) => x.code?.trim()).filter((x) => !!x);
   return {
     refs: [b.code],
     isOther: (name: string) => { const up = name.toUpperCase(); return folderHasRef(name, others.filter((x) => up.includes(x.toUpperCase()))); },
@@ -221,9 +221,9 @@ export interface TourParts { names: string[]; tag?: string; start: string; days?
 
 /** Từ booking: tên + mã sales lấy trong code tour, code không đúng khuôn thì theo tên khách */
 export function tourParts(b: { code: string; customerName: string; startDate: string }): TourParts {
-  const m = b.code.trim().toUpperCase().match(/^(?:\d{6}|NA\d{4}|NA)-([A-Z]{1,3}\d{0,2})-([A-Z0-9.]+)-(\d+)D-(\d+)P$/);
-  const names = [...new Set([m?.[2], nameToken(b.customerName)])].filter((x): x is string => !!x && x.length >= 2 && x !== "GUEST");
-  return { names, tag: m?.[1], start: b.startDate, days: m ? Number(m[3]) : undefined, pax: m ? Number(m[4]) : undefined };
+  const p = parseTourCode(b.code, b.customerName);
+  const names = [...new Set([p?.name, fullNameToken(b.customerName), nameToken(b.customerName)])].filter((x): x is string => !!x && x.length >= 2 && x !== "GUEST");
+  return { names, tag: p?.tag, start: b.startDate, days: p?.days, pax: p?.pax };
 }
 
 /** Ngày trong tên thư mục: DDMMYY, hoặc NA + MMYY (lấy giữa tháng) */

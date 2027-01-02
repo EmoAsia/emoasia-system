@@ -92,9 +92,13 @@ describe("ghép khách, thư mục Drive", () => {
     expect(t.refs).toEqual([b.code]);
     expect([t.isOther(`${other.code} hộ chiếu`), t.isOther(other.bookingNo), t.isOther(b.code)]).toEqual([true, false, false]);
   });
+  it("booking đã huỷ trùng code không chặn thư mục của tour", () => {
+    const b = { id: "1", code: "081226S5ALICEWALKER" };
+    expect(tourRefs(b, [b, { ...b, id: "2" }]).isOther(b.code)).toBe(false);
+  });
   it("thư mục gần giống: tên bắt buộc, rồi sales, ngày gần, số ngày / khách; cả kiểu viết liền", () => {
     const t = tourParts({ code: "081226-S5-ALICE-6D-7P", customerName: "Ms. Alice Walker", startDate: "2026-12-08" });
-    expect(t).toMatchObject({ names: ["ALICE"], tag: "S5", days: 6, pax: 7 });
+    expect(t).toMatchObject({ names: ["ALICE", "ALICEWALKER"], tag: "S5", days: 6, pax: 7 });
     const order = ["150327-S5-ALICE-4D-2P", "081226-S2-ALICE-5D-7P", "101226-S5-ALICE-6D-8P"].sort((a, b) => folderScore(b, t) - folderScore(a, t));
     expect(order).toEqual(["101226-S5-ALICE-6D-8P", "081226-S2-ALICE-5D-7P", "150327-S5-ALICE-4D-2P"]);
     // Viết liền: đúng sales + ngày ăn điểm như kiểu có gạch
@@ -105,7 +109,11 @@ describe("ghép khách, thư mục Drive", () => {
     expect(folderScore("081226-S50-ALICE", t)).toBeLessThan(folderScore("081226-S5-ALICE", t));
     const an = tourParts({ code: "081226-AN-GRACE-6D-7P", customerName: "Grace", startDate: "2026-12-08" });
     expect(folderScore("081226ANGRACE", an)).toBeGreaterThan(4);
-    expect(tourParts({ code: "code cũ", customerName: "Ms. Đào Lan", startDate: "2026-12-08" }).names).toEqual(["DAO"]);
+    // Code tour kiểu mới tìm được thư mục ghi cả họ tên lẫn chỉ tên
+    const neu = tourParts({ code: "081226ANGRACELEE", customerName: "Ms. Grace Lee", startDate: "2026-12-08" });
+    expect(neu).toMatchObject({ names: ["GRACELEE", "GRACE"], tag: "AN" });
+    expect([folderScore("081226ANGRACELEE", neu), folderScore("081226-AN-GRACE-6D-7P", neu)]).toEqual([5, 5]);
+    expect(tourParts({ code: "code cũ", customerName: "Ms. Đào Lan", startDate: "2026-12-08" }).names).toEqual(["DAOLAN", "DAO"]);
   });
   it("link thư mục, tên nhắc hộ chiếu", () => {
     expect(driveFolderId("https://drive.google.com/drive/u/0/folders/1AbC_def-GHIjklmn?usp=sharing")).toBe("1AbC_def-GHIjklmn");

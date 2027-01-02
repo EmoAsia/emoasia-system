@@ -6,7 +6,6 @@ import { TourPackageField, type TourOption } from "./tour-package-field";
 import { NationalitySelect } from "@/components/nationality-select";
 import { useActionState, useRef, useState, type ReactNode } from "react";
 import { keepValues } from "@/components/action-dialog";
-import { paxOf } from "@/lib/domain/pax-range";
 import { CustomerField, useCustomerForm } from "@/components/customer-form";
 import type { CustomerOption } from "@/components/customer-picker";
 import { MessageSquare, Plus, X } from "lucide-react";
@@ -109,7 +108,7 @@ export function NewRequestDialog({
   useFocusError(formRef, state.fieldErrors);
 
   const s = canAssign ? sales.find((x) => x.id === salesId) : me;
-  const code = useTourCode({ name, sales: s, start, days: Number(days) || 0, pax: paxOf(pax) });
+  const code = useTourCode({ name, sales: s, start });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -227,7 +226,7 @@ export function NewRequestDialog({
               <Input id="refPackage" name="refPackage" placeholder="5D4N" />
             </Field>
           )}
-          <TourCodeField code={code} />
+          <TourCodeField code={code} error={e.code} />
           <Field label="Notes của khách" htmlFor="customerNotes" className="sm:col-span-2">
             <Textarea id="customerNotes" name="customerNotes" rows={2} placeholder="Hanoi - Sapa - Halong…" value={notes} onChange={(ev) => setNotes(ev.target.value)} />
           </Field>

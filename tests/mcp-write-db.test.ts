@@ -124,7 +124,7 @@ describe("tạo request", () => {
     const r = await createRequest({ ...ctx(mgr), d: { ...d, users: [sales, team, ops, mgr] } as DB }, tx, { customerName: "Mr. Giao", salesName: "Sales Bình" });
     const rid = r.url.split("/").pop();
     expect(await q("SELECT kind, actor_id AS \"actorId\", text FROM app.notification WHERE user_id = $1 AND request_id = $2", [other.id, rid])).toEqual([
-      { kind: "LEAD_ASSIGNED", actorId: mgr.id, text: `Quản lý Dung giao bạn request mới: Mr. Giao (${r.code})` },
+      { kind: "LEAD_ASSIGNED", actorId: mgr.id, text: `Quản lý Dung giao bạn request mới: Mr. Giao` },
     ]);
     const own = await createRequest(ctx(sales), tx, { customerName: "Mr. Tự Tạo" });
     expect(await q("SELECT 1 FROM app.notification WHERE request_id = $1", [own.url.split("/").pop()])).toHaveLength(0);

@@ -166,6 +166,7 @@ function SalesCell({ r, options }: { r: RequestRow; options: { value: string; la
     start(async () => {
       const res = await assignRequestSales(r.id, id);
       if (res.error) toast.error(res.error);
+      else if (res.notice) toast.warning(`Đã chia sales. ${res.notice}`);
       else toast.success("Đã chia sales");
     });
   return (

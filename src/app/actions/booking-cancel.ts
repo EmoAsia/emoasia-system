@@ -10,7 +10,7 @@ import { fromRow, updateRow } from "@/lib/data/rows";
 import { sql, type Query } from "@/lib/data/sql";
 import { notifyFinance, notifyOps, notifySales } from "@/lib/data/trip-notify";
 import { CANCEL_REASON_LABEL, cancelPlan, isHolding, saleLock } from "@/lib/domain/booking-state";
-import { codeEq } from "@/lib/domain/code";
+import { codeTakenError } from "@/lib/domain/code";
 import { rowsOf } from "@/lib/data/core-cache";
 import { todayISO } from "@/lib/domain/dates";
 import { cancelMoney, inBookingCurrency } from "@/lib/domain/finance";
@@ -102,8 +102,9 @@ export async function restoreBooking(id: string): Promise<FormState> {
   const { user, b } = await load(id);
   if (!b) return { error: "Bạn không có quyền khôi phục booking này" };
   // Code có thể đã cấp cho booking khác trong lúc huỷ
-  if ((await db()).bookings.some((x) => x.id !== b.id && x.status !== "CANCELLED" && codeEq(x.code, b.code)))
-    return { error: `Code ${b.code} đang được booking khác dùng — đổi code của một trong hai booking trước khi khôi phục` };
+  const taken = codeTakenError(await db(), b.code, { bookingId: b.id, requestId: b.requestId });
+  if (taken)
+    return { error: `${taken} — đổi code của một trong hai trước khi khôi phục` };
   const res = await txOrError(await sql(), async (t) => {
     const now = await lock(t, b.id);
     if (now.status !== "CANCELLED") throw new PayError("Booking này đang chạy");

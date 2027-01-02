@@ -540,7 +540,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours, ai }: { d: LeadDetail; 
   const [moreOpen, setMoreOpen] = useState(false);
   const [salesId, setSalesId] = useState(selfOnly ? (sales[0]?.id ?? "") : (d.suggestedSalesId ?? ""));
   const [withPerson, setWithPerson] = useState(true);
-  const code = useTourCode({ name, sales: sales.find((x) => x.id === salesId), start: travelStart, days: Number(days) || 0, pax: paxOf(pax) });
+  const code = useTourCode({ name, sales: sales.find((x) => x.id === salesId), start: travelStart });
   const [linkOpen, setLinkOpen] = useState(false);
   const [ref, setRef] = useState("");
   const open = d.status === "NEW" || d.status === "IGNORED";

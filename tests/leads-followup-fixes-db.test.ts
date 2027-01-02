@@ -103,11 +103,16 @@ describe("chốt request", () => {
     expect(await q("SELECT 1 FROM app.booking WHERE request_id = $1", [id])).toHaveLength(1);
     expect(out).toContainEqual({ error: "Request đã có booking" });
   });
+  it("code chưa rõ ngày (NA…) → không tạo được booking", async () => {
+    const id = await request();
+    expect(await settle(convertToBooking(id, {}, fd(bookingFields("NA0427S5GRACE"))))).toMatchObject({ fieldErrors: { code: expect.stringContaining("ngày đến") } });
+    expect(await settle(createDirectBooking({}, fd({ ...bookingFields("NAS5GRACE"), customerName: "Ms. Grace", source: "Website", salesId: sales.id })))).toMatchObject({ fieldErrors: { code: expect.stringContaining("ngày đến") } });
+  });
   it("tạo booking trực tiếp trùng code cùng lúc → báo lỗi ở ô code, không để lại request ẩn", async () => {
     const f = () => fd({ ...bookingFields("FIX-DIRECT"), customerName: "Mr. Trực Tiếp", source: "Website", salesId: sales.id });
     const out = await Promise.all([settle(createDirectBooking({}, f())), settle(createDirectBooking({}, f()))]);
-    expect(out).toContainEqual({ fieldErrors: { code: "Code đã được dùng cho booking khác" } });
-    expect(await q("SELECT status FROM app.request WHERE customer_name = 'Mr. Trực Tiếp'")).toEqual([{ status: "WON" }]);
+    expect(out).toContainEqual({ fieldErrors: { code: expect.stringMatching(/dùng cho (booking|request) khác/) } });
+    expect(await q("SELECT status, code FROM app.request WHERE customer_name = 'Mr. Trực Tiếp'")).toEqual([{ status: "WON", code: "FIX-DIRECT" }]);
   });
   it("nối request ↔ booking cùng lúc với booking khác → chỉ 1 nối được", async () => {
     const id = await request();

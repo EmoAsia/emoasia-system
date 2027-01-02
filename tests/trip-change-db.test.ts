@@ -254,18 +254,35 @@ describe("request ↔ booking", () => {
     expect((await req(t.requestId)).salesId).toBe(sales);
   });
   it("chuyển sales: code app sinh đổi theo tag sales mới, code sửa tay giữ nguyên", async () => {
-    const mk = async (code: string | null) => (await q<{ id: string }>("INSERT INTO app.request (customer_name, sales_id, received_at, status, code, days, pax) VALUES ('Ms. Tess Audit', $1, current_date, 'NEW', $2, 6, 4) RETURNING id", [sales, code]))[0].id;
+    const mk = async (code: string | null) => (await q<{ id: string }>("INSERT INTO app.request (customer_name, sales_id, received_at, status, code, days, pax, travel_start) VALUES ('Ms. Tess Audit', $1, current_date, 'NEW', $2, 6, 4, '2027-04-20') RETURNING id", [sales, code]))[0].id;
     const a = await mk(null);
     await actAs(admin, async () => QR.updateRequest(a, {}, reqForm(await req(a), { code: "" })));
     const first = (await req(a)).code!;
-    expect(first).toMatch(/^NA-.+-TESS-6D-4P$/);
+    expect(first).toMatch(/^200427.+TESS$/);
     await actAs(admin, () => QR.assignRequestSales(a, sales2));
     const second = (await req(a)).code!;
-    expect(second).toMatch(/^NA-.+-TESS-6D-4P$/);
+    expect(second).toMatch(/^200427.+TESS$/);
     expect(second).not.toBe(first);
     // Qua form Sửa request cũng vậy
     await actAs(admin, async () => QR.updateRequest(a, {}, reqForm(await req(a), { salesId: sales })));
     expect((await req(a)).code).toBe(first);
+    // Code kiểu cũ do app sinh (chưa sửa tay): chuyển sales thì thành kiểu mới
+    const old = await mk(first.replace(/^200427(.+)TESS$/, "200427-$1-TESS-6D-4P"));
+    await actAs(admin, () => QR.assignRequestSales(old, sales2));
+    expect((await req(old)).code).toBe(second);
+    // Trùng code request khác: không cho lưu; ô khác của request có code trùng từ trước vẫn sửa được
+    const dup = await mk(null);
+    expect(await actAs(admin, () => QR.assignRequestSales(dup, sales2))).toMatchObject({ ok: true, notice: expect.stringContaining("đã dùng cho request khác") });
+    expect(await req(dup)).toMatchObject({ salesId: sales2 });
+    expect(await actAs(admin, async () => QR.updateRequest(dup, {}, reqForm(await req(dup), { code: second })))).toMatchObject({ fieldErrors: { code: expect.any(String) } });
+    expect((await req(dup)).code).toBeFalsy();
+    await q("UPDATE app.request SET code = $1 WHERE id = $2", [second, dup]);
+    expect(await actAs(admin, async () => QR.updateRequest(dup, {}, reqForm(await req(dup), { customerNotes: "ăn chay" })))).toMatchObject({ ok: true });
+    // Chưa rõ ngày đến: app để trống code
+    const undated = await mk(null);
+    await q("UPDATE app.request SET travel_start = NULL WHERE id = $1", [undated]);
+    expect(await actAs(admin, () => QR.assignRequestSales(undated, sales2))).toMatchObject({ ok: true });
+    expect((await req(undated)).code).toBeFalsy();
     const c = await mk("CODE-TU-DAT");
     await actAs(admin, () => QR.assignRequestSales(c, sales2));
     expect((await req(c)).code).toBe("CODE-TU-DAT");

@@ -211,12 +211,16 @@ Quy tắc chính khi làm:
 
 ### 5.1 Code tour
 ```
-{DDMMYY ngày đến | NA+MMYY nếu chưa rõ ngày}-{S5|AN}-{TÊN}-{số ngày}D-{số khách}P
-vd: 081226-S5-ALICE-6D-7P, NA0227-S2-BELLA-5D-5P
+{DDMMYY ngày đến | NA+MMYY nếu chưa rõ ngày}{S5|AN}{TÊN}      (từ 31/12/2026, viết liền)
+vd: 081226S5ALICE, NA0227S2BELLA
+Kiểu cũ vẫn hợp lệ: 081226-S5-ALICE-6D-7P
 ```
+- Tên = từ đầu của tên khách, bỏ danh xưng / dấu. **Trùng code thì không cho lưu** (`codeTakenError`): so với mọi request và booking khác, trừ chuyến đã huỷ; người dùng gõ thêm (vd. họ). Code trùng có từ trước giữ nguyên, chỉ kiểm khi đổi code; import request vẫn chỉ cảnh báo.
+- **Request không bắt buộc có code**: chưa rõ ngày đến thì app để trống (`autoTourCode`), sales cần (đặt tên thư mục Drive) thì tự gõ `NA0427S7…`.
+- **Code `NA…` chỉ dùng cho request**: booking phải có ngày đến rõ trong code (`bookingCodeError`); form chốt booking tự đổi `NA…` sang code có ngày. Code đã có không tự đổi; code kiểu cũ do app sinh (chưa sửa tay) thành kiểu mới khi chốt booking hoặc chuyển sales (`isAutoTourCode`).
 - App gợi ý code tự động; kiểm tra đúng định dạng khi lưu.
 - Sửa tự do khi còn là request / booking chưa gửi điều hành. Sau `sent_to_ops_at` chỉ Quản lý/Điều hành đổi được (Guideline: "KHÔNG ĐỔI CODE SAU KHI ĐÃ gửi mail cho điều hành"). Vì liên kết dùng `id` nên đổi code không làm mất dữ liệu.
-- Code tour là **nhãn nhận biết nhanh** cho sales / điều hành / NCC / guide — đổi được, nên **không** dùng làm mã cho khách, số chứng từ hay khoá tra cứu. Booking đang chạy không trùng code (không phân biệt hoa thường, unique index `booking_code_active_ci_key`); code request có thể trùng.
+- Code tour là **nhãn nhận biết nhanh** cho sales / điều hành / NCC / guide — đổi được, nên **không** dùng làm mã cho khách, số chứng từ hay khoá tra cứu. Booking đang chạy không trùng code (không phân biệt hoa thường, unique index `booking_code_active_ci_key`); request kiểm ở server action.
 
 ### 5.1b Số booking (`booking.booking_no`, 12/2026)
 ```

@@ -114,7 +114,7 @@ describe("cùng lúc", () => {
     const channelId = await insert("integration_channel", { pageId: "p-race", name: "Trang thử" });
     for (let i = 0; i < 12; i++) {
       const chat = await insert("chat_conversation", { channelId, externalId: `race-${i}`, type: "INBOX", customerName: "Ms. Race" });
-      const f = { customerName: `Ms. Race ${i}`, phone: `+61 477 55 ${1000 + i}`, salesId: U.admin.id };
+      const f = { code: `RACE-CHAT-${i}`, customerName: `Ms. Race ${i}`, phone: `+61 477 55 ${1000 + i}`, salesId: U.admin.id };
       const [a, c] = await actAs(U.admin.id, () => Promise.all([run(createLeadFromChat(chat, {}, fd(f))), run(RQ.createRequest({}, fd({ ...f, chatId: chat })))]));
       expect([a, c].filter((r) => !r.error), JSON.stringify([a, c])).toHaveLength(1);
       expect(await q("SELECT 1 FROM app.customer WHERE name = $1", [f.customerName])).toHaveLength(1);

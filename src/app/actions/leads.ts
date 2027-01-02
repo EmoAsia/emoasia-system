@@ -9,7 +9,7 @@ import { insertRow } from "@/lib/data/rows";
 import { ChatTaken, attachChat, attachSamePerson, lockPersonChats } from "@/lib/data/chat-writes";
 import { notifyRequestAssigned, notifySharedCustomer } from "@/lib/data/trip-notify";
 import { sql } from "@/lib/data/sql";
-import { buildTourCode, findRequestByRef, salesTag } from "@/lib/domain/code";
+import { autoTourCode, codeTakenError, findRequestByRef, salesTag } from "@/lib/domain/code";
 import { canSeeCustomer, conflictNotice, customerChoice, duplicateCustomerError, openTripSales, resolveCustomer } from "@/lib/data/customers";
 import { todayISO } from "@/lib/domain/dates";
 import { parsePaxRange } from "@/lib/domain/pax-range";
@@ -20,6 +20,9 @@ import { canLinkChat, chatLeadScope, isSalesTeam } from "@/lib/rbac";
 import { PICK_IGNORE_REASONS, type IgnoreReason } from "@/lib/inbox";
 import { hasPancakeStaff, mayHandleChat } from "@/lib/integrations/leads";
 import { requireUser } from "@/lib/session";
+
+/** Trùng code tour: bỏ cả transaction, báo ở ô code */
+class CodeTaken extends Error {}
 
 export type LeadFormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; requestId?: string; notice?: string; noticeHref?: string };
 
@@ -81,7 +84,7 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
   // Sales tự nhận lead của mình: request giao cho chính mình
   const sales = scope === "MINE" ? user : await getUser(v.salesId);
   if (!sales || (scope === "ALL" && !isSalesTeam(sales))) return { fieldErrors: { salesId: "Sales không hợp lệ (cần thuộc team Sales)" } };
-  const code = manualCode ?? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax });
+  const code = manualCode ?? autoTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName });
   const d = await db();
   const choice = customerChoice(form);
   if (choice.customerId && !canSeeCustomer(user, choice.customerId, d)) return { error: "Không tìm thấy khách hàng đã chọn" };
@@ -93,6 +96,8 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
     await lockPersonChats(q, conversationId);
     const [conv] = await q("SELECT id FROM app.chat_conversation WHERE id = $1::uuid AND status IN ('NEW','IGNORED')", [conversationId]);
     if (!conv) throw new ChatTaken();
+    const taken = codeTakenError(d, code);
+    if (taken) throw new CodeTaken(taken);
     const { nationality, ...rest } = v;
     const cus = await resolveCustomer(q, d.customers, { name: v.customerName, phone: v.phone, email: v.email, nationality }, choice);
     returning = cus.matched;
@@ -115,6 +120,7 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
     return { id, from };
   }).catch((e) => {
     if (e instanceof ChatTaken) return { error: e.message };
+    if (e instanceof CodeTaken) return { fieldErrors: { code: e.message } };
     return duplicateCustomerError(e);
   });
   if (!("id" in made)) return made;
