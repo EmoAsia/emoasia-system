@@ -286,6 +286,13 @@ async function seedChatDemo(q: Query, { knownPhone, emmaRequestId, open, lost }:
       ext: "demo_c5", type: "INBOX", name: "Noah Becker", person: "demo-noah", assignees: ["demo-staff-3"],
       msgs: [[true, "Hello, I commented on your Hoi An post. We travel 20.12.2027 - 28.12.2027, budget 90.000.000 VND.", 6], [false, "Thank you for contacting EmoAsia Travel! We will reply shortly.", 5.99, true]],
     },
+    // Hàng chờ: sắp hết hạn 24 giờ · quá 24 giờ · đã trả lời, chờ khách
+    { ext: "demo_c10", type: "INBOX", name: "Grace Miller", adId: "120200000000000001", msgs: [[true, "Hello, is the Sapa tour private or group? We will be 6 people, end of March", 21.5]] },
+    { ext: "demo_c11", type: "INBOX", name: "Oliver Smith", assignees: ["demo-staff-3"], msgs: [[true, "Price for a group of 14 please", 75]] },
+    {
+      ext: "demo_c12", type: "INBOX", name: "Hannah Clark", assignees: ["demo-staff-1"],
+      msgs: [[true, "Do you have tours from Da Nang?", 20], [false, "Hi Hannah, yes we do! When would you like to travel?", 19]],
+    },
     { ext: "demo_c6", type: "INBOX", name: "Growth Boost", ignored: "SPAM", msgs: [[true, "Get 10k followers for your page today!", 30]] },
     { ext: "demo_c7", type: "INBOX", name: "Trần Minh", ignored: "JOB", msgs: [[true, "Chào anh chị, công ty còn tuyển hướng dẫn viên không ạ?", 50]] },
   ];

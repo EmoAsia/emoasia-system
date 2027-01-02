@@ -22,7 +22,7 @@ const DAILY_LIMIT = 100;
 export type LeadAiResult = { error?: string; fill?: LeadFill; cached?: boolean };
 
 /**
- * Nút "AI tạo request" ở form tạo request từ chat Pancake: đọc đợt trao đổi hiện tại của hội thoại (đã che liên hệ),
+ * Nút "AI điền" ở form tạo request từ chat Pancake: đọc đợt trao đổi hiện tại của hội thoại (đã che liên hệ),
  * trả về các ô gợi ý — không ghi gì vào request. Bấm lại khi chưa có tin mới thì dùng kết quả cũ (không gọi API).
  */
 export async function aiFillLead(conversationId: string): Promise<LeadAiResult> {
@@ -62,7 +62,7 @@ export async function aiFillLead(conversationId: string): Promise<LeadAiResult> 
     "SELECT count(*)::int AS n FROM app.audit_log WHERE user_id = $1::uuid AND action = 'lead_ai_fill' AND created_at > now() - interval '1 day'",
     [user.id],
   );
-  if (n >= DAILY_LIMIT) return { error: `Đã dùng hết ${DAILY_LIMIT} lượt AI tạo request trong 24 giờ, nhập tay hoặc thử lại sau` };
+  if (n >= DAILY_LIMIT) return { error: `Đã dùng hết ${DAILY_LIMIT} lượt AI điền trong 24 giờ, nhập tay hoặc thử lại sau` };
 
   try {
     const { raw, usage } = await readLead(text, model);

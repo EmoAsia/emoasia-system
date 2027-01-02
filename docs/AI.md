@@ -3,7 +3,7 @@
 | Nút | Ở đâu | Gửi gì | Effort |
 |---|---|---|---|
 | Đọc hộ chiếu, Đọc vé | Danh sách khách, Chuyến bay ([PASSPORT.md](PASSPORT.md)) | 1 ảnh / PDF | medium |
-| AI tạo request | Pancake chat ([INTEGRATIONS.md](INTEGRATIONS.md)) | đoạn chat + tour mẫu nhiều ngày + nguồn request | low |
+| AI điền | Pancake chat ([INTEGRATIONS.md](INTEGRATIONS.md)) | đoạn chat + tour mẫu nhiều ngày + nguồn request | low |
 | AI soạn tin | Ô trả lời Pancake (Leads, mục Chat của request / booking) | đoạn chat + thông tin chuyến + tên tour mẫu + 3 mẫu tin để lấy giọng | medium |
 | AI lên chương trình | Báo giá, tab Chương trình (DESIGN.md D21) | yêu cầu khách + chương trình đang soạn + tiêu đề và tên điểm đi (`daySights`) từng ngày của tour mẫu | medium |
 | AI tính giá | Báo giá, tab Tính giá (DESIGN.md D21) | chương trình + yêu cầu khách + bảng giá `priceSheet`; AI gọi công cụ nhiều lượt | medium |

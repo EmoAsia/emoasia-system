@@ -25,6 +25,8 @@ export function TravelDatesFields({
   defaultText,
   errors = {},
   className,
+  tint,
+  onText,
 }: {
   idPrefix?: string;
   start: string;
@@ -35,6 +37,9 @@ export function TravelDatesFields({
   errors?: Record<string, string | undefined>;
   /** Lớp của khối 2×2 (vd. sm:col-span-2 trong form 2 cột) */
   className?: string;
+  /** Lớp thêm cho ô `travelDateText` | `days` | `travelStart` (vd. nền ô AI vừa điền) */
+  tint?: (k: string) => string | undefined;
+  onText?: (v: string) => void;
 }) {
   const id = (s: string) => `${idPrefix}${s}`;
   const end = travelEnd(start, days);
@@ -45,13 +50,13 @@ export function TravelDatesFields({
   return (
     <div className={cn("grid grid-cols-2 gap-x-4 gap-y-4 [&>*]:min-w-0", className)}>
       <Field label="Khoảng thời gian" htmlFor={id("travelDateText")} info="Khách ghi thế nào chép thế đó khi chưa rõ ngày, vd. mid-May, April 19 to 25">
-        <Input id={id("travelDateText")} name="travelDateText" defaultValue={defaultText} placeholder="mid-May…" />
+        <Input id={id("travelDateText")} name="travelDateText" defaultValue={defaultText} placeholder="mid-May…" className={tint?.("travelDateText")} onChange={(ev) => onText?.(ev.target.value)} />
       </Field>
       <Field label="Số ngày" htmlFor={id("days")} error={errors.days}>
-        <Input id={id("days")} name="days" inputMode="numeric" value={days} onChange={(ev) => setDays(ev.target.value.replace(/\D/g, ""))} />
+        <Input id={id("days")} name="days" inputMode="numeric" className={tint?.("days")} value={days} onChange={(ev) => setDays(ev.target.value.replace(/\D/g, ""))} />
       </Field>
       <Field label="Ngày đến" htmlFor={id("travelStart")} error={errors.travelStart}>
-        <Input id={id("travelStart")} name="travelStart" type="date" value={start} onChange={(ev) => setStart(ev.target.value)} />
+        <Input id={id("travelStart")} name="travelStart" type="date" className={tint?.("travelStart")} value={start} onChange={(ev) => setStart(ev.target.value)} />
       </Field>
       <Field label="Ngày về" htmlFor={id("travelEnd")} info="Tự tính từ ngày đến + số ngày. Chọn ngày về thì số ngày tính lại">
         <Input id={id("travelEnd")} type="date" value={end} min={start || undefined} disabled={!start} onChange={(ev) => pickEnd(ev.target.value)} />

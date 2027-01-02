@@ -240,8 +240,30 @@ export async function markChatAnswered(conversationId: string): Promise<Result> 
   const user = await requireUser();
   const c = await loadConv(conversationId);
   if (!c || !(await mayReply(user, c))) return { error: "Bạn không có quyền trả lời khách" };
-  await (await sql()).query("UPDATE app.chat_conversation SET last_reply_at = now(), updated_at = now() WHERE id = $1::uuid", [c.id]);
-  await audit(user.id, "chat_conversation", c.id, "answered");
+  const [t] = await (await sql()).query<{ was: string | null; at: string }>(
+    `UPDATE app.chat_conversation c SET last_reply_at = now(), updated_at = now() FROM (SELECT id, last_reply_at FROM app.chat_conversation WHERE id = $1::uuid FOR UPDATE) o
+      WHERE c.id = o.id RETURNING o.last_reply_at::text AS was, c.last_reply_at::text AS at`,
+    [c.id],
+  );
+  await audit(user.id, "chat_conversation", c.id, "answered", t);
+  touch();
+  return { ok: true };
+}
+
+/** Hoàn tác "Đã trả lời" vừa bấm (10 phút); trong lúc đó đã có người trả lời thật thì giữ nguyên */
+export async function undoChatAnswered(conversationId: string): Promise<Result> {
+  const user = await requireUser();
+  const c = await loadConv(conversationId);
+  if (!c || !(await mayReply(user, c))) return { error: "Bạn không có quyền trả lời khách" };
+  const rows = await (await sql()).query(
+    `UPDATE app.chat_conversation c SET last_reply_at = (l.detail->>'was')::timestamptz, updated_at = now()
+       FROM (SELECT detail FROM app.audit_log WHERE entity = 'chat_conversation' AND entity_id = $1::uuid AND action = 'answered' AND user_id = $2::uuid
+                AND created_at > now() - interval '10 minutes' ORDER BY created_at DESC LIMIT 1) l
+      WHERE c.id = $1::uuid AND c.last_reply_at = (l.detail->>'at')::timestamptz RETURNING c.id`,
+    [c.id, user.id],
+  );
+  if (!rows.length) return { error: "Hội thoại đã có tin trả lời mới, không hoàn tác được" };
+  await audit(user.id, "chat_conversation", c.id, "answered_undo");
   touch();
   return { ok: true };
 }

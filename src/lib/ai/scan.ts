@@ -4,7 +4,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod/v4";
 
-/** Gọi Claude API cho các nút AI (đọc giấy tờ — docs/PASSPORT.md; AI tạo request / lên chương trình / tính giá — docs/AI.md). Model theo tác vụ: `aiModelFor` */
+/** Gọi Claude API cho các nút AI (đọc giấy tờ — docs/PASSPORT.md; AI điền / lên chương trình / tính giá — docs/AI.md). Model theo tác vụ: `aiModelFor` */
 export const hasClaudeKey = () => !!process.env.ANTHROPIC_API_KEY?.trim();
 
 /** Lỗi nói thẳng cho người dùng */

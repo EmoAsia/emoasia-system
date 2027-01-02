@@ -2,7 +2,7 @@ import "server-only";
 import { isLeaveApprover, leaveScope } from "../hr/access";
 import { pendingLeaveCount } from "../hr/repo";
 import type { User } from "../domain/types";
-import { countNewChatLeads, hasChatChannels } from "../integrations/leads";
+import { chatTabCounts, hasChatChannels } from "../integrations/leads";
 import { can, canUseTasks, chatLeadScope } from "../rbac";
 import { listNotifications, notificationHref, unreadCount } from "./notifications";
 import { todayISO } from "../domain/dates";
@@ -37,7 +37,7 @@ export async function shellCounts(user: User): Promise<ShellCounts> {
   const [unread, [n], chat, cash, leave, tasks] = await Promise.all([
     unreadCount(user.id),
     listNotifications(user.id, { unreadOnly: true, limit: 1 }),
-    scope ? hasChatChannels().then((has) => (has ? countNewChatLeads(scope === "MINE" ? user.id : undefined) : undefined)) : undefined,
+    scope ? hasChatChannels().then((has) => (has ? chatTabCounts(scope === "MINE" ? user.id : undefined).then((n) => n.WAIT) : undefined)) : undefined,
     can(user, "finance.manage") ? cashBadge() : undefined,
     isLeaveApprover(user) ? pendingLeaveCount(user.id, leaveScope(user)) : undefined,
     canUseTasks(user) && tasksEnabled((await db()).settings) ? dueTaskCount((await sql()).query, user, todayISO()) : undefined,

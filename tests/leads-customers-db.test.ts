@@ -7,11 +7,11 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => new Map() }));
 vi.mock("@/lib/session", () => ({ requireUser: async () => S.user, currentUser: async () => S.user, impersonation: async () => undefined, forbidWhileImpersonating: async () => undefined, actingUserId: () => undefined }));
 vi.mock("@/lib/integrations/store", async (orig) => ({ ...(await orig<typeof import("@/lib/integrations/store")>()), channelToken: async () => ({ pageId: "p-lead", token: "TOK" }) }));
-import { markChatAnswered, sendChatReply } from "@/app/actions/chat";
+import { markChatAnswered, sendChatReply, undoChatAnswered } from "@/app/actions/chat";
 import { linkChat, unlinkChat } from "@/app/actions/chat-link";
 import { deleteCustomer, mergeCustomers, updateCustomer } from "@/app/actions/customers";
 import { removeChannel } from "@/app/actions/integrations";
-import { askPancakeMapping, createLeadFromChat, linkChatToRequest, setChatIgnored, startNewTrip } from "@/app/actions/leads";
+import { askPancakeMapping, createLeadFromChat, linkChatToRequest, setChatIgnored, startNewTrip, undoCreateLead } from "@/app/actions/leads";
 import { changeRequestCustomer, createRequest, lookupCustomer } from "@/app/actions/requests";
 import { searchIndex } from "@/app/actions/search";
 import { canSeeCustomer } from "@/lib/data/customers";
@@ -23,7 +23,7 @@ import { addDays, todayISO } from "@/lib/domain/dates";
 import type { User } from "@/lib/domain/types";
 import { catchUpChats, channelHealth } from "@/lib/integrations/catch-up";
 import { chatConversations, chatCountForRequest } from "@/lib/integrations/chat";
-import { chatLeadPulse, countChatLeads, hasPancakeStaff, isMyChat, listChatLeads, samePersonChats } from "@/lib/integrations/leads";
+import { chatLeadPulse, chatTabCounts, chatWaitQueue, countChatLeads, hasPancakeStaff, isMyChat, listChatLeads, samePersonChats } from "@/lib/integrations/leads";
 import { chatPrefill, findLinkableChats } from "@/lib/integrations/link";
 import { processChatEvents } from "@/lib/integrations/process";
 
@@ -410,5 +410,84 @@ describe("trang Pancake", () => {
     expect((await countChatLeads()).IGNORED).toBe(before + 2);
     await setChatIgnored(ids, false);
     expect((await one(ids[0])).status).toBe("NEW");
+  });
+});
+
+describe("hàng chờ trả lời", () => {
+  it("chia nhóm theo hạn 24 giờ, số ở tab khớp, lọc và giới hạn từng nhóm", async () => {
+    S.user = manager;
+    const t0 = await chatTabCounts();
+    const urgent = await say("wq1", "a", { at: ago(21) }), urgent2 = await say("wq2", "b", { at: ago(23) }), soon = await say("wq3", "c", { at: ago(2) }), late = await say("wq4", "d", { at: ago(50) });
+    const cmt = await say("wq5", "how much", { at: ago(30), conv: { type: "COMMENT" } });
+    const all = await chatWaitQueue({ limit: 500 });
+    const at = (id: string) => all.find((g) => g.leads.some((l) => l.id === id))?.key;
+    expect([urgent, urgent2, soon, late, cmt].map(at)).toEqual(["URGENT", "URGENT", "SOON", "LATE", "COMMENT"]);
+    const ids = all.find((g) => g.key === "URGENT")!.leads.map((l) => l.id);
+    expect(ids.indexOf(urgent2)).toBeLessThan(ids.indexOf(urgent));
+    const t1 = await chatTabCounts();
+    expect(t1.WAIT).toBe(t0.WAIT + 5);
+    expect(all.reduce((a, g) => a + g.total, 0)).toBe(t1.WAIT);
+    const one = (await chatWaitQueue({ limit: 1 })).find((g) => g.key === "URGENT")!;
+    expect([one.leads.length, one.total]).toEqual([1, ids.length]);
+    expect((await chatWaitQueue({ type: "COMMENT", limit: 500 })).map((g) => g.key)).toEqual(["COMMENT"]);
+    await q("UPDATE app.chat_conversation SET phone = '+1 555 0100', ad_id = 'ad-9' WHERE id = $1", [soon]);
+    expect((await chatWaitQueue({ contact: true, fromAd: true, unassigned: true, limit: 500 })).flatMap((g) => g.leads.map((l) => l.id))).toContain(soon);
+    expect((await listChatLeads({ status: "REPLIED" })).some((l) => l.id === soon)).toBe(false);
+  });
+
+  it("Đã trả lời → sang tab Đã trả lời; hoàn tác thì chờ lại; đã có tin trả lời mới thì không", async () => {
+    S.user = manager;
+    const c = await say("wq6", "hi", { at: ago(3) });
+    await markChatAnswered(c);
+    expect((await listChatLeads({ status: "REPLIED" })).some((l) => l.id === c)).toBe(true);
+    expect((await undoChatAnswered(c)).ok).toBe(true);
+    expect((await listChatLeads({ id: c }))[0].awaiting).toBe(true);
+    await markChatAnswered(c);
+    await q("UPDATE app.chat_conversation SET last_reply_at = now() + interval '1 second' WHERE id = $1", [c]);
+    expect((await undoChatAnswered(c)).error).toBeTruthy();
+  });
+});
+
+describe("hoàn tác tạo request", () => {
+  const make = (c: string, name: string, v: Record<string, unknown> = {}) => createLeadFromChat(c, {}, fd({ customerName: name, salesId: sales.id, ...v }));
+  it("xoá request, khách mới, thông báo; hội thoại về như cũ", async () => {
+    S.user = manager;
+    const c = await say("un1", "hello", { at: ago(5) });
+    const r = await make(c, "Undo One");
+    expect(r.undoable).toBe(true);
+    expect(await one(c)).toMatchObject({ status: "LEAD", request_id: r.requestId });
+    expect(await undoCreateLead(r.requestId!)).toEqual({ ok: true });
+    expect(await one(c)).toEqual({ status: "NEW", request_id: null });
+    expect(await q("SELECT 1 FROM app.request WHERE id = $1", [r.requestId])).toHaveLength(0);
+    expect(await q("SELECT 1 FROM app.customer WHERE name = 'Undo One'")).toHaveLength(0);
+    expect(await q("SELECT 1 FROM app.notification WHERE request_id = $1", [r.requestId])).toHaveLength(0);
+    expect((await make(c, "Undo One")).ok).toBe(true);
+  });
+  it("khách quay lại → gắn lại chuyến cũ, xem được cả hội thoại; khách có sẵn không bị xoá", async () => {
+    S.user = manager;
+    const cus = await customer("Undo Two", { phone: "+1 555 0177", phoneKey: "15550177" });
+    const old = await request({ customerName: "Undo Two", customerId: cus });
+    const c = await say("un2", "hi", { at: ago(100) });
+    await linkChatToRequest(c, old);
+    await q("UPDATE app.request SET status = 'LOST' WHERE id = $1", [old]);
+    await say("un2", "back again");
+    expect(await one(c)).toEqual({ status: "NEW", request_id: old });
+    const r = await make(c, "Undo Two", { customerId: cus });
+    expect(await undoCreateLead(r.requestId!)).toEqual({ ok: true });
+    expect(await one(c)).toEqual({ status: "NEW", request_id: old });
+    expect(await q("SELECT request_id, until FROM app.chat_conversation_request WHERE conversation_id = $1", [c])).toEqual([{ request_id: old, until: null }]);
+    expect(await q("SELECT 1 FROM app.customer WHERE id = $1", [cus])).toHaveLength(1);
+  });
+  it("không hoàn tác khi đã có việc trên request, người khác tạo, hoặc quá 10 phút", async () => {
+    S.user = manager;
+    const a = (await make(await say("un3", "hi"), "Undo Three", { note: "đã gọi" })).requestId!;
+    expect((await undoCreateLead(a)).error).toBeTruthy();
+    const b = (await make(await say("un4", "hi"), "Undo Four")).requestId!;
+    S.user = admin;
+    expect((await undoCreateLead(b)).error).toBeTruthy();
+    S.user = manager;
+    await q("UPDATE app.audit_log SET created_at = now() - interval '11 minutes' WHERE entity_id = $1", [b]);
+    expect((await undoCreateLead(b)).error).toBeTruthy();
+    expect(await q("SELECT 1 FROM app.request WHERE id = ANY($1::uuid[])", [[a, b]])).toHaveLength(2);
   });
 });

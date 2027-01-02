@@ -2,19 +2,20 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Check, CheckCheck, Copy, Download, ExternalLink, Paperclip, Send, Sparkles, UserRound } from "lucide-react";
+import { AlertTriangle, Check, CheckCheck, ChevronDown, Copy, Download, Ellipsis, ExternalLink, Paperclip, Send, Sparkles, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { redraftAiQuote, sendAiQuote, type AiQuoteView } from "@/app/actions/ai-quote";
-import { draftChatReply, markChatAnswered, sendChatReply, syncChatHistory } from "@/app/actions/chat";
-import { NativeSelect } from "@/components/form-field";
+import { draftChatReply, markChatAnswered, sendChatReply, syncChatHistory, undoChatAnswered } from "@/app/actions/chat";
 import { InfoTip } from "@/components/info-tip";
 import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { useRun } from "@/components/use-run";
-import { Pill } from "@/components/lean";
+import { Pill, chipCls } from "@/components/lean";
 import { amountsOff } from "@/lib/domain/ai-quote";
 import { missingFacts, type ReplyFacts } from "@/lib/domain/chat-reply";
+import { REPLY_HOURS, URGENT_HOURS, replyLeft } from "@/lib/inbox";
 import type { ChatConversationView } from "@/lib/integrations/chat";
 import { cn } from "@/lib/utils";
 
@@ -27,6 +28,12 @@ export interface ChatTemplateOption {
   /** Nội dung đã điền biến của chuyến đi */
   body: string;
 }
+
+/** Số mẫu tin hiện thành nút, còn lại nằm trong "Mẫu khác" */
+const TPL_SHOWN = 4;
+const WARN = "text-orange-700 dark:text-orange-300";
+/** Nút / ô của AI: vàng nhạt, cùng màu ở khung chat và form Tạo request */
+export const AI_TONE = "border-amber-300 bg-amber-50 text-foreground hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-500/10";
 
 /**
  * Khung chat 1 hội thoại Pancake: toàn bộ tin đã nhận, tải lịch sử cũ, và (nếu được phép) ô trả lời.
@@ -49,6 +56,9 @@ export function ChatThread({
   aiReply = false,
   quote: anyQuote,
   onQuoteChange,
+  subtitle,
+  insert,
+  onAnswered,
 }: {
   conv: ChatConversationView;
   canReply: boolean;
@@ -74,6 +84,12 @@ export function ChatThread({
   /** Báo giá bằng AI của khách này: tin nháp có giá nằm sẵn trong ô trả lời */
   quote?: AiQuoteView;
   onQuoteChange?: (r: AiQuoteView | undefined) => void;
+  /** Dòng dưới tên khách (hộp thư): loại, trang, tag, người phụ trách */
+  subtitle?: string;
+  /** Chữ chèn từ ngoài vào ô trả lời (nút Hỏi khách): đổi `key` = chèn 1 lần */
+  insert?: { key: number; text: string };
+  /** Sau khi bấm Đã trả lời (hộp thư: mở khách kế tiếp) */
+  onAnswered?: () => void;
 }) {
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
@@ -193,7 +209,11 @@ export function ChatThread({
     startMark(async () => {
       setError(undefined);
       const res = await markChatAnswered(conv.id);
-      if (res.error) setError(res.error);
+      if (res.error) return setError(res.error);
+      toast("Đã bỏ dấu chờ trả lời", {
+        action: { label: "Hoàn tác", onClick: () => void undoChatAnswered(conv.id).then((r) => (r.error ? void toast.error(r.error) : router.refresh()), () => void toast.error("Chưa hoàn tác được, thử lại")) },
+      });
+      if (onAnswered) onAnswered();
       else router.refresh();
     });
   /** AI viết nháp vào ô trả lời, không gửi. Ô đang có chữ của sales thì thay nhưng Hoàn tác được; nháp chưa sửa mà bấm lại = viết cách khác */
@@ -217,6 +237,21 @@ export function ChatThread({
     const before = text.slice(0, at).trimEnd(), after = text.slice(at).trimStart();
     setText([before, body, after].filter(Boolean).join("\n\n"));
   };
+  const applyTemplate = (t: ChatTemplateOption) => {
+    setTplId(t.id);
+    insertTemplate(t.body);
+    input.current?.focus();
+  };
+  const inserted = useRef(insert?.key);
+  useEffect(() => {
+    if (!insert || inserted.current === insert.key) return;
+    inserted.current = insert.key;
+    if (!text.includes(insert.text)) setText(text.trim() ? `${text.trimEnd()} ${insert.text}` : insert.text);
+    input.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [insert]);
+  const left = conv.type === "COMMENT" || outside24h ? undefined : replyLeft(hoursSince);
+  const syncLabel = syncing ? "Đang tải…" : conv.historySyncedAt ? "Tải lại từ Pancake" : "Tải tin cũ từ Pancake";
   const sync = () =>
     startSync(async () => {
       setError(undefined);
@@ -231,9 +266,15 @@ export function ChatThread({
   let lastDay = "";
   return (
     <div className={cn("flex min-w-0 flex-col", fill ? "h-full min-h-0" : "rounded-xl border bg-card")}>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
+      <div className={cn("flex items-center justify-between gap-2 border-b px-3 py-2", !fill && "flex-wrap")}>
         <div className="flex min-w-0 items-center gap-2 text-sm">
           {headerStart}
+          {fill ? (
+            <div className="min-w-0 sm:pl-1">
+              <h2 className="truncate text-base font-semibold">{conv.customerName ?? "Khách chưa rõ tên"}</h2>
+              <p className="truncate text-xs text-muted-foreground" title={subtitle}>{subtitle}</p>
+            </div>
+          ) : (
           <div className="min-w-0">
             <b className="truncate">{conv.customerName ?? "Khách"}</b>{" "}
             <ToneBadge t={conv.type === "COMMENT" ? "amber" : "gray"}>{conv.type === "COMMENT" ? "Comment" : "Inbox"}</ToneBadge>{" "}
@@ -244,15 +285,26 @@ export function ChatThread({
               </span>
             )}
           </div>
+          )}
         </div>
-        <div className="flex flex-wrap items-center gap-1">
-          {headerEnd}
+        <div className={cn("flex items-center gap-1", fill ? "shrink-0" : "flex-wrap")}>
+          {!fill && headerEnd}
           {canReply && conv.awaiting && (
             <Button size="sm" variant="ghost" onClick={answered} disabled={marking} title="Khách nhắn cuối: đã trả lời qua WhatsApp / điện thoại, hoặc không cần trả lời" aria-label="Bỏ dấu chờ trả lời">
-              <CheckCheck /> <span className={cn(fill && "hidden lg:inline")}>Đã trả lời</span>
+              <CheckCheck /> <span className={cn(fill && "hidden sm:inline")}>Đã trả lời</span>
             </Button>
           )}
-          {canSync && (
+          {fill && headerEnd}
+          {fill && (canSync || pancakeUrl) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" aria-label="Thao tác khác"><Ellipsis /></Button></DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-auto">
+                {pancakeUrl && <DropdownMenuItem asChild><a href={pancakeUrl} target="_blank" rel="noreferrer"><ExternalLink /> Mở trên Pancake</a></DropdownMenuItem>}
+                {canSync && <DropdownMenuItem disabled={syncing} onSelect={sync}><Download /> {syncLabel}</DropdownMenuItem>}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          {!fill && canSync && (
             <Button
               size="sm"
               variant="ghost"
@@ -261,13 +313,13 @@ export function ChatThread({
               title="Lấy cả tin trước khi nối webhook"
               aria-label={conv.historySyncedAt ? "Tải lại từ Pancake" : "Tải tin cũ từ Pancake"}
             >
-              <Download /> <span className={cn(fill && "hidden lg:inline")}>{syncing ? "Đang tải…" : conv.historySyncedAt ? "Tải lại từ Pancake" : "Tải tin cũ từ Pancake"}</span>
+              <Download /> {syncLabel}
             </Button>
           )}
-          {pancakeUrl && (
+          {!fill && pancakeUrl && (
             <Button asChild size="sm" variant="ghost">
               <a href={pancakeUrl} target="_blank" rel="noreferrer" aria-label="Mở trên Pancake" title="Mở trên Pancake">
-                <ExternalLink /> <span className={cn(fill && "hidden lg:inline")}>Pancake</span>
+                <ExternalLink /> Pancake
               </a>
             </Button>
           )}
@@ -275,7 +327,7 @@ export function ChatThread({
       </div>
       {conv.type === "COMMENT" && conv.postText && <p className="border-b px-3 py-1.5 text-xs text-muted-foreground">Bài viết: {conv.postText}</p>}
 
-      <div ref={box} className={cn("space-y-1.5 overflow-y-auto px-3 py-3", fill && "min-h-0 flex-1")} style={fill ? undefined : { maxHeight }} role="log" aria-label={`Tin nhắn với ${conv.customerName ?? "khách"}`}>
+      <div ref={box} className={cn("space-y-1.5 overflow-y-auto bg-background/50 px-3 py-3 sm:px-4", fill && "min-h-0 flex-1")} style={fill ? undefined : { maxHeight }} role="log" aria-label={`Tin nhắn với ${conv.customerName ?? "khách"}`}>
         {conv.messages.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Chưa có tin nào.</p>}
         {conv.messages.map((m) => {
           const day = dayFmt.format(new Date(m.sentAt));
@@ -285,8 +337,8 @@ export function ChatThread({
             <div key={m.id}>
               {sep && <div className="my-2 text-center text-[11px] text-muted-foreground">{day}</div>}
               <div className={cn("flex", m.fromCustomer ? "justify-start pr-10" : "justify-end pl-10")}>
-                <div className="max-w-full">
-                  <div className={cn("rounded-2xl px-3 py-1.5 text-sm whitespace-pre-wrap break-words", m.fromCustomer ? "rounded-bl-sm bg-muted" : "rounded-br-sm bg-primary/10")}>
+                <div className="max-w-full sm:max-w-130">
+                  <div className={cn("rounded-2xl border px-3.5 py-2 text-sm whitespace-pre-wrap break-words", m.fromCustomer ? "rounded-bl-sm bg-card" : "rounded-br-sm border-primary bg-primary text-primary-foreground")}>
                     {m.body}
                     {m.attachments.map((a, i) =>
                       a.url && (a.type ?? "").match(/photo|image|sticker/i) ? (
@@ -295,7 +347,7 @@ export function ChatThread({
                           <img src={a.url} alt={a.name ?? "Ảnh khách gửi"} className="max-h-48 rounded-md" loading="lazy" referrerPolicy="no-referrer" />
                         </a>
                       ) : (
-                        <span key={i} className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+                        <span key={i} className={cn("mt-1 flex items-center gap-1 text-xs", m.fromCustomer && "text-muted-foreground")}>
                           <Paperclip className="size-3" />
                           {a.url ? <a href={a.url} target="_blank" rel="noreferrer" className="underline">{a.name ?? a.type ?? "Tệp"}</a> : a.name ?? a.type ?? "Tệp đính kèm"}
                         </span>
@@ -316,38 +368,24 @@ export function ChatThread({
 
       {canReply ? (
         <div className="space-y-2 border-t p-3">
-          {outside24h && (
-            <p className="flex items-start gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-              Đã {!hoursSince ? "hơn 24 giờ" : hoursSince >= 48 ? `${Math.floor(hoursSince / 24)} ngày` : `${Math.floor(hoursSince)} giờ`} kể từ tin cuối của khách — quá 24h Facebook có thể từ chối tin. Nên liên hệ qua WhatsApp / email.
-            </p>
-          )}
-          {conv.type === "COMMENT" && <p className="text-xs text-muted-foreground">Trả lời <b>công khai</b> dưới comment gần nhất của khách.</p>}
           {(templates.length > 0 || aiReply) && (
-            <div className="flex items-center gap-2">
-              {templates.length > 0 && (
-                <div className="min-w-0 flex-1">
-                  <NativeSelect
-                    aria-label="Mẫu tin"
-                    value={tplId}
-                    onChange={(e) => {
-                      setTplId(e.target.value);
-                      const t = templates.find((x) => x.id === e.target.value);
-                      if (t) insertTemplate(t.body);
-                    }}
-                  >
-                    <option value="">— Chọn mẫu tin —</option>
-                    {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                  </NativeSelect>
-                </div>
-              )}
+            <div className="flex flex-wrap items-center gap-1.5">
               {aiReply && (
                 <span className="inline-flex shrink-0 items-center">
-                  <Button type="button" size="sm" variant="outline" onClick={draft} disabled={drafting || sending}>
-                    <Sparkles /> {drafting ? "AI đang soạn…" : "AI soạn tin"}
-                  </Button>
+                  <button type="button" className={cn(chipCls(false), AI_TONE)} onClick={draft} disabled={drafting || sending}>
+                    <Sparkles className="size-3.5" /> {drafting ? "AI đang soạn…" : "AI soạn tin"}
+                  </button>
                   <InfoTip>AI đọc đoạn chat (đã che email, số điện thoại), thông tin chuyến và tên tour mẫu rồi viết nháp vào ô trả lời, bằng ngôn ngữ của khách: trả lời, tư vấn và hỏi tiếp điều còn thiếu (ngày đến, số ngày, số khách, vé máy bay, email / WhatsApp). AI không gửi tin, không tự báo giá, không hứa còn chỗ. Bấm lại khi chưa sửa để có cách viết khác.</InfoTip>
                 </span>
+              )}
+              {templates.slice(0, TPL_SHOWN).map((t) => <button key={t.id} type="button" className={chipCls(false)} onClick={() => applyTemplate(t)}>{t.name}</button>)}
+              {templates.length > TPL_SHOWN && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild><button type="button" className={chipCls(false)}>Mẫu khác <ChevronDown className="size-3.5" /></button></DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-auto">
+                    {templates.slice(TPL_SHOWN).map((t) => <DropdownMenuItem key={t.id} onSelect={() => applyTemplate(t)}>{t.name}</DropdownMenuItem>)}
+                  </DropdownMenuContent>
+                </DropdownMenu>
               )}
             </div>
           )}
@@ -373,32 +411,43 @@ export function ChatThread({
               {quote.questions.length > 0 && <span className="flex items-center gap-1 text-amber-700 dark:text-amber-300"><AlertTriangle className="size-3.5" /> Còn {quote.questions.length} câu cần trả lời</span>}
             </p>
           )}
-          <div className={cn("flex flex-col gap-2", !usingQuote && "sm:flex-row sm:items-end")}>
+          <div className="rounded-xl border border-input bg-card focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
             <Textarea
               ref={input}
               aria-label="Nội dung trả lời"
               rows={usingQuote ? 10 : 3}
-              className={cn(usingQuote && "max-h-[40svh]")}
+              className={cn("resize-none border-0 bg-transparent px-3.5 pt-2.5 shadow-none focus-visible:ring-0 dark:bg-transparent", usingQuote ? "max-h-[40svh]" : "max-h-[30svh]")}
               value={text}
               onChange={(e) => { setText(e.target.value); if (!e.target.value.trim()) setUsingQuote(false); }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send();
               }}
-              placeholder="Nhập tin trả lời… (Ctrl + Enter để gửi)"
+              placeholder="Nhập tin trả lời…"
             />
             {usingQuote && rv && !quote?.incomplete && (
-              <label className="flex items-center gap-2 text-sm">
+              <label className="flex items-center gap-2 px-3.5 pt-1 text-sm">
                 <input type="checkbox" className="size-4" checked={lock} onChange={(e) => setLock(e.target.checked)} />
                 {rv.draft ? `Kèm link chương trình, khoá RV${rv.revision}` : "Kèm link chương trình"}
               </label>
             )}
-            {usingQuote && sendDisabledReason ? (
-              <Button onClick={copyQuote} disabled={sending || !text.trim()} className="self-end"><Copy /> {sending ? "Đang chép…" : "Chép tin"}</Button>
-            ) : (
-              <Button onClick={send} disabled={!!sendDisabledReason || sending || !text.trim()} className="self-end" title={sendDisabledReason}>
-                <Send /> {sending ? "Đang gửi…" : "Gửi qua Pancake"}
-              </Button>
-            )}
+            <div className="flex items-center gap-3 py-2 pr-2 pl-3.5">
+              <p className="min-w-0 flex-1 text-xs font-medium text-muted-foreground">
+                {conv.type === "COMMENT" ? <>Trả lời <b>công khai</b> dưới comment gần nhất</> : outside24h ? (
+                  <span className={cn("inline-flex items-center", WARN)}>
+                    {!hoursSince ? "Quá 24 giờ" : hoursSince >= 48 ? `${Math.floor(hoursSince / 24)} ngày từ tin cuối của khách` : `${Math.floor(hoursSince)} giờ từ tin cuối của khách`}
+                    <InfoTip>Quá 24 giờ kể từ tin cuối của khách, Facebook có thể từ chối tin. Nên liên hệ qua WhatsApp / email.</InfoTip>
+                  </span>
+                ) : left && <span className={cn(hoursSince! > REPLY_HOURS - URGENT_HOURS && WARN)}>{left[0].toUpperCase() + left.slice(1)} trong hạn 24 giờ của Facebook</span>}
+              </p>
+              <span className="hidden text-xs text-muted-foreground lg:inline">Ctrl + Enter</span>
+              {usingQuote && sendDisabledReason ? (
+                <Button onClick={copyQuote} disabled={sending || !text.trim()}><Copy /> {sending ? "Đang chép…" : "Chép tin"}</Button>
+              ) : (
+                <Button onClick={send} disabled={!!sendDisabledReason || sending || !text.trim()} title={sendDisabledReason ?? "Gửi qua Pancake"}>
+                  <Send /> {sending ? "Đang gửi…" : "Gửi"}
+                </Button>
+              )}
+            </div>
           </div>
           {ai && text.trim() && (ai.facts || ai.note || ai.warnings.length > 0) && (
             <div className="space-y-1 text-xs">
